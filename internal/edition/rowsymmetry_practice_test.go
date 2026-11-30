@@ -30,8 +30,6 @@ type rowKnown struct {
 // rowKnownB17 are the violations of B17 that the real tree is known to have, and the only ones it
 // may have (ADR-0056, the row of A7-x): one per answer slot of 50 and 51, none of which is in a block.
 var rowKnownB17 = []rowKnown{
-	{cid: crossIRA, slot: "first", file: "falco-events.jsonl"},
-	{cid: crossIRA, slot: "cred", file: "falco-events.jsonl"},
 	{cid: crossIRA, slot: "bundle", file: "fs-inventory.tsv"},
 	{cid: crossIRA, slot: "survey", file: "fs-inventory.tsv"},
 	{cid: crossIRB, slot: "dest", file: "cluster-dns.log"},

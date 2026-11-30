@@ -152,9 +152,7 @@ type crossKnown struct {
 // challenge 51) makes this table empty. The check has no exception for them: an event edition of
 // these templates is refused by `edition check` (fail-closed). The table is this test's expectation
 // only, so that a new violation is red, and so is one of the table that is no longer reported.
-var crossKnownB14 = []crossKnown{
-	{cid: crossIRB, file: "falco-alerts.jsonl", other: crossIRA, otherFile: "falco-events.jsonl"},
-}
+var crossKnownB14 = []crossKnown{}
 
 // matches reports whether v is the known violation k: B14's shingle rule, on k's pair of files.
 func (k crossKnown) matches(v *edition.Violation) bool {

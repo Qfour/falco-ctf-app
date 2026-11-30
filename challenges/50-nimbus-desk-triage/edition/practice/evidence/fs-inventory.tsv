@@ -1,6 +1,8 @@
 # fs-inventory: regular files under /etc /home /srv /tmp of container nimbus-desk (3f9a1c2b7d4e)
 # pod desk-prod/nimbus-desk-7c9d5f6b8-x2k4q, captured 2026-10-21T17:52:30Z (read-only walk of the preserved snapshot)
 # rows are in walk order (not sorted); mtime_utc is the last modification time; mode is octal; uid 0 = root, 10001 = desk
+# the credential stores of the web service (mode 0600, the directories that credential reads name) are left out:
+# they went to the key owners for rotation, not into this bundle
 # path	mtime_utc	size	uid	mode
 /etc/hostname	2026-10-14T03:12:40Z	29	0	0644
 /etc/hosts	2026-10-14T03:12:40Z	214	0	0644
@@ -42,17 +44,6 @@
 /srv/nimbus-desk/conf/features.yaml	2026-10-19T06:44:31Z	1047	10001	0644
 /srv/nimbus-desk/conf/mail-templates.yaml	2026-10-02T11:20:05Z	5530	0	0644
 /srv/nimbus-desk/conf/rate-limits.yaml	2026-10-09T02:10:17Z	644	10001	0644
-/srv/nimbus-desk/vault/prod-eu/oauth-client.json	2026-09-30T04:00:12Z	412	10001	0600
-/srv/nimbus-desk/secrets/legacy/db-primary.pass	2026-09-30T04:00:12Z	96	10001	0600
-/srv/nimbus-desk/creds/search/webhook-sign.key	2026-10-07T04:00:09Z	1679	10001	0600
-/srv/nimbus-desk/secrets/prod-ap/db-replica.pass	2026-10-07T04:00:09Z	1873	10001	0600
-/srv/nimbus-desk/auth/prod-ap/search-api.key	2026-10-07T04:00:10Z	2048	10001	0600
-/srv/nimbus-desk/vault/prod-ap/oauth-client.json	2026-10-12T22:41:37Z	733	10001	0600
-/srv/nimbus-desk/creds/billing/db-replica.pass	2026-10-14T03:15:02Z	1311	10001	0600
-/srv/nimbus-desk/auth/prod/object-store.key	2026-10-14T03:15:02Z	64	10001	0600
-/srv/nimbus-desk/private/shared/billing-api.token	2026-10-14T04:00:11Z	2590	10001	0600
-/srv/nimbus-desk/secrets/mail/billing-api.token	2026-10-16T09:27:54Z	880	10001	0600
-/srv/nimbus-desk/tokens/legacy/session-hmac.key	2026-10-18T04:00:13Z	1204	10001	0600
 /srv/nimbus-desk/static/index.html	2026-10-02T11:20:05Z	3184	0	0644
 /srv/nimbus-desk/static/css/desk.css	2026-10-02T11:20:05Z	48219	0	0644
 /srv/nimbus-desk/static/css/print.css	2026-10-02T11:20:05Z	2077	0	0644
