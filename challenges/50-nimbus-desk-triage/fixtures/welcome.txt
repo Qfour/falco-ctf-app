@@ -30,7 +30,9 @@
 
   /opt/ctf/missions/50-nimbus-desk-triage/fixtures/welcome.txt   ← このファイル
   /srv/ir/evidence/preservation-note.txt   保全の記録 (最初に読む)
-  /srv/ir/evidence/falco-events.jsonl      Falco のアラートの export
+  /srv/ir/evidence/falco-events.jsonl      Falco のアラートの簡易な export
+  /srv/ir/evidence/alert-procs.tsv         アラートと process の対応
+  /srv/ir/evidence/process-tree.tsv        Pod の process の系統
   /srv/ir/evidence/fs-inventory.tsv        container の file の目録
   /srv/ir/evidence/nimbus-desk.log         container の log
   /srv/ir/evidence/egress-gateway.log      外向きの通信の判定の記録
