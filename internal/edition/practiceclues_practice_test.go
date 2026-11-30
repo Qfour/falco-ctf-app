@@ -12,7 +12,7 @@ package edition_test
 //     what leads to its answer), and a slot whose practice declares clues has E_c = P_c, which
 //     holds it. The reason of each slot is derived from the input (whether the practice's slot
 //     declares clues), never read from the violation's text, and the slots that declare clues are
-//     pinned (rpDeclaring: first-shell and cred-file of 50, PR 5-1). The other four declare none
+//     pinned (rpDeclaring: the four of 50, PR 5-1 and PR 5-2). The other two declare none
 //     (dest-host and lookup-name of 51, until PR 6; the four of 50 declare clues since PR 5-2).
 //     6 refusals (rpSelfRefusals).
 //   - A synthetic event (TestPracticeClues_TheRealTreeWithItsCluesRenamedIsRefusedOnlyWithoutClues):
