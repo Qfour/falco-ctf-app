@@ -14,13 +14,13 @@ files
                        grouped by node and by rule, each group in time order. The store keeps
                        seconds only.
   alert-procs.tsv      the store's process table: for each alert id, the exec id of the process
-                       the alert fired on (not sorted).
+                       the alert fired on (not in time order: look an alert id up).
   process-tree.tsv     the runtime sensor's lineage of pod nimbus-desk: every process run in the
                        pod since it started, exited ones included, with its parent, container,
                        user and program name. No times, no arguments.
   fs-inventory.tsv     the snapshot's file table: one row per regular file of the container
                        under /etc /home /srv /tmp, by its file id (fid), with the mtime, uid
-                       and mode (not sorted). It holds no path.
+                       and mode (not in mtime order: look a fid up). It holds no path.
   snapshot-copy.log    the preservation tool's copy log: one line per file copied from the
                        snapshot, with the copy time, the pass (one per top-level directory),
                        the fid and the path. The copy times are of the preservation, not of

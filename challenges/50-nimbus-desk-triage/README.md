@@ -80,11 +80,9 @@ block は render が各行の最初の時刻で並べ替え、手がかりの行
   file と位置、囮の配り方 (別の Pod の shell と、同じ container の読み取りの割合。Q3 の囮の前と後の数、
   Q4 の囮の 3 組の数)。
 - Q1 の「最初の」の作り: 侵入者の shell の数と、窓の後の固定のアラートの時刻。
-- `process-tree.tsv` の行の順。この file は手がかりの行の file ではないので render が並べ替えない =
-  公開の template の位置を保つと、行の番号で答えの exec_id に届く (B20 が行の番号の一致を拒否する。
-  順位だけを保った移し方は人が確かめる)。`alert-procs.tsv` と `fs-inventory.tsv` の手がかりの行は、render が
-  鍵の語の順に並べ替える ((r3)、PR 4d) ので、位置は席ごとに散る。block の外の literal の行の順は
-  変えてよい (並べ替えの対象は手がかりの行の位置だけ)。
+- clue の語を literal で持つ記録 (`process-tree.tsv` など。手がかりの行の file ではないので render が
+  並べ替えない) の行の位置。公開の template の位置を保つと、行の番号で答えの exec_id に届く (B20 が行の
+  番号の一致を拒否する。順位だけを保った移し方は人が確かめる)。
 
 答えの値は、ここにも journey にも書かない。練習版の値は `edition/practice/answers.tsv`
 (`make edition-practice CID=50-nimbus-desk-triage` の生成物)、イベント版の値は platform 側の

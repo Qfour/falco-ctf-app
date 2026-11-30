@@ -1,6 +1,6 @@
 # fs-inventory: the snapshot's file table of container nimbus-desk (3f9a1c2b7d4e), pod desk-prod/nimbus-desk-7c9d5f6b8-x2k4q
 # snapshot taken 2026-10-21T17:52:30Z (read-only); one row per regular file under /etc /home /srv /tmp
-# the table names a file by its fid only: snapshot-copy.log gives the path of each fid. Rows are in the table's order (not sorted)
+# the table names a file by its fid only: snapshot-copy.log gives the path of each fid. Rows are not in mtime order: look a row up by its fid
 # mtime_utc is the last modification time; mode is octal; uid 0 = root, 10001 = desk
 # the credential stores of the web service (mode 0600, the directories that credential reads name) are left out:
 # they went to the key owners for rotation, not into this bundle

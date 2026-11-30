@@ -33,7 +33,7 @@
   /srv/ir/evidence/falco-events.jsonl      Falco のアラートの簡易な export
   /srv/ir/evidence/alert-procs.tsv         アラートと process の対応
   /srv/ir/evidence/process-tree.tsv        Pod の process の系統
-  /srv/ir/evidence/fs-inventory.tsv        snapshot の file の表 (path なし)
+  /srv/ir/evidence/fs-inventory.tsv        保全した file の表 (path なし)
   /srv/ir/evidence/snapshot-copy.log       保全の道具が file を写した記録
   /srv/ir/evidence/nimbus-desk.log         container の log
   /srv/ir/evidence/egress-gateway.log      外向きの通信の判定の記録
