@@ -2,7 +2,7 @@ package edition_test
 
 // The solution chains of the two questions of 51-nimbus-desk-egress (see solutionchain_practice_test.go
 // for the rules of this family and its helpers): the README's "想定解" walked over the practice
-// edition's committed evidence, and the value it ends on compared with answers.tsv.
+// edition's committed evidence, and the value it ends on judged by the scoreboard's judge (edition.Judge over answers.tsv).
 //
 //   - dest-host: the egress gateway's deny lines of the nimbus-desk Pod -> the address (the dst
 //     before its port) -> dns-answers.tsv, the query ids that returned it -> cluster-dns.log, the

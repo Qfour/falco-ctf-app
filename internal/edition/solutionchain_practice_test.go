@@ -3,7 +3,8 @@ package edition_test
 // The solution chains of the investigate challenges of the real tree (A7-x review's adopted
 // finding): the README's "想定解" of 50-nimbus-desk-triage (four questions) and
 // 51-nimbus-desk-egress (two, in solutionchain_egress_practice_test.go) walked in Go, over the
-// practice edition's committed evidence, and compared with the practice edition's answers.tsv.
+// practice edition's committed evidence, and judged by the scoreboard's own path over the practice
+// edition's answers.tsv (edition.Parse, edition.NewJudge, Judge.Match of seat *).
 //
 // What the machine rules see is the form and the uniqueness of the rows (B17, B19, E2); that the
 // stages of the README (record A, then record B, then the row of the answer) lead to the answer
@@ -12,8 +13,9 @@ package edition_test
 //   - (a) the count each stage has in the README (a count is a number of the README, a constant of
 //     the test: never a value of an answer),
 //   - (b) the last stage is exactly one row,
-//   - (c) the value taken from that row is the question's value in answers.tsv (the format's
-//     normaliser, answerformat.Normalize, on the derived value).
+//   - (c) the value taken from that row is judged correct by the scoreboard's judge: the value goes
+//     through the question's format normaliser (answerformat.Normalize), and Judge.Match of seat *
+//     says ok and known. The judge holds the answers as MACs: the test has no plaintext to compare.
 //
 // The test source holds no answer value and no clue word: the practice files are read and the
 // chain is walked, so the expectation is the file. The failure messages name a stage and a count,
@@ -21,9 +23,11 @@ package edition_test
 //
 // Every walk is a function of a map (file name to bytes), so the mutation tests give the same
 // function a copy of the evidence that is broken IN MEMORY (the tree on disk is never written) and
-// assert that the chain gives another count at the broken stage. A record that cannot be read (a
-// line of the wrong shape, a missing file, a field that is not a time) fails the walk; a line is
-// never skipped silently.
+// assert that the chain gives another count at the broken stage. A mutation either leaves the chain
+// with no value (the last stage is not exactly one row: asserted as an empty value) or with another
+// value, which the judge must refuse (scNotCorrect). A record that cannot be read (a line of the
+// wrong shape, a bare word the log does not have, a blank line inside a JSON file, a missing file,
+// a field that is not a time) fails the walk; a line is never skipped silently.
 
 import (
 	"bytes"
@@ -65,12 +69,15 @@ const (
 
 // ---- reading the practice edition ----
 
-// scPractice is the committed practice edition of an investigate challenge: its evidence by file
-// name, the answers of seat * by question id, and its questions.
+// scPractice is the committed practice edition of an investigate challenge: its id, its evidence
+// by file name, its questions, and the Judge that the scoreboard's own path makes of its answers.tsv
+// (edition.Parse, then edition.NewJudge). The judge holds the answers as MACs, so the test has no
+// plaintext answer to compare: it asks the judge what the scoreboard would say of a value.
 type scPractice struct {
-	files   map[string][]byte
-	answers map[string]string
-	qs      map[string]catalog.Question
+	cid   string
+	files map[string][]byte
+	qs    map[string]catalog.Question
+	judge *edition.Judge
 }
 
 func scLoad(t *testing.T, cid string) scPractice {
@@ -87,61 +94,69 @@ func scLoad(t *testing.T, cid string) scPractice {
 	if err != nil {
 		t.Fatalf("%s: the committed practice/ cannot be read: %v", cid, err)
 	}
-	p := scPractice{files: map[string][]byte{}, qs: map[string]catalog.Question{}}
+	table, err := edition.Parse(pf.Answers)
+	if err != nil {
+		t.Fatalf("%s: answers.tsv: %v", cid, err)
+	}
+	judge, err := edition.NewJudge(table)
+	if err != nil {
+		t.Fatalf("%s: NewJudge(answers.tsv): %v", cid, err)
+	}
+	p := scPractice{cid: cid, files: map[string][]byte{}, qs: map[string]catalog.Question{}, judge: judge}
 	for _, f := range pf.Evidence {
 		p.files[f.Name] = f.Data
 	}
 	for _, q := range ch.Investigate.Questions {
 		p.qs[q.ID] = q
 	}
-	p.answers, err = scAnswers(pf.Answers, cid)
-	if err != nil {
-		t.Fatalf("%s: %v", cid, err)
-	}
 	return p
 }
 
-// scAnswers reads answers.tsv: rows of seat, challenge, question and value; only seat * of cid.
-func scAnswers(data []byte, cid string) (map[string]string, error) {
-	const name = "answers.tsv"
-	rows, err := scTable(map[string][]byte{name: data}, name, 4)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, r := range rows {
-		if r[0] != edition.AnySeat || r[1] != cid {
-			return nil, fmt.Errorf("%s: a row that is not seat %s of %s", name, edition.AnySeat, cid)
-		}
-		if _, dup := out[r[2]]; dup {
-			return nil, fmt.Errorf("%s: a question has two rows", name)
-		}
-		out[r[2]] = r[3]
-	}
-	return out, nil
-}
-
-// scAnswerIs asserts (c): got, the value the chain ended on, is the question's value of answers.tsv
-// once the question's format normalises it. An empty got is a chain that did not end on one row.
-func scAnswerIs(t *testing.T, p scPractice, qid, got string) {
+// scJudge is what the scoreboard's judge says of a value the chain ended on for question qid: the
+// value goes through the question's format normaliser (answerformat.Normalize), then Judge.Match of
+// seat * (the practice edition's seat). known is false when the table has no row of the question.
+func scJudge(t *testing.T, p scPractice, qid, got string) (ok, known bool) {
 	t.Helper()
-	q, ok := p.qs[qid]
-	if !ok {
+	q, found := p.qs[qid]
+	if !found {
 		t.Fatalf("%s: the catalog has no such question", qid)
-	}
-	want, ok := p.answers[qid]
-	if !ok {
-		t.Fatalf("%s: answers.tsv has no row of the question", qid)
-	}
-	if got == "" {
-		t.Fatalf("%s: the chain does not end on exactly one row", qid)
 	}
 	n, err := answerformat.Normalize(q.Format, q.Params, got)
 	if err != nil {
 		t.Fatalf("%s: the value the chain ends on does not fit the question's format %s: %v", qid, q.Format, err)
 	}
-	if n != want {
-		t.Fatalf("%s: the value the chain ends on is not the value of answers.tsv", qid)
+	return p.judge.Match(edition.AnySeat, p.cid, qid, n)
+}
+
+// scAnswerIs asserts (c): the value the chain ended on is judged correct (ok and known) by the
+// scoreboard's judge. An empty got is a chain that did not end on exactly one row.
+func scAnswerIs(t *testing.T, p scPractice, qid, got string) {
+	t.Helper()
+	if got == "" {
+		t.Fatalf("%s: the chain does not end on exactly one row", qid)
+	}
+	ok, known := scJudge(t, p, qid, got)
+	if !known {
+		t.Fatalf("%s: the judge has no row of the question", qid)
+	}
+	if !ok {
+		t.Fatalf("%s: the judge says the value the chain ends on is incorrect", qid)
+	}
+}
+
+// scNotCorrect asserts the mutation side of (c): a value that a broken chain still ends on is
+// judged incorrect by the judge (known, so the judge does not fail for another reason).
+func scNotCorrect(t *testing.T, p scPractice, qid, got string) {
+	t.Helper()
+	if got == "" {
+		t.Fatalf("%s: the broken chain ends on no value, so there is nothing for the judge to refuse", qid)
+	}
+	ok, known := scJudge(t, p, qid, got)
+	if !known {
+		t.Fatalf("%s: the judge has no row of the question", qid)
+	}
+	if ok {
+		t.Fatalf("%s: the judge says a value of the broken chain is correct", qid)
 	}
 }
 
@@ -192,7 +207,10 @@ type scLine struct {
 	KV   map[string]string
 }
 
-func scLog(files map[string][]byte, name string) ([]scLine, error) {
+// scLog reads a log of lines of an RFC 3339 time and then key=value words. A log that has a bare
+// word (a verb) names the ones it has in words, and every line has one of them; a log that names
+// none has no bare word. Any other line fails the read.
+func scLog(files map[string][]byte, name string, words ...string) ([]scLine, error) {
 	data, err := scFile(files, name)
 	if err != nil {
 		return nil, err
@@ -226,22 +244,27 @@ func scLog(files map[string][]byte, name string) ([]scLine, error) {
 				l.KV[k] = v
 			}
 		}
+		if (len(words) == 0 && l.Word != "") || (len(words) > 0 && !slices.Contains(words, l.Word)) {
+			return nil, fmt.Errorf("%s:%d: a line without one of the log's bare words (or with a bare word in a log that has none)", name, i+1)
+		}
 		out = append(out, l)
 	}
 	return out, nil
 }
 
-// scJSONL reads a file of one JSON object a line.
+// scJSONL reads a file of one JSON object a line: every line is an object, and only the empty
+// element after the last newline is not a line (a blank line between two lines fails the read).
 func scJSONL[T any](files map[string][]byte, name string) ([]T, error) {
 	data, err := scFile(files, name)
 	if err != nil {
 		return nil, err
 	}
+	lines := strings.Split(string(data), "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
 	var out []T
-	for i, line := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
+	for i, line := range lines {
 		var v T
 		if err := json.Unmarshal([]byte(line), &v); err != nil {
 			return nil, fmt.Errorf("%s:%d: not a JSON object of the expected shape: %w", name, i+1, err)
@@ -285,7 +308,7 @@ type scCopy struct {
 
 // scCopies is the copy lines by fid (the start and done lines are not copies).
 func scCopies(files map[string][]byte) (map[string][]scCopy, error) {
-	lines, err := scLog(files, scCopiesFile)
+	lines, err := scLog(files, scCopiesFile, "start", "copy", "done")
 	if err != nil {
 		return nil, err
 	}
@@ -704,6 +727,7 @@ func TestSolutionChain_Triage_FirstShellBroken(t *testing.T) {
 		if got.FirstTime == c.FirstTime {
 			t.Fatalf("Q1: the earliest time did not move off the shell that left the web service")
 		}
+		scNotCorrect(t, p, "first-shell", got.FirstTime)
 	})
 	t.Run("a second alert of the first shell at the same earliest time", func(t *testing.T) {
 		got := scBreakTriage(t, p, func(f map[string][]byte) {
