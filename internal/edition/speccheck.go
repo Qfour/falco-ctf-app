@@ -26,10 +26,14 @@ const (
 
 // VocabSpace is the answer space of a vocabulary of a path or name question (D3 (a)): the
 // product, over the lists, of the number of DISTINCT words after the format's
-// normalisation (a name has one list). A parsed vocabulary has normalised words and no
-// repeat, so this is the product of the lists' lengths; counting after normalisation keeps
-// it exact for one built by hand. A path word is one element and the joining `/` is not a
-// choice, so distinct choices make distinct paths. It is a big.Int: sixteen lists of a
+// normalisation. A parsed vocabulary has normalised words and no repeat, so this is the
+// product of the lists' lengths; counting after normalisation keeps it exact for one built by
+// hand. A path word is one element and the joining `/` is not a choice, so distinct choices
+// make distinct paths. A name's words are joined as written (amendment 35), so distinct
+// choices make distinct names only when no word of a list but the last is the start of
+// another word of its list (prefixWord): a name vocabulary that breaks it, or whose longest
+// name does not fit the format (checkLongestName), has no space (an error), so the product
+// is never more than the names the renderer can draw. It is a big.Int: sixteen lists of a
 // thousand words do not fit 64 bits. A format with no vocabulary, no list, or a word the
 // format refuses has no space (an error). A list of one word is a factor of 1.
 func VocabSpace(format string, vocab [][]string) (*big.Int, error) {
@@ -37,16 +41,30 @@ func VocabSpace(format string, vocab [][]string) (*big.Int, error) {
 		return nil, errors.New("there is no vocabulary to size")
 	}
 	n := big.NewInt(1)
-	for _, words := range vocab {
+	distinct := make([][]string, len(vocab))
+	for li, words := range vocab {
 		seen := make(map[string]struct{}, len(words))
 		for _, w := range words {
 			v, err := normalizeWord(format, w)
 			if err != nil {
 				return nil, err
 			}
+			if _, dup := seen[v]; !dup {
+				distinct[li] = append(distinct[li], v)
+			}
 			seen[v] = struct{}{}
 		}
 		n.Mul(n, big.NewInt(int64(len(seen))))
+	}
+	if format == answerformat.Name {
+		for _, words := range distinct[:len(distinct)-1] {
+			if prefixWord(words) >= 0 {
+				return nil, errors.New("a word of a name list that is not the last is the start of another word of its list: two choices could join to one name")
+			}
+		}
+		if err := checkLongestName(distinct); err != nil {
+			return nil, err
+		}
 	}
 	return n, nil
 }
@@ -63,7 +81,7 @@ func VocabSpace(format string, vocab [][]string) (*big.Int, error) {
 //     satisfying answerformat.Canonical. A decoy inherits format, params, vocabulary and
 //     window from its answer slot, so their sameness holds by construction. The answer
 //     slot's vocabulary and window suit its question's format: a path or name question has
-//     a vocabulary (a name's is one list, of words in the name format) and no window, a
+//     a vocabulary (a name's is held by checkNameVocab, amendment 35) and no window, a
 //     timestamp question has a window and no vocabulary, a hexid question has neither.
 //     (E1 held the words to a path element only, for want of the format.) A filler has more
 //     than one value (checkFillerSpace, amendment 28 (c)).
@@ -196,15 +214,8 @@ func checkAnswerShape(sl *Slot, q catalog.Question, at string, add func(rule, ms
 			mismatch(".window", "window is a timestamp question's", nil)
 		}
 		if q.Format == answerformat.Name && hasVocab {
-			if len(sl.Vocab) != 1 {
-				mismatch(".vocab", "a name vocabulary is exactly one list of words", nil)
-			} else if wi, err := checkWords(answerformat.Name, sl.Vocab[0]); err != nil {
-				where := ".vocab[0]"
-				if wi >= 0 {
-					where += fmt.Sprintf("[%d]", wi)
-				}
-				mismatch(where, "a vocabulary list or word is refused", err)
-			}
+			// E1 held the number of lists (validateVocab), for every format.
+			checkNameVocab(sl.Vocab, mismatch)
 		}
 	case q.Format == answerformat.Timestamp:
 		if hasVocab {

@@ -161,7 +161,7 @@
 | format | 受け付ける形 (正規化の後) | 正規化 (format が決める。設問ごとの指定は無し) | 席ごとに変えられるか | 答えの空間 (code が計算する。作者は宣言しない) |
 |---|---|---|---|---|
 | `path` | 絶対 path。要素は `[A-Za-z0-9._-]+`、全長 ≤ 255 | 前後の ASCII 空白を除く。連続する `/` を 1 つにする。末尾の `/` を除く (root を除く)。大小文字は区別する | 可 | renderer の語彙の積 (D12) |
-| `name` | `[A-Za-z0-9._-]{1,64}` | 前後の空白を除く。大小文字は区別する | 可 | 語彙の大きさ |
+| `name` | `[A-Za-z0-9._-]{1,64}` | 前後の空白を除く。大小文字は区別する | 可 | renderer の語彙の積 (D12。追補 35 = 位置ごとの語を、書いたとおりに連結する。list が 1 つなら語の数) |
 | `hexid` | `[0-9a-f]{L}` (`params.length` は 12〜64) | 前後の空白を除く。小文字化する | 可 | 16^L |
 | `timestamp` | RFC 3339 の UTC、秒の精度 | 空白を除く。`+00:00` を `Z` にする。秒未満は拒否する | 可 | `params.windowSeconds` |
 | `technique` | `T\d{4}(\.\d{3})?` (ATT&CK v19 の表にある ID) | 前後の空白を除く。大文字化する | 不可 | v19 の表の件数。**表は repo に無い**ので、表を入れる段階 A1c (D19) までは catalog が空間を計算できず、`technique` の設問を load で拒否する |
@@ -339,7 +339,7 @@
   - top-level の key は `version` (必須、`1`)・`time`・`fixed`・`slots` だけで、どの深さでも未知の key と型の誤りを拒否する (strict)。
   - slot は 1〜`MaxSlots` (512) 個。slot 名は `IDPattern` で、answer の slot は 27 文字以内。暗黙の decoy 名 `<name>-d<i>` を含めて一意。
   - `role` は `answer` か `filler`。answer は `question` と `decoys` を持ち、`format` を持たない。filler は `format` を持ち、`question` と `decoys` を持たない。
-  - vocab は path と name の slot だけが持つ。name は list が 1 つ。path は位置ごとの list で、1〜`MaxVocabPositions` (16) 位置。各 list は 1〜`MaxVocabWords` (1024) 語で、語は format の正規形 (path では要素 1 つ)。位置の中に同じ語は 2 回出ない。最長の組が path の上限 (255 byte) に収まる。
+  - vocab は path と name の slot だけが持つ。どちらも位置ごとの list で、1〜`MaxVocabPositions` (16) 位置。各 list は 1〜`MaxVocabWords` (1024) 語で、語は format の正規形 (path では要素 1 つ)。位置の中に同じ語は 2 回出ない。最長の組が format の上限 (path は 255 byte、name は 64 byte) に収まる。path の値は位置の語を `/` でつなぐ。name の値は位置の語を、間に何も入れずに書いたとおりに連結する (追補 35。区切り `-`・`.` は語の側に書く。例: `[[web-, db-], [01.corp.example, 02.corp.example]]`)。name では、最後でない list の語は、同じ list の別の語の先頭であってはならない (`a-` と `a-b-` を同じ list に置かない)。これで位置の語の組が違えば値が違い、空間 (位置ごとの語の数の積) は相異なる値の数に等しい。最後の list はこの制約を持たない。list が 1 つの name は追補 35 の前と同じ (値は語の 1 つ、乱数の消費も同じ)。answer の slot の語は E1 では path の要素として見て、name の制約は E2 で設問の format を得てから見る。
   - hexid の filler は `length`、timestamp の slot は `window: {from, to}` (0 ≤ from < to) を持つ。timestamp の slot があれば `time.base` が要る。`time.base` + `to` − 1 秒は `9999-12-31T23:59:59Z` 以下 (answerformat の timestamp が表せる最後の時刻。renderer の `lastTimestamp` はこの 1 つの定義を使う)。
   - message に語彙の値を出さない (slot 名・位置の番号・語の番号・行番号だけ)。
 - E2: 課題との対応 (`<cid>` の集合と設問)。次をすべて満たさなければ拒否する。
@@ -349,7 +349,7 @@
   - answer の timestamp の窓の幅 (to − from) は、設問の `params.windowSeconds` と一致する。
   - `fixed` の key の集合は、席ごとでない設問の集合と一致し、値は `answerformat.Canonical` を満たす。
   - decoy は answer の slot から format・params・vocab・window を継ぐので、同一性は E2 の構成で成り立つ。
-  - answer の slot の vocab と window の有無は、設問の format に合う (path / name は vocab を持ち window を持たない、timestamp は window を持ち vocab を持たない、hexid はどちらも持たない)。name は list が 1 つ。語は設問の format の正規形。E1 は、answer の slot の語を path の要素の文法でだけ見る (format を知らないため)。
+  - answer の slot の vocab と window の有無は、設問の format に合う (path / name は vocab を持ち window を持たない、timestamp は window を持ち vocab を持たない、hexid はどちらも持たない)。name の語彙は E1 の name の制約 (追補 35: 最後でない list の語が同じ list の別の語の先頭でない、連結した最長の値が 64 byte 以内) を満たす。語は設問の format の正規形。E1 は、answer の slot の語を path の要素の文法でだけ見る (format を知らないため)。
 **render について (renderer。追補 10)**:
 - E3: render の fail。次のどれかで拒否する (wip の `RND` を改名)。1 つ目 (印) のうち lexer の失敗 (印の文法の誤り・token として独立していない印) は、validator も `--edition-root` の template に同じ lexer で当て、同じ規則名 E3 で拒否する (exit 1。`checkevent.go` の `RuleTemplateMark` と render の `RuleSpecRender` の値の一致を test が固定する。追補 13)。ほかの項は render だけで、validator の側の対応は B8 (a2) (S ≥ 2N) と B10 (前回との連続)。
   - 印が未宣言、宣言した slot か暗黙の decoy の印が無い、render の後に印が残る。answer と decoy の印が token として独立していない (前後が token の文字 `[A-Za-z0-9._:/-]`)。
@@ -520,7 +520,7 @@ security の要件 3 は「起動拒否」と書いている。束の項目は�
             role: answer               # answer | filler
             question: <qid>            # answer だけ。format と params は設問から引く
             decoys: <n>                # answer だけ。n ≥ K。<name>-d1…dn を作り、format・params・vocab・window を継ぐ
-            vocab: [[語, …], …]        # path / name だけ。name は list 1 つ、path は要素の位置ごと (固定の要素は語 1 つの位置)
+            vocab: [[語, …], …]        # path / name だけ。どちらも位置ごとの list。path は要素の位置ごと (固定の要素は語 1 つの位置)、name は書いたとおりに連結 (追補 35)
             window: {from: <秒>, to: <秒>}  # timestamp だけ。base からの半開区間。値は席ごとにこの中から一様に選ぶ
           - name: <…>
             role: filler
@@ -1203,7 +1203,7 @@ D9・D11・D12・D16 の「A4e に送る」は、すべてここに集める。�
   - answer の slot に `format` がある。filler に `question` がある。
   - path に 17 位置。1 つの位置に 1025 語、または同じ語が 2 回。
   - 正規形でない語 (`/` を含む path の語、大文字の hexid)。
-  - name の vocab が 2 list。
+  - name の vocab が 17 list。最後でない list の語が同じ list の別の語の先頭 (`[a-, a-b-]` と `[c, b-c]`。追補 35 の前は「name の vocab が 2 list」を赤にしていた)。連結した最長の値が 65 byte。2 list の name (host 名の形と DNS の名前の形) と 64 byte の値は緑。
   - hexid / timestamp の slot に vocab がある。
   - timestamp の slot があるのに `time.base` が無い。
   - `from` ≥ `to`。`time.base` + `to` − 1 秒が `9999-12-31T23:59:59Z` を超える。
@@ -1265,6 +1265,8 @@ D9・D11・D12・D16 の「A4e に送る」は、すべてここに集める。�
 - review-5x (app#678 の追補 23 の review の指摘) と software-engineer (A4f の PR、2026-11-20)
   - 「ちょうど 1 series」は、組み立てのたびに Reset してから 1 本を set して担保する (set-once と test の registry の分割は採らない)。run id は `WithEditionRunID` の Option で、`edition loaded` の record と同じ変数から渡す。Judge が無いか run id の形が違う配線は `none` (fail-closed)。3 つの起動の検証は `cmd/scoreboard` の boot の test → A4f の行の (a)〜(c)、V105。
   - ADR-0040 の拡張の規範を Status の行の注記から別の bullet に移し、正は ADR-0040 の側 (この ADR は Proposed の使い手)、効き始めは A4f の PR の merge と書いた。D1・D4 に pointer。D9 の代理の条件 (1) に状態 (済み) を足した。
+- 2026-11-30 の決定 (追補 35)
+  - CTO 代行 (CoS)、実装 = software-engineer: name の語彙に位置の連結を許す (D2 の name の行、D10 の E1 の vocab の項、V61)。理由 = 60 席の空間。CEO の決定 (2026-11-26) で設計の席は 60、囮 K = 20 なので、block の組の答えの空間は S ≥ 2 × 60 × 21 = 2520 が要る。list が 1 つの name は `MaxVocabWords` (1024) までで 24 席にしか足りず、課題 51 (宛先の host 名・DNS の名前) の書き直しが止まっていた。比べた案 = `MaxVocabWords` を 4096 に上げる (作者が 2520 語以上の list を書くことになるので採らない)。連結の形の決め方 (software-engineer): 区切りを宣言の key で選ぶ案 (`-` か `.`) は、slot の宣言に key が 1 つ増え、decoy の継承・B19 の宣言の比較 (`sameDeclaration`・`valueSpace`)・renderer の全部に通す必要があるので採らず、区切りを語の側に書く (renderer は何も挟まない) とした。値が相異なることは「最後でない list の語は、同じ list の別の語の先頭でない」(接頭辞の無い list) で保証する (値の先頭から、最初の list の語がちょうど 1 つに決まり、順に決まる)。区切りを語の中に許さない案は、host 名の `web-01` のような語を書けなくするので採らなかった。`VocabSpace` も同じ制約と長さを見て、満たさない語彙には空間を返さない (手で作った語彙でも、積が値の数を超えない)。位置の数の上限は path と同じ 16 (値の 64 byte が実際の上限になる)。list が 1 つの name は、制約も値も乱数の消費も変わらないので、既存の版の出力 (golden、課題 50・51 の練習版) は変わらない。値は今までどおり name の文字列なので、答え表を読む側 (scoreboard と platform の gate) は変わらない。→ D2・D10 の E1・V61。 D12 の edition.yaml の schema の注も同じ形に直した。クロスリポ契約 (platform は、この形式で event の版を書く) について: 追加的な拡張で、platform の code は変わらず、古い pin の app は複数の list の name を E1 で拒否する (fail-closed) ので、両リポ同時の PR は要らない (architect の判定 = yes、review-5x の R4、2026-12-01)。複数の list の name を使う event の版は、この変更を含む APP_PIN に上げてから書く。
 - 2026-11-30 の決定 (追補 34)
   - CTO 代行 (CoS)、助言 = architect。根拠は #708 の内容の R1 (時刻の clue の分布の近道が続けて見つかった)、review-5x の R4#2、#709 の LOW 3 点。clue の列には順序・大小を持たない識別子を置き、E2 の (e8) で時刻・数・連番の列を拒否する。時刻を埋めた id と順位の外れ値は、D12 の表で R1 が見る。比べた案は 2 つ。(X) README だけに留める案は、次の課題で繰り返すので採らない。(Y) clue を renderer が引く案は、B18・B19 の前提 (clue は literal で、宣言が公開) が崩れるので採らない。B20 は、名前の無い file を練習版の全部の file と比べる。偶然の一致は fail-closed として受け入れる。順位だけを保った挿入は R1 に残す。→ D10 の E2 (e8)・B20、D12、D19、V112・V115、Signpost 17・18。security-engineer の判断は PR 4f の R1 で記録する。
   - address の列の扱いは、課題 51 の計画 (2026-11-30) から。CoS の仮の決定、R1 で判断。

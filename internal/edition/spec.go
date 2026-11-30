@@ -28,9 +28,15 @@ package edition
 // in the order of their times (A7-x PR 2). Both are declared and checked here and in
 // specblocks.go only: the renderer does not read them yet, and B17 and B19 are later stages.
 //
-// vocab is a list of lists of words. A name has exactly one list: its value is one of the
-// words. A path has one list per path element: its value is one word of each list, joined
-// by `/`. A word is written in the normalised form of its format (answerformat.Normalize
+// vocab is a list of lists of words, one list per position. A path's value is one word of
+// each list, joined by `/`. A name's value is one word of each list, joined as written
+// (amendment 35): nothing is put between two words, so a separator (`-`, `.`) is written in
+// the words, as in [[web-, db-], [01.corp.example, 02.corp.example]]. So that two choices
+// never join to one name (`a-` + `b-c` and `a-b-` + `c`), no word of a name list but the last
+// is the start of another word of its list (prefixWord): then the first word of a value is
+// the one word of the first list that the value starts with, and so on, so the names are as
+// many as the product of the lists' lengths. A name of one list is one of its words, as before
+// amendment 35. A word is written in the normalised form of its format (answerformat.Normalize
 // leaves it unchanged); a path word is one element, so it never holds a `/`.
 //
 // The decoys are not written: an answer slot's `decoys: <n>` makes n implicit slots
@@ -206,9 +212,10 @@ func decoyName(name string, j int) string { return fmt.Sprintf("%s-d%d", name, j
 //     slot's (a filler of that format must have it) with 0 <= from < to; a slot that has a
 //     window needs `time.base`, and `time.base` is an RFC 3339 UTC time at second
 //     precision;
-//   - a vocab is 1..MaxVocabPositions lists (a name filler: exactly one) of 1..MaxVocabWords
-//     words, every word in the normalised form of the format (an answer slot's: of a path
-//     element), no word twice in a list, and the longest path it can make fits;
+//   - a vocab is 1..MaxVocabPositions lists of 1..MaxVocabWords words, every word in the
+//     normalised form of the format (an answer slot's: of a path element), no word twice in a
+//     list, and the longest value it can make fits (a path; for a name filler, a name, and no
+//     word of a list but the last is the start of another word of its list: checkNameVocab);
 //   - `clues` is an answer slot's: at most MaxClues words, each of 1..MaxClueBytes bytes that
 //     are all token bytes (B7's TOKEN, so no space and no control character), none twice;
 //   - `blocks` has at most MaxBlocks entries, each a file name of B2's grammar and lines
@@ -619,16 +626,26 @@ func validateWindow(s *Slot, bad func(where, msg string, err error)) {
 }
 
 func validateVocab(s *Slot, format string, bad func(where, msg string, err error)) {
-	switch n := len(s.Vocab); {
-	case format == answerformat.Name && n != 1:
-		bad(".vocab", "a name vocabulary is exactly one list of words", nil)
-		return
-	case n > MaxVocabPositions:
+	if len(s.Vocab) > MaxVocabPositions {
 		bad(".vocab", fmt.Sprintf("a vocabulary has at most %d lists", MaxVocabPositions), nil)
 		return
 	}
+	if format == answerformat.Name {
+		checkNameVocab(s.Vocab, bad)
+		return
+	}
+	if checkLists(s.Vocab, format, bad) && format == answerformat.Path {
+		if err := checkLongestPath(s.Vocab); err != nil {
+			bad(".vocab", "the longest path of the vocabulary does not fit the path format", err)
+		}
+	}
+}
+
+// checkLists holds every list of vocab to checkWords of the format and reports whether all of
+// them held. A violation names the list and the word by their numbers.
+func checkLists(vocab [][]string, format string, bad func(where, msg string, err error)) bool {
 	ok := true
-	for pi, words := range s.Vocab {
+	for pi, words := range vocab {
 		if wi, err := checkWords(format, words); err != nil {
 			where := fmt.Sprintf(".vocab[%d]", pi)
 			if wi >= 0 {
@@ -638,11 +655,64 @@ func validateVocab(s *Slot, format string, bad func(where, msg string, err error
 			ok = false
 		}
 	}
-	if ok && format == answerformat.Path {
-		if err := checkLongestPath(s.Vocab); err != nil {
-			bad(".vocab", "the longest path of the vocabulary does not fit the path format", err)
+	return ok
+}
+
+// checkNameVocab holds a name vocabulary of 1..MaxVocabPositions lists (ADR-0056 amendment
+// 35; the number of lists is the caller's): every word is a name in normalised form, none
+// twice in its list (checkLists); no word of a list but the last is the start of another word
+// of its list (prefixWord), so that two choices never join to one name and the space
+// (VocabSpace, the product of the lists' lengths) is the number of names; and the longest name
+// the lists can make fits the name format (checkLongestName). E1 holds a name filler to it, E2
+// the answer slot of a name question. A vocabulary of one list meets the last two by itself.
+func checkNameVocab(vocab [][]string, bad func(where, msg string, err error)) {
+	if len(vocab) == 0 || !checkLists(vocab, answerformat.Name, bad) {
+		return
+	}
+	for pi, words := range vocab[:len(vocab)-1] {
+		if wi := prefixWord(words); wi >= 0 {
+			bad(fmt.Sprintf(".vocab[%d][%d]", pi, wi), "a word of a name list that is not the last is the start of another word of its list, so two choices could join to one name (end every word of the list with its separator)", nil)
 		}
 	}
+	if err := checkLongestName(vocab); err != nil {
+		bad(".vocab", "the longest name of the vocabulary does not fit the name format", err)
+	}
+}
+
+// prefixWord is the index of a word of words that is the start of another word of words (a
+// proper prefix: words are distinct), or -1 when there is none. In byte order the words that
+// start with a word w come right after w, so comparing each word with the next one in that
+// order finds a pair if there is one.
+func prefixWord(words []string) int {
+	order := make([]int, len(words))
+	for i := range order {
+		order[i] = i
+	}
+	sort.Slice(order, func(a, b int) bool { return words[order[a]] < words[order[b]] })
+	for k := 0; k+1 < len(order); k++ {
+		if strings.HasPrefix(words[order[k+1]], words[order[k]]) {
+			return order[k]
+		}
+	}
+	return -1
+}
+
+// checkLongestName joins the longest word of each list and has the name format normalise it.
+// Every word is a name, so every other value is of the same bytes and no longer: if this one
+// fits, they all do.
+func checkLongestName(vocab [][]string) error {
+	var b strings.Builder
+	for _, words := range vocab {
+		longest := ""
+		for _, w := range words {
+			if len(w) > len(longest) {
+				longest = w
+			}
+		}
+		b.WriteString(longest)
+	}
+	_, err := answerformat.Normalize(answerformat.Name, answerformat.Params{}, b.String())
+	return err
 }
 
 // checkWords holds one list of words to the grammar of the format, in normalised form,
