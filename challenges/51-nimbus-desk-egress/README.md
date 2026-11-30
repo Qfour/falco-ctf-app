@@ -108,7 +108,7 @@ jq -r '[.time, .rule, .output_fields["fd.name"]] | @tsv' falco-alerts.jsonl
   答えの address が在るほかの記録は gateway の拒否の 3 行だけ。
 - Q6: 囮 20 は、同じ Pod の web service が同じ 84 秒の間に引いた社内の endpoint の名前 (`*.int.example`)。
   21 個の address は全部 `pod-flows.log` に接続の行を持つ (答えは API server への接続の 1 行、囮は 1〜3 行)。
-  答えの address が在るほかの記録は、`falco-alerts.jsonl` の Discovery の段のアラートだけ。アラートは
+  答えの address が在るほかの記録は、`falco-alerts.jsonl` の Discovery の段のアラートと、上の `pod-flows.log` の接続の 1 行だけ。アラートは
   3 件で、address を持つのはそのアラートだけ (段の決定は軽い。brief の見立て)。
 - アラートは `tags` を持たない (50 の export も同じで、全部の行から外した。tags を出力に含めない設定の形)。
   default の rule の tags には Tactic の名前が入るので、残すと「Tactic から段を決める」が grep 1 回で
