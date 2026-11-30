@@ -32,5 +32,7 @@ nimbus-desk が侵入された夜の「保全された通信の記録」を調�
   /srv/ir/evidence-b/preservation-note.txt   保全の記録 (最初に読む)
   /srv/ir/evidence-b/egress-gateway.log      外向きの接続の判定の記録
   /srv/ir/evidence-b/cluster-dns.log         cluster の DNS への問い合わせ
+  /srv/ir/evidence-b/dns-answers.tsv         DNS の応答 (問い合わせごとの address)
   /srv/ir/evidence-b/egress-proxy.log        egress proxy の記録
+  /srv/ir/evidence-b/pod-flows.log           Pod から社内への接続の記録
   /srv/ir/evidence-b/falco-alerts.jsonl      ticket に添付された Falco のアラート

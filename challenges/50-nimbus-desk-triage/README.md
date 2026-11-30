@@ -186,13 +186,16 @@ grep 'fid=<fid> ' snapshot-copy.log
   消える見込み。数は `make test` の実 tree の test が確かめる)。51 の 3 件の時刻 (17:14:07・17:15:32・
   17:18:44) は、この export の固定の行に残る (B15)。
 - B15: 51 の template の literal の時刻は、すべてこの template の literal の時刻のどれかと同じ文字列。
+- 51 の filler の窓 (A7-x の PR 6 で 2 段の型に書き直した後) は、この課題の slot の窓 (Q1 の答えの窓と
+  `q1w-*`、`q2t-*`・`q3t-*`・`q4t-*`) と重ならない。51 の保全の記録の container の説明は、この課題の
+  説明 (desk-init が desk-keycheck を起こす、desk-keyrotate は設定の file の secret を回す) と同じ事実を、
+  別の文で書いている。
 
 ### 残課題
 
-- 51 の書き直し (PR 6) で、51 の保全の記録の説明 (資格情報の file の age を確かめる container の役割) を、
-  この課題の説明 (desk-keycheck の役割) に揃える。
-- `snapshot-copy.log` と `file-writes.tsv` が、51 の file と B14 の shingle (θ = 0.5) に当たらないことは、
-  `make test` の実 tree の test で確かめる (`file-writes.tsv` は hex の 2 列の行だけ)。
+- `snapshot-copy.log` と `file-writes.tsv` が、51 の file (PR 6 で足した `dns-answers.tsv`・`pod-flows.log`
+  を含む) と B14 の shingle (θ = 0.5) に当たらないことは、`make test` の実 tree の test で確かめる
+  (`file-writes.tsv` は hex の 2 列の行だけ)。
 
 ## 囮とノイズ (設計)
 
@@ -242,6 +245,9 @@ grep 'fid=<fid> ' snapshot-copy.log
 | `process-tree.tsv` の中の書き手の行の位置 | — | — | 21 (答えの書き手の行は親や兄弟の行の隣に無い。event の版は B20 で行を移す) | 21 |
 | process の名前だけ (Q1 = sh、Q2 = cat。系統を辿って) | 3 (Pod の中の sh は侵入者のものだけ) → 最も早いもの | 2 → conf でない方 | — | — |
 | fid の結合だけ (書き込みの記録 → 写しの記録。Q3・Q4) | — | — | 21 (同じ形の手がかりの行と block の行の組) | 21 |
+| (v2) ほかの記録で一部を除いた後の clue の列 (exec_id が `process-tree.tsv` に在るものだけ) | **1** (囮 20 の exec_id は別の Pod の shell で、`process-tree.tsv` に無い = 系統の突き合わせ) | 21 (21 個とも在る。値は順序も大小も持たない) | 21 | 21 |
+| (v6) 答えの語だけが意味・種類・形で外れる (clue の列は全部 hex 12 桁、答えは同じ窓 / 同じ語彙) | 21 | 21 | 21 | 21 |
+| (v7) clue の値の、束の全体での出現の数 | **1** (答えの exec_id は `alert-procs.tsv` 1 回 + `process-tree.tsv` 2 回 (自分の行と、子の id の親)。囮は `alert-procs.tsv` の 1 回だけ = 系統の突き合わせ) | 21 (21 個とも `alert-procs.tsv` 1 回 + `process-tree.tsv` 1 回) | 21 (21 個とも `file-writes.tsv` 1 回 + `process-tree.tsv` 1 回。どの書き手もほかの process の親でなく、アラートも無い) | 21 (同じ) |
 
 10 件未満の行は、4 問とも **`process-tree.tsv` の系統の突き合わせ** (Q1・Q2 はアラート → process → 親と
 container、Q3・Q4 は file → 書いた process → 親の shell) を使っている。これが 4 問の決め手で、突き合わせを
