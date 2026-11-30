@@ -427,27 +427,36 @@ func rowHolds(r, l *rowLine, q map[string]bool) bool {
 // keyBlocks is the block of every key of the blocks of s (amendment 32, PR 4c): each filler that a
 // line of a block shares with its clue line (keySlots), by slot, to the index of its block in
 // forms. The renderer reads it to draw the keys of a block apart in a seat (E2 (e5) holds each
-// key to a space of at least the block's number of keys). With no block it is nil. It reads the
+// key to a space of at least the block's number of keys). It also gives the order of the clue
+// lines of each block (amendment 33, PR 4d: orders[i] is forms[i]'s, newClueOrder), which the
+// renderer fills in the order of their keys ((r3)). With no block both are nil. It reads the
 // template as E2 does, and refuses what E2 refuses (an error that names no word): a file the
-// lexer of the marks refuses, and a block whose clue lines cannot be read.
-func (s *Spec) keyBlocks(template []BundleFile, forms []blockForm) (map[string]int, error) {
+// lexer of the marks refuses, a block whose clue lines cannot be read, and keys that are not where
+// B7 reads them (keyWords, E2 (e6)).
+func (s *Spec) keyBlocks(template []BundleFile, forms []blockForm) (map[string]int, []clueOrder, error) {
 	if len(forms) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	gi := s.newGroupIndex()
 	x, bad := newRowIndex(template, forms)
 	if bad != "" {
-		return nil, errors.New("a file of the template has a " + MarkOpen + " that is not a mark")
+		return nil, nil, errors.New("a file of the template has a " + MarkOpen + " that is not a mark")
 	}
 	clues, ok := blockCluesOf(forms, gi, x)
 	if !ok {
-		return nil, errors.New("the clue lines of a block cannot be read")
+		return nil, nil, errors.New("the clue lines of a block cannot be read")
 	}
 	out := make(map[string]int)
+	orders := make([]clueOrder, 0, len(clues))
 	for i, bc := range clues {
 		for _, k := range bc.keys(gi) {
 			out[k] = i
 		}
+		_, clueAt, msg, _ := keyWords(bc, gi)
+		if msg != "" {
+			return nil, nil, errors.New(msg)
+		}
+		orders = append(orders, newClueOrder(bc, clueAt))
 	}
-	return out, nil
+	return out, orders, nil
 }

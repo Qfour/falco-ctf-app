@@ -315,7 +315,9 @@ func TestBlock_R1AnAssignmentBySlotIsRed(t *testing.T) {
 	for _, b := range bySlot.Bundles {
 		block := bkBlock(t, b)
 		slices.SortStableFunc(block, func(x, y []string) int { return strings.Compare(x[0], y[0]) })
-		ordered = append(ordered, bkWithBlock(b, block))
+		// and its clue lines in the order of their keys ((r3)), so that only the columns differ
+		// from what the renderer with the block makes.
+		ordered = append(ordered, bkWithFile(bkWithBlock(b, block), "k.txt", bkByKey(bkFileLines(t, b, "k.txt"))))
 	}
 	err := bkCheck(spec, tmpl, ordered, bkAnswers(bySlot))
 	specWantRules(t, err, edition.RuleDecoySpread)
@@ -445,34 +447,38 @@ func bkWithFile(b *edition.Bundle, name string, lines []string) *edition.Bundle 
 }
 
 // V113 (o3) (PR 4c, security's condition): the answer's clue line is found by the words of its
-// clue columns, not by its line number. A bundle with a second line of the clue lines' shape and
-// the answer's words (a decoy's clue line, its key kept, given them) is red, and so is one where no line has them (a word of the
-// answer's clue line changed); each is one violation, that names no value.
+// clue columns, not by its line number (after (r3) it is at no fixed line of k.txt). A bundle with
+// a second line of the clue lines' shape and the answer's words (a decoy's clue line, its key
+// kept, given them) is red, and so is one where no line has them (a word of the answer's clue line
+// changed). Each names (o3), and (o5) too, since the lines at the places of the clue lines are no
+// longer the template's; no violation names a value.
 func TestBlock_O3FindsTheAnswersClueLineByItsWords(t *testing.T) {
 	spec, tmpl, r := bkRender(t, bkDoc(bkDay, true, false), bkPlain, "seat-a")
 	answers := bkAnswers(r)
 	own := rdBundle(t, r, "seat-a")
 	k := bkFileLines(t, own, "k.txt")
 	w1, w2 := editiontest.ClueTuple("where", 0)
-	if len(k) != 7 || !strings.HasSuffix(k[0], " "+w1+" "+w2) {
-		t.Fatal("k.txt's first line is not the answer's clue line: the test does not test")
-	}
+	a := bkClueAt(t, k, 0)
 	// The bundle keeps the template's number of tokens (B7 reads nothing else of the layout, and no
-	// literal outside the blocks, spread.go CheckDecoySpread): line 1's clue words made the answer's.
+	// literal outside the blocks, spread.go CheckDecoySpread): a decoy's clue words made the answer's.
 	twice := slices.Clone(k)
-	fs := strings.Fields(twice[1])
+	other := (a + 1) % len(twice)
+	fs := strings.Fields(twice[other])
 	fs[2], fs[3] = w1, w2
-	twice[1] = strings.Join(fs, " ")
-	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(own, "k.txt", twice)}, answers), "seat-a", "has 2 lines of the shape of the block's clue lines", r)
+	twice[other] = strings.Join(fs, " ")
+	bkWantAll(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(own, "k.txt", twice)}, answers), "seat-a", r,
+		"has 2 lines of the shape of the block's clue lines", bkO5)
 	none := slices.Clone(k)
-	none[0] = strings.Replace(none[0], " "+w1+" ", " "+w1+"z ", 1)
-	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(own, "k.txt", none)}, answers), "seat-a", "has 0 lines of the shape of the block's clue lines", r)
+	none[a] = strings.Replace(none[a], " "+w1+" ", " "+w1+"z ", 1)
+	bkWantAll(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(own, "k.txt", none)}, answers), "seat-a", r,
+		"has 0 lines of the shape of the block's clue lines", bkO5)
 }
 
 // The keys (amendment 32, security's condition): each key of the block is on one line of the
 // block and on one clue line. The answer's key put on a decoy's line of the block too is red, and
-// so is the answer's key put on a decoy's clue line too (the answer's line and its clue line
-// still agree, so (o3) alone would pass both).
+// so is a clue line's key put on the next clue line too (a decoy's clue line, so the answer's line
+// and its clue line still agree and (o3) alone would pass both); the second also breaks the strict
+// order of the keys of the clue lines, (o4).
 func TestBlock_EachKeyIsOnOneLineOfTheBlockAndOneClueLine(t *testing.T) {
 	spec, tmpl, r := bkRender(t, bkDoc(bkDay, true, false), bkPlain, "seat-a")
 	answers := bkAnswers(r)
@@ -487,11 +493,359 @@ func TestBlock_EachKeyIsOnOneLineOfTheBlockAndOneClueLine(t *testing.T) {
 	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithBlock(own, dup)}, answers), "seat-a", "two lines of the block hold one key", r)
 
 	k := bkFileLines(t, own, "k.txt")
-	fs := strings.Fields(k[1])
-	fs[1] = strings.Fields(k[0])[1]
+	j := 1
+	if bkClueAt(t, k, 0) == j {
+		j = 2
+	}
+	fs := strings.Fields(k[j])
+	fs[1] = strings.Fields(k[j-1])[1]
 	clues := slices.Clone(k)
-	clues[1] = strings.Join(fs, " ")
-	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(own, "k.txt", clues)}, answers), "seat-a", "two clue lines of the block's group hold one key", r)
+	clues[j] = strings.Join(fs, " ")
+	bkWantAll(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(own, "k.txt", clues)}, answers), "seat-a", r,
+		"two clue lines of the block's group hold one key", bkO4)
+}
+
+// The messages of (o4) and (o5) (amendment 33, PR 4d), as the tests look for them.
+const (
+	bkO4 = "are not in the strictly ascending order of their keys at the places of the template's clue lines ((o4)"
+	bkO5 = "are not the template's clue lines (the multiset of their signatures, the marks put out of sight and the clue columns kept, differs) ((o5))"
+)
+
+// bkClueAt is the index in k (the lines of a bundle's k.txt) of the clue line of the j-th line of
+// where's group (0: the answer's), found by the words of its clue columns; exactly one line has
+// them.
+func bkClueAt(t *testing.T, k []string, j int) int {
+	t.Helper()
+	w1, w2 := editiontest.ClueTuple("where", j)
+	at := -1
+	for i, ln := range k {
+		if fs := strings.Fields(ln); len(fs) == 4 && fs[0] == "clue" && fs[2] == w1 && fs[3] == w2 {
+			if at >= 0 {
+				t.Fatalf("two lines of k.txt are the clue line of line %d of the group", j)
+			}
+			at = i
+		}
+	}
+	if at < 0 {
+		t.Fatalf("no line of k.txt is the clue line of line %d of the group", j)
+	}
+	return at
+}
+
+// bkByKey is the clue lines k (each `clue <key> <w1> <w2>`) in the byte order of their keys, as
+// the renderer puts them ((r3)).
+func bkByKey(k []string) []string {
+	out := slices.Clone(k)
+	slices.SortStableFunc(out, func(x, y string) int { return strings.Compare(strings.Fields(x)[1], strings.Fields(y)[1]) })
+	return out
+}
+
+// bkWantAll fails unless err is B7 violations of the seat and q2, as many as whats, each saying
+// one of whats and each of whats said: a case that breaks more than one rule names them all, and
+// nothing else.
+func bkWantAll(t *testing.T, err error, seat string, r *edition.Rendered, whats ...string) {
+	t.Helper()
+	specWantRules(t, err, edition.RuleDecoySpread)
+	vs := rdViolations(err)
+	said := make([]bool, len(whats))
+	for _, v := range vs {
+		hit := false
+		for i, w := range whats {
+			if strings.Contains(v.Msg, w) {
+				said[i], hit = true, true
+			}
+		}
+		if v.Seat != seat || v.QID != "q2" || !hit {
+			t.Errorf("violation %v is not one of %s, q2, saying one of %q", v, seat, whats)
+		}
+	}
+	for i, w := range whats {
+		if !said[i] {
+			t.Errorf("no violation says %q: %v", w, err)
+		}
+	}
+	if len(vs) != len(whats) {
+		t.Errorf("%d violations, want %d: %v", len(vs), len(whats), err)
+	}
+	rdNoLeak(t, strings.Join(whats, "; "), err, rdSecretValues(r))
+}
+
+// V113 (r3) (amendment 33, PR 4d): the renderer puts the clue lines of the block's group, between
+// the places the template gives them, in the strictly ascending order of their keys, in every
+// seat; the answer's clue line is not at one place (20 seats do not all have it at one rank, so two
+// seats differ), and it holds the key of the block's line that holds the answer. The order draws
+// nothing: a template that lists the clue lines in the reverse order gives the same bundles, byte
+// for byte, and the same answers (so the template's order, which is public, does not show). B7
+// passes the render.
+func TestBlock_R3TheClueLinesAreInTheOrderOfTheirKeys(t *testing.T) {
+	seats := rdSeatNames(20)
+	spec, tmpl, r := bkRender(t, bkDoc(bkDay, true, false), bkPlain, seats...)
+	answers := bkAnswers(r)
+	ranks := map[int]int{}
+	for _, b := range r.Bundles {
+		k := bkFileLines(t, b, "k.txt")
+		if len(k) != 7 {
+			t.Fatalf("seat %s: k.txt has %d lines, want 7", b.Seat, len(k))
+		}
+		for i := 1; i < len(k); i++ {
+			if strings.Fields(k[i-1])[1] >= strings.Fields(k[i])[1] {
+				t.Errorf("seat %s: the key of clue line %d is not after the key of clue line %d", b.Seat, i+1, i)
+			}
+		}
+		for j := range k {
+			bkClueAt(t, k, j) // every clue line is there once
+		}
+		a := bkClueAt(t, k, 0)
+		ranks[a]++
+		block := bkBlock(t, b)
+		at := bkRank(block, answers[b.Seat]["q2"])
+		if at < 0 || block[at][3] != strings.Fields(k[a])[1] {
+			t.Errorf("seat %s: the answer's clue line does not hold the key of the block's line that holds the answer", b.Seat)
+		}
+	}
+	if len(ranks) < 2 {
+		t.Errorf("the answer's clue line has one place in all 20 seats (%v): the order does not hide it", ranks)
+	}
+	if err := bkCheck(spec, tmpl, r.Bundles, answers); err != nil {
+		t.Errorf("B7 on the render: %v", err)
+	}
+
+	reversed := slices.Clone(tmpl)
+	for i, f := range reversed {
+		if f.Name == "k.txt" {
+			lines := strings.Split(strings.TrimSuffix(string(f.Data), "\n"), "\n")
+			slices.Reverse(lines)
+			reversed[i] = sbFile("k.txt", lines)
+		}
+	}
+	again := rdRender(t, edition.RenderInput{
+		CID: demoCID, Questions: rdQuestions(), Spec: spec, Template: reversed,
+		Key: rdKey(t, rdKeyText), Seats: seats, Previous: edition.NoPreviousSeats(),
+	})
+	for i, b := range r.Bundles {
+		if !rdSameBundle(b, again.Bundles[i]) {
+			t.Errorf("seat %s: the template's order of the clue lines shows in the bundle", b.Seat)
+		}
+	}
+	if !slices.Equal(r.Rows, again.Rows) {
+		t.Error("the template's order of the clue lines changes the answers: (r3) draws something")
+	}
+}
+
+// (r3) with the clue lines in the block's own file and in another, each between lines that are no
+// clue line: c.txt holds 3 of them after the block, k.txt the other 4, a line `gap <n>` before
+// each. The places are read in the byte order of the files (c.txt, then k.txt), then of the lines:
+// the keys are strictly ascending in that order, the other lines stay where they are, and B7 passes
+// the render.
+func TestBlock_R3OrdersTheClueLinesBetweenTheirPlacesInSeveralFiles(t *testing.T) {
+	spec := rdSpec(t, bkDoc(bkDay, true, false))
+	var a, c, k []string
+	for _, f := range bkTemplate(spec, bkPlain) {
+		lines := strings.Split(strings.TrimSuffix(string(f.Data), "\n"), "\n")
+		switch f.Name {
+		case "a.txt":
+			a = lines
+		case bkFile:
+			c = lines
+		case "k.txt":
+			k = lines
+		}
+	}
+	if len(c) != 8 || len(k) != 7 {
+		t.Fatalf("the template has %d lines in %s and %d in k.txt, want 8 and 7", len(c), bkFile, len(k))
+	}
+	gap := 0
+	withGaps := func(dst []string, lines []string) []string {
+		for _, ln := range lines {
+			dst = append(dst, fmt.Sprintf("gap %d", gap), ln)
+			gap++
+		}
+		return dst
+	}
+	c = withGaps(c, k[:3])
+	tmpl := []edition.BundleFile{sbFile("a.txt", a), sbFile(bkFile, c), sbFile("k.txt", withGaps(nil, k[3:]))}
+	r := rdRender(t, edition.RenderInput{
+		CID: demoCID, Questions: rdQuestions(), Spec: spec, Template: tmpl,
+		Key: rdKey(t, rdKeyText), Seats: rdSeatNames(20), Previous: edition.NoPreviousSeats(),
+	})
+	ranks := map[int]int{}
+	w1, w2 := editiontest.ClueTuple("where", 0)
+	ansTuple := w1 + " " + w2
+	for _, b := range r.Bundles {
+		var keys []string
+		n := 0
+		for _, name := range []string{bkFile, "k.txt"} {
+			lines := bkFileLines(t, b, name)
+			from := 0
+			if name == bkFile {
+				from = 8
+			}
+			for i := from; i < len(lines); i++ {
+				fs := strings.Fields(lines[i])
+				if (i-from)%2 == 0 {
+					if lines[i] != fmt.Sprintf("gap %d", n) {
+						t.Fatalf("seat %s: line %d of %s is %q, want gap %d (a line that is no clue line moved)", b.Seat, i+1, name, lines[i], n)
+					}
+					n++
+					continue
+				}
+				if len(fs) != 4 || fs[0] != "clue" {
+					t.Fatalf("seat %s: line %d of %s is not a clue line", b.Seat, i+1, name)
+				}
+				if fs[2]+" "+fs[3] == ansTuple {
+					ranks[len(keys)]++
+				}
+				keys = append(keys, fs[1])
+			}
+		}
+		if len(keys) != 7 || n != 7 {
+			t.Fatalf("seat %s: %d clue lines and %d gap lines, want 7 and 7", b.Seat, len(keys), n)
+		}
+		for i := 1; i < len(keys); i++ {
+			if keys[i-1] >= keys[i] {
+				t.Errorf("seat %s: the keys of the clue lines are not strictly ascending in the order of their places", b.Seat)
+			}
+		}
+	}
+	if len(ranks) < 2 {
+		t.Errorf("the answer's clue line has one place in all 20 seats (%v)", ranks)
+	}
+	if err := bkCheck(spec, tmpl, r.Bundles, bkAnswers(r)); err != nil {
+		t.Errorf("B7 on the render: %v", err)
+	}
+}
+
+// V113 (o4) (o5) (amendment 33, PR 4d): clue lines the renderer did not order are red: the
+// reverse of the order of their keys, and the template's order (in each of 5 seats where it is not
+// the order of the keys), one (o4) each. A clue line dropped from its places (a decoy's, another
+// line of the same number of words put at the end of k.txt, so the layout is kept) is red by (o5)
+// (and the decoy's clue line is not found, the keys' rule); one put twice (a decoy's clue line
+// over the next one) is red by (o4) and (o5) (and the keys' rule). No violation names a value.
+func TestBlock_O4O5ClueLinesNotOrderedDroppedOrTwiceAreRed(t *testing.T) {
+	spec, tmpl, r := bkRender(t, bkDoc(bkDay, true, false), bkPlain, rdSeatNames(5)...)
+	answers := bkAnswers(r)
+	own := r.Bundles[0]
+	k := bkFileLines(t, own, "k.txt")
+
+	reversed := slices.Clone(k)
+	slices.Reverse(reversed)
+	bkWantAll(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(own, "k.txt", reversed)}, answers), own.Seat, r, bkO4)
+
+	tested := 0
+	for _, b := range r.Bundles {
+		lines := bkFileLines(t, b, "k.txt")
+		asTemplate := make([]string, len(lines))
+		for j := range lines {
+			asTemplate[j] = lines[bkClueAt(t, lines, j)]
+		}
+		if slices.Equal(asTemplate, lines) {
+			continue
+		}
+		tested++
+		bkWantAll(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(b, "k.txt", asTemplate)}, answers), b.Seat, r, bkO4)
+	}
+	if tested == 0 {
+		t.Error("in no seat is the template's order of the clue lines another than the order of their keys: the case does not test")
+	}
+
+	a := bkClueAt(t, k, 0)
+	decoyMissing := "lines of the shape of the block's clue lines that hold the words of the clue columns of a decoy's clue line"
+	d := (a + 1) % len(k)
+	dropped := append(slices.Delete(slices.Clone(k), d, d+1), "clue zz zz zz")
+	bkWantAll(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(own, "k.txt", dropped)}, answers), own.Seat, r, bkO5, decoyMissing)
+
+	i := 0
+	for i == a || i+1 == a {
+		i++
+	}
+	twice := slices.Clone(k)
+	twice[i] = twice[i+1]
+	bkWantAll(t, bkCheck(spec, tmpl, []*edition.Bundle{bkWithFile(own, "k.txt", twice)}, answers), own.Seat, r, bkO4, bkO5, decoyMissing)
+}
+
+// Amendment 33, security's condition (R1, 2026-11-30): the keys of a block are of one declaration,
+// or the order of the clue lines ((r3)) would say which key is the answer's. E2 refuses a block
+// whose answer's key (key-1, on the answer's line) is declared otherwise than the decoys' keys:
+// another vocabulary, and the same words in another order (the draw is of the list, so another
+// order is another draw); the renderer refuses it with E2 before it draws. With one declaration
+// for every key the edition holds to E2.
+func TestBlock_TheKeysOfABlockAreOfOneDeclaration(t *testing.T) {
+	words := strings.Split(strings.Trim(editiontest.KeyVocab, "[]"), ", ")
+	if len(words) < 7 {
+		t.Fatalf("KeyVocab has %d words", len(words))
+	}
+	other := make([]string, len(words))
+	for i, w := range words {
+		other[i] = "a" + w
+	}
+	permuted := slices.Clone(words)
+	slices.Reverse(permuted)
+	for _, c := range []struct{ name, answerKey string }{
+		{"another vocabulary", "[[" + strings.Join(other, ", ") + "]]"},
+		{"the same words in another order", "[[" + strings.Join(permuted, ", ") + "]]"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			vocab := func(j int) string {
+				if j == 1 {
+					return c.answerKey
+				}
+				return editiontest.KeyVocab
+			}
+			spec := rdSpec(t, bkDocKeys(bkDay, true, false, vocab))
+			tmpl := bkTemplate(spec, bkPlain)
+			err := spec.CheckBlocksAndClues(demoCID, tmpl)
+			vs := sbViolations(err)
+			if len(vs) == 0 {
+				t.Fatal("E2 accepts a block whose answer's key is declared otherwise than the decoys' keys")
+			}
+			for _, v := range vs {
+				if v.Rule != edition.RuleSpecQuestion || !strings.Contains(v.Msg, "is declared otherwise than the slot at the same word") {
+					t.Errorf("violation %v, want E2's 'declared otherwise'", v)
+				}
+			}
+			_, rerr := edition.Render(edition.RenderInput{
+				CID: demoCID, Questions: rdQuestions(), Spec: spec, Template: tmpl,
+				Key: rdKey(t, rdKeyText), Seats: []string{"seat-a"}, Previous: edition.NoPreviousSeats(),
+			})
+			specWantRules(t, rerr, edition.RuleSpecQuestion)
+		})
+	}
+	if one := rdSpec(t, bkDocKeys(bkDay, true, false, bkSharedKeys)); one.CheckBlocksAndClues(demoCID, bkTemplate(one, bkPlain)) != nil {
+		t.Error("keys of one declaration are refused")
+	}
+}
+
+// E2 (e7) (amendment 33, PR 4d): a clue line of a block holds no mark of an answer or of a decoy,
+// since (r3) moves the clue lines and B7 reads such a mark at its place. The mark of who's answer
+// (a group in no block) at the end of every clue line (one slot, so the clue lines keep one shape,
+// (e4)) is refused, once a clue line; the renderer refuses it with E2.
+func TestBlock_AClueLineWithTheMarkOfAGroupIsRefused(t *testing.T) {
+	spec := rdSpec(t, bkDoc(bkDay, true, false))
+	tmpl := slices.Clone(bkTemplate(spec, bkPlain))
+	for i, f := range tmpl {
+		if f.Name != "k.txt" {
+			continue
+		}
+		lines := strings.Split(strings.TrimSuffix(string(f.Data), "\n"), "\n")
+		for j := range lines {
+			lines[j] += " {{ctf:who}}"
+		}
+		tmpl[i] = sbFile("k.txt", lines)
+	}
+	vs := sbViolations(spec.CheckBlocksAndClues(demoCID, tmpl))
+	if len(vs) != 7 {
+		t.Errorf("%d violations, want 7 (one a clue line): %v", len(vs), vs)
+	}
+	for _, v := range vs {
+		if v.Rule != edition.RuleSpecQuestion || !strings.Contains(v.Msg, "(e7)") || v.File != "k.txt" {
+			t.Errorf("violation %v, want E2 (e7) on k.txt", v)
+		}
+	}
+	_, err := edition.Render(edition.RenderInput{
+		CID: demoCID, Questions: rdQuestions(), Spec: spec, Template: tmpl,
+		Key: rdKey(t, rdKeyText), Seats: []string{"seat-a"}, Previous: edition.NoPreviousSeats(),
+	})
+	specWantRules(t, err, edition.RuleSpecQuestion)
 }
 
 // The renderer draws the keys of a block apart in a seat (amendment 32, PR 4c): with the 7 keys
