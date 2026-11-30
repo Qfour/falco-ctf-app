@@ -38,7 +38,18 @@ package edition
 //     keys of a block apart (render.go) within E2 (e5)'s space. The keys are read at the words of
 //     the template's answer line and answer clue line, so a template whose lines have their keys
 //     at other words, or a key mark that is not a word alone, cannot be read and is refused
-//     (fail-closed, blockKeyOf).
+//     (fail-closed, blockKeyOf);
+//   - (o4) (amendment 33, PR 4d) at the places the template gives the clue lines of the block's
+//     group (clueOrder, blockorder.go), the keys of the bundle's lines are in strictly ascending
+//     order: the renderer swaps the clue lines between those places so that they are ((r3)), and
+//     a bundle whose clue lines are in another order (the template's, which is the same in every
+//     seat and in the practice edition) is refused. The keys are compared as words: no key is
+//     known here;
+//   - (o5) (amendment 33, PR 4d) the lines at those places are the template's clue lines: the
+//     multiset of their signatures (every mark put out of sight, the clue columns kept) is the
+//     template's, so a clue line dropped from its places, or put there twice, is refused.
+//     (o3) and the keys find a clue line by the words of its clue columns anywhere in the bundle,
+//     never by its line number, so the order (r3) gives them does not change what they read.
 //
 // Like spread.go, it holds no key and calls nothing of the renderer. A violation names a rule, a
 // seat, a challenge, a question, the group's answer slot and a file, never a value: the answers
@@ -154,7 +165,7 @@ func (bs *blockSpread) outside(positions []slotPosition) ([]slotPosition, map[st
 	return out, skip
 }
 
-// checkSeat is (1), (2), (o1) to (o3) and the keys for one seat, whose bundle has the template's files and
+// checkSeat is (1), (2), (o1) to (o5) and the keys for one seat, whose bundle has the template's files and
 // numbers of tokens (spread.go checked that). The seats come in byte order, so (2) names the later
 // seat of two.
 func (bs *blockSpread) checkSeat(c *collector, s *spreadSeat, per []catalog.Question, answers SeatAnswers) {
@@ -207,8 +218,8 @@ func (bs *blockSpread) qidOf(group string) string {
 	return ""
 }
 
-// checkForm is (1), (o1) to (o3) and the keys for one block of one seat (bk: what (o3) reads of
-// the block). It returns the values of the block's column (for (2)), or false when the lines
+// checkForm is (1), (o1) to (o5) and the keys for one block of one seat (bk: what (o3) to (o5)
+// read of the block). It returns the values of the block's column (for (2)), or false when the lines
 // cannot be read into words at all.
 func (bs *blockSpread) checkForm(c *collector, s *spreadSeat, f *blockForm, bk *blockKey, per []catalog.Question, answers SeatAnswers) ([]string, bool) {
 	bad := func(msg string) {
@@ -267,6 +278,8 @@ func (bs *blockSpread) checkForm(c *collector, s *spreadSeat, f *blockForm, bk *
 	if !ordered {
 		bad("the lines of the block are not in the strictly ascending order of their first times")
 	}
+	// (o4) and (o5): the clue lines of the group, at their places (they need no answer).
+	checkClueOrder(bad, s, &bk.order)
 	// (1)
 	ans, ok := answers[s.seat][f.qid]
 	if !ok {
@@ -312,6 +325,9 @@ type blockKey struct {
 	clueSig    string
 	cols       []int
 	tuples     [][]string
+	// order is the places of the group's clue lines and the template's signatures of them, which
+	// (o4) and (o5) read (amendment 33, PR 4d).
+	order clueOrder
 }
 
 // blockKeyOf reads the blockKey of a block of the template, or why it cannot (a message that
@@ -339,7 +355,48 @@ func blockKeyOf(bc *blockClue, gi *groupIndex) (blockKey, string) {
 			k.tuples[j] = append(k.tuples[j], string(l.toks[col].lit))
 		}
 	}
+	k.order = newClueOrder(bc, k.clueAt)
 	return k, ""
+}
+
+// checkClueOrder is (o4) and (o5) for one block of one seat (amendment 33, PR 4d): the lines of
+// the bundle at the template's places of the group's clue lines (o.at, in the order of the places)
+// are the template's clue lines, as a multiset of their signatures with the marks put out of sight
+// and the clue columns kept (o5: a clue line dropped, or one put twice, is refused), and their keys
+// are in strictly ascending order (o4: a bundle whose clue lines the renderer did not put in the
+// order of their keys, (r3), is refused). It reads the bundle only: the keys are compared as words,
+// and no key is known. A place the bundle has no line at is a violation of (o5), and nothing else
+// is then looked at.
+func checkClueOrder(bad func(string), s *spreadSeat, o *clueOrder) {
+	n := len(o.at)
+	sigs := make([]string, 0, n)
+	ordered := true
+	var prev []string
+	for i, at := range o.at {
+		fi := slices.Index(s.names, at.file)
+		var lines [][]byte
+		if fi >= 0 {
+			lines = templateLines(s.data[fi])
+		}
+		if at.line < 1 || at.line > len(lines) {
+			bad("the bundle has no line at a place of a clue line of the block's group ((o5))")
+			return
+		}
+		ln := lines[at.line-1]
+		sigs = append(sigs, lineSignature(ln, o.masked))
+		key, ok := clueKeyOf(ln, o.keyAt)
+		if !ok || (i > 0 && slices.Compare(prev, key) >= 0) {
+			ordered = false
+		}
+		prev = key
+	}
+	slices.Sort(sigs)
+	if !slices.Equal(sigs, o.sigs) {
+		bad("the lines at the places of the clue lines of the block's group are not the template's clue lines (the multiset of their signatures, the marks put out of sight and the clue columns kept, differs) ((o5))")
+	}
+	if !ordered {
+		bad("the clue lines of the block's group are not in the strictly ascending order of their keys at the places of the template's clue lines ((o4): the renderer orders them by their keys, (r3))")
+	}
 }
 
 // checkKeys is (o3) and the keys for one block of one seat. rows are the words of the bundle's

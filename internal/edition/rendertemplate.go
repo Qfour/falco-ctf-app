@@ -22,7 +22,8 @@ package edition
 //   - a declared slot, a decoy included, is named by no mark in any file;
 //   - a bundle that a seat gets is larger than MaxBundleBytes once the values are put in,
 //     or holds a `{{ctf:` after it, or has a block whose lines cannot be put in the strict
-//     order of their times (fill, orderBlocks).
+//     order of their times (fill, orderBlocks), or clue lines of a block's group that cannot be
+//     put in the strict order of their keys (orderClueLines, (r3)).
 
 import (
 	"bytes"
@@ -41,11 +42,13 @@ type tmplFile struct {
 	parts []TemplatePart
 }
 
-// compiledTemplate is a template that every rule above accepted, for one challenge, and the
-// blocks of each of its files (blockForms; none for an edition without blocks).
+// compiledTemplate is a template that every rule above accepted, for one challenge, the blocks
+// of each of its files (blockForms; none for an edition without blocks) and the order of the clue
+// lines of each block's group (keyBlocks, (r3); none without blocks).
 type compiledTemplate struct {
 	files  []tmplFile
 	blocks map[string][]blockForm
+	clues  []clueOrder
 }
 
 // compileTemplate holds the files to the rules in the header and to the declared slots.
@@ -149,9 +152,11 @@ func compileTemplate(cid string, files []BundleFile, slots []*renderSlot) (*comp
 }
 
 // fill is the files of the bundle of one seat: the parts with the value of each mark put
-// in, and then the lines of each block in the order of their times (orderBlocks). A mark with
-// no value, a block that cannot be ordered, a bundle over MaxBundleBytes and an output that
-// holds a `{{ctf:` are refused (a mark must not survive the render).
+// in, then the lines of each block in the order of their times (orderBlocks), and then the clue
+// lines of each block's group in the order of their keys, between their places (orderClueLines,
+// (r3)). A mark with no value, a block or clue lines that cannot be ordered, a bundle over
+// MaxBundleBytes and an output that holds a `{{ctf:` are refused (a mark must not survive the
+// render).
 func (ct *compiledTemplate) fill(cid, seat string, values map[string]string) ([]BundleFile, error) {
 	out := make([]BundleFile, 0, len(ct.files))
 	total := 0
@@ -181,6 +186,15 @@ func (ct *compiledTemplate) fill(cid, seat string, values map[string]string) ([]
 		}
 		total += len(data)
 		out = append(out, BundleFile{Name: f.name, Data: data})
+	}
+	// (r3): the clue lines move between files of the bundle as well, so they are ordered once
+	// every file is filled. A line keeps its bytes, so the total and the absence of a mark hold.
+	if len(ct.clues) > 0 {
+		ordered, name, msg := orderClueLines(out, ct.clues)
+		if msg != "" {
+			return nil, newBundleViolation(RuleSpecRender, "the clue lines of a block cannot be put in the order of their keys: "+msg, cell{seat: seat, cid: cid}, name)
+		}
+		out = ordered
 	}
 	if total > MaxBundleBytes {
 		return nil, newViolation(RuleSpecRender, "the bundle of the seat is larger than the limit of a bundle (512 KiB)", 0, cell{seat: seat, cid: cid}, nil)
@@ -223,9 +237,76 @@ func orderBlocks(data []byte, forms []blockForm) ([]byte, string) {
 		}
 		copy(block, sorted)
 	}
+	return joinLines(lines, data), ""
+}
+
+// joinLines is the file of lines (templateLines of data, some of them replaced): joined with one
+// line feed, and ending with one when data did.
+func joinLines(lines [][]byte, data []byte) []byte {
 	out := bytes.Join(lines, []byte{'\n'})
 	if len(data) > 0 && data[len(data)-1] == '\n' {
 		out = append(out, '\n')
 	}
-	return out, ""
+	return out
+}
+
+// orderClueLines is (r3) (ADR-0056 D10, amendment 33, PR 4d): after the marks are filled and the
+// blocks ordered, the contents of the clue lines of each block's group are swapped between the
+// places the template gives them (clueOrder.at, in the order of the places), so that, read in that
+// order, their keys (clueKeyOf) are in strictly ascending order. The set of the places is kept: a
+// line between two of them that is not a clue line of the group stays where it is, and the clue
+// lines may be in the file of their block or in another, in one file or in several. A line keeps
+// its bytes, and a file its line feeds. Nothing is drawn: a key that cannot be read, and two clue
+// lines of one key (the keys of a block are drawn apart, so a render does not make it), are
+// refused rather than left in the template's order (which is public). The places of two blocks are
+// apart (E2 (e2): a clue line is of one line of a group), so one block's order moves no line of
+// another's. It returns the files, or the file it is about and why (a message with no value).
+func orderClueLines(files []BundleFile, orders []clueOrder) ([]BundleFile, string, string) {
+	index := make(map[string]int, len(files))
+	lines := make([][][]byte, len(files))
+	for i, f := range files {
+		index[f.Name] = i
+		lines[i] = templateLines(f.Data)
+	}
+	touched := make([]bool, len(files))
+	for _, o := range orders {
+		n := len(o.at)
+		contents := make([][]byte, n)
+		keys := make([][]string, n)
+		for i, at := range o.at {
+			fi, ok := index[at.file]
+			if !ok || at.line < 1 || at.line > len(lines[fi]) {
+				return nil, at.file, "the file has no line at a place of a clue line"
+			}
+			ln := lines[fi][at.line-1]
+			key, ok := clueKeyOf(ln, o.keyAt)
+			if !ok {
+				return nil, at.file, "a clue line has fewer words than the words of its keys"
+			}
+			contents[i], keys[i] = ln, key
+		}
+		order := make([]int, n)
+		for i := range order {
+			order[i] = i
+		}
+		slices.SortStableFunc(order, func(a, b int) int { return slices.Compare(keys[a], keys[b]) })
+		for i := 1; i < n; i++ {
+			if slices.Equal(keys[order[i-1]], keys[order[i]]) {
+				return nil, o.at[order[i]].file, "two clue lines of a block's group have one key"
+			}
+		}
+		for i, at := range o.at {
+			fi := index[at.file]
+			lines[fi][at.line-1] = contents[order[i]]
+			touched[fi] = true
+		}
+	}
+	out := make([]BundleFile, len(files))
+	for i, f := range files {
+		out[i] = f
+		if touched[i] {
+			out[i] = BundleFile{Name: f.Name, Data: joinLines(lines[i], f.Data)}
+		}
+	}
+	return out, "", ""
 }

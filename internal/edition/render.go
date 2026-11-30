@@ -41,8 +41,12 @@ package edition
 // ascending order of their times (orderBlocks), so the line of the answer is at no fixed place of
 // the block. And (amendment 32, PR 4c) the keys of a block (the fillers a line of the block shares
 // with its clue line) are drawn apart in a seat, within the same budget, so each key is on one
-// line of the block and on one clue line (B7 checks it). An edition without blocks is drawn and
-// written as before them, byte for byte.
+// line of the block and on one clue line (B7 checks it). And (amendment 33, PR 4d, (r3)) once the
+// marks are filled, the clue lines of a block's group are put, between the places the template
+// gives them, in the strictly ascending order of their keys (orderClueLines), so the place of the
+// answer's clue line differs from seat to seat and from the practice edition; it draws nothing, so
+// the values of a seat are the ones of a render before it. An edition without blocks is drawn and written as
+// before them, byte for byte.
 //
 // The marks of a template and the rules that refuse a template are rendertemplate.go; their
 // lexer is slotmark.go (the one definition, shared with B4 and not a part of the renderer). How
@@ -308,12 +312,13 @@ func render(in RenderInput) (*Rendered, error) {
 	if err != nil {
 		return nil, newViolation(RuleSpecRender, "a block cannot be read as the lines of one group", 0, cell{cid: in.CID}, err)
 	}
-	keys, err := in.Spec.keyBlocks(in.Template, forms)
+	keys, clueOrders, err := in.Spec.keyBlocks(in.Template, forms)
 	if err != nil {
 		return nil, newViolation(RuleSpecRender, "the keys of a block cannot be read, so they cannot be drawn apart", 0, cell{cid: in.CID}, err)
 	}
 	plan := newBlockPlan(forms, keys)
 	tmpl.blocks = plan.byFile
+	tmpl.clues = clueOrders
 	var base time.Time
 	if in.Spec.Time.Base != "" {
 		if base, err = time.Parse(time.RFC3339, in.Spec.Time.Base); err != nil {

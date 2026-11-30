@@ -104,7 +104,17 @@ func (s *Spec) CheckBlocksAndClues(cid string, template []BundleFile) error {
 //     that the renderer can draw the keys of a block apart in a seat;
 //   - (e6) the keys are where B7 reads them in a bundle (keyWords, amendment 32): every key mark is
 //     a word alone, and the keys of every line of the block, and of every clue line, are at the
-//     words of the answer's line's and of the answer's clue line's keys.
+//     words of the answer's line's and of the answer's clue line's keys;
+//   - (e7) no clue line holds a mark of an answer or of a decoy (checkClueLineMarks, amendment 33,
+//     PR 4d: the renderer moves the clue lines, (r3)).
+//
+// The keys of a block are of ONE declaration (amendment 33, security's condition, 2026-11-30: a
+// key of the answer's declared otherwise would make the order of the clue lines, (r3), say which
+// is the answer's): every line of a block has the declaration of the first line's slot at each
+// word but the group's (checkBlock, lineShape.differs: role, format, length, vocabulary and
+// window), and (e6) puts the key of every line at the same words, so the keys of the lines are of
+// one declaration; (e4) holds the clue lines to it as well. The renderer draws them alike (one
+// seen set a block, drawSeat), so the answer's key is at no fixed rank among the keys.
 //
 // It reads the template with the index B17 reads (newRowIndex, rowindex.go: there is one), and a
 // block's clue lines and clue columns with the one derivation every reader shares
@@ -147,11 +157,26 @@ func (s *Spec) checkClueLines(cid string, template []BundleFile, gi *groupIndex,
 			continue
 		}
 		checkClueLineShape(f.answer, bc.lines, bc.cols, gi, x, flag)
+		checkClueLineMarks(bc, gi, flag)
 		checkKeySpace(bc, gi, flag)
 		// (e6): the keys are where B7 reads them (keyWords; B7's blockKeyOf holds the same, as a
 		// backstop), so the renderer makes no bundle B7 cannot read.
 		if _, _, msg, at := keyWords(bc, gi); msg != "" {
 			flag(msg, at)
+		}
+	}
+}
+
+// checkClueLineMarks is (e7) for the clue lines of one block (amendment 33, PR 4d): no clue line
+// holds a mark of an answer or of a decoy. The renderer swaps the contents of the clue lines
+// between their places ((r3)), and B7 reads a mark of a group that is in no block at its place
+// (spread.go), so such a mark would be read on another clue line than its own. (A group that has a
+// block has no mark outside its blocks already; this is for the groups that have none.) One
+// violation a clue line.
+func checkClueLineMarks(bc *blockClue, gi *groupIndex, flag func(string, fileLine)) {
+	for _, l := range bc.lines {
+		if len(groupMarksOf(l.toks, gi)) > 0 {
+			flag("a clue line of the block holds a mark of an answer or of a decoy (E2 (e7): the renderer moves the clue lines between their places, (r3), and B7 reads such a mark at its place)", l.at)
 		}
 	}
 }
