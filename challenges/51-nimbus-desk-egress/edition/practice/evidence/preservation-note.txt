@@ -14,19 +14,33 @@ files
   egress-gateway.log   verdicts of the egress gateway for connections that leave the cluster
                        directly. dst_name is the TLS server name the gateway saw; "-" when the
                        connection was refused before any name was sent.
-  cluster-dns.log      queries to the cluster DNS, by client. A client is a pod: every container
-                       of a pod shares the pod's IP, so a query does not say which container
-                       or process asked. Names under int.example are endpoints inside the
-                       cluster; the pods resolve them as part of their normal work.
+  cluster-dns.log      the query side of the cluster DNS log: one line per query, with the
+                       client, the query id and the name asked. A client is a pod: every
+                       container of a pod shares the pod's IP, so a query does not say which
+                       container or process asked. The answers are not on these lines.
+  dns-answers.tsv      the answer side of the same DNS log: for each query id, the address the
+                       server returned. The server writes it to separate files that the
+                       collector merged, so its rows are in no time order.
   egress-proxy.log     the egress proxy, the sanctioned path for the link previews of the web
                        service. When a ticket is saved, the web service checks the host of each
-                       link in it with a DNS lookup (to refuse private addresses); the preview
-                       is fetched through the proxy only when someone opens the ticket, so a
-                       checked host whose ticket nobody opened has no line here. The proxy is
-                       in the cluster; its own outbound connections leave by its own egress and
-                       are not in egress-gateway.log.
+                       link in it with a DNS lookup (to refuse private addresses); the mail
+                       intake saves tickets in batches, so these checks come in bursts. The
+                       preview is fetched through the proxy each time someone opens the ticket
+                       (the proxy keeps no cache), so a checked host whose ticket nobody opened
+                       has no line here. The proxy logs the address it connected to
+                       (upstream), not the name it was asked for. It is in the cluster; its own
+                       outbound connections leave by its own egress and are not in
+                       egress-gateway.log.
+  pod-flows.log        the network policy agent's flow log for this pod: one line per
+                       connection that stayed inside the company network (services of the
+                       cluster and internal systems; their names are under int.example). The
+                       web service keeps connection pools to its internal endpoints and opens
+                       new connections through the night. Connections to the egress proxy are
+                       left out.
 
 containers of the pod
-  nimbus-desk      the web service (uid 10001, user desk)
-  desk-keyrotate   sidecar that checks the age of the credential files
+  nimbus-desk      the web service (uid 10001, user desk) under its init process desk-init,
+                   which restarts it when it exits. Every two hours desk-init also starts a
+                   desk-keycheck process for each credential file, to see how old it is.
+  desk-keyrotate   sidecar that rotates the secrets of the config file
   desk-logship     sidecar that ships and truncates the access log

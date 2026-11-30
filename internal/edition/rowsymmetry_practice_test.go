@@ -5,15 +5,15 @@ package edition_test
 // catalog (its edition.yaml, template/ and the catalog's questions). Every answer slot is looked at,
 // and none at all is a failure; 50-nimbus-desk-triage and 51-nimbus-desk-egress must be among them.
 //
-// The real tree has known violations of B17. The answer slots first and cred of 50 have a block and
-// clues (PR 5-1, amendment 33's row of D19: Q1 and Q2 of 50 rewritten), so they meet B17 and B19
-// and are not in the table. The other four answer slots (bundle and survey of 50, dest and peer of
-// 51) declare no block and no clue, so their lines are in no block (B17 asks for one). They are
-// pinned as exactly that set, one per answer slot (rowKnownB17): a violation that is not in the
-// table is red, and so is an entry of the table that is no longer reported. The check has no
-// exception for them: an event edition of these templates is refused by `edition check`. B19 has
-// nothing to say of a slot with no clue, and the two slots with clues meet it, so it must report
-// nothing. PR 5-2 (Q3 and Q4 of 50) and PR 6 (51) make the table empty.
+// The real tree has no known violation of B17 since PR 6: every answer slot (the four of 50, PR
+// 5-1 and PR 5-2; dest and peer of 51, PR 6) has a block and clues, so it meets B17 and B19. The
+// table of known violations (rowKnownB17) is kept, empty, as the one place a known one would be
+// pinned: a violation that is not in the table is red, and so is an entry of the table that is no
+// longer reported. With the table empty the test still asserts something: every violation of B17
+// is red (the loop over them finds no entry), so is every violation of B19, so is a real tree whose
+// answer slots are not the six of 50 and 51 (rowAnswerSlots: a tree B17 reads fewer slots of
+// passes the empty table by reading less), and an input CheckRowRules cannot read is a violation
+// of B17 too (rowsymmetry.go's refuse), so it is not a silent pass.
 
 import (
 	"strings"
@@ -30,12 +30,14 @@ type rowKnown struct {
 }
 
 // rowKnownB17 are the violations of B17 that the real tree is known to have, and the only ones it
-// may have (ADR-0056, the row of A7-x): one per answer slot of 50 and 51 that is in no block (the
-// two of 51, until PR 6; the four of 50 have a block and clues since PR 5-1 and PR 5-2).
-var rowKnownB17 = []rowKnown{
-	{cid: crossIRB, slot: "dest", file: "cluster-dns.log"},
-	{cid: crossIRB, slot: "peer", file: "cluster-dns.log"},
-}
+// may have (ADR-0056, the row of A7-x): none since PR 6 (the four answer slots of 50 have a block
+// and clues since PR 5-1 and PR 5-2, the two of 51 since PR 6).
+var rowKnownB17 = []rowKnown{}
+
+// rowAnswerSlots is the number of answer slots of the real tree that B17 reads (the four of 50 and
+// the two of 51, as rpAnswerSlots names them): with no known violation, a tree read short would
+// pass the table.
+const rowAnswerSlots = 6
 
 func (k rowKnown) matches(v *edition.Violation) bool {
 	return v.Rule == edition.RuleRowSymmetry && v.CID == k.cid && v.Slot == k.slot && v.File == k.file &&
@@ -68,6 +70,9 @@ func TestRowRules_TheRealTreeHasExactlyTheKnownViolations(t *testing.T) {
 	if slots == 0 {
 		t.Fatal("B17 looked at no answer slot of the real tree: a comparison of nothing is not a pass")
 	}
+	if slots != rowAnswerSlots || slots != len(rpAnswerSlots) {
+		t.Errorf("B17 looked at %d answer slots of the real tree; want %d (rowAnswerSlots, rpAnswerSlots)", slots, rowAnswerSlots)
+	}
 	matched := make([]bool, len(rowKnownB17))
 	for _, v := range b17 {
 		found := false
@@ -87,6 +92,6 @@ func TestRowRules_TheRealTreeHasExactlyTheKnownViolations(t *testing.T) {
 		}
 	}
 	for _, v := range b19 {
-		t.Errorf("B19 on the real tree, whose answer slots declare no clue: %v", v)
+		t.Errorf("B19 on the real tree, whose answer slots all meet it: %v", v)
 	}
 }

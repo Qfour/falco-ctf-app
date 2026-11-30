@@ -12,17 +12,20 @@ package edition_test
 //     what leads to its answer), and a slot whose practice declares clues has E_c = P_c, which
 //     holds it. The reason of each slot is derived from the input (whether the practice's slot
 //     declares clues), never read from the violation's text, and the slots that declare clues are
-//     pinned (rpDeclaring: the four of 50, PR 5-1 and PR 5-2). The other two declare none
-//     (dest-host and lookup-name of 51, until PR 6; the four of 50 declare clues since PR 5-2).
-//     6 refusals (rpSelfRefusals).
+//     pinned (rpDeclaring): all six since PR 6 (the four of 50 by PR 5-1 and PR 5-2, dest-host and
+//     lookup-name of 51 by PR 6), so each of the 6 refusals (rpSelfRefusals) is E_c ⊇ P_c.
 //   - A synthetic event (TestPracticeClues_TheRealTreeWithItsCluesRenamedIsRefusedOnlyWithoutClues):
 //     the practice's inputs with every clue literal that an answer slot declares renamed to a fresh
-//     word, in every occurrence (edition.yaml's bytes and every file of template/, alert-procs.tsv
-//     and process-tree.tsv among them). The renaming is a one-to-one change of a token, so the
-//     event holds to E2, B17 and B19 as the practice does; its E_c no longer holds P_c, and no word
-//     of P_c is on its rows (Q2-1's Q* is empty). The slots with clues are then not refused (0);
-//     the two with no clue still are (rpRenamedRefusals = 2). This is the positive case: a test
-//     that only sees refusals would stay green with a B18 that refuses everything.
+//     word of the clue's own kind (rpFreshWord: 12 hex digits for a hex id, an address of the same
+//     /24 for an IPv4 address), in every occurrence as a word (rpReplaceWords: edition.yaml's bytes
+//     and every file of template/, alert-procs.tsv and process-tree.tsv of 50 and the address:port
+//     and URL forms of 51's addresses among them). The renaming is a one-to-one change of a word
+//     that keeps every line, so the event holds to E2, B17 and B19 as the practice does; its E_c no
+//     longer holds P_c, and no word of P_c is on its rows (Q2-1's Q* is empty). Every answer slot
+//     declares clues since PR 6, so none is refused (rpRenamedRefusals = 0). This is the positive
+//     case: a test that only sees refusals would stay green with a B18 that refuses everything. The
+//     other reason (an empty P_c) is no longer met on the real tree; practiceclues_test.go holds
+//     its refusal and text (rpMsgNoClue) on a synthetic practice.
 //
 // The text of B18's refusal tells the two reasons apart (PR 4e, amendment 33): a violation is
 // matched by its rule, challenge, question and the text of the reason its input gives
@@ -32,15 +35,21 @@ package edition_test
 // its line number (the renaming changes words, not lines), so a literal record that holds a clue
 // word of an answer is at the practice's place in both: B20 refuses the event once per answer slot
 // with clues and file that holds such a record (rpWantRecords, from the input: the lines of the
-// practice's template that hold no mark and hold a declared clue as a token; rpRecordRefusals = 2,
-// process-tree.tsv of 50 for first-shell and for cred-file). The records are moved in the
-// rewrite of the challenges (PR 5-1, 5-2), which turns these.
+// practice's template that hold no mark and hold a declared clue as a token; rpRecordRefusals = 5,
+// process-tree.tsv of 50 for each of its four questions, and pod-flows.log of 51 for lookup-name).
+// These are what an event that keeps the practice's lines gets, not defects of the tree: an event
+// edition moves its records. B20 reads a word as B7's token (a maximal run of [A-Za-z0-9._:/-],
+// as rpHoldsRecord does), so a clue address written with its port (address:port) or in a URL is a
+// part of another token and is no record of the clue: dest-host's clue is on the gateway's lines
+// in that form only (and lookup-name's on the alert's, beside its own word in pod-flows.log), so
+// dest-host gives B20 nothing.
 //
 // The tree on disk is never written: the synthetic event is made in memory.
 
 import (
 	"bytes"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -70,29 +79,35 @@ var rpAnswerSlots = []rpSlot{
 }
 
 // rpDeclaring are the answer slots of rpAnswerSlots whose practice edition declares clues (the
-// reason of their refusal against themselves is E_c ⊇ P_c; the others' is an empty P_c).
+// reason of their refusal against themselves is E_c ⊇ P_c; a slot that declared none would be
+// refused for an empty P_c): every one of them since PR 6.
 var rpDeclaring = []rpSlot{
 	{cid: crossIRA, qid: "first-shell"},
 	{cid: crossIRA, qid: "cred-file"},
 	{cid: crossIRA, qid: "bundle-file"},
 	{cid: crossIRA, qid: "survey-file"},
+	{cid: crossIRB, qid: "dest-host"},
+	{cid: crossIRB, qid: "lookup-name"},
 }
 
 // The numbers of refusals each test expects (amendment 33's (B)): of B18, and of B20 (the same in
-// both tests).
+// both tests). rpRenamedRefusals is the slots that declare no clue: none since PR 6.
 const (
 	rpSelfRefusals    = 6
-	rpRenamedRefusals = 2
-	rpRecordRefusals  = 4
+	rpRenamedRefusals = 0
+	rpRecordRefusals  = 5
 )
 
 // rpRecords are the refusals of B20 that the input gives (rpWantRecords), pinned: the clue of
-// each of the four questions of 50 is on a literal record of process-tree.tsv (PR 5-1, PR 5-2).
+// each of the four questions of 50 is on a literal record of process-tree.tsv (PR 5-1, PR 5-2),
+// and lookup-name's clue of 51 on one of pod-flows.log (PR 6). dest-host's clue is on no record as
+// a token of its own (it is written with a port there), so it has none.
 var rpRecords = []rpRecord{
 	{rpSlot{cid: crossIRA, qid: "first-shell"}, "process-tree.tsv"},
 	{rpSlot{cid: crossIRA, qid: "cred-file"}, "process-tree.tsv"},
 	{rpSlot{cid: crossIRA, qid: "bundle-file"}, "process-tree.tsv"},
 	{rpSlot{cid: crossIRA, qid: "survey-file"}, "process-tree.tsv"},
+	{rpSlot{cid: crossIRB, qid: "lookup-name"}, "pod-flows.log"},
 }
 
 // The texts of B18's refusal of an answer slot, one per reason (PR 4e): an empty P_c (the practice
@@ -316,8 +331,9 @@ func rpCompare(t *testing.T, got map[rpSlot]int, want []rpSlot, n int) {
 }
 
 // V112 on the real tree: compared with itself, the practice edition is refused by B18 once per
-// answer slot, for the reason its input gives (rpDeclaring: E_c ⊇ P_c; the others: P_c is empty),
-// and by B20 once per answer slot with clues and file of a literal record of a clue (rpRecords).
+// answer slot, for the reason its input gives (rpDeclaring: E_c ⊇ P_c; a slot with no clue: P_c is
+// empty, none since PR 6), and by B20 once per answer slot with clues and file of a literal record
+// of a clue (rpRecords).
 func TestPracticeClues_TheRealTreeAgainstItselfIsRefusedOncePerAnswerSlot(t *testing.T) {
 	in := rpRealInputs(t)
 	all, declaring := rpSlotsOf(in)
@@ -333,18 +349,130 @@ func TestPracticeClues_TheRealTreeAgainstItselfIsRefusedOncePerAnswerSlot(t *tes
 	rpCompareRecords(t, records, rpWantRecords(in))
 }
 
-// rpFresh is the i-th fresh word of the renaming: one token ([A-Za-z0-9._:/-]) that no input holds
-// (rpRenameClues checks it). It is 12 hex digits, of the kind of the clue columns of the real tree
-// (random hex ids of 12 digits): a word of another kind in the answer's place would be refused by
-// E2 (e8) (4) (amendment 34: the answer's word alone of its kind), and the synthetic event would
-// then not be compared at all.
-func rpFresh(i int) string { return fmt.Sprintf("b18eb18e%04x", i) }
+// rpIsAlnum is an ASCII letter or digit.
+func rpIsAlnum(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+// rpContinues reports whether data[j] carries on a word that is next to it (dir: the side of
+// data[j] away from the word, -1 when data[j] is before the word and +1 when after it): a letter or
+// a digit, or a "." with a letter or a digit beyond it on that side. So an address is a word of its
+// own in "address:port", in a URL and after "=", and is not one at the head of a longer address
+// (its last octet one digit of a longer one) or inside a dotted name.
+func rpContinues(data []byte, j, dir int) bool {
+	if j < 0 || j >= len(data) {
+		return false
+	}
+	if rpIsAlnum(data[j]) {
+		return true
+	}
+	k := j + dir
+	return data[j] == '.' && k >= 0 && k < len(data) && rpIsAlnum(data[k])
+}
+
+// rpWordAt reports whether w is at data[i:] as a word: the bytes of w, and nothing on either side
+// that carries it on (rpContinues). w starts and ends with a letter or a digit (rpRenameClues
+// checks it).
+func rpWordAt(data []byte, i int, w string) bool {
+	return bytes.HasPrefix(data[i:], []byte(w)) && !rpContinues(data, i-1, -1) && !rpContinues(data, i+len(w), +1)
+}
+
+// rpWordCount is the number of places of data where w is a word (rpWordAt).
+func rpWordCount(data []byte, w string) int {
+	n := 0
+	for i := 0; i+len(w) <= len(data); i++ {
+		if rpWordAt(data, i, w) {
+			n++
+		}
+	}
+	return n
+}
+
+// rpReplaceWords is data with every place where from[k] is a word replaced by to[k], in one pass
+// from the first byte (a replaced word is not read again, so a fresh word is never renamed in its
+// turn). A place that is no word of any from[k] (an address that is the head of a longer one,
+// say) is kept as it is.
+func rpReplaceWords(data []byte, from, to []string) []byte {
+	out := make([]byte, 0, len(data))
+	for i := 0; i < len(data); {
+		k := slices.IndexFunc(from, func(w string) bool { return rpWordAt(data, i, w) })
+		if k < 0 {
+			out = append(out, data[i])
+			i++
+			continue
+		}
+		out = append(out, to[k]...)
+		i += len(from[k])
+	}
+	return out
+}
+
+// rpIsHex12 reports whether w is 12 hex digits, the kind of the hex clue columns of the real tree.
+func rpIsHex12(w string) bool {
+	if len(w) != 12 {
+		return false
+	}
+	for i := 0; i < len(w); i++ {
+		b := w[i]
+		if (b < '0' || b > '9') && (b < 'a' || b > 'f') && (b < 'A' || b > 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+// rpFreshWord is the fresh word that takes the place of the clue w: a word of w's own kind, so
+// that the clue column it stands in keeps its kind and its groups (E2 (e8), amendment 34: a word
+// of another kind in the answer's place would leave the column of no one kind, (2) or (4), or no
+// address column, and the synthetic event would not be compared at all). It is decided by w and
+// taken (true for a word that is not free: a word of the inputs, a clue, or a fresh word chosen
+// already) alone, with no randomness:
+//
+//   - an IPv4 address (dotted quad, as parseIPv4 reads one): the first address of w's /24 after w
+//     (its last octet counted up, round from 254 to 1; never .0 nor .255) that is free. It is in
+//     the /24 of w, so in w's group of each partition of the address column (/8, /16, /24 and the
+//     kind, RFC 1918 or 5737 as the clue is), whose sizes are kept; a free word is no word of the
+//     inputs, so it is not a second word of the column (b). That the column is not evenly spaced
+//     with it ((a)) is E2's to say: CheckPracticeClues holds the event to E2, and a refusal of it
+//     fails the test (rpRefused: a violation of B18 that names no question);
+//   - 12 hex digits: the first of b18eb18e0000, b18eb18e0001, ... that is free (12 hex digits, as
+//     the hex clue columns are; the words of 50 before PR 6).
+//
+// Any other kind is false: the test then fails, and a fresh word of that kind is to be written.
+func rpFreshWord(w string, taken func(string) bool) (string, bool) {
+	if a, err := netip.ParseAddr(w); err == nil && a.Is4() && a.String() == w {
+		o := a.As4()
+		for step := 1; step < 256; step++ {
+			last := (int(o[3]) + step) % 256
+			if last == 0 || last == 255 {
+				continue
+			}
+			cand := netip.AddrFrom4([4]byte{o[0], o[1], o[2], byte(last)}).String()
+			if !taken(cand) {
+				return cand, true
+			}
+		}
+		return "", false
+	}
+	if rpIsHex12(w) {
+		for k := 0; k <= 0xffff; k++ {
+			if cand := fmt.Sprintf("b18eb18e%04x", k); !taken(cand) {
+				return cand, true
+			}
+		}
+	}
+	return "", false
+}
 
 // rpRenameClues is c's edition.yaml and template/ with every clue that an answer slot declares
-// renamed to a fresh word, in every occurrence, and the number of clues renamed. The renaming is
-// byte-wise, so it is one-to-one on the tokens only when no clue is a part of another clue or of a
-// fresh word and no fresh word is in the inputs already: each is checked, and fails the test
-// (rpSameSlots checks that no name of the edition was touched). No message names a clue.
+// renamed to a fresh word of its kind (rpFreshWord), in every place where it is a word
+// (rpReplaceWords: "address:port" and a URL among them, the head of a longer address not), and the
+// number of clues renamed. The renaming is one-to-one on the words when no clue is a word of
+// another clue and no fresh word is a word of the inputs already (or another clue's fresh word):
+// each is checked, and fails the test, as do a clue that is no word of the template, a clue still a
+// word of the renamed inputs, a fresh word in fewer or more places than its clue was, and a file
+// whose number of lines changed (rpSameSlots checks that no name of the edition was touched). No
+// message names a clue or a fresh word.
 func rpRenameClues(t *testing.T, c rpInput) ([]byte, []edition.BundleFile, int) {
 	t.Helper()
 	var old []string
@@ -358,48 +486,50 @@ func rpRenameClues(t *testing.T, c rpInput) ([]byte, []edition.BundleFile, int) 
 			}
 		}
 	}
-	inInputs := func(w string) bool {
-		if bytes.Contains(c.raw, []byte(w)) {
-			return true
+	count := func(raw []byte, tmpl []edition.BundleFile, w string) (inRaw, inTmpl int) {
+		for _, f := range tmpl {
+			inTmpl += rpWordCount(f.Data, w)
 		}
-		for _, f := range c.tmpl {
-			if bytes.Contains(f.Data, []byte(w)) {
-				return true
-			}
-		}
-		return false
+		return rpWordCount(raw, w), inTmpl
 	}
+	var fresh []string
+	places := make([]int, len(old))
 	for i, w := range old {
+		if w == "" || !rpIsAlnum(w[0]) || !rpIsAlnum(w[len(w)-1]) {
+			t.Fatalf("%s: a declared clue does not start and end with a letter or a digit: the renaming by words does not know where it ends", c.id)
+		}
 		for j, o := range old {
-			if i != j && strings.Contains(o, w) {
-				t.Fatalf("%s: a declared clue is a part of another one: the byte-wise renaming would not be one-to-one", c.id)
+			if i != j && rpWordCount([]byte(o), w) > 0 {
+				t.Fatalf("%s: a declared clue is a word of another one: the renaming would not be one-to-one", c.id)
 			}
 		}
-		for k := range old {
-			if strings.Contains(rpFresh(k), w) {
-				t.Fatalf("%s: a declared clue is a part of a fresh word: the byte-wise renaming would not be one-to-one", c.id)
-			}
+		_, places[i] = count(c.raw, c.tmpl, w)
+		if places[i] == 0 {
+			t.Fatalf("%s: a declared clue is a word of no file of the template (E2 (e3) asks it to be): the renaming would say nothing", c.id)
 		}
-		if inInputs(rpFresh(i)) {
-			t.Fatalf("%s: the fresh word %s is in the inputs already", c.id, rpFresh(i))
+		f, ok := rpFreshWord(w, func(cand string) bool {
+			r, n := count(c.raw, c.tmpl, cand)
+			return r+n > 0 || slices.Contains(fresh, cand) || slices.Contains(old, cand)
+		})
+		if !ok {
+			t.Fatalf("%s: a declared clue is of no kind rpFreshWord makes a fresh word of (an IPv4 address, 12 hex digits), or its kind has no word left", c.id)
 		}
-		n := 0
-		for _, f := range c.tmpl {
-			n += bytes.Count(f.Data, []byte(w))
-		}
-		if n == 0 {
-			t.Fatalf("%s: a declared clue is in no file of the template (E2 (e3) asks it to be): the renaming would say nothing", c.id)
-		}
+		fresh = append(fresh, f)
 	}
-	raw := slices.Clone(c.raw)
+	raw := rpReplaceWords(c.raw, old, fresh)
 	tmpl := make([]edition.BundleFile, len(c.tmpl))
 	for i, f := range c.tmpl {
-		tmpl[i] = edition.BundleFile{Name: f.Name, Data: slices.Clone(f.Data)}
+		tmpl[i] = edition.BundleFile{Name: f.Name, Data: rpReplaceWords(f.Data, old, fresh)}
+		if bytes.Count(tmpl[i].Data, []byte("\n")) != bytes.Count(f.Data, []byte("\n")) {
+			t.Fatalf("%s: the renaming changed the number of lines of %s", c.id, f.Name)
+		}
 	}
 	for i, w := range old {
-		raw = bytes.ReplaceAll(raw, []byte(w), []byte(rpFresh(i)))
-		for j := range tmpl {
-			tmpl[j].Data = bytes.ReplaceAll(tmpl[j].Data, []byte(w), []byte(rpFresh(i)))
+		if r, n := count(raw, tmpl, w); r+n != 0 {
+			t.Fatalf("%s: a declared clue is still a word of the renamed inputs: the renaming did not reach every place", c.id)
+		}
+		if _, n := count(raw, tmpl, fresh[i]); n != places[i] {
+			t.Fatalf("%s: a fresh word is a word of the renamed template at %d places; its clue was at %d", c.id, n, places[i])
 		}
 	}
 	return raw, tmpl, len(old)
@@ -430,11 +560,12 @@ func rpSameSlots(t *testing.T, c rpInput, ev *edition.Spec) {
 }
 
 // V112 on the real tree, the positive case (amendment 33): an event that is the practice edition
-// with its declared clue literals renamed in every occurrence is not refused by B18 at the slots
-// that declare clues (no E_c ⊇ P_c, no Q2-1), and is still refused at the slots with no clue (P_c
-// is empty, its own text). It is the practice's template with only the clue words changed, so
-// B20 refuses it at the literal records of the clues, which it keeps at their line numbers
-// (rpRecords, as the comparison with itself: PR 4e turned this test's B20 from nothing to these).
+// with its declared clue literals renamed to fresh words of their kinds in every place they are a
+// word is not refused by B18 at the slots that declare clues (no E_c ⊇ P_c, no Q2-1), and would
+// still be refused at a slot with no clue (P_c is empty, its own text; none since PR 6, so B18
+// refuses nothing). It is the practice's template with only the clue words changed, so B20
+// refuses it at the literal records of the clues, which it keeps at their line numbers (rpRecords,
+// as the comparison with itself: PR 4e turned this test's B20 from nothing to these).
 func TestPracticeClues_TheRealTreeWithItsCluesRenamedIsRefusedOnlyWithoutClues(t *testing.T) {
 	in := rpRealInputs(t)
 	all, declaring := rpSlotsOf(in)
