@@ -8,14 +8,12 @@ import (
 )
 
 // drawSpace is the number of values renderSlot.draw takes s from, read off its ranges: a word of
-// the one list for a name, a word of each list for a path, length nibbles for a hexid, a second of
+// each list for a name (amendment 35) and for a path, length nibbles for a hexid, a second of
 // [from, to) for a timestamp.
 func drawSpace(t *testing.T, s *renderSlot) *big.Int {
 	t.Helper()
 	switch s.format {
-	case answerformat.Name:
-		return big.NewInt(int64(len(s.vocab[0])))
-	case answerformat.Path:
+	case answerformat.Name, answerformat.Path:
 		n := big.NewInt(1)
 		for _, words := range s.vocab {
 			n.Mul(n, big.NewInt(int64(len(words))))
@@ -38,6 +36,8 @@ func TestFillerSpaceIsTheSpaceTheRendererDrawsFrom(t *testing.T) {
 	length := 12
 	slots := []Slot{
 		{Name: "fn", Role: RoleFiller, Format: answerformat.Name, Vocab: [][]string{{"a", "b", "c"}}},
+		// A name of lists joined as written (amendment 35): 2 x 3 names.
+		{Name: "fn2", Role: RoleFiller, Format: answerformat.Name, Vocab: [][]string{{"web-", "db-"}, {"01.corp.example", "02.corp.example", "03.corp.example"}}},
 		{Name: "fp", Role: RoleFiller, Format: answerformat.Path, Vocab: [][]string{{"x", "y"}, {"p", "q", "r"}}},
 		{Name: "fh", Role: RoleFiller, Format: answerformat.HexID, Length: &length},
 		{Name: "ft", Role: RoleFiller, Format: answerformat.Timestamp, Window: &Window{From: i64(100), To: i64(137)}},

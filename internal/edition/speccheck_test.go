@@ -123,7 +123,11 @@ func TestCheckQuestions_Refusals(t *testing.T) {
 		{"a fixed value that is not an option", g.withFixed(`{q5: "zz"}`), q5, []string{"E2"}},
 
 		// V62: the answer slot's vocab and window suit its question's format.
-		{"a name question whose vocabulary has two lists", g.with(slotWho, func(s *specSlot) { s.vocab = specVocab(specWords("a", 100), specWords("b", 100)) }), specQuestions, []string{"E2"}},
+		// amendment 35: a name question's vocabulary may have several lists, joined as written.
+		{"a name question whose vocabulary has two lists (100 x 100)", g.with(slotWho, func(s *specSlot) { s.vocab = specVocab(specWords("a", 100), specWords("b", 100)) }), specQuestions, nil},
+		{"a name question whose first list has a word that starts another (a- + b-c, a-b- + c)", g.with(slotWho, func(s *specSlot) { s.vocab = specVocab("[a-, a-b-]", "[c, b-c]", specWords("d", 100)) }), specQuestions, []string{"E2"}},
+		{"a name question whose longest name is over 64 bytes", g.with(slotWho, func(s *specSlot) { s.vocab = specVocab("["+strings.Repeat("a", 61)+"]", specWords("b", 200)) }), specQuestions, []string{"E2"}},
+		{"a name question whose last list holds a word that starts another", g.with(slotWho, func(s *specSlot) { s.vocab = specVocab(specWords("a", 20), "[b, b0, b1, b2, b3, b4, b5, b6, b7, b8]") }), specQuestions, nil},
 		{"a name question with a word over 64 bytes", g.with(slotWho, func(s *specSlot) { s.vocab = specVocab("[" + strings.Repeat("a", 65) + "]") }), specQuestions, []string{"E2"}},
 		{"a name question with no vocabulary", g.with(slotWho, func(s *specSlot) { s.vocab = "" }), specQuestions, []string{"E2"}},
 		{"a path question with no vocabulary", g.with(slotWhere, func(s *specSlot) { s.vocab = "" }), specQuestions, []string{"E2"}},
@@ -149,6 +153,8 @@ func TestCheckQuestions_Refusals(t *testing.T) {
 		{"a path vocabulary of one list of 200 words", g.with(slotWhere, wordsDoc("a", 200)), specQuestions, nil},
 		{"a path product of 10 x 19 = 190", g.with(slotWhere, func(s *specSlot) { s.vocab = specVocab(specWords("a", 10), specWords("b", 19)) }), specQuestions, []string{"B8"}},
 		{"a path product of 10 x 20 = 200", g.with(slotWhere, func(s *specSlot) { s.vocab = specVocab(specWords("a", 10), specWords("b", 20)) }), specQuestions, nil},
+		{"a name product of 10 x 19 = 190", g.with(slotWho, func(s *specSlot) { s.vocab = specVocab(specWords("a", 10), specWords("b", 19)) }), specQuestions, []string{"B8"}},
+		{"a name product of 10 x 20 = 200", g.with(slotWho, func(s *specSlot) { s.vocab = specVocab(specWords("a", 10), specWords("b", 20)) }), specQuestions, nil},
 		{"one-word positions do not make 199 words enough", g.with(slotWhere, func(s *specSlot) { s.vocab = specVocab("[opt]", "[x]", specWords("a", 199)) }), specQuestions, []string{"B8"}},
 		{"a timestamp window of 199 seconds (the question's params agree)", g.with(slotWhen, hourOf("0", "199")), q4(199), []string{"B8"}},
 		{"a timestamp window of 200 seconds", g.with(slotWhen, hourOf("0", "200")), q4(200), nil},
@@ -209,6 +215,9 @@ func TestVocabSpace(t *testing.T) {
 	t.Run("a name is its number of words", func(t *testing.T) {
 		eq(t, answerformat.Name, [][]string{words("a", 3)}, big.NewInt(3))
 	})
+	t.Run("a name of several lists is the product of its lists (amendment 35)", func(t *testing.T) {
+		eq(t, answerformat.Name, [][]string{{"web-", "db-", "app-"}, {"01.corp.example", "02.corp.example"}}, big.NewInt(6))
+	})
 	t.Run("a path is the product of its lists", func(t *testing.T) {
 		eq(t, answerformat.Path, [][]string{words("a", 2), words("b", 3), words("c", 4)}, big.NewInt(24))
 	})
@@ -235,6 +244,8 @@ func TestVocabSpace(t *testing.T) {
 			{"no list", answerformat.Name, nil},
 			{"a word outside the format", answerformat.Name, [][]string{{"a b"}}},
 			{"a path word with a slash", answerformat.Path, [][]string{{"a/b"}}},
+			{"a name list but the last whose word starts another (a- + b-c = a-b- + c)", answerformat.Name, [][]string{{"a-", "a-b-"}, {"c", "b-c"}}},
+			{"a name whose longest join is over 64 bytes", answerformat.Name, [][]string{{strings.Repeat("a", 41)}, {strings.Repeat("b", 24)}}},
 		} {
 			if n, err := edition.VocabSpace(c.format, c.vocab); err == nil {
 				t.Errorf("%s: VocabSpace = %v, want an error", c.name, n)

@@ -318,6 +318,37 @@ func (d specDoc) withBase(v string) specDoc    { d.base = v; return d }
 func (d specDoc) withFixed(v string) specDoc   { d.fixed = v; return d }
 func (d specDoc) withBlocks(v string) specDoc  { d.blocks = v; return d }
 
+// Amendment 35: a name of several lists, joined as written, is a vocabulary E1 takes: a host
+// name's `<w1>-<w2>.<zone>` and a DNS name's `<w1>.<w2>.<zone>`, up to MaxVocabPositions lists
+// and a longest name of 64 bytes. The last list may hold a word that starts another word of it.
+func TestParseSpec_AcceptsANameOfSeveralLists(t *testing.T) {
+	filler := func(vocab string) specDoc {
+		return specGoodDoc().with(slotOther, func(s *specSlot) { s.vocab = vocab })
+	}
+	lists16 := make([]string, edition.MaxVocabPositions)
+	for i := range lists16 {
+		lists16[i] = "[p, q]"
+	}
+	cases := []struct {
+		name string
+		doc  specDoc
+	}{
+		{"two lists of words of one length", filler(specVocab(specWords("a", 3), specWords("b", 3)))},
+		{"a host name: <w1>-<w2>.<zone>", filler(specVocab("[web-, db-, app-]", "[n01.corp.example, n02.corp.example]"))},
+		{"a DNS name: <w1>.<w2>.<zone>", filler(specVocab("[api., www.]", "[north., south.]", "[example]"))},
+		{"the last list holds a word that starts another", filler(specVocab("[x-, z-]", "[a, ab]"))},
+		{"16 lists", filler(specVocab(lists16...))},
+		{"a longest name of 64 bytes", filler(specVocab("["+strings.Repeat("a", 40)+"]", "["+strings.Repeat("b", 24)+", c]"))},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := edition.ParseSpec(c.doc.yaml()); err != nil {
+				t.Errorf("ParseSpec: %v", err)
+			}
+		})
+	}
+}
+
 // V61 and V18: one slot with one defect (the edited slot is the filler unless a case
 // says another).
 func TestParseSpec_RefusesASlot(t *testing.T) {
@@ -371,7 +402,11 @@ func TestParseSpec_RefusesASlot(t *testing.T) {
 
 		// vocabulary
 		{"a name filler with no vocabulary", slotOther, filler("name", "", "", "")},
-		{"a name vocabulary of two lists", slotOther, filler("name", specVocab(specWords("a", 3), specWords("b", 3)), "", "")},
+		// amendment 35: a name of several lists (TestParseSpec_AcceptsANameOfSeveralLists) is
+		// refused only for these.
+		{"a name vocabulary of more lists than the limit", slotOther, filler("name", specVocab(lists17...), "", "")},
+		{"a name list but the last with a word that starts another (a- + b-c, a-b- + c)", slotOther, filler("name", specVocab("[a-, a-b-]", "[c, b-c]"), "", "")},
+		{"a name whose longest join is over 64 bytes", slotOther, filler("name", specVocab("["+strings.Repeat("a", 41)+"]", "["+strings.Repeat("b", 24)+", c]"), "", "")},
 		{"a name vocabulary with an empty list", slotOther, filler("name", "[[]]", "", "")},
 		{"a list of more words than the limit", slotOther, filler("name", specVocab(specWords("a", edition.MaxVocabWords+1)), "", "")},
 		{"an empty word", slotOther, filler("name", `[[""]]`, "", "")},
