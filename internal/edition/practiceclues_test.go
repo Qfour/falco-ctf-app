@@ -84,18 +84,20 @@ func TestPracticeClues_Accepts(t *testing.T) {
 	}
 }
 
-// V112 (1) and (2), and the comparison by question: each is refused by B18, once, at q1, and the
-// violation names no word.
+// V112 (1) and (2), and the comparison by question: each is refused by B18, once, at q1, by the
+// text of its reason (PR 4e: an E_c that holds P_c, rpMsgHolds; an empty P_c, rpMsgNoClue; never
+// both), and the violation names no word.
 func TestPracticeClues_RefusesAnEventThatHoldsThePracticesClues(t *testing.T) {
 	cases := []struct {
 		name string
 		p    pcPractice
+		msg  string
 	}{
-		{"(1) the practice's combination itself", pcPractice{answer: "when", words: rsClueWords}},
-		{"(1) the same, the practice's answer slot named otherwise (B18 matches by question)", pcPractice{answer: "pwhen", words: rsClueWords}},
-		{"(2) the event holds the practice's combination and one word more", pcPractice{answer: "when", o: rsOpts{clues: "[alpha]"}, words: pcSameSecond}},
+		{"(1) the practice's combination itself", pcPractice{answer: "when", words: rsClueWords}, rpMsgHolds},
+		{"(1) the same, the practice's answer slot named otherwise (B18 matches by question)", pcPractice{answer: "pwhen", words: rsClueWords}, rpMsgHolds},
+		{"(2) the event holds the practice's combination and one word more", pcPractice{answer: "when", o: rsOpts{clues: "[alpha]"}, words: pcSameSecond}, rpMsgHolds},
 		// In no block (E2 (e1) asks a block's group for clues): P_c is empty, and held.
-		{"a practice answer with no clue word (fail-closed: held by every event)", pcPractice{answer: "when", o: rsOpts{noClues: true, noBlocks: true}, words: rsClueWords}},
+		{"a practice answer with no clue word (fail-closed: held by every event)", pcPractice{answer: "when", o: rsOpts{noClues: true, noBlocks: true}, words: rsClueWords}, rpMsgNoClue},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -104,6 +106,13 @@ func TestPracticeClues_RefusesAnEventThatHoldsThePracticesClues(t *testing.T) {
 			vs := sbViolations(err)
 			if len(vs) != 1 || vs[0].Rule != edition.RulePracticeClues || vs[0].QID != "q1" || vs[0].CID != rsCID {
 				t.Fatalf("violations = %v, want one of B18 at %s q1", err, rsCID)
+			}
+			other := rpMsgNoClue
+			if c.msg == rpMsgNoClue {
+				other = rpMsgHolds
+			}
+			if !strings.Contains(vs[0].Msg, c.msg) || strings.Contains(vs[0].Msg, other) {
+				t.Errorf("the refusal = %q; want the text of its reason (%q) alone", vs[0].Msg, c.msg)
 			}
 			rsNoValue(t, err)
 		})
@@ -228,5 +237,136 @@ func TestPracticeClues_RefusesWhatItCannotRead(t *testing.T) {
 			}
 			rsNoValue(t, err)
 		})
+	}
+}
+
+// pcAdd is a change of a template: the file name with data added after the template's files.
+func pcAdd(name, data string) func([]edition.BundleFile) []edition.BundleFile {
+	return func(f []edition.BundleFile) []edition.BundleFile {
+		return append(f, edition.BundleFile{Name: name, Data: []byte(data)})
+	}
+}
+
+// pcEach is a change of a template: suffix added at the end of every line of the file name (a new
+// slice of bytes: the file's old bytes are not written). TestPracticeClues_B20TheBlockCaseHolds
+// ClueWordsAtOneLineNumber holds it to have been made.
+func pcEach(name, suffix string) func([]edition.BundleFile) []edition.BundleFile {
+	return func(f []edition.BundleFile) []edition.BundleFile {
+		for i := range f {
+			if f[i].Name == name {
+				f[i].Data = []byte(strings.ReplaceAll(string(f[i].Data), "\n", suffix+"\n"))
+			}
+		}
+		return f
+	}
+}
+
+// pcRecordCheck is B20's case (amendment 33, A7-x PR 4e): the event and the practice edition of
+// TestPracticeClues_Accepts's first case (B18 accepts the pair: E_c = {alpha, sh}, P_c = {alpha,
+// zeta}), each template changed by its edits. It returns the files B20 refused, and fails the
+// test on any other violation, on a violation of B20 that names a line, and on a message that
+// names a word.
+func pcRecordCheck(t *testing.T, evEdits, prEdits []func([]edition.BundleFile) []edition.BundleFile) []string {
+	t.Helper()
+	ev := rsCheck(t, rsSpec(rsOpts{}), rsBlock(), rsClues(rsClueWords, nil))
+	if ev.err != nil {
+		t.Fatalf("the event is not accepted by B17 and B19: %v", ev.err)
+	}
+	spec, prTmpl := pcPractice{answer: "pwhen", o: rsOpts{clues: "[alpha, zeta]"}, words: pcWords("container alpha proc zeta")}.files()
+	evTmpl := slices.Clone(ev.tmpl)
+	for _, e := range evEdits {
+		evTmpl = e(evTmpl)
+	}
+	for _, e := range prEdits {
+		prTmpl = e(prTmpl)
+	}
+	err := ev.spec.CheckPracticeClues(rsCID, rsQuestions(), evTmpl, spec, prTmpl)
+	rsNoValue(t, err)
+	if err != nil {
+		for _, w := range []string{"zeta", "rec-"} {
+			if strings.Contains(err.Error(), w) {
+				t.Errorf("the error names a word of the template (%s): %v", w, err)
+			}
+		}
+	}
+	var files []string
+	for _, v := range sbViolations(err) {
+		if v.Rule != edition.RuleClueRecordPosition || v.CID != rsCID || v.QID != "q1" || v.File == "" || v.Line != 0 {
+			t.Errorf("a violation that is not B20's at q1 naming a file and no line: %v", v)
+			continue
+		}
+		files = append(files, v.File)
+	}
+	return files
+}
+
+// The practice's literal records (c.log): its clue word zeta on the second of three lines.
+const pcRecords = "rec-a x\nrec-b zeta\nrec-c x\n"
+
+// V112's B20 (amendment 33, A7-x PR 4e): a record of the event that holds a clue word of its
+// answer, at the line number of a record of the practice that holds the practice's, from the first
+// or from the last of the lines outside the blocks and their clue lines, is refused, naming the
+// event's file. The files compared are namesakes, or, for an event file the practice has no
+// namesake of, the practice's files the event has no namesake of.
+func TestPracticeClues_B20ARecordAtThePracticesLineNumber(t *testing.T) {
+	type edits = []func([]edition.BundleFile) []edition.BundleFile
+	cases := []struct {
+		name   string
+		ev, pr edits
+		want   []string
+	}{
+		{"the practice's template with the clue word alone changed (red)",
+			edits{pcAdd("c.log", "rec-a x\nrec-b sh\nrec-c x\n")}, edits{pcAdd("c.log", pcRecords)}, []string{"c.log"}},
+		{"the record moved to another line (green)",
+			edits{pcAdd("c.log", "rec-b sh\nrec-a x\nrec-c x\n")}, edits{pcAdd("c.log", pcRecords)}, nil},
+		{"a line put before the record: the same number from the last (red)",
+			edits{pcAdd("c.log", "rec-0 x\nrec-a x\nrec-b sh\nrec-c x\n")}, edits{pcAdd("c.log", pcRecords)}, []string{"c.log"}},
+		{"a line put after the record: the same number from the first (red)",
+			edits{pcAdd("c.log", "rec-a x\nrec-b sh\nrec-c x\nrec-d x\n")}, edits{pcAdd("c.log", pcRecords)}, []string{"c.log"}},
+		{"the event's clue word on a record of a line number of no practice record (green)",
+			edits{pcAdd("c.log", "rec-a sh\nrec-b x\nrec-c x\nrec-d x\nrec-e x\n")}, edits{pcAdd("c.log", pcRecords)}, nil},
+		{"the copy under another name: compared with the practice's file the event has no namesake of (red)",
+			edits{pcAdd("d.log", "rec-a x\nrec-b sh\nrec-c x\n")}, edits{pcAdd("c.log", pcRecords)}, []string{"d.log"}},
+		{"files of both editions are compared with their namesakes only (green)",
+			edits{pcAdd("c.log", "rec-b sh\nrec-a x\nrec-c x\n"), pcAdd("d.log", "rec-a x\nrec-c x\nrec-d x\n")},
+			edits{pcAdd("c.log", pcRecords), pcAdd("d.log", "rec-b zeta\nrec-a x\nrec-c x\n")}, nil},
+		// The blocks (a.log) hold a clue word on every line, and the answer's clue lines (b.log)
+		// hold alpha on the first line, in both editions: the renderer orders those lines ((r3),
+		// PR 4d), so B20 does not compare them.
+		{"a clue word on every line of the blocks and on the clue lines, at one line number in both (green)",
+			edits{pcEach("a.log", " sh")}, edits{pcEach("a.log", " zeta")}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := pcRecordCheck(t, c.ev, c.pr); !slices.Equal(got, c.want) {
+				t.Errorf("B20 refused %q; want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// The case of the blocks and the clue lines tests something: both editions' clue lines hold a
+// clue word of their answer (alpha) on the first line of b.log, and every line of their blocks
+// one of theirs (sh, zeta) once changed. A B20 that compared those lines would refuse a.log and
+// b.log.
+func TestPracticeClues_B20TheBlockCaseHoldsClueWordsAtOneLineNumber(t *testing.T) {
+	_, prTmpl := pcPractice{answer: "pwhen", o: rsOpts{clues: "[alpha, zeta]"}, words: pcWords("container alpha proc zeta")}.files()
+	ev := rsCheck(t, rsSpec(rsOpts{}), rsBlock(), rsClues(rsClueWords, nil))
+	first := func(f []edition.BundleFile, name string) string {
+		for _, x := range f {
+			if x.Name == name {
+				line, _, _ := strings.Cut(string(x.Data), "\n")
+				return line
+			}
+		}
+		t.Fatalf("no %s", name)
+		return ""
+	}
+	if !slices.Contains(strings.Fields(first(ev.tmpl, "b.log")), "alpha") || !slices.Contains(strings.Fields(first(prTmpl, "b.log")), "alpha") {
+		t.Error("the first clue line of an edition does not hold alpha: the case of the clue lines does not test")
+	}
+	if !strings.HasSuffix(first(pcEach("a.log", " sh")(slices.Clone(ev.tmpl)), "a.log"), " sh") ||
+		!strings.HasSuffix(first(pcEach("a.log", " zeta")(slices.Clone(prTmpl)), "a.log"), " zeta") {
+		t.Error("the change of a block did not add the clue word: the case of the blocks does not test")
 	}
 }

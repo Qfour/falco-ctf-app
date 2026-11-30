@@ -12,8 +12,8 @@ package edition_test
 //     what leads to its answer), and a slot whose practice declares clues has E_c = P_c, which
 //     holds it. The reason of each slot is derived from the input (whether the practice's slot
 //     declares clues), never read from the violation's text, and the slots that declare clues are
-//     pinned (rpDeclaring: the four of 50, PR 5-1 and PR 5-2). The other two declare none
-//     (dest-host and lookup-name of 51, until PR 6).
+//     pinned (rpDeclaring: first-shell and cred-file of 50, PR 5-1). The other four declare none
+//     (bundle-file and survey-file of 50, until PR 5-2; dest-host and lookup-name of 51, until PR 6).
 //     6 refusals (rpSelfRefusals).
 //   - A synthetic event (TestPracticeClues_TheRealTreeWithItsCluesRenamedIsRefusedOnlyWithoutClues):
 //     the practice's inputs with every clue literal that an answer slot declares renamed to a fresh
@@ -21,12 +21,20 @@ package edition_test
 //     and process-tree.tsv among them). The renaming is a one-to-one change of a token, so the
 //     event holds to E2, B17 and B19 as the practice does; its E_c no longer holds P_c, and no word
 //     of P_c is on its rows (Q2-1's Q* is empty). The slots with clues are then not refused (0);
-//     the two with no clue still are (rpRenamedRefusals = 2). This is the positive case: a test
+//     the four with no clue still are (rpRenamedRefusals = 4). This is the positive case: a test
 //     that only sees refusals would stay green with a B18 that refuses everything.
 //
-// The text of B18's refusal does not tell the two reasons apart yet: PR 4e (amendment 33) splits it
-// into one text per reason. Until then a violation is matched by its rule, challenge, question and
-// the part of the text that both reasons share (rpMsg); after PR 4e, by the text of its reason.
+// The text of B18's refusal tells the two reasons apart (PR 4e, amendment 33): a violation is
+// matched by its rule, challenge, question and the text of the reason its input gives
+// (rpMsgNoClue, rpMsgHolds).
+//
+// B20 (PR 4e) is asked at the same entry. Both events keep every line of the practice edition at
+// its line number (the renaming changes words, not lines), so a literal record that holds a clue
+// word of an answer is at the practice's place in both: B20 refuses the event once per answer slot
+// with clues and file that holds such a record (rpWantRecords, from the input: the lines of the
+// practice's template that hold no mark and hold a declared clue as a token; rpRecordRefusals = 2,
+// process-tree.tsv of 50 for first-shell and for cred-file). The records are moved in the
+// rewrite of the challenges (PR 5-1, 5-2), which turns these.
 //
 // The tree on disk is never written: the synthetic event is made in memory.
 
@@ -66,19 +74,29 @@ var rpAnswerSlots = []rpSlot{
 var rpDeclaring = []rpSlot{
 	{cid: crossIRA, qid: "first-shell"},
 	{cid: crossIRA, qid: "cred-file"},
-	{cid: crossIRA, qid: "bundle-file"},
-	{cid: crossIRA, qid: "survey-file"},
 }
 
-// The numbers of refusals each test expects (amendment 33's (B)).
+// The numbers of refusals each test expects (amendment 33's (B)): of B18, and of B20 (the same in
+// both tests).
 const (
 	rpSelfRefusals    = 6
-	rpRenamedRefusals = 2
+	rpRenamedRefusals = 4
+	rpRecordRefusals  = 2
 )
 
-// rpMsg is the part of the text of B18's refusal of an answer slot that both reasons (an empty P_c,
-// and an E_c that holds P_c) share. The text does not tell them apart: PR 4e splits it.
-const rpMsg = "the clue words of the event's answer hold every clue word of the practice edition's answer of the same question"
+// rpRecords are the refusals of B20 that the input gives (rpWantRecords), pinned: the clue of
+// first-shell and the clue of cred-file are each on a literal record of process-tree.tsv.
+var rpRecords = []rpRecord{
+	{rpSlot{cid: crossIRA, qid: "first-shell"}, "process-tree.tsv"},
+	{rpSlot{cid: crossIRA, qid: "cred-file"}, "process-tree.tsv"},
+}
+
+// The texts of B18's refusal of an answer slot, one per reason (PR 4e): an empty P_c (the practice
+// declares no clue of the question), and an E_c that holds P_c. Neither holds the other.
+const (
+	rpMsgNoClue = "the practice edition's answer of the same question has no clue word"
+	rpMsgHolds  = "the clue words of the event's answer hold every clue word of the practice edition's answer of the same question"
+)
 
 // rpInput is one investigate challenge of the real tree, as B18 is given it.
 type rpInput struct {
@@ -153,16 +171,119 @@ func rpSameSet(t *testing.T, what string, got, want []rpSlot) {
 
 // rpRefused adds the answer slots that B18 refused in err (of challenge cid) to into, counting
 // each. A violation of B18 that names no question (an input B18 could not read), another
-// challenge, or whose text is not B18's refusal of a slot (rpMsg) fails the test. The match is on
-// the part of the text both reasons share until PR 4e splits the text.
-func rpRefused(t *testing.T, cid string, err error, into map[rpSlot]int) {
+// challenge, or whose text is not the reason the input gives (holds: the slots whose clues the
+// event holds, rpMsgHolds; any other slot's, rpMsgNoClue) fails the test, as does a text that
+// holds both reasons' (the two would not be told apart).
+func rpRefused(t *testing.T, cid string, err error, holds []rpSlot, into map[rpSlot]int) {
 	t.Helper()
 	for _, v := range crossViolationList(t, err, edition.RulePracticeClues) {
-		if v.CID != cid || v.QID == "" || !strings.Contains(v.Msg, rpMsg) {
-			t.Errorf("%s: a violation of B18 that is not its refusal of an answer slot: %v", cid, v)
+		s := rpSlot{cid: cid, qid: v.QID}
+		want, other := rpMsgNoClue, rpMsgHolds
+		if slices.Contains(holds, s) {
+			want, other = rpMsgHolds, rpMsgNoClue
+		}
+		if v.CID != cid || v.QID == "" || !strings.Contains(v.Msg, want) || strings.Contains(v.Msg, other) {
+			t.Errorf("%s: a violation of B18 that is not its refusal of the slot for the reason its input gives (%q): %v", cid, want, v)
 			continue
 		}
-		into[rpSlot{cid: cid, qid: v.QID}]++
+		into[s]++
+	}
+}
+
+// rpRecord is a refusal of B20: an answer slot and a file of the event.
+type rpRecord struct {
+	slot rpSlot
+	file string
+}
+
+func (r rpRecord) String() string { return r.slot.String() + " " + r.file }
+
+// rpIsTokenRune is a rune of a token of a template ([A-Za-z0-9._:/-], ADR-0056 B7).
+func rpIsTokenRune(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || strings.ContainsRune("._:/-", r)
+}
+
+// rpWantRecords is the refusals of B20 that the inputs give when the event keeps every line of the
+// practice edition at its line number (the two tests' events): for each answer slot that declares
+// clues, each file of the practice's template with a line that holds no mark and holds one of the
+// slot's clues as a token (a literal record; the lines of the blocks and their clue lines, which
+// B20 does not compare, hold marks). From the input only, never from a violation. A marked line
+// outside the blocks and the clue lines that holds a clue would be compared by B20 too and missed
+// here: the test then fails (the comparison is exact), it does not pass.
+func rpWantRecords(in []rpInput) []rpRecord {
+	var out []rpRecord
+	for _, c := range in {
+		for _, sl := range c.spec.Slots {
+			if sl.Role != edition.RoleAnswer || len(sl.Clues) == 0 {
+				continue
+			}
+			for _, f := range c.tmpl {
+				if rpHoldsRecord(string(f.Data), sl.Clues) {
+					out = append(out, rpRecord{rpSlot{cid: c.id, qid: sl.Question}, f.Name})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// rpHoldsRecord reports whether a line of data holds no mark and holds one of clues as a token.
+func rpHoldsRecord(data string, clues []string) bool {
+	for _, ln := range strings.Split(data, "\n") {
+		if strings.Contains(ln, edition.MarkOpen) {
+			continue
+		}
+		for _, tok := range strings.FieldsFunc(ln, func(r rune) bool { return !rpIsTokenRune(r) }) {
+			if slices.Contains(clues, tok) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// rpRecordsRefused adds the refusals of B20 in err (of challenge cid) to into, counting each. A
+// violation of B20 of another challenge, or that names no question or no file, fails the test.
+func rpRecordsRefused(t *testing.T, cid string, err error, into map[rpRecord]int) {
+	t.Helper()
+	for _, v := range crossViolationList(t, err, edition.RuleClueRecordPosition) {
+		if v.CID != cid || v.QID == "" || v.File == "" {
+			t.Errorf("%s: a violation of B20 that does not name its question and file: %v", cid, v)
+			continue
+		}
+		into[rpRecord{rpSlot{cid: cid, qid: v.QID}, v.File}]++
+	}
+}
+
+// rpCompareRecords fails the test unless B20 refused each record of want once and nothing else,
+// and want is the pinned rpRecords (rpRecordRefusals of them).
+func rpCompareRecords(t *testing.T, got map[rpRecord]int, want []rpRecord) {
+	t.Helper()
+	key := func(in []rpRecord) []string {
+		var out []string
+		for _, r := range in {
+			out = append(out, r.String())
+		}
+		slices.Sort(out)
+		return out
+	}
+	if g, w := key(want), key(rpRecords); !slices.Equal(g, w) || len(want) != rpRecordRefusals {
+		t.Fatalf("the input gives the refusals of B20 %q; the test pins %q (%d)", g, w, rpRecordRefusals)
+	}
+	total := 0
+	for r, k := range got {
+		total += k
+		if !slices.Contains(want, r) {
+			t.Errorf("%v: B20 refused it %d times; want not at all", r, k)
+		}
+	}
+	for _, r := range want {
+		if got[r] != 1 {
+			t.Errorf("%v: B20 refused it %d times; want once", r, got[r])
+		}
+	}
+	if total != rpRecordRefusals {
+		t.Errorf("B20 refused %d times; want %d", total, rpRecordRefusals)
 	}
 }
 
@@ -190,18 +311,22 @@ func rpCompare(t *testing.T, got map[rpSlot]int, want []rpSlot, n int) {
 	}
 }
 
-// V112 on the real tree: compared with itself, the practice edition is refused once per answer
-// slot, for the reason its input gives (rpDeclaring: E_c ⊇ P_c; the others: P_c is empty).
+// V112 on the real tree: compared with itself, the practice edition is refused by B18 once per
+// answer slot, for the reason its input gives (rpDeclaring: E_c ⊇ P_c; the others: P_c is empty),
+// and by B20 once per answer slot with clues and file of a literal record of a clue (rpRecords).
 func TestPracticeClues_TheRealTreeAgainstItselfIsRefusedOncePerAnswerSlot(t *testing.T) {
 	in := rpRealInputs(t)
 	all, declaring := rpSlotsOf(in)
 	rpSameSet(t, "the answer slots of the real tree", all, rpAnswerSlots)
 	rpSameSet(t, "the answer slots whose practice edition declares clues", declaring, rpDeclaring)
-	got := map[rpSlot]int{}
+	got, records := map[rpSlot]int{}, map[rpRecord]int{}
 	for _, c := range in {
-		rpRefused(t, c.id, c.spec.CheckPracticeClues(c.id, c.qs, c.tmpl, c.raw, c.tmpl), got)
+		err := c.spec.CheckPracticeClues(c.id, c.qs, c.tmpl, c.raw, c.tmpl)
+		rpRefused(t, c.id, err, declaring, got)
+		rpRecordsRefused(t, c.id, err, records)
 	}
 	rpCompare(t, got, all, rpSelfRefusals)
+	rpCompareRecords(t, records, rpWantRecords(in))
 }
 
 // rpFresh is the i-th fresh word of the renaming: one token ([A-Za-z0-9._:/-]) that no input holds
@@ -298,14 +423,16 @@ func rpSameSlots(t *testing.T, c rpInput, ev *edition.Spec) {
 }
 
 // V112 on the real tree, the positive case (amendment 33): an event that is the practice edition
-// with its declared clue literals renamed in every occurrence is not refused at the slots that
-// declare clues (no E_c ⊇ P_c, no Q2-1), and is still refused at the slots with no clue (P_c is
-// empty).
+// with its declared clue literals renamed in every occurrence is not refused by B18 at the slots
+// that declare clues (no E_c ⊇ P_c, no Q2-1), and is still refused at the slots with no clue (P_c
+// is empty, its own text). It is the practice's template with only the clue words changed, so
+// B20 refuses it at the literal records of the clues, which it keeps at their line numbers
+// (rpRecords, as the comparison with itself: PR 4e turned this test's B20 from nothing to these).
 func TestPracticeClues_TheRealTreeWithItsCluesRenamedIsRefusedOnlyWithoutClues(t *testing.T) {
 	in := rpRealInputs(t)
 	all, declaring := rpSlotsOf(in)
 	rpSameSet(t, "the answer slots whose practice edition declares clues", declaring, rpDeclaring)
-	got := map[rpSlot]int{}
+	got, records := map[rpSlot]int{}, map[rpRecord]int{}
 	renamed := 0
 	for _, c := range in {
 		raw, tmpl, n := rpRenameClues(t, c)
@@ -315,8 +442,12 @@ func TestPracticeClues_TheRealTreeWithItsCluesRenamedIsRefusedOnlyWithoutClues(t
 			t.Fatalf("%s: the renamed edition.yaml does not parse: %v", c.id, err)
 		}
 		rpSameSlots(t, c, ev)
-		rpRefused(t, c.id, ev.CheckPracticeClues(c.id, c.qs, tmpl, c.raw, c.tmpl), got)
+		verr := ev.CheckPracticeClues(c.id, c.qs, tmpl, c.raw, c.tmpl)
+		// No slot is refused for holding the practice's clues: a refusal of B18 here is P_c's.
+		rpRefused(t, c.id, verr, nil, got)
+		rpRecordsRefused(t, c.id, verr, records)
 	}
+	rpCompareRecords(t, records, rpWantRecords(in))
 	if renamed == 0 {
 		t.Fatal("no clue was renamed: the synthetic event is the practice edition itself, and the positive case says nothing")
 	}
