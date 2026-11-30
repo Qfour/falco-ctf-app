@@ -435,17 +435,23 @@ func TestCheckEvent_B17IsWired(t *testing.T) {
 		t.Fatal("the fixture's edition.yaml has no block of who: the test does not test")
 	}
 	cases := []struct {
-		name string
-		o    cevOpts
+		name  string
+		o     cevOpts
+		rules []string
 	}{
 		{name: "a fixed word of a decoy's line changed", o: cevOpts{tmplEdit: func(s string) string {
 			lines := strings.Split(s, "\n")
 			lines[from] = strings.Replace(lines[from], " holds ", " keeps ", 1)
 			return strings.Join(lines, "\n")
-		}}},
+		}}, rules: []string{edition.RuleRowSymmetry}},
+		// B20 too (ADR-0056 amendment 33, PR 4e): with who's block gone, who's lines and their clue
+		// lines are lines outside every block, which B20 compares. The template has no file of the
+		// practice's names (render-golden: a.txt, b.txt; the event: notes.txt), so it is compared
+		// with both, and the clue line of who's second decoy (it holds who-ca) is 8th from the last
+		// of those lines, as the practice's records of q1's clue (u) are in a.txt and in b.txt.
 		{name: "the group of who in no block", o: cevOpts{specEdit: func(s string) string {
 			return strings.Replace(s, whoBlock, "", 1)
-		}}},
+		}}, rules: []string{edition.RuleRowSymmetry, edition.RuleClueRecordPosition}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -453,8 +459,8 @@ func TestCheckEvent_B17IsWired(t *testing.T) {
 			o.nameWords, o.decoys = editiontest.GoodNameWords, editiontest.GoodDecoys
 			f := newCevFix(t, o)
 			err, _ := f.refused(c.name)
-			if got := cevRuleSet(err); !slices.Equal(got, []string{edition.RuleRowSymmetry}) {
-				t.Errorf("rules %v, want [B17]: %v", got, err)
+			if got := cevRuleSet(err); !slices.Equal(got, c.rules) {
+				t.Errorf("rules %v, want %v: %v", got, c.rules, err)
 			}
 		})
 	}
