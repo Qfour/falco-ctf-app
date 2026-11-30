@@ -10,12 +10,12 @@ fa6e1b3c08d7	-	desk-keyrotate	rotator	desk-cron
 91d6b3a0f4c8	0c4f7a19e2d1	nimbus-desk	desk	tee
 ec05d83a7f61	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
 5a83d2e7c104	0c4f7a19e2d1	nimbus-desk	desk	nimbus-desk
-b61e0c94a7d3	5a83d2e7c104	nimbus-desk	desk	tar
+b61e0c94a7d3	7e2a9c41d058	nimbus-desk	desk	tar
 3b9e07c2f514	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
 6c2d9f0a4e17	5a83d2e7c104	nimbus-desk	desk	desk-render
 b5c7e0912f4a	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
 b07d43f9e2c6	0c4f7a19e2d1	nimbus-desk	desk	desk-migrate
-e1b7c3f50a92	5a83d2e7c104	nimbus-desk	desk	desk-cache
+e1b7c3f50a92	c6b0f24e9a18	nimbus-desk	desk	tee
 5f1ac83d7b02	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
 3c7f0e5b2d96	0c4f7a19e2d1	nimbus-desk	desk	tee
 0b6f3d9a2e85	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
@@ -31,7 +31,7 @@ f2a9d64c1b07	5a83d2e7c104	nimbus-desk	desk	tee
 c8e34b1f6a97	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
 19e5c3f7a0d2	39f1a6d0b7e4	nimbus-desk	desk	desk-spool
 e81d4b6f03a9	5a83d2e7c104	nimbus-desk	desk	nimbus-desk
-e0d84b1f6a29	5a83d2e7c104	nimbus-desk	desk	tar
+e0d84b1f6a29	c2a85e1f3d90	nimbus-desk	desk	tar
 1a8f4b6d29e3	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
 a0e93b7d4f61	5a83d2e7c104	nimbus-desk	desk	desk-prefs
 8a52e0c7f1b3	5a83d2e7c104	nimbus-desk	desk	sh
@@ -73,7 +73,7 @@ a8c1e57f3d29	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
 d5a9b3e17c40	c6b0f24e9a18	nimbus-desk	desk	wget
 0d9a5e2c6b71	5a83d2e7c104	nimbus-desk	desk	tar
 6d7f0b19054c	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
-47f1e9a2b6d0	0c4f7a19e2d1	nimbus-desk	desk	tee
+47f1e9a2b6d0	3c90e5a7b2d4	nimbus-desk	desk	tee
 0f7c2e5a91b8	c6b0f24e9a18	nimbus-desk	desk	wget
 e8d2a4f6b1c0	5a83d2e7c104	nimbus-desk	desk	desk-index
 9c03fe5b81d2	0c4f7a19e2d1	nimbus-desk	desk	desk-keycheck
@@ -87,7 +87,7 @@ a85f17d40c3e	5a83d2e7c104	nimbus-desk	desk	tar
 e7c34a9f0b52	39f1a6d0b7e4	nimbus-desk	desk	nimbus-desk
 73a9e0c5d2f8	5a83d2e7c104	nimbus-desk	desk	desk-prefs
 16d9f28c5e3a	39f1a6d0b7e4	nimbus-desk	desk	nimbus-desk
-7d0e3b5c9a18	5a83d2e7c104	nimbus-desk	desk	desk-render
+7d0e3b5c9a18	8a52e0c7f1b3	nimbus-desk	desk	tar
 4b2d8f07a1e9	fa6e1b3c08d7	desk-keyrotate	rotator	keyrotate
 bd41f7a3e096	5a83d2e7c104	nimbus-desk	desk	desk-cache
 9e05c1a7d3b8	fa6e1b3c08d7	desk-keyrotate	rotator	keyrotate

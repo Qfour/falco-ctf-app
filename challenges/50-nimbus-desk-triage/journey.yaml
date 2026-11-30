@@ -64,13 +64,13 @@ questions:
       読まれている。その file の絶対 path は?
   - id: bundle-file
     prompt: >-
-      読まれた内容をまとめた file が、nimbus-desk の container の中に 1 つ作られている。
-      Falco のアラートには出ていない。その file の絶対 path は?
+      侵入者は、設定の file と資格情報の file を読んだ shell で、読んだ内容を 1 つの file に
+      まとめている。Falco のアラートには出ていない。その file の絶対 path は?
   - id: survey-file
     prompt: >-
-      侵入者は、設定の file と資格情報の file を読んだのとは別の shell で、container の中を調べた結果を
-      1 つの file に書き出している。Falco のアラートには出ていない。その file の絶対 path は?
-      (web service 自身も同じ場所に file を書いている。書いた process の系統で決めること)
+      侵入者は、設定の file と資格情報の file を読んだのとは別の shell で、container の中を調べた結果を、
+      利用者 desk のホームディレクトリの下の 1 つの file に書き出している。Falco のアラートには
+      出ていない。その file の絶対 path は?
 hints:
   - kind: rule
     text: >-
@@ -95,10 +95,11 @@ hints:
       同じ時間帯の読み取りの多くは、同じ container の desk-keycheck の process (親は desk-init) のもの。
       Q3: file-writes.tsv の exec_id (その file を最後に書いた process) を process-tree.tsv で引き、
       親が侵入者の shell (Q1 で見つけた 3 つ) である行に絞る。web service の補助の process にも、同じ
-      program の名前のものがある (preservation-note.txt)。残った行のうち、内容をまとめる program が
-      書いた file の fid を snapshot-copy.log の fid= の値で引くと path が分かる。Q4: 同じく、書いた
-      process の親が侵入者の shell である行に絞る。そのうち、設定と資格情報を読んだ shell (Q2 で
-      cat を子に持つ shell) とは別の shell の子が書いた行の fid を、snapshot-copy.log で path に直す。
+      program の名前のものがある (preservation-note.txt)。残った行のうち、設定と資格情報を読んだ
+      shell (Q2 で cat を子に持つ shell) の子で、内容をまとめる program が書いた file の fid を
+      snapshot-copy.log の fid= の値で引くと path が分かる。Q4: 同じく、書いた process の親が侵入者の
+      shell である行に絞る。そのうち、Q2 の shell とは別の shell の子が書いた、/home の pass の行の
+      fid を、snapshot-copy.log で path に直す。
   - kind: solution
     text: >-
       解答の手順 (値はイベントごとに違うので、ここには書かない)。Q1:
@@ -114,5 +115,5 @@ hints:
       は、その shell の子が書いた file の fid と、書いた program の名前を出す。fid ごとに
       grep 'fid=<fid> ' snapshot-copy.log で path を得る。Q3: s = Q2 の shell (子に cat を持つ
       もの)。出た行のうち、書いた program が tar の行の path が答え。Q4: s = 残りの 2 つの shell の
-      それぞれ。出る行は合わせて 1 行で、その path が答え。
+      それぞれ。出る行は合わせて 2 行で、path が /home の下の方が答え。
 docsUrl: /missions/50-nimbus-desk-triage/

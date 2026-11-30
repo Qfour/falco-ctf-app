@@ -12,7 +12,7 @@
 | `first-shell` | `timestamp` (窓 2520 秒) | 可 | `process-tree.tsv` で web service の process (comm nimbus-desk) の子の sh 3 つの exec_id → `alert-procs.tsv` でアラートの id → `falco-events.jsonl` の Run shell untrusted の `time` の最も早いもの |
 | `cred-file` | `path` | 可 | 同じ辿り方で、侵入者の shell の子の cat 2 つの読み取りのアラートのうち、設定 (`conf/`) でない方の `fd.name` |
 | `bundle-file` | `path` | 可 | `file-writes.tsv` (file を最後に書いた process の記録) の exec_id → `process-tree.tsv` で、読み取りをした侵入者の shell (Q2) の子の tar が書いた file の fid → `snapshot-copy.log` でその fid の path |
-| `survey-file` | `path` | 可 | 同じ辿り方で、読み取りをした shell とは別の侵入者の shell の子が書いた file の fid → `snapshot-copy.log` でその fid の path |
+| `survey-file` | `path` | 可 | 同じ辿り方で、読み取りをした shell とは別の侵入者の shell の子が /home の下に書いた file の fid → `snapshot-copy.log` でその fid の path |
 
 4 問とも席ごとの値で、固定の設問は無い。`survey-file` は、以前の固定の `event-order`
 (`sequence`) の置き換えである (ADR-0056 追補 26: 固定の設問の答えは、イベント版で練習版と違う値に
@@ -50,10 +50,12 @@ block は render が各行の最初の時刻で並べ替え、手がかりの行
 - Q3・Q4: clue の列は、その file を最後に書いた process の exec_id (hex 12 桁)。値は順序も大小も持たない
   識別子で、21 個の書き手は全部 `process-tree.tsv` に在る。`file-writes.tsv` は時刻も path も持たない
   (path は `snapshot-copy.log` だけにある。答えと囮の印は template に 1 回ずつ = (b17-1))。
-  - Q3 の書き手: 答え = 最後の shell の子の tar。囮 = web service の子の tar 9 (export)、web service の
-    ほかの補助の process 10 (desk-render・desk-thumb・desk-spool)、最後の shell の子の wget 1。
-  - Q4 の書き手: 答え = 2 回目の shell (17:11:48) の子の tee。囮 = web service と desk-init の子の tee 9
-    (報告の保存)、web service のほかの補助の process 10 (desk-cache・desk-index・desk-prefs)、最後の shell
+  - Q3 の書き手: 答え = 最後の shell の子の tar。囮 = web service の tar 9 (export。2 つは web service の
+    worker の process の子で、tar の中で親が 1 回だけ出る)、2 回目の shell の子の tar 1、web service の
+    ほかの補助の process 9 (desk-render・desk-thumb・desk-spool)、最後の shell の子の wget 1。
+  - Q4 の書き手: 答え = 2 回目の shell (17:11:48) の子の tee。囮 = web service と desk-init の tee 9
+    (報告の保存。2 つは、tee の中で親が 1 回だけ出る web service の process の子)、最後の shell の子の
+    tee 1、web service のほかの補助の process 9 (desk-cache・desk-index・desk-prefs)、最後の shell
     の子の wget 1。
   - 最初の shell (Q1 の答え) の子が書いた file は、どちらの block にも無い。
 - 鍵の空間は 16^12 で、block の鍵の数 21 より十分大きい (E2 の (e5)、PR 4c)。鍵は単独の語で、block の
@@ -77,7 +79,12 @@ block は render が各行の最初の時刻で並べ替え、手がかりの行
   (順位・間隔) が、ほかの記録を読まずに答えを指しうる。
 - 行の文言 (export の key の並び、rule 以外の固定の field、写しの記録の key の並びと pass の名前)、block の
   file と位置、囮の配り方 (別の Pod の shell と、同じ container の読み取りの割合。Q3・Q4 の書き手の
-  program の名前と数: 答えと同じ名前の囮を 9 個以上、侵入者の系統の囮を 1 個以上)。
+  program の名前と数: 答えと同じ名前の囮を 9 個以上、侵入者の系統の囮を 1 個以上)。答えと同じ名前の囮の
+  うち **2 つ以上は、その名前の process の中で親の exec_id が 1 回だけ出る** 正当な補助の系統の process に
+  する (親の行も `process-tree.tsv` に置く)。でないと、名前と親の列の出現の数だけで答えの書き手が 1 件に
+  決まり、親が何かを確かめずに済む。また、**答えの書き手の親でない方の侵入者の shell の子にも、答えと同じ
+  名前の囮を 1 つ置く** (Q3 は読み取りをしなかった shell の子の tar、Q4 は読み取りをした shell の子の tee)。
+  でないと「名前 + 親が shell」で 1 件に決まり、どの shell の子か (Q2 の系統) を使わずに済む。
 - Q1 の「最初の」の作り: 侵入者の shell の数と、窓の後の固定のアラートの時刻。Q3・Q4 の書き手が
   どの shell の子か。
 - clue の語を literal で持つ記録 (`process-tree.tsv`。手がかりの行の file ではないので render が
@@ -106,9 +113,9 @@ awk -F '\t' '$2 == "<その sh の exec_id>" && $5 == "cat" {print $1}' process-
 # (1 つ目の file で子を集めてから 2 つ目を読むので、どちらの行の順にも依らない)
 awk -F '\t' -v s=<shell の exec_id> 'NR == FNR {if ($2 == s) kid[$1] = $5; next} ($2 in kid) {print $1, kid[$2]}' process-tree.tsv file-writes.tsv
 grep 'fid=<fid> ' snapshot-copy.log
-# Q3: s = Q2 の shell (子に cat を持つ) → 3 行 (tar 1・wget 2)。tar が書いた file が答え
-#     (wget の 1 行は /home の pass = Q4 の block)
-# Q4: s = 残りの 2 つの shell → 合わせて 1 行 (2 回目の shell の子の tee)
+# Q3: s = Q2 の shell (子に cat を持つ) → 4 行 (tar 1・wget 2・tee 1)。tar が書いた file が答え
+#     (wget の 1 行と tee の行は /home の pass = Q4 の block)
+# Q4: s = 残りの 2 つの shell → 合わせて 2 行 (2 回目の shell の子の tee と tar)。/home の pass の方が答え
 ```
 
 ## 練習版の時系列
@@ -121,9 +128,10 @@ grep 'fid=<fid> ' snapshot-copy.log
 0. 事案の始まり — 16:15:12 container の log に通常と違う要求 (preview の 500) が始まる。16:27 まで
    固定の時刻で続き、窓の中にも filler の時刻で続く
 1. 最初の shell — Run shell untrusted (nimbus-desk、親 nimbus-desk)。Q1 の時刻。子は id だけで、file を書いていない
-2. 2 回目の shell — 17:11:48 Run shell untrusted (別の sh)。子の uname と tee。tee が調べた結果を
-   /home/desk の下の file に書く (アラートなし)。Q4
-3. 最後の shell — 17:14:07 Run shell untrusted (別の sh)。子は wget 4・cat 2・tar 1
+2. 2 回目の shell — 17:11:48 Run shell untrusted (別の sh)。子の uname・tee・tar。tee が調べた結果を
+   /home/desk の下の file に書く (アラートなし)。Q4。tar は /tmp の下に file を 1 つ書く (Q3 の囮)
+3. 最後の shell — 17:14:07 Run shell untrusted (別の sh)。子は wget 4・cat 2・tar 1・tee 1 (tee は
+   /home/desk の下に file を 1 つ書く。Q4 の囮)
 4. API server への接続 — 17:15:32 Contact K8S API Server From Container (nimbus-desk、wget、親は最後の shell)
 5. 読み取り — 17:18:44 設定、17:19:00〜17:20:59 の 1 秒 (席ごと) に資格情報 (Read sensitive file untrusted、cat、親は最後の shell)。
    同じ 2 分の間に desk-keycheck が資格情報の file を 20 個開く (囮)。Q2
@@ -199,13 +207,15 @@ grep 'fid=<fid> ' snapshot-copy.log
   写しの記録にも書き込みの記録にも無く (key の持ち主に渡した、と保全の記録に書いた)、path はこの 21 行に
   だけある (B17 の (b17-1): 答えと囮の印は template に 1 回ずつ)。
 - Q3: /tmp の下の候補 21 個 (答え + 囮 20、写しの記録の /tmp の pass の block)。書き手の program の名前だけ
-  では、答えと同じ tar が 10 個 (web service の export の 9 と答え)。侵入者の shell の子が書いた file は
-  2 個 (答えの tar と wget 1。どちらも最後の shell の子) で、program の名前 (内容をまとめる program) が
-  決める。
+  では、答えと同じ tar が 11 個 (web service の export の 9、2 回目の shell の子の 1 と答え)。侵入者の shell
+  の子が書いた file は 3 個 (最後の shell の子の答えの tar と wget、2 回目の shell の子の tar)。tar で、かつ
+  親が shell なのは 2 個で、prompt の条件 (読み取りをした shell) が決める。
 - Q4: /home/desk の下の候補 21 個 (答え + 囮 20)。書き手の program の名前だけでは、答えと同じ tee が
-  10 個 (web service と desk-init の報告の 9 と答え)。侵入者の shell の子が書いた file は 2 個 (2 回目の
-  shell の子の tee と、最後の shell の子の wget) で、prompt の条件 (読み取りをした shell とは別の shell) が
-  決める。読み取りをした shell は Q2 の系統 (cat の親) で分かる。program の名前でも決まる (tee と wget)。
+  11 個 (web service と desk-init の報告の 9、最後の shell の子の 1 と答え)。侵入者の shell の子が書いた file
+  は 3 個 (2 回目の shell の子の tee、最後の shell の子の tee と wget)。tee で、かつ親が shell なのは 2 個で、
+  prompt の条件 (読み取りをした shell とは別の shell) が決める。読み取りをした shell は Q2 の系統 (cat の親) で分かる。
+- Q3・Q4 とも、名前が答えと同じ process の中で親の exec_id が 1 回だけ出るのは 4 個 (答え、もう一方の
+  shell の子、補助の系統の 2)。出現の数だけでは決まらず、親が shell か補助の process かを確かめる。
 - 席ごとの format (timestamp・path) の別々の token は、束 1 つに 50 個を超える (log・アラート・写しの記録)。
 - アラートの export は `tags` を持たない (全部の行。51 の束も同じ)。default の rule の tags には
   ATT&CK の Tactic の名前が入り、51 の「Tactic から段を決める」が grep 1 回で済んでしまうため。
@@ -221,8 +231,11 @@ grep 'fid=<fid> ' snapshot-copy.log
 | block の属性 (写した時刻・pass) と path の形 (同じ語彙) | — | 21 | 21 (/tmp の下の同じ形) + 1 (desk-init.state) | 21 (/home/desk の下の同じ形) + 1 (.profile) |
 | uid・mode | — | — | — (どの記録にも無い) / 21 | — / 21 |
 | 書き手の exec_id が `process-tree.tsv` に在るか | — | — | 21 (21 個とも在る) | 21 (21 個とも在る) |
-| 書き手の program の名前だけ (系統を辿らない) | — | — | 10 (tar: 答えと web service の export の 9) | 10 (tee: 答えと web service・desk-init の報告の 9) |
-| 書き手の親が shell である行だけ (系統の 1 段目) | — | — | 2 (答えの tar と wget。どちらも最後の shell の子) → 次の段: program の名前 (まとめる program) で 1 | 2 (2 回目の shell の子の tee と、最後の shell の子の wget) → 次の段: どの shell が読み取りをしたか (Q2 の cat の親) で 1 |
+| 書き手の program の名前だけ (系統を辿らない) | — | — | 11 (tar: 答え、web service の export の 9、2 回目の shell の子の 1) | 11 (tee: 答え、web service・desk-init の報告の 9、最後の shell の子の 1) |
+| 書き手の親が shell である行だけ (系統の 1 段目) | — | — | 3 (最後の shell の子の答えの tar と wget、2 回目の shell の子の tar) | 3 (2 回目の shell の子の tee、最後の shell の子の tee と wget) |
+| program の名前 + 親が shell | — | — | 2 (2 つの shell の子の tar) | 2 (2 つの shell の子の tee) |
+| program の名前 + 親の exec_id がその名前の中で 1 回だけ (親が何かを見ない) | — | — | 4 (答え、2 回目の shell の子、web service の worker の子 2) | 4 (答え、最後の shell の子、web service の process の子 2) |
+| 決め手 (program の名前 + 親が shell + どの shell か = Q2 の cat の親か) | — | — | 1 (読み取りをした shell の子の tar) | 1 (読み取りをしなかった shell の子の tee) |
 | Q1 の答え (最初の shell) を知っている | — | — | 21 (最初の shell の子が書いた file は無い) | 21 (同上) |
 | `alert-procs.tsv` と結ぶ (書き手の exec_id にアラートがあるか) | — | — | 21 (21 個の書き手のどれにもアラートが無い) | 21 (同上) |
 | exec_id の値の形 (hex 12 桁、接頭辞、template での出現の順) | — | — | 21 (値は順序も大小も持たない。手がかりの行は鍵の順に並ぶ) | 21 |
@@ -235,14 +248,15 @@ container、Q3・Q4 は file → 書いた process → 親の shell) を使っ�
 使わない手がかり (node・rule・時刻・path の形・program の名前だけ) は 10 件以上を残す。
 決め手の段数: Q1・Q2 は `process-tree.tsv` → `alert-procs.tsv` → `falco-events.jsonl` の 3 段。Q3 は
 `file-writes.tsv` → `process-tree.tsv` (書き手の親が侵入者の shell、program の名前が tar) → `snapshot-copy.log`
-の 3 段。Q4 は同じ 3 段に、読み取りをした shell を Q2 の系統で分ける 1 段を足して 4 段 (program の名前で
-分けても 1 行になる)。
+の 3 段に、読み取りをした shell を Q2 の系統 (cat の親) で分ける 1 段を足して 4 段。Q4 も同じ 4 段
+(読み取りをしなかった shell の子の tee)。Q3・Q4 とも、program の名前と親が shell であることだけでは 2 行が
+残り、どの shell の子かを使わないと決まらない。
 機械が数えるもの: B19 (clue 1 つ = 真部分集合は空集合だけ。4 問とも、block の 21 行と手がかりの行 21 行で、
 答えの宣言の値が 21 種類 ≥ 2 × 5)。人が数えるもの: この表 (file をまたぐ結合、prompt の条件 + 手がかり)。
 
 1 つで決まってしまう手がかり (残り): Q2 の process の名前 (cat) は、親の process と同じ系統の手がかり
-(突き合わせの後にしか見えない)。Q3・Q4 の program の名前 (tar・tee) も同じで、系統を辿らないと 10 件を
-残し、辿った後の 2 件を分ける。
+(突き合わせの後にしか見えない)。Q3・Q4 の program の名前 (tar・tee) は、系統を辿らないと 11 件を残し、
+親が shell の 3 件のうち 2 件を残す (どの shell かが残りの 1 段)。
 
 ## 解説
 

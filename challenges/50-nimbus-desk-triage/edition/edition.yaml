@@ -86,11 +86,14 @@ slots:
   # Q3 bundle-file: the file the read contents were gathered into. 1 x 16 x 5 x 32 = 2560 paths
   # >= 2 x 60 seats x 21 (B8 (a2)). The answer's writer is a tar under the intruder's last shell
   # (the one whose two cats read the files: Q2). The 20 decoys under /tmp:
-  #   - 9 written by tar processes of the web service (its exports), so the program name alone
-  #     leaves 10;
-  #   - 10 written by the web service's other helpers (desk-render, desk-thumb, desk-spool);
-  #   - 1 written by a wget under the same last shell (a child of an intruder's shell that is not
-  #     an archiver), so "a child of an intruder's shell" alone leaves 2.
+  #   - 9 written by tar processes of the web service (its exports). 2 of them are children of
+  #     web service workers whose exec id is the parent of no other tar, so "a tar whose parent
+  #     occurs once among the tars" leaves 4, and what the parent is decides;
+  #   - 1 written by a tar under the intruder's second shell (the one that did not read), so the
+  #     program name alone leaves 11 and "a tar under a shell" leaves 2;
+  #   - 9 written by the web service's other helpers (desk-render, desk-thumb, desk-spool);
+  #   - 1 written by a wget under the same last shell, so "a child of an intruder's shell" alone
+  #     leaves 3, and which shell read (Q2's lineage) decides.
   - name: bundle
     role: answer
     question: bundle-file
@@ -111,11 +114,14 @@ slots:
   # than the one that read the config and credential files (no alert). 1 x 1 x 16 x 5 x 32 =
   # 2560 paths >= 2 x 60 seats x 21 (B8 (a2)). The answer's writer is a tee under the
   # intruder's second shell. The 20 decoys under the same home directory:
-  #   - 9 written by tee processes of the web service and of desk-init (their reports), so the
-  #     program name alone leaves 10;
-  #   - 10 written by the web service's other helpers (desk-cache, desk-index, desk-prefs);
-  #   - 1 written by a wget under the intruder's last shell (the reading one), so "a child of
-  #     an intruder's shell" alone leaves 2, and which shell read (Q2's lineage) decides.
+  #   - 9 written by tee processes of the web service and of desk-init (their reports). 2 of them
+  #     are children of web service processes that are the parent of no other tee, so "a tee
+  #     whose parent occurs once among the tees" leaves 4;
+  #   - 1 written by a tee under the intruder's last shell (the reading one), so the program name
+  #     alone leaves 11 and "a tee under a shell" leaves 2;
+  #   - 9 written by the web service's other helpers (desk-cache, desk-index, desk-prefs);
+  #   - 1 written by a wget under the same last shell, so "a child of an intruder's shell" alone
+  #     leaves 3, and which shell read (Q2's lineage) decides.
   # Knowing Q1's answer (the first shell) does not give either answer: no file of either block
   # was written by a child of the first shell.
   - name: survey
