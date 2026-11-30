@@ -5,13 +5,15 @@ package edition_test
 // catalog (its edition.yaml, template/ and the catalog's questions). Every answer slot is looked at,
 // and none at all is a failure; 50-nimbus-desk-triage and 51-nimbus-desk-egress must be among them.
 //
-// The real tree has known violations of B17: the practice editions of 50 and 51 declare no block
-// (and no clue), so the lines of every answer slot are in no block (B17 asks for one). They are
+// The real tree has known violations of B17. The answer slots first and cred of 50 have a block and
+// clues (PR 5-1, amendment 33's row of D19: Q1 and Q2 of 50 rewritten), so they meet B17 and B19
+// and are not in the table. The other four answer slots (bundle and survey of 50, dest and peer of
+// 51) declare no block and no clue, so their lines are in no block (B17 asks for one). They are
 // pinned as exactly that set, one per answer slot (rowKnownB17): a violation that is not in the
 // table is red, and so is an entry of the table that is no longer reported. The check has no
 // exception for them: an event edition of these templates is refused by `edition check`. B19 has
-// nothing to say of a slot with no clue, so it must report nothing. PR 5 and PR 6 (the rewrite of
-// the two challenges) make the table empty.
+// nothing to say of a slot with no clue, and the two slots with clues meet it, so it must report
+// nothing. PR 5-2 (Q3 and Q4 of 50) and PR 6 (51) make the table empty.
 
 import (
 	"strings"
@@ -28,10 +30,9 @@ type rowKnown struct {
 }
 
 // rowKnownB17 are the violations of B17 that the real tree is known to have, and the only ones it
-// may have (ADR-0056, the row of A7-x): one per answer slot of 50 and 51, none of which is in a block.
+// may have (ADR-0056, the row of A7-x): one per answer slot of 50 and 51 that is in no block (the
+// four that PR 5-1 did not rewrite; first and cred of 50 have a block and clues).
 var rowKnownB17 = []rowKnown{
-	{cid: crossIRA, slot: "first", file: "falco-events.jsonl"},
-	{cid: crossIRA, slot: "cred", file: "falco-events.jsonl"},
 	{cid: crossIRA, slot: "bundle", file: "fs-inventory.tsv"},
 	{cid: crossIRA, slot: "survey", file: "fs-inventory.tsv"},
 	{cid: crossIRB, slot: "dest", file: "cluster-dns.log"},

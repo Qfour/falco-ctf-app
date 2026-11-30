@@ -24,32 +24,49 @@ version: 1
 time:
   base: "2026-10-21T16:28:00Z"
 slots:
-  # Q1 first-shell: the time of the earliest Run shell untrusted alert of the nimbus-desk
-  # container. The 10 decoys are Run shell untrusted alerts of OTHER pods ON THE SAME NODE
-  # (health and maintenance scripts under httpd) in the same window: the same rule and the
-  # same node as the answer, so only the container / pod tells them apart.
+  # Q1 first-shell (ADR-0056 amendments 29 and 31: the two-step shape, one clue). The block
+  # (falco-events.jsonl, the node-b Run shell untrusted rows of the window) is 21 rows that are
+  # the same but for their marks: the time (the answer, or one of the K = 20 decoys: shells of
+  # OTHER pods on the same node, health and maintenance scripts) and the alert id (a key,
+  # q1k-*). Each alert id is on one clue line of alert-procs.tsv, outside the block, with the
+  # exec id of the process the alert fired on. The clue is the answer's exec id: the first of the
+  # three shells under the web service process in process-tree.tsv (the two others are the
+  # literal alerts 17:11:48 and 17:14:07, after the window). No other line of alert-procs.tsv
+  # holds it ((b17-3) (i), (o3)). 2520 s = 2 x 60 seats x 21 (B8 (a2)).
   - name: first
     role: answer
     question: first-shell
-    decoys: 10
+    decoys: 20
     window: {from: 0, to: 2520}
-  # Q2 cred-file: the credential file the shell read. 1 x 1 x 8 x 8 x 10 = 640 paths.
-  # The 10 decoys are the other credential files of the inventory. desk-migrate (the SAME
-  # container, parent desk-init) opens all 11 files, the answer included, at 16:00 and at
-  # the restart, and the key-rotation sidecar opens all 11 in a sweep a minute after the
-  # shell's read. Node, container, rule or time alone leave all 11; only the process lineage
-  # (parent sh) tells the answer apart.
+    clues: [2d7b94e1c6a0]
+  # Q2 cred-file: the credential file the shell read. 1 x 1 x 8 x 8 x 40 = 2560 paths >= 2 x 60
+  # seats x 21 (B8 (a2)). The block (falco-events.jsonl, the node-b Read sensitive file
+  # untrusted rows after the config read) is 21 rows: a time of their own (q2t-*, one window
+  # 17:19:00..17:20:59), an alert id (q2k-*) and the file (the answer, or one of the K = 20
+  # decoys: the files that the age check of 17:20 opened, one desk-keycheck process each, in the
+  # SAME container, parent desk-init). The clue is the exec id of the process that read the
+  # answer: one of the two cats under the intruder's last shell in process-tree.tsv (the other
+  # one read the config file, a literal row before the block). Node, container, rule or time
+  # leave all 21; only the process lineage (parent: the intruder's shell) tells the answer apart.
   - name: cred
     role: answer
     question: cred-file
-    decoys: 10
+    decoys: 20
+    clues: [94e7b3d1a6c2]
     vocab:
       - [srv]
       - [nimbus-desk]
       - [secrets, keys, vault, creds, tokens, auth, private, keyring]
       - [prod, prod-eu, prod-ap, shared, mail, search, billing, legacy]
       - [smtp-relay.token, db-primary.pass, db-replica.pass, search-api.key, webhook-sign.key,
-         oauth-client.json, session-hmac.key, billing-api.token, ldap-bind.pass, object-store.key]
+         oauth-client.json, session-hmac.key, billing-api.token, ldap-bind.pass, object-store.key,
+         cache-auth.pass, queue-broker.pass, metrics-push.token, backup-target.key, cdn-origin.key,
+         mail-dkim.key, sso-signing.pem, api-gateway.token, audit-sink.token, push-notify.key,
+         sms-relay.token, geo-lookup.key, captcha-site.key, analytics-ingest.token,
+         search-admin.pass, ticket-export.key, attach-scan.token, crm-sync.token,
+         chat-bridge.token, status-hook.key, vault-unseal.key, kv-store.pass, report-mailer.pass,
+         preview-worker.key, translate-api.key, avatar-store.key, file-scan.token, feed-signer.key,
+         ops-pager.token, error-sink.token]
   # Q3 bundle-file: the file the read contents were gathered into. 1 x 16 x 32 = 512 paths.
   # The 10 decoys are the web service's own temporary files, all written between 17:00 and
   # 17:29 (the incident's hour) but outside the read-to-deny interval, each with a matching
@@ -97,7 +114,8 @@ slots:
          snap-5.gz, tbl-30.csv, tbl-71.csv, word-0.lst, word-3.lst]
   # B16 fillers: the noise of Q1's window, each in its own window (seconds after time.base =
   # 16:28:00) inside [0, 2520). 1920 is 17:00:00. Alerts of other containers
-  # (falco-events.jsonl; the export is not in time order, so these windows may overlap):
+  # (falco-events.jsonl; the export is grouped by node and rule and each group is in time
+  # order, so only the windows of rows in different groups may overlap):
   - {name: q1w-metrics-a0, role: filler, format: timestamp, window: {from: 120, to: 180}}
   - {name: q1w-logship-0, role: filler, format: timestamp, window: {from: 540, to: 600}}
   - {name: q1w-metrics-b0, role: filler, format: timestamp, window: {from: 1200, to: 1260}}
@@ -128,3 +146,79 @@ slots:
   - {name: q1w-export, role: filler, format: timestamp, window: {from: 2220, to: 2250}}
   - {name: q1w-request, role: filler, format: timestamp, window: {from: 2270, to: 2320}}
   - {name: q1w-attach-2, role: filler, format: timestamp, window: {from: 2350, to: 2420}}
+  # The keys of the blocks (ADR-0056 E2 (e2), (e5)): the alert id of each block row, which is also
+  # on that row's clue line in alert-procs.tsv. 12 hex digits (16^12 values), so the 21 keys of a
+  # block are drawn apart with room to spare. q1k-0 / q2k-0 are the answer rows' keys.
+  - {name: q1k-0, role: filler, format: hexid, length: 12}
+  - {name: q1k-1, role: filler, format: hexid, length: 12}
+  - {name: q1k-2, role: filler, format: hexid, length: 12}
+  - {name: q1k-3, role: filler, format: hexid, length: 12}
+  - {name: q1k-4, role: filler, format: hexid, length: 12}
+  - {name: q1k-5, role: filler, format: hexid, length: 12}
+  - {name: q1k-6, role: filler, format: hexid, length: 12}
+  - {name: q1k-7, role: filler, format: hexid, length: 12}
+  - {name: q1k-8, role: filler, format: hexid, length: 12}
+  - {name: q1k-9, role: filler, format: hexid, length: 12}
+  - {name: q1k-10, role: filler, format: hexid, length: 12}
+  - {name: q1k-11, role: filler, format: hexid, length: 12}
+  - {name: q1k-12, role: filler, format: hexid, length: 12}
+  - {name: q1k-13, role: filler, format: hexid, length: 12}
+  - {name: q1k-14, role: filler, format: hexid, length: 12}
+  - {name: q1k-15, role: filler, format: hexid, length: 12}
+  - {name: q1k-16, role: filler, format: hexid, length: 12}
+  - {name: q1k-17, role: filler, format: hexid, length: 12}
+  - {name: q1k-18, role: filler, format: hexid, length: 12}
+  - {name: q1k-19, role: filler, format: hexid, length: 12}
+  - {name: q1k-20, role: filler, format: hexid, length: 12}
+  - {name: q2k-0, role: filler, format: hexid, length: 12}
+  - {name: q2k-1, role: filler, format: hexid, length: 12}
+  - {name: q2k-2, role: filler, format: hexid, length: 12}
+  - {name: q2k-3, role: filler, format: hexid, length: 12}
+  - {name: q2k-4, role: filler, format: hexid, length: 12}
+  - {name: q2k-5, role: filler, format: hexid, length: 12}
+  - {name: q2k-6, role: filler, format: hexid, length: 12}
+  - {name: q2k-7, role: filler, format: hexid, length: 12}
+  - {name: q2k-8, role: filler, format: hexid, length: 12}
+  - {name: q2k-9, role: filler, format: hexid, length: 12}
+  - {name: q2k-10, role: filler, format: hexid, length: 12}
+  - {name: q2k-11, role: filler, format: hexid, length: 12}
+  - {name: q2k-12, role: filler, format: hexid, length: 12}
+  - {name: q2k-13, role: filler, format: hexid, length: 12}
+  - {name: q2k-14, role: filler, format: hexid, length: 12}
+  - {name: q2k-15, role: filler, format: hexid, length: 12}
+  - {name: q2k-16, role: filler, format: hexid, length: 12}
+  - {name: q2k-17, role: filler, format: hexid, length: 12}
+  - {name: q2k-18, role: filler, format: hexid, length: 12}
+  - {name: q2k-19, role: filler, format: hexid, length: 12}
+  - {name: q2k-20, role: filler, format: hexid, length: 12}
+  # The time of each row of Q2's block (E2: one time slot per row, all of one window): after the
+  # config read (17:18:44) and before the first bundle file write that Q3 looks for (17:21:16),
+  # 17:19:00..17:20:59 (3060..3179 s after time.base). The renderer sorts the block by these.
+  - {name: q2t-0, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-1, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-2, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-3, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-4, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-5, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-6, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-7, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-8, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-9, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-10, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-11, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-12, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-13, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-14, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-15, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-16, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-17, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-18, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-19, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+  - {name: q2t-20, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
+# The blocks (ADR-0056 amendment 28): the lines of falco-events.jsonl that the renderer sorts by
+# their first time. Q2's: the 21 Read sensitive file untrusted rows after the config read; Q1's:
+# the 21 Run shell untrusted rows of the window (the export groups the alerts by node and rule,
+# each group in time order, so each block sits between its group's fixed rows).
+blocks:
+  - {file: falco-events.jsonl, from: 17, to: 37}
+  - {file: falco-events.jsonl, from: 40, to: 60}

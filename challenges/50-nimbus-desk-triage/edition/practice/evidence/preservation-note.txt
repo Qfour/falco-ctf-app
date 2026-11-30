@@ -6,13 +6,21 @@ captured   2026-10-21T17:52:30Z
 times      every time in these files is UTC, RFC 3339, second precision
 
 files
-  falco-events.jsonl   Falco alerts of the cluster, 16:00 to 17:52, exported from the alert store,
-                       one JSON object per line. The export is assembled from the per-node
-                       outputs and is NOT in time order. The store keeps seconds only.
-                       The site's Falco does not put the rule tags in its JSON output, so
-                       the alerts have no "tags" field.
+  falco-events.jsonl   Falco alerts of the cluster, 16:00 to 17:52, as the alert store's compact
+                       export: one JSON object per line with the time, the rule, the priority,
+                       the node, the alert id and the file or connection (fd.name, null when the
+                       rule has none). The store keeps the full alert bodies for 24 hours only, so
+                       the container and process fields are not in this export. The lines are
+                       grouped by node and by rule, each group in time order. The store keeps
+                       seconds only.
+  alert-procs.tsv      the store's process table: for each alert id, the exec id of the process
+                       the alert fired on (not sorted).
+  process-tree.tsv     the runtime sensor's lineage of pod nimbus-desk: every process run in the
+                       pod since it started, exited ones included, with its parent, container,
+                       user and program name. No times, no arguments.
   fs-inventory.tsv     regular files of the container under /etc /home /srv /tmp:
-                       path, mtime, size, uid, mode (walk order, not sorted).
+                       path, mtime, size, uid, mode (walk order, not sorted). The credential
+                       stores are not in it (they went to the key owners for rotation).
   nimbus-desk.log      stdout and stderr of the container: the web service and its init process
                        (desk-init restarts the web service process when it exits).
   egress-gateway.log   verdicts of the egress gateway for connections that leave the cluster.
@@ -22,15 +30,15 @@ files
 
 containers of the pod
   nimbus-desk      the web service (uid 10001, user desk). Its init process desk-init runs
-                   desk-migrate (a schema check that opens every credential file) before it
-                   starts or restarts the web service process, and once a day at 16:00.
-  desk-keyrotate   sidecar that checks the age of the credential files (uid 10002, user rotator):
-                   it checks the config file now and then and opens every credential file in
-                   a sweep every two hours at :20.
+                   desk-migrate (a schema check) before it starts or restarts the web service
+                   process, and once a day at 16:00. Every two hours at :20 it also starts
+                   desk-keycheck, one process per credential file, to check the file's age.
+  desk-keyrotate   sidecar that rotates the config file's secrets (uid 10002, user rotator):
+                   its scheduler desk-cron checks the config file now and then.
   desk-logship     sidecar that ships and truncates the access log
 
 local Falco tuning (CTF Company ops, in place since 2026-10-14)
   - nimbus-desk is in the list of programs that must not spawn a shell.
   - the config file and the credential files of nimbus-desk are in the list of sensitive files.
-  - the reads by nimbus-desk itself are excepted; the reads by desk-keyrotate and by
-    desk-migrate are not (known noise).
+  - the reads by nimbus-desk itself and by desk-migrate are excepted; the reads by
+    desk-keycheck and by desk-keyrotate are not (known noise).

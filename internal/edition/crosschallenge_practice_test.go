@@ -6,8 +6,8 @@ package edition_test
 // of seat *). The scopes are every scenario of scenarios/ and the whole catalog; a scope with fewer
 // than two investigate challenges has no pair. The scope of scenarios/ir-nimbus-desk must be among
 // them and hold 50-nimbus-desk-triage and 51-nimbus-desk-egress (a comparison of nothing is not a
-// pass), and every rule must have compared something in it. B14's shingle rule has known violations
-// on the real tree (crossKnownB14): its violations must be exactly those.
+// pass), and every rule must have compared something in it. B14's shingle rule may have known
+// violations on the real tree (crossKnownB14, empty now): its violations must be exactly those.
 //
 // The copies that must be red (the V's "壊した copy") are made of the inputs of that scope in
 // memory: the tree on disk is never written. A copy is red when the rule names a violation that
@@ -147,14 +147,14 @@ type crossKnown struct {
 }
 
 // crossKnownB14 are the violations of B14 that the real tree is known to have, and the only ones it
-// may have (ADR-0056, the row of A7-x): 51-nimbus-desk-egress's falco-alerts.jsonl holds the lines
-// of three alerts of 50-nimbus-desk-triage's falco-events.jsonl word for word. PR 6 (the rewrite of
-// challenge 51) makes this table empty. The check has no exception for them: an event edition of
-// these templates is refused by `edition check` (fail-closed). The table is this test's expectation
-// only, so that a new violation is red, and so is one of the table that is no longer reported.
-var crossKnownB14 = []crossKnown{
-	{cid: crossIRB, file: "falco-alerts.jsonl", other: crossIRA, otherFile: "falco-events.jsonl"},
-}
+// may have (ADR-0056, the row of A7-x). It is empty: the one known pair (51-nimbus-desk-egress's
+// falco-alerts.jsonl held the lines of three alerts of 50-nimbus-desk-triage's falco-events.jsonl
+// word for word) is gone, because PR 5-1 rebuilt 50's falco-events.jsonl as a short export of the
+// alert store (no container and process fields), which no longer shares those lines with 51's file.
+// The check has no exception: an entry put back here would only be this test's expectation, never a
+// pass of `edition check` (fail-closed). The table is this test's expectation only, so that a new
+// violation is red, and so is one of the table that is no longer reported.
+var crossKnownB14 = []crossKnown{}
 
 // matches reports whether v is the known violation k: B14's shingle rule, on k's pair of files.
 func (k crossKnown) matches(v *edition.Violation) bool {
