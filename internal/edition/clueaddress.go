@@ -1,0 +1,269 @@
+package edition
+
+// clueaddress.go is the address column of E2's (e8) (ADR-0056 amendment 34, A7-x PR 4f): from the
+// plan of challenge 51 (a clue column of the addresses of DNS answers, matched in full against the
+// refused destinations of the gateway), the CoS's provisional decision of 2026-11-30, and
+// security-engineer's judgment (2026-12-01, PR 710): an address column is allowed on the condition
+// of the group check below. The other way (an id put between the address and the clue) was not
+// taken: the address would no longer be held to (e8) at all. This file and its two calls
+// (clueColumnFault in cluekind.go; CheckClueGroups at the four places that hold an edition to E2)
+// are the address column (its tests: clueaddress_internal_test.go and clueaddress_test.go).
+// CheckClueGroups is here too: it holds every clue column to 2 x attempts, an address column's
+// groups and any other column's answer's kind ((e8) (4), cluekind.go's answerKindGroupFault).
+//
+// An address is a name written in digits: its size and order mean nothing in the story, so it is
+// not a number of (e8) (2). A column ALL of whose words are IPv4 dotted quads (parseIPv4: four
+// octets 0 to 255 in decimal, no leading zero) is an address column; one with a word that is not
+// (another word, an IPv6 address, an octet with a leading zero or over 255) is none, and is held to
+// the rest of (e8) as any column (an address among numbers is a number of (2)). An address column is held to (1) (cluekind.go: a dotted quad holds
+// no time nor date) and, in place of the rest of (e8), refused when:
+//
+//   - it is a clue column of a block that declares more than one clue (c >= 2): two addresses
+//     cannot be one, so B19 and (b17-3) (ii), which count the rows that share a word of a column,
+//     would read a column of distinct words; an address column is the one clue of its block;
+//   - (b) one address is in it twice;
+//   - (a) its addresses, read as 32-bit integers and sorted, are evenly spaced (a column of fewer
+//     than 3 words is: the wider side), or are once one of them is left out (the decoys on a step
+//     and the answer off it);
+//   - the groups (CheckClueGroups, which needs the question's attempts): for each partition
+//     of the addresses (/8, /16, /24, and the kind: RFC 1918, RFC 6598, RFC 5737, loopback, other),
+//     the words of the answer's group are at least 2 x attempts (B19's threshold), the answer's
+//     counted. A partition in which every group holds one word says nothing of the answer, and is
+//     not asked; that is the only partition not asked (groups all of one size greater than one are
+//     asked: the wider side). So an
+//     answer alone in its /24, or alone of its kind, is refused; a column whose words are each in a
+//     /24 of their own (and alike in the other partitions) passes.
+//
+// An answer that stands out by its range otherwise (one address of a range no other is near) is
+// left to D12 (v1) and (v6), the content's R1.
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/Qfour/falco-ctf-app/internal/catalog"
+)
+
+// The texts of the refusals of an address column.
+const (
+	msgClueKindAddressClues   = "a clue column of the block is of IPv4 addresses, and the block declares more than one clue (E2 (e8), the address column: it is the one clue of its block)"
+	msgClueKindAddressTwice   = "a clue column of the block is of IPv4 addresses and holds one of them twice (E2 (e8), the address column)"
+	msgClueKindAddressStepped = "a clue column of the block is of IPv4 addresses that, read as 32-bit integers, are evenly spaced, or are fewer than three (E2 (e8), the address column)"
+	msgClueKindAddressButOne  = "a clue column of the block is of IPv4 addresses that, read as 32-bit integers, are evenly spaced once one of them is left out (E2 (e8), the address column: the decoys on a step and the answer off it)"
+	msgClueKindAddressGroup   = "in a clue column of IPv4 addresses of the block, the answer's group of a partition (/8, /16, /24 or the kind of address) holds fewer words than B19's threshold, 2 x attempts (E2 (e8), the address column's groups)"
+	msgClueGroupNoQ           = "the answer slot of a block with clue columns names no question of the challenge, so the groups of its clue columns cannot be held to 2 x attempts (E2 (e8), the groups of an address column and (4) the answer's kind; fail-closed)"
+)
+
+// addressColumnFault reports whether the words are an address column (every one parseIPv4's), and,
+// when they are, the text of its refusal or "" (clues: the number of the clue columns of the block).
+func addressColumnFault(words []string, clues int) (bool, string) {
+	vals := make([]uint32, 0, len(words))
+	for _, w := range words {
+		a, ok := parseIPv4(w)
+		if !ok {
+			return false, ""
+		}
+		vals = append(vals, a)
+	}
+	if clues >= 2 {
+		return true, msgClueKindAddressClues
+	}
+	s := slices.Clone(vals)
+	slices.Sort(s)
+	for i := 1; i < len(s); i++ {
+		if s[i] == s[i-1] {
+			return true, msgClueKindAddressTwice
+		}
+	}
+	if steppedUint32(s) {
+		return true, msgClueKindAddressStepped
+	}
+	for i := range s {
+		if steppedUint32(append(slices.Clone(s[:i]), s[i+1:]...)) {
+			return true, msgClueKindAddressButOne
+		}
+	}
+	return true, ""
+}
+
+// steppedUint32 reports whether the sorted values have one difference between each two next to
+// each other. Fewer than 3 do (the wider side).
+func steppedUint32(sorted []uint32) bool {
+	if len(sorted) < 3 {
+		return true
+	}
+	step := sorted[1] - sorted[0]
+	for i := 2; i < len(sorted); i++ {
+		if sorted[i]-sorted[i-1] != step {
+			return false
+		}
+	}
+	return true
+}
+
+// parseIPv4 is the 32-bit value of an IPv4 dotted quad: four octets separated by ".", each 1 to 3
+// decimal digits of 0 to 255 with no leading zero ("0" itself is one), and nothing else.
+func parseIPv4(w string) (uint32, bool) {
+	var out uint32
+	octets := 0
+	for i := 0; i <= len(w); {
+		j := i
+		for j < len(w) && isDigit(w[j]) {
+			j++
+		}
+		n := j - i
+		if n == 0 || n > 3 || (n > 1 && w[i] == '0') {
+			return 0, false
+		}
+		v := 0
+		for k := i; k < j; k++ {
+			v = v*10 + int(w[k]-'0')
+		}
+		if v > 255 {
+			return 0, false
+		}
+		out = out<<8 | uint32(v)
+		octets++
+		switch {
+		case j == len(w):
+			return out, octets == 4
+		case w[j] != '.' || octets == 4:
+			return 0, false
+		}
+		i = j + 1
+	}
+	return 0, false
+}
+
+// The kinds of an address (the partition of the groups by kind).
+const (
+	addressOther = iota
+	addressPrivate
+	addressShared
+	addressDocumentation
+	addressLoopback
+)
+
+// addressKind is the kind of an IPv4 address: RFC 1918 (10/8, 172.16/12, 192.168/16), RFC 6598
+// (100.64/10), RFC 5737 (192.0.2/24, 198.51.100/24, 203.0.113/24), loopback (127/8), or other.
+func addressKind(a uint32) int {
+	in := func(prefix uint32, bits uint) bool { return a>>(32-bits) == prefix>>(32-bits) }
+	switch {
+	case in(0x0a000000, 8), in(0xac100000, 12), in(0xc0a80000, 16):
+		return addressPrivate
+	case in(0x64400000, 10):
+		return addressShared
+	case in(0xc0000200, 24), in(0xc6336400, 24), in(0xcb007100, 24):
+		return addressDocumentation
+	case in(0x7f000000, 8):
+		return addressLoopback
+	}
+	return addressOther
+}
+
+// addressGroupFault is the group check of an address column: for each partition (/8, /16, /24 and
+// addressKind) in which a group holds more than one word, the answer's group (words[answer]'s)
+// holds at least threshold words. It is "" for words that are not all addresses (no address column)
+// and the refusal otherwise.
+func addressGroupFault(words []string, answer, threshold int) string {
+	addrs := make([]uint32, 0, len(words))
+	for _, w := range words {
+		a, ok := parseIPv4(w)
+		if !ok {
+			return ""
+		}
+		addrs = append(addrs, a)
+	}
+	if answer < 0 || answer >= len(addrs) {
+		return msgClueKindAddressGroup
+	}
+	partitions := []func(uint32) uint32{
+		func(a uint32) uint32 { return a >> 24 },
+		func(a uint32) uint32 { return a >> 16 },
+		func(a uint32) uint32 { return a >> 8 },
+		func(a uint32) uint32 { return uint32(addressKind(a)) },
+	}
+	for _, key := range partitions {
+		groups := make(map[uint32]int)
+		for _, a := range addrs {
+			groups[key(a)]++
+		}
+		if len(groups) == len(addrs) {
+			continue // every group holds one word
+		}
+		if groups[key(addrs[answer])] < threshold {
+			return msgClueKindAddressGroup
+		}
+	}
+	return ""
+}
+
+// CheckClueGroups is the part of E2 (e8) that needs the questions (security-engineer's conditions,
+// 2026-12-01: the address column's groups, and the MED of the review of the diff of PR 710: (4)
+// the answer's kind) for the edition of challenge cid (qs: its questions; template: its template/):
+// for each block and each of its clue columns that is asked (clueGroupAsked), the answer's group
+// holds at least 2 x attempts words (clueSpaceThreshold, B19's, of the question of the block's
+// answer slot), the answer's counted (clueGroupFault): for an address column, the group of every
+// partition that is asked; for a column of two kinds or more, the words of the answer's kind. A
+// column of one kind is not asked. It needs the questions, which CheckBlocksAndClues
+// does not take, so it is called beside it wherever an edition is held to E2 (the renderer,
+// `edition check`, `edition render`, and readRows; cluegroups_source_test.go holds that every
+// caller of CheckBlocksAndClues but blockSpreadOf calls it too). An edition whose blocks or clue
+// lines cannot be read is CheckBlocksAndClues's to refuse, and gives nothing here; a column that is
+// asked, of a block whose answer slot's question is not in qs, is refused (fail-closed; a column
+// that is not asked needs no question, and CheckQuestions refuses the slot all the same). It
+// returns nil, or an errors.Join of *Violation (E2, RuleSpecQuestion), one a column, naming the
+// file of the answer's clue line and the block, no line and no word. It reads no file.
+func (s *Spec) CheckClueGroups(cid string, qs []catalog.Question, template []BundleFile) error {
+	if s == nil {
+		return errors.New("edition: the spec is missing")
+	}
+	if len(s.Blocks) == 0 {
+		return nil
+	}
+	forms, err := s.blockForms(template)
+	if err != nil {
+		return nil
+	}
+	x, badFile := newRowIndex(template, forms)
+	if badFile != "" {
+		return nil
+	}
+	gi := s.newGroupIndex()
+	clues, ok := blockCluesOf(forms, gi, x)
+	if !ok {
+		return nil
+	}
+	var c collector
+	for i, bc := range clues {
+		f := bc.f
+		flag := func(msg string) {
+			v := newSpecViolation(RuleSpecQuestion, msg, 0, cid, f.qid, f.group, fmt.Sprintf("blocks[%d]", i), nil)
+			v.File = shownName(bc.lines[f.answer].at.file)
+			c.add(v)
+		}
+		var q catalog.Question
+		found := false
+		if sl := gi.decl[f.group]; sl != nil {
+			q, found = findQuestion(qs, sl.Question)
+		}
+		for _, col := range bc.cols {
+			words, ok := clueColumnWords(bc, col)
+			if !ok {
+				continue
+			}
+			if !clueGroupAsked(words, f.answer, len(bc.cols)) {
+				continue
+			}
+			if !found {
+				flag(msgClueGroupNoQ)
+				continue
+			}
+			if msg := clueGroupFault(words, f.answer, len(bc.cols), clueSpaceThreshold(q)); msg != "" {
+				flag(msg)
+			}
+		}
+	}
+	return c.err()
+}

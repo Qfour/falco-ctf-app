@@ -59,12 +59,13 @@ package edition
 // of E_c (the event's declared clues) is not at the number of a line of the practice's file that
 // holds a word of P_c (the practice's declared clues), from the first nor from the last. The files
 // compared are the practice's file of the same name, or, for an event file whose name the practice
-// has no file of, every practice file whose name the event has no file of (recordPairs: a renamed
-// copy is still compared; two files that both editions hold are compared with their namesakes
-// only, so a chance match of two unrelated files does not refuse a rewritten edition). A record
-// moved to another line number passes; one whose rank among the lines is kept while lines are put
-// in between is not caught here (R1 reads the content). A violation names the event's file, never
-// a line number or a word.
+// has no file of, every practice file (recordPairs, as amendment 34 revises it: a renamed copy is
+// compared, and so is a copy of the records into another file while the practice's name is kept;
+// two files that both editions hold are compared with their namesakes only, and a chance match of
+// an event file of a name of its own with an unrelated practice file is refused, fail-closed). A
+// record moved to another line number passes; one whose rank among the records is kept while lines
+// are put in between is not caught here (R1 reads the content). A violation names the event's
+// file, never a line number or a word.
 //
 // It is not a render file: it holds no key and no answer and draws nothing. A violation names the
 // rule, the challenge and the question (and B20's, the event's file), never a word of a template
@@ -211,21 +212,19 @@ func (r *editionRows) recordFiles() []recordFile {
 }
 
 // recordPairs is, for each file of event (pairs[i] is event[i]'s), the files of practice that B20
-// compares it with: the practice's file of the same name, or, when the practice has none, every
-// file of the practice whose name the event has no file of.
+// compares it with (amendment 34, A7-x PR 4f): the practice's file of the same name, or, when the
+// practice has none, every file of the practice (so a renamed copy is caught, and so is a copy of
+// the records into another file while the practice's name is kept). Two files that both editions
+// hold are compared with their namesakes only; an event file of a name of its own is compared with
+// every practice file, and a chance match of its records with an unrelated practice file is
+// refused (fail-closed: the author moves the record).
 func recordPairs(event, practice []recordFile) [][]*recordFile {
-	inEvent := make(map[string]bool, len(event))
-	for _, f := range event {
-		inEvent[f.name] = true
-	}
 	byName := make(map[string]*recordFile, len(practice))
-	var unmatched []*recordFile
+	all := make([]*recordFile, 0, len(practice))
 	for i := range practice {
 		p := &practice[i]
 		byName[p.name] = p
-		if !inEvent[p.name] {
-			unmatched = append(unmatched, p)
-		}
+		all = append(all, p)
 	}
 	pairs := make([][]*recordFile, len(event))
 	for i, f := range event {
@@ -233,7 +232,7 @@ func recordPairs(event, practice []recordFile) [][]*recordFile {
 			pairs[i] = []*recordFile{p}
 			continue
 		}
-		pairs[i] = unmatched
+		pairs[i] = all
 	}
 	return pairs
 }
