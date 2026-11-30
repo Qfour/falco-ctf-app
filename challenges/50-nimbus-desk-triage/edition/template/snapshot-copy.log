@@ -1,7 +1,7 @@
 # snapshot-copy: copy log of the preservation tool, container nimbus-desk (3f9a1c2b7d4e), pod desk-prod/nimbus-desk-7c9d5f6b8-x2k4q
 # the snapshot was taken at 2026-10-21T17:52:30Z (read-only), then its regular files were copied, one pass per top-level directory
 # within a pass the copies run in parallel: the lines of a pass are in the order the copies finished. The time of a line is the copy time
-# fid = the snapshot's id of the file (fs-inventory.tsv gives the mtime and the owner of each fid); the credential stores were not copied
+# fid = the snapshot's id of the file (file-writes.tsv gives the process that last wrote each fid); the credential stores were not copied
 2026-10-21T17:52:36Z start snapshot=nd-1021-1752 dirs=/etc,/home,/srv,/tmp
 2026-10-21T17:52:38Z copy pass=etc fid=5e0b7a2c91d4 path=/etc/hostname
 2026-10-21T17:52:38Z copy pass=etc fid=a83f16d0c27e path=/etc/hosts

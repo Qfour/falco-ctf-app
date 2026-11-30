@@ -18,9 +18,10 @@ files
   process-tree.tsv     the runtime sensor's lineage of pod nimbus-desk: every process run in the
                        pod since it started, exited ones included, with its parent, container,
                        user and program name. No times, no arguments.
-  fs-inventory.tsv     the snapshot's file table: one row per regular file of the container
-                       under /etc /home /srv /tmp, by its file id (fid), with the mtime, uid
-                       and mode (not in mtime order: look a fid up). It holds no path.
+  file-writes.tsv      the runtime sensor's record of file writes in the container: for each
+                       regular file written since the pod started and still there at the
+                       snapshot, the snapshot's file id (fid) and the exec id of the process
+                       that wrote it last (not in time order: look a fid up). No times, no path.
   snapshot-copy.log    the preservation tool's copy log: one line per file copied from the
                        snapshot, with the copy time, the pass (one per top-level directory),
                        the fid and the path. The copy times are of the preservation, not of
@@ -38,6 +39,9 @@ containers of the pod
                    desk-migrate (a schema check) before it starts or restarts the web service
                    process, and once a day at 16:00. Every two hours at :20 it also starts
                    desk-keycheck, one process per credential file, to check the file's age.
+                   The web service starts short-lived helper processes that write its own
+                   files under /tmp and /home/desk (renders, thumbnails, caches, exports packed
+                   with tar); the web service and desk-init save some of their reports with tee.
   desk-keyrotate   sidecar that rotates the config file's secrets (uid 10002, user rotator):
                    its scheduler desk-cron checks the config file now and then.
   desk-logship     sidecar that ships and truncates the access log

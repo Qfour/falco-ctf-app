@@ -54,7 +54,6 @@
 2026-10-21T17:18:29Z level=info msg="local state saved" bytes=690
 2026-10-21T17:20:04Z level=info msg="request" method=GET path=/healthz status=200 client=192.0.2.10 dur_ms=1
 2026-10-21T17:22:47Z level=info msg="mail queued" ticket=T-48816 to_domain=customer.example relay=smtp.mail.example
-2026-10-21T17:22:52Z level=info msg="data flushed" bytes=24576
 2026-10-21T17:24:37Z level=info msg="attachment stored" ticket=T-48817 bytes=20480
 2026-10-21T17:25:59Z level=info msg="request" method=GET path=/api/tickets status=200 client=198.51.100.44 dur_ms=17
 2026-10-21T17:26:44Z level=info msg="attachment stored" ticket=T-48818 bytes=4410

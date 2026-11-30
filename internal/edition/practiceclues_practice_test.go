@@ -83,14 +83,16 @@ var rpDeclaring = []rpSlot{
 const (
 	rpSelfRefusals    = 6
 	rpRenamedRefusals = 2
-	rpRecordRefusals  = 2
+	rpRecordRefusals  = 4
 )
 
 // rpRecords are the refusals of B20 that the input gives (rpWantRecords), pinned: the clue of
-// first-shell and the clue of cred-file are each on a literal record of process-tree.tsv.
+// each of the four questions of 50 is on a literal record of process-tree.tsv (PR 5-1, PR 5-2).
 var rpRecords = []rpRecord{
 	{rpSlot{cid: crossIRA, qid: "first-shell"}, "process-tree.tsv"},
 	{rpSlot{cid: crossIRA, qid: "cred-file"}, "process-tree.tsv"},
+	{rpSlot{cid: crossIRA, qid: "bundle-file"}, "process-tree.tsv"},
+	{rpSlot{cid: crossIRA, qid: "survey-file"}, "process-tree.tsv"},
 }
 
 // The texts of B18's refusal of an answer slot, one per reason (PR 4e): an empty P_c (the practice

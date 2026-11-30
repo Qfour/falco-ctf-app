@@ -10,7 +10,7 @@ version: 1
 # the window that is not the answer or one of its decoys is a filler slot (q1w-*) with its own
 # small window, so the order of the window's noise is kept. The fixed events of the incident lie
 # on both sides of the window for every seat: the first unusual request of the web service log
-# (16:15:12) and the files written after it (Q4's first decoys, up to 16:19:41) are before it, and
+# (16:15:12) and the first failed renders after it are before it, and
 # the next shell alert of nimbus-desk is the literal 17:11:48 (Q1 "first": margin 109 s after the
 # window's last second). The records of the window that the shared egress-gateway.log (no
 # marks: B14) or 51's records go with were moved out of it, to 16:10:00..16:27:13.
@@ -72,35 +72,30 @@ slots:
   # snapshot-copy.log (the preservation tool's copy log): 21 lines each, the same but for their
   # marks: the copy time (q3t-* / q4t-*, one window per block, after the snapshot), the file id
   # (fid, a key: q3k-* / q4k-*) and the path (the answer, or one of the K = 20 decoys). The fid of
-  # each line is on one clue line of fs-inventory.tsv (the snapshot's file table: fid, mtime,
-  # uid, mode; no path), outside the blocks. The clue column is the mtime: a literal on every
-  # clue line, 21 different ones in a block, and the clue is the answer's. No other line of the
-  # file table has the clue line's shape and that mtime ((b17-3) (i), (o3)). The renderer puts
-  # the clue lines in the order of their keys (r3, PR 4d), so no reading may lean on their order.
+  # each line is on one clue line of file-writes.tsv (the runtime sensor's record of file
+  # writes: fid, exec_id; no time, no path), outside the blocks, as the alert id of Q1 and Q2 is
+  # on one line of alert-procs.tsv. The clue column is the exec_id of the process that wrote the
+  # file last: a literal on every clue line, 21 different ones in a block, every one of them a
+  # row of process-tree.tsv, and the clue is the answer's. No other line of the shape <hex12>
+  # TAB <hex12> (file-writes.tsv and alert-procs.tsv) holds it ((b17-3) (i), (o3)). An exec id is
+  # an opaque hex word: its value has no order and no size, and the renderer puts the clue lines
+  # in the order of their keys (r3, PR 4d), so neither their values nor their order tell anything.
+  # The decisive step is the lineage (process-tree.tsv): which writer is a child of one of the
+  # intruder's shells, and of which one.
   #
-  # Q3 bundle-file: the file the read contents were gathered into, between the reads and the
-  # first refused send, without a line of nimbus-desk.log. 1 x 16 x 5 x 32 = 2560 paths >= 2 x
-  # 60 seats x 21 (B8 (a2)). The 20 decoys are the web service's own temporary files under /tmp:
-  #   - 1 after Q1's window and before the second shell (17:10:47), without a log line;
-  #   - 9 between the API probe (17:15:32) and the config read (17:18:44), so after every step
-  #     of the intruder before the reads, without a log line;
-  #   - 1 between the last credential read of any seat (17:20:59) and the answer, so inside the
-  #     read-to-deny interval of every seat, with a line of nimbus-desk.log of the same time
-  #     (17:22:52: the web service's own write);
-  #   - 9 between the last refused send (17:24:11) and the exit (17:31:09), without a log line.
-  # So any fixed point before the reads, "after a read" or "before the send", with the log or
-  # without it, leaves 10 or more; the interval leaves 2, and the interval with the log leaves
-  # the answer. The 21 mtimes are not evenly spaced and the answer is neither the median (the
-  # 11th is a decoy) nor next to one of the three widest gaps: its gaps to its neighbours lie
-  # inside the spread of the other gaps. Among the rows without a log line only, the gap before
-  # the answer (the reads, 4.5 min) is the smallest of three gaps of 4.5 to 4.8 min: the widest
-  # is before the first decoy after the probe, and one lies inside the decoys after the sends
-  # (README, the tables of the shape of the clue column).
+  # Q3 bundle-file: the file the read contents were gathered into. 1 x 16 x 5 x 32 = 2560 paths
+  # >= 2 x 60 seats x 21 (B8 (a2)). The answer's writer is a tar under the intruder's last shell
+  # (the one whose two cats read the files: Q2). The 20 decoys under /tmp:
+  #   - 9 written by tar processes of the web service (its exports), so the program name alone
+  #     leaves 10;
+  #   - 10 written by the web service's other helpers (desk-render, desk-thumb, desk-spool);
+  #   - 1 written by a wget under the same last shell (a child of an intruder's shell that is not
+  #     an archiver), so "a child of an intruder's shell" alone leaves 2.
   - name: bundle
     role: answer
     question: bundle-file
     decoys: 20
-    clues: ["2026-10-21T17:23:13Z"]
+    clues: ["8d3f1a6c0e52"]
     vocab:
       - [tmp]
       - [.desk-cache, upload-spool, render-work, thumbs, pdf-work, mail-queue, export, import,
@@ -112,33 +107,22 @@ slots:
          up-5092.part, up-8730.part, cache-a1.idx, cache-c3.idx, cache-f9.idx, out-221.pdf,
          out-874.pdf, rpt-q3.csv, rpt-q4.csv, x-0001.tmp, x-0042.tmp, x-0377.tmp, wrk-12.bin,
          wrk-91.bin]
-  # Q4 survey-file: the file the intruder's shell wrote what it found into, before the
-  # config and credential reads (no alert, no line in nimbus-desk.log). 1 x 1 x 16 x 5 x 32 =
-  # 2560 paths >= 2 x 60 seats x 21 (B8 (a2)). The 20 decoys are the web service's own files
-  # under the same home directory:
-  #   - 9 between the first unusual request of the log (16:15:12) and 16:20, so after the
-  #     start of the incident but before any seat's first shell (Q1's window starts at
-  #     16:28:00), without a log line;
-  #   - 9 between the API probe (17:15:32) and the config read (17:18:44), so after every
-  #     seat's first shell, each with a line of nimbus-desk.log of the same time;
-  #   - 2 after the first refused send (17:23:40), without a log line.
-  # None lies in Q3's read-to-deny interval. Counted from every fixed point (the start of the
-  # incident, the shells, the probe, the config read, the first refused send, the isolation),
-  # "after / before it" with one more clue leaves 10 or more; only "after" a point between the 9
-  # early decoys and the probe, together with the log, leaves fewer. The first shell is one such
-  # point, but so is any time from 16:20 to 17:15 (no decoy without a log line can lie in Q1's
-  # window, B16), so the first shell's own time adds nothing: what decides is that the answer
-  # came after the incident had reached the intruder's steps and left no log line. Without the
-  # path (the file table has none), that order and the log still leave 10 or 11: the answer
-  # and the 9 (after the probe) or 10 (after the first shell) of Q3's decoys before the reads;
-  # the copy log's /home pass is what tells them apart. The 21 mtimes are not
-  # evenly spaced; the answer is neither the median nor at an edge, and its gaps to its
-  # neighbours lie inside the spread of the other gaps.
+  # Q4 survey-file: the file an intruder's shell wrote what it found into, from a shell other
+  # than the one that read the config and credential files (no alert). 1 x 1 x 16 x 5 x 32 =
+  # 2560 paths >= 2 x 60 seats x 21 (B8 (a2)). The answer's writer is a tee under the
+  # intruder's second shell. The 20 decoys under the same home directory:
+  #   - 9 written by tee processes of the web service and of desk-init (their reports), so the
+  #     program name alone leaves 10;
+  #   - 10 written by the web service's other helpers (desk-cache, desk-index, desk-prefs);
+  #   - 1 written by a wget under the intruder's last shell (the reading one), so "a child of
+  #     an intruder's shell" alone leaves 2, and which shell read (Q2's lineage) decides.
+  # Knowing Q1's answer (the first shell) does not give either answer: no file of either block
+  # was written by a child of the first shell.
   - name: survey
     role: answer
     question: survey-file
     decoys: 20
-    clues: ["2026-10-21T17:16:56Z"]
+    clues: ["c5e2a07f3b94"]
     vocab:
       - [home]
       - [desk]
@@ -163,9 +147,7 @@ slots:
   - {name: q1w-metrics-a2, role: filler, format: timestamp, window: {from: 2240, to: 2300}}
   - {name: q1w-build, role: filler, format: timestamp, window: {from: 2310, to: 2370}}
   - {name: q1w-metrics-b, role: filler, format: timestamp, window: {from: 2450, to: 2510}}
-  # Lines of nimbus-desk.log, in the order of the log (the windows do not overlap). No file of
-  # fs-inventory.tsv has one of these times (an mtime there is a literal clue, and B16 keeps every
-  # literal time out of the window), so no decoy of Q3 or Q4 lies in Q1's window.
+  # Lines of nimbus-desk.log, in the order of the log (the windows do not overlap).
   # The health checks of the window keep the :x0:04 of the fixed ones within 4 s (a window of
   # one value is refused: E2).
   - {name: q1w-health-1, role: filler, format: timestamp, window: {from: 124, to: 128}}
@@ -230,7 +212,7 @@ slots:
   - {name: q2k-19, role: filler, format: hexid, length: 12}
   - {name: q2k-20, role: filler, format: hexid, length: 12}
   # The time of each row of Q2's block (E2: one time slot per row, all of one window): after the
-  # config read (17:18:44) and before the first file of Q3's read-to-deny interval (17:22:52),
+  # config read (17:18:44) and before the first refused send (17:23:40),
   # 17:19:00..17:20:59 (3060..3179 s after time.base). The renderer sorts the block by these.
   - {name: q2t-0, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
   - {name: q2t-1, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
@@ -254,7 +236,7 @@ slots:
   - {name: q2t-19, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
   - {name: q2t-20, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
   # The keys of Q3's and Q4's blocks: the fid of each line of the /tmp and /home passes of
-  # snapshot-copy.log, which is also on that line's clue line in fs-inventory.tsv. 12 hex digits,
+  # snapshot-copy.log, which is also on that line's clue line in file-writes.tsv. 12 hex digits,
   # as Q1's and Q2's keys and as the literal fids of the other files. q3k-0 / q4k-0 are the
   # answer lines' keys.
   - {name: q3k-0, role: filler, format: hexid, length: 12}
