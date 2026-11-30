@@ -59,7 +59,8 @@ slots:
   # each the .1 of its subnet (so "ends with .1" leaves 10, "the shortest" leaves 10, and the
   # answer is neither the lowest nor the highest of the 21). Every one of the 21 addresses has
   # flows in pod-flows.log (9 decoys 1 flow, 9 decoys 2, 2 decoys 3; the answer 1), so "in
-  # another record" leaves 21; the alert decides. 16 x 12 x 14 = 2688 names. The vocabulary
+  # another record" leaves 21; every 1-flow decoy is on port 443 like the answer, so "1 flow
+  # on 443" leaves 10; the alert decides. 16 x 12 x 14 = 2688 names. The vocabulary
   # is disjoint from dest's (every value ends with .int.example; the renderer keeps values
   # apart within a slot group only).
   - name: peer

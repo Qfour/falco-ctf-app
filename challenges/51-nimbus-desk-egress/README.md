@@ -69,9 +69,11 @@
 
 - clue の literal (2 問の答えの手がかりの行の address) と、それを持つ記録: Q5 は共有の `egress-gateway.log` の
   拒否の 3 行 (50 と同じ file を同時に書き直す)、Q6 は `falco-alerts.jsonl` の API server への接続の
-  アラートと、`pod-flows.log` のその接続の行。50 の `falco-events.jsonl` の同じアラートの行も合わせる。
+  アラートと、`pod-flows.log` のその接続の行。50 の export (`falco-events.jsonl`) の API server 宛ての全部の
+  行も合わせる。
 - 囮の address (全部)、fetch された / されなかった囮の分け方、proxy の記録の回数、`pod-flows.log` の接続の
-  回数と port、block の外の問い合わせの literal の id。どれも練習版の集合を写さない。
+  回数と port、block の外の問い合わせの literal の id。どれも練習版の集合を写さない。`pod-flows.log` は、
+  接続が 1 本の囮を答えと同じ port に置き、「1 本 ∧ その port」で 10 個以上を残す。
 - clue の語を literal で持つ記録の**行の位置** (B20)。`pod-flows.log` の行は address を単独の語で持つので
   B20 が数える。`egress-gateway.log` と `falco-alerts.jsonl` の行は address を port や URL と 1 語に
   持つ (`203.0.113.x:443` の形) ので B20 の語の照合に掛からない = 行を移したかは R1 が見る。
@@ -125,10 +127,14 @@ jq -r '[.time, .rule, .output_fields["fd.name"]] | @tsv' falco-alerts.jsonl
 | (v1) 末尾の byte の桁・文字列の長さ | 10 (2 桁) | 10 (.1 で終わる・9 文字) |
 | (v1) 範囲の中の最小 (/24・/16 の group ごと) | 1 group の最小は囮 | 10 (答え + 別々の /16 の 9 個) |
 | (v1) 範囲の中の最小 (/8・種類の group ごと) | 囮 | **2** (答え + 10/8 の最小。下の注) |
+| (v1) group の端 (/8・種類の group ごとの最小と最大) | 両端とも囮 (1 group) | **4** (2 group × 両端。下の注) |
 | (v1) address の先頭の一致 (clue を `$` 無しで grep) | 1 (= 完全一致。決め手) | 12 |
 | (v2) proxy の記録に在る address を除いた後 | 11 (答えは 11 個の 5 番目。最小・最大・中央でなく、最も孤立しない) | 21 (proxy に address は無い) |
 | (v2) `pod-flows.log` に無い address を除いた後 | — (宛先は社外) | 21 (全部在る) |
-| (v2) `pod-flows.log` の port 443 の接続を持つものだけ | — | 12 (答えは 12 個の 4 番目) |
+| (v2) `pod-flows.log` の port 443 の接続を持つものだけ | — | 17 (答えは 17 個の 7 番目。443 でない 4 個は 6379・9092・9443) |
+| (v2) `pod-flows.log` の接続が 1 本のものだけ | — | 10 (囮の 1 本の 9 個は、答えと同じく全部 port 443) |
+| (v2) 接続が 1 本 ∧ port 443 | — | 10 (同じ 10 個) |
+| (v2) 接続が 1 本 ∧ port 443 ∧ address の末尾の形 (`.1` で終わる) | — | **5** (答え + 10/8 の 4 個。下の注) |
 | (v3) 名前だけ (同じ語彙・同じ zone) | 21 | 21 |
 | (v4) 突き合わせの 1 段目だけ (address を得る / id で 2 file を結ぶ) | 21 (名前に届かない / 21 組) | 21 |
 | (v5) 名前と、対応する応答の行の出現の数 | 21 (名前 1 回、id 2 回) | 21 |
@@ -137,7 +143,7 @@ jq -r '[.time, .rule, .output_fields["fd.name"]] | @tsv' falco-alerts.jsonl
 | (v7) file ごとの出現 (proxy / `pod-flows.log`) | 11 (proxy に無い) | 10 (接続 1 行) |
 | address が gateway の拒否に在る (Q5) / Discovery のアラートの宛先 (Q6) | **1** (決め手) | **1** (決め手) |
 
-10 件未満になるのは、どちらの設問も **別の記録の宛先と、DNS の応答の address の完全一致** (拒否の `dst`、
+10 件未満になるのは (下の注の Q6 の 3 行を除き)、どちらの設問も **別の記録の宛先と、DNS の応答の address の完全一致** (拒否の `dst`、
 Discovery の段のアラートの宛先) を使ったときで、これが決め手の突き合わせである。address の先頭の一致
 (Q5 の 1) と、file ごとの出現 (gateway・アラートにだけ在る) は、同じ突き合わせの別の書き方。
 
@@ -148,6 +154,13 @@ Discovery の段のアラートの宛先) を使ったときで、これが決�
 したが、/8 と種類の group は 2 つにしかできない。この見方で答えに届くには「API server は範囲の最初の
 address に置かれる」という知識が要り、それは Discovery のアラートの宛先を読むことと同じ情報で、
 `dns-answers.tsv` → `cluster-dns.log` の 2 段の突き合わせは省けない。内容の査定 (R1) の判断に残す。
+「group の端」= 4 も同じ理由 (/8 と種類の group が 2 つなので端は 4 個)。
+
+注 (Q6 の「接続が 1 本 ∧ port 443 ∧ 末尾の形」= 5): 1 本の接続の囮 9 個は全部 port 443 に置いた (「1 本 ∧
+443」で 10 個が残る)。末尾の形を足すと、10/8 の 4 個と答えが残る。この見方を選ぶには「API server への
+接続は 1 本の HTTPS で、範囲の最初の address に在る」という知識が要り、それはアラートを 1 行読むのと同じ
+情報で、5 個に絞った後も `dns-answers.tsv` → `cluster-dns.log` の 2 段の突き合わせは省けないので、決め手
+より安くならない。
 
 決め手の段数: Q5 は `egress-gateway.log` → `dns-answers.tsv` → `cluster-dns.log` の 3 file・2 段。Q6 は
 段の決定 (3 件のアラート) の後に、`falco-alerts.jsonl` → `dns-answers.tsv` → `cluster-dns.log` の 2 段。
