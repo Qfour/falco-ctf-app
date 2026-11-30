@@ -1,0 +1,122 @@
+package edition_test
+
+// ADR-0056 E2 (e8) (amendment 34, A7-x PR 4f), V115, through Spec.CheckBlocksAndClues (the E2 the
+// renderer and `edition check` both call): the synthetic two-step edition of rowsymmetry_test.go
+// with the words of its first clue column (alpha's: alpha, beta, alpha, beta, gamma) replaced. The
+// answer's word is declared as the clue (quoted in edition.yaml), so (e1) to (e7) hold and the one
+// violation is (e8)'s. It names the rule, the check, the file of the clue lines and the block; no
+// line and no word. The bounds of each check are cluekind_internal_test.go's; the address column is
+// clueaddress_test.go's. Every value is a placeholder.
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/Qfour/falco-ctf-app/internal/edition"
+)
+
+// ckColumn is rsClueWords with the words of the first clue column replaced by col (5 words, the
+// answer's first), and the edition.yaml that declares col[0] and sh as when's clues.
+func ckColumn(col []string) (string, string) {
+	words := make([]string, len(rsClueWords))
+	for i, w := range rsClueWords {
+		f := strings.Fields(w)
+		f[1] = col[i]
+		words[i] = strings.Join(f, " ")
+	}
+	return rsSpec(rsOpts{clues: fmt.Sprintf("[%q, sh]", col[0])}), rsClues(words, nil)
+}
+
+// ckE2 is E2 on the edition with the first clue column col.
+func ckE2(t *testing.T, col []string) error {
+	t.Helper()
+	spec, clues := ckColumn(col)
+	r := rsCheck(t, spec, rsBlock(), clues)
+	return r.spec.CheckBlocksAndClues(rsCID, r.tmpl)
+}
+
+// ckNoWord fails if the error names a word of col.
+func ckNoWord(t *testing.T, err error, col []string) {
+	t.Helper()
+	rsNoValue(t, err)
+	if err == nil {
+		return
+	}
+	for _, w := range col {
+		if strings.Contains(err.Error(), w) {
+			t.Errorf("the error names a word of the clue column (%s): %v", w, err)
+		}
+	}
+}
+
+// V115: one defect of each check, one violation of E2 that names (e8), its check, b.log (the clue
+// lines' file) and blocks[0], and no line.
+func TestCheckBlocksAndClues_E8Refusals(t *testing.T) {
+	cases := []struct {
+		name  string
+		col   []string
+		check string // a part of the message: the check
+	}{
+		{"(1) a time word (H:MM:SS)", []string{"alpha", "beta", "alpha", "17:20:59", "gamma"}, "(e8) (1)"},
+		{"(1) H:MM inside a word", []string{"alpha", "beta", "alpha", "run-9:05", "gamma"}, "(e8) (1)"},
+		{"(1) a date", []string{"alpha", "beta", "alpha", "2026-10-21", "gamma"}, "(e8) (1)"},
+		{"(1) a time of RFC 3339 as the answer's word", []string{"2026-10-21T17:20:59Z", "beta", "alpha", "beta", "gamma"}, "(e8) (1)"},
+		{"(2) a counter (proc-0017)", []string{"proc-0017", "proc-0018", "proc-0023", "proc-0031", "proc-0042"}, "(e8) (2)"},
+		{"(2) sizes with a unit", []string{"4.2K", "17M", "880K", "1.5G", "12K"}, "(e8) (2)"},
+		{"(3) short hex ids", []string{"a3f9c1", "0b7e2d", "f41c8a", "9d2b6e", "c07f3a"}, "fewer than 8"},
+		{"(3) stepped hex ids", []string{"0a1b2c3d4e5f", "1a2b3c4d5e6f", "2a3b4c5d6e7f", "3a4b5c6d7e8f", "4a5b6c7d8e9f"}, "evenly spaced"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := ckE2(t, c.col)
+			vs := sbViolations(err)
+			if len(vs) != 1 || vs[0].Rule != edition.RuleSpecQuestion || !strings.Contains(vs[0].Msg, "(e8)") || !strings.Contains(vs[0].Msg, c.check) {
+				t.Fatalf("E2 = %v; want one violation of (e8) that says %q", err, c.check)
+			}
+			if v := vs[0]; v.File != "b.log" || v.Line != 0 || v.At != "blocks[0]" {
+				t.Errorf("the violation is at file %q line %d %q; want b.log, no line, blocks[0]", v.File, v.Line, v.At)
+			}
+			ckNoWord(t, err, c.col)
+		})
+	}
+}
+
+// V115's green cases: clue columns of identifiers with no order and no size.
+func TestCheckBlocksAndClues_E8Accepts(t *testing.T) {
+	cases := []struct {
+		name string
+		col  []string
+	}{
+		{"names (the fixture's column)", []string{"alpha", "beta", "alpha", "beta", "gamma"}},
+		{"random hex ids of 12 digits", []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "b06f3e2a9d84", "48e7c1b5f02a"}},
+		{"random hex ids, one of digits only", []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "509183726450", "48e7c1b5f02a"}},
+		{"UUID v4", []string{"f47ac10b-58cc-4372-a567-0e02b2c3d479", "9b2e6d1a-3c4f-4a8b-9e7d-2f1c5b6a8e03", "1c8e4f2a-6b9d-4e3c-8a7f-5d2b0e9c1a46", "6d3a9b7e-1f2c-4c5d-b8e6-7a0f3c2d9b51", "b5f02c8d-9e4a-4b1f-a3c6-8d7e1f0a2c94"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := ckE2(t, c.col); err != nil {
+				t.Errorf("E2 = %v; want the edition accepted", err)
+			}
+		})
+	}
+}
+
+// V115 on the real tree: every investigate challenge with blocks holds to E2, (e8) with it (50's
+// clue columns are random hex ids of 12 digits; 51 joins when PR 6 gives it blocks). The golden
+// render of the practice editions calls the same E2, so a refusal fails it too.
+func TestCheckBlocksAndClues_E8TheRealTreeHolds(t *testing.T) {
+	blocked := 0
+	for _, c := range rpRealInputs(t) {
+		if len(c.spec.Blocks) == 0 {
+			continue
+		}
+		blocked++
+		if err := c.spec.CheckBlocksAndClues(c.id, c.tmpl); err != nil {
+			t.Errorf("%s: E2 = %v; want its practice edition accepted", c.id, err)
+		}
+	}
+	if blocked == 0 {
+		t.Fatal("no investigate challenge of the real tree has a block: (e8) is asked of nothing")
+	}
+}
