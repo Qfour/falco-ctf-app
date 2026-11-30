@@ -296,6 +296,10 @@ func render(in RenderInput) (*Rendered, error) {
 	if err := in.Spec.CheckBlocksAndClues(in.CID, in.Template); err != nil {
 		return nil, err
 	}
+	// E2 (e8)'s groups of an address column (amendment 34), which need the questions.
+	if err := in.Spec.CheckClueAddressGroups(in.CID, in.Questions, in.Template); err != nil {
+		return nil, err
+	}
 	// B8 (a2), before anything is drawn: a space below 2 x the seats is E3, whatever the key.
 	if err := in.Spec.CheckSeatSpace(in.CID, in.Questions, in.Template, len(in.Seats), RuleSpecRender); err != nil {
 		return nil, err

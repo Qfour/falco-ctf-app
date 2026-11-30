@@ -133,7 +133,7 @@ type editionRows struct {
 // template has a mark opener that is not a mark, or the clue lines of a block cannot be read (E2
 // holds them, so this is fail-closed only). It reads no file.
 func (s *Spec) readRows(cid string, qs []catalog.Question, template []BundleFile) (*editionRows, string, string) {
-	if errors.Join(s.CheckQuestions(cid, qs), s.CheckBlocksAndClues(cid, template)) != nil {
+	if errors.Join(s.CheckQuestions(cid, qs), s.CheckBlocksAndClues(cid, template), s.CheckClueAddressGroups(cid, qs, template)) != nil {
 		return nil, "the edition does not hold to E2 (its questions, blocks or clues)", ""
 	}
 	forms, err := s.blockForms(template)

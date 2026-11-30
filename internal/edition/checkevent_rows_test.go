@@ -61,8 +61,10 @@ func TestCheckEvent_ABrokenClueLineIsRefusedByItsRule(t *testing.T) {
 			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-ca at when-cb"), []string{edition.RuleRowSymmetry, edition.RuleDecoySpread}}, // cevRuleSet's order: B17 < B7
 		{"a decoy's clue line with the answer's clue words in the other columns ((b17-3) (ii))",
 			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-cb at when-ca"), []string{edition.RuleRowSymmetry}},
+		// The word put in place of when-cb is hex digits (e1), as cb is: the answer's word of the
+		// column would otherwise be its one hex word, which E2 (e8) (4) refuses (amendment 34).
 		{"line 1's second clue taken away: the second clue alone leaves the answer only (B19)",
-			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-x1 at when-z1"), []string{edition.RuleClueSpace}},
+			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-x1 at when-e1"), []string{edition.RuleClueSpace}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

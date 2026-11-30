@@ -66,6 +66,11 @@ func TestCheckBlocksAndClues_E8Refusals(t *testing.T) {
 		{"(2) sizes with a unit", []string{"4.2K", "17M", "880K", "1.5G", "12K"}, "(e8) (2)"},
 		{"(3) short hex ids", []string{"a3f9c1", "0b7e2d", "f41c8a", "9d2b6e", "c07f3a"}, "fewer than 8"},
 		{"(3) stepped hex ids", []string{"0a1b2c3d4e5f", "1a2b3c4d5e6f", "2a3b4c5d6e7f", "3a4b5c6d7e8f", "4a5b6c7d8e9f"}, "evenly spaced"},
+		{"(1) ISO 8601's basic form", []string{"alpha", "beta", "alpha", "20261021T172059Z", "gamma"}, "(e8) (1)"},
+		{"the words do not differ (a word is the shared prefix alone)", []string{"node", "node-a", "node-b", "node-c", "node-d"}, "do not differ"},
+		{"(3) the decoys stepped, the answer off the step", []string{"7c1e9a04b3d2", "0a1b2c3d4e5f", "1a2b3c4d5e6f", "2a3b4c5d6e7f", "3a4b5c6d7e8f"}, "once one of them is left out"},
+		{"(4) the answer's word alone a number among hex ids", []string{"123412341234", "e52b8f0d6a17", "3a9d04c7e1f5", "b06f3e2a9d84", "48e7c1b5f02a"}, "(e8) (4)"},
+		{"(4) the answer's word alone hex among names", []string{"cafe", "beta", "alpha", "beta", "gamma"}, "(e8) (4)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -90,7 +95,7 @@ func TestCheckBlocksAndClues_E8Accepts(t *testing.T) {
 	}{
 		{"names (the fixture's column)", []string{"alpha", "beta", "alpha", "beta", "gamma"}},
 		{"random hex ids of 12 digits", []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "b06f3e2a9d84", "48e7c1b5f02a"}},
-		{"random hex ids, one of digits only", []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "509183726450", "48e7c1b5f02a"}},
+		{"random hex ids, a decoy's of digits only", []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "123412341234", "48e7c1b5f02a"}},
 		{"UUID v4", []string{"f47ac10b-58cc-4372-a567-0e02b2c3d479", "9b2e6d1a-3c4f-4a8b-9e7d-2f1c5b6a8e03", "1c8e4f2a-6b9d-4e3c-8a7f-5d2b0e9c1a46", "6d3a9b7e-1f2c-4c5d-b8e6-7a0f3c2d9b51", "b5f02c8d-9e4a-4b1f-a3c6-8d7e1f0a2c94"}},
 	}
 	for _, c := range cases {
@@ -114,6 +119,9 @@ func TestCheckBlocksAndClues_E8TheRealTreeHolds(t *testing.T) {
 		blocked++
 		if err := c.spec.CheckBlocksAndClues(c.id, c.tmpl); err != nil {
 			t.Errorf("%s: E2 = %v; want its practice edition accepted", c.id, err)
+		}
+		if err := c.spec.CheckClueAddressGroups(c.id, c.qs, c.tmpl); err != nil {
+			t.Errorf("%s: the groups of (e8)'s address columns = %v; want its practice edition accepted", c.id, err)
 		}
 	}
 	if blocked == 0 {

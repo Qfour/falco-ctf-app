@@ -1,37 +1,41 @@
 package edition
 
-// cluekind.go is E2's (e8) (ADR-0056 amendment 34, A7-x PR 4f): the kind of the words of a clue
-// column. A clue column holds an identifier with no order and no size (a random hex id, a name), so
-// that the order, the spacing or the extremes of its words say nothing of which is the answer's.
-// For each block and each clue column of it (E2 (e3)), the K+1 words at that column on the block's
-// clue lines (the answer's and its decoys', E2 (e2)) are held to three checks:
+// cluekind.go is E2's (e8) (ADR-0056 amendment 34, A7-x PR 4f, with the conditions of its R1 and
+// its review): the kind of the words of a clue column. A clue column holds an identifier with no
+// order and no size (a random hex id, a name), so that the order, the spacing, the extremes or the
+// kind of its words say nothing of which is the answer's. For each block and each clue column of it
+// (E2 (e3)), the K+1 words at that column on the block's clue lines (the answer's and its decoys',
+// E2 (e2)) are held to these checks, in this order (one violation a column, the first it breaks):
 //
 //   - (1) a time: no word holds a time or a date (holdsTimeOrDate): a run of 4 digits followed by
 //     YYYY-MM-DD or YYYY/MM/DD's separators and runs of 2 digits (every spelling of RFC 3339 holds
-//     one), or a run of 1 or 2 digits followed by ":" and a run of exactly 2 digits (H:MM, which
-//     RFC 3339's time and offset hold too). A run of digits is a whole run: "the boundary is not a
-//     digit" on both sides (112:34 and 12:345 are not a time). Any digits count (25:99 is a time,
-//     the wider side);
-//   - (2) a number: the variable parts (variableParts: the words without the longest prefix all of
-//     them share, then without the longest suffix all of the rests share) are decimal numbers
-//     (isDecimalNumber) for half of them or more (2 x numbers >= K+1). A number is digits and the
-//     separators ._:/- holding a digit, then 0 to 3 ASCII letters (a unit); a letter followed by
-//     anything but letters makes it no number, so an exponent (1e5, 2.5E-3) is none. An empty
-//     variable part (the word is the shared prefix and suffix alone) counts as a number (the wider
-//     side);
-//   - (3) a stepped hex id: every variable part is hex digits (upper or lower case; an empty one
-//     counts, as hex of no digit) and the shortest is under 8 digits, or, read as integers, they
-//     are evenly spaced (stepped: sorted, every difference the same; a column of fewer than 3 words
-//     is evenly spaced, the wider side).
+//     one), a run of 1 or 2 digits followed by ":" and a run of exactly 2 digits (H:MM, which
+//     RFC 3339's time and offset hold too), or a run of exactly 8 digits followed by T (or t) and a
+//     run of 2 digits or more (ISO 8601's basic form, 20261021T172059Z). A run of digits is a whole
+//     run: "the boundary is not a digit" on both sides (112:34 and 12:345 are not a time). Any
+//     digits count (25:99 is a time, the wider side);
+//   - a column of fewer than 2 words is refused (it cannot be one of K+1 >= 2: defensive);
+//   - a column all of whose words are IPv4 addresses is held to the checks of an address column
+//     (clueaddress.go) in place of the ones below;
+//   - an empty variable part (variableParts: the words without the longest prefix all of them
+//     share, then without the longest suffix all of the rests share; a word that is that prefix
+//     and suffix alone, as in a column of one word repeated) is refused: the words do not differ;
+//   - (2) a number: half of the variable parts or more (2 x numbers >= K+1) are decimal numbers
+//     (isDecimalNumber: digits and the separators ._:/- holding a digit, then 0 to 3 ASCII letters,
+//     a unit; a letter followed by anything but letters makes it no number, so an exponent, 1e5 or
+//     2.5E-3, is none);
+//   - (3) a stepped hex id: every variable part is hex digits (upper or lower case), and the
+//     shortest is under 8 digits, or, read as integers, they are evenly spaced (stepped: sorted,
+//     every difference the same; fewer than 3 are), or they are once one of them is left out
+//     (leave-one-out: the decoys stepped and the answer off the step; so a column of fewer than 4
+//     words is refused, which K >= 4 never makes);
+//   - (4) the answer's kind: the answer's variable part is of a kind no other word of the column is
+//     of (clueKind: a number, else hex digits, else other), as one number among hex ids, one hex
+//     word among names, or one name among numbers.
 //
-// A column of fewer than 2 words is refused (it cannot be one of K+1 >= 2: defensive). A column all
-// of whose words are IPv4 addresses (clueaddress.go) is held to (1) and to the checks of an address
-// column in place of (2) and (3) (the CoS's provisional decision of 2026-11-30, security-engineer's
-// judgment pending at PR 4f's R1).
-//
-// What it does not see (D12 (v1), the content's R1): ids with a time in them (UUIDv7, ULID,
-// ObjectId), an outlier of rank (the one value far from the others), and an address alone in a
-// range of addresses.
+// What it does not see (D12 (v1), (v6), the content's R1): ids with a time in them (UUIDv7, ULID,
+// ObjectId), an outlier of rank (the one value far from the others), and an answer that stands out
+// by its meaning (a name of another family, another TLD).
 //
 // It is pure (a function of the words; no file, no clock, no randomness), as E2 is: the renderer
 // and `edition check` both call it. A message names the rule and the check, never a word.
@@ -44,54 +48,72 @@ import (
 // The texts of (e8)'s refusals of a clue column, one per check.
 const (
 	msgClueKindFew        = "a clue column of the block has fewer than two words (E2 (e8): its words are told apart by kind, which one word cannot be)"
+	msgClueKindNoAnswer   = "the answer's clue line is not a line of the clue column of the block (E2 (e8): the column is not looked at without it, fail-closed)"
 	msgClueKindTime       = "a word of a clue column of the block holds a time or a date (E2 (e8) (1): a clue column holds identifiers with no order, and a time orders the lines)"
+	msgClueKindEmpty      = "the words of a clue column of the block do not differ in a part of their own (a word is the prefix and the suffix that all of them share, or every word is one word; E2 (e8))"
 	msgClueKindNumber     = "half or more of the variable parts of a clue column of the block (the words without the prefix and the suffix all of them share) are decimal numbers (E2 (e8) (2): a clue column holds identifiers with no order or size)"
 	msgClueKindShortHex   = "the variable parts of a clue column of the block are all hex digits and the shortest has fewer than 8 (E2 (e8) (3): a short hex id is a counter)"
 	msgClueKindSteppedHex = "the variable parts of a clue column of the block are all hex digits and, read as integers, evenly spaced (E2 (e8) (3): a stepped id orders the lines)"
+	msgClueKindStepButOne = "the variable parts of a clue column of the block are all hex digits and, read as integers, evenly spaced once one of them is left out (E2 (e8) (3): the decoys on a step and the answer off it)"
+	msgClueKindAnswerKind = "the answer's word in a clue column of the block is of a kind (a number, hex digits, or other) that no other word of the column is of (E2 (e8) (4): the kind alone would tell the answer)"
 )
 
+// clueColumnWords is the words at clue column col on the clue lines of block bc, in the order of
+// bc.lines (so the answer's is the bc.f.answer-th), or false when one of them is not a literal (a
+// mark, or no word at that index: (e4) refuses it).
+func clueColumnWords(bc *blockClue, col int) ([]string, bool) {
+	words := make([]string, 0, len(bc.lines))
+	for _, l := range bc.lines {
+		if col >= len(l.toks) || len(l.toks[col].slots) > 0 {
+			return nil, false
+		}
+		words = append(words, string(l.toks[col].lit))
+	}
+	return words, true
+}
+
 // checkClueKinds is (e8) for the clue columns of one block: for each clue column (bc.cols), the
-// words at it on the block's clue lines (bc.lines), held by clueColumnFault. A column with a word
-// that is not a literal (a mark, or no word at that index) is not looked at: (e4) refuses it. One
-// violation a column; it names the file of the answer's clue line and the block (flag's), no line
-// and no word.
+// words at it on the block's clue lines (clueColumnWords), held by clueColumnFault with the index of
+// the answer's and the number of the block's clue columns. A column that is not all literals is not
+// looked at: (e4) refuses it. One violation a column; it names the file of the answer's clue line
+// and the block (flag's), no line and no word.
 func checkClueKinds(bc *blockClue, flag func(string, fileLine)) {
 	at := fileLine{bc.lines[bc.f.answer].at.file, 0}
 	for _, col := range bc.cols {
-		words := make([]string, 0, len(bc.lines))
-		for _, l := range bc.lines {
-			if col >= len(l.toks) || len(l.toks[col].slots) > 0 {
-				words = nil
-				break
-			}
-			words = append(words, string(l.toks[col].lit))
-		}
-		if words == nil {
+		words, ok := clueColumnWords(bc, col)
+		if !ok {
 			continue
 		}
-		if msg := clueColumnFault(words); msg != "" {
+		if msg := clueColumnFault(words, bc.f.answer, len(bc.cols)); msg != "" {
 			flag(msg, at)
 		}
 	}
 }
 
-// clueColumnFault is the text of (e8)'s refusal of the words of one clue column, or "": (1), then
-// an address column's checks (addressColumnFault), else (2) and (3).
-func clueColumnFault(words []string) string {
+// clueColumnFault is the text of (e8)'s refusal of the words of one clue column (answer: the index
+// of the answer's; clues: the number of the clue columns of its block), or "", in the order of the
+// header.
+func clueColumnFault(words []string, answer, clues int) string {
 	for _, w := range words {
 		if holdsTimeOrDate(w) {
 			return msgClueKindTime
 		}
 	}
-	if len(words) < 2 {
+	switch {
+	case len(words) < 2:
 		return msgClueKindFew
+	case answer < 0 || answer >= len(words):
+		return msgClueKindNoAnswer
 	}
-	if isAddress, msg := addressColumnFault(words); isAddress {
+	if isAddress, msg := addressColumnFault(words, clues); isAddress {
 		return msg
 	}
 	vars := variableParts(words)
 	numbers := 0
 	for _, v := range vars {
+		if v == "" {
+			return msgClueKindEmpty
+		}
 		if isDecimalNumber(v) {
 			numbers++
 		}
@@ -99,7 +121,10 @@ func clueColumnFault(words []string) string {
 	if 2*numbers >= len(vars) {
 		return msgClueKindNumber
 	}
-	return hexColumnFault(vars)
+	if msg := hexColumnFault(vars); msg != "" {
+		return msg
+	}
+	return answerKindFault(vars, answer)
 }
 
 // isDigit reports whether b is an ASCII decimal digit.
@@ -109,11 +134,12 @@ func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 func isASCIILetter(b byte) bool { return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
 
 // holdsTimeOrDate reports whether w holds a date (a run of 4 digits, then - or /, 2 digits, - or /,
-// 2 digits, the run of each of exactly that length) or a time (a run of 1 or 2 digits, then ":" and
-// a run of exactly 2 digits): (e8) (1). A run is all the digits between two bytes that are no digit
+// 2 digits, the run of each of exactly that length), a time (a run of 1 or 2 digits, then ":" and a
+// run of exactly 2 digits), or ISO 8601's basic form (a run of exactly 8 digits, then T or t and a
+// run of 2 digits or more): (e8) (1). A run is all the digits between two bytes that are no digit
 // (or an end of w).
 func holdsTimeOrDate(w string) bool {
-	// run is the length of the run of digits from i (i itself a digit).
+	// run is the length of the run of digits from i (0 when w[i] is no digit or i is past the end).
 	run := func(i int) int {
 		j := i
 		for j < len(w) && isDigit(w[j]) {
@@ -129,10 +155,11 @@ func holdsTimeOrDate(w string) bool {
 		n := run(i)
 		j := i + n
 		switch {
-		case n == 4 && sep(j) && j+1 < len(w) && isDigit(w[j+1]) && run(j+1) == 2 &&
-			sep(j+3) && j+4 < len(w) && isDigit(w[j+4]) && run(j+4) == 2:
+		case n == 4 && sep(j) && run(j+1) == 2 && sep(j+3) && run(j+4) == 2:
 			return true
-		case (n == 1 || n == 2) && j < len(w) && w[j] == ':' && j+1 < len(w) && isDigit(w[j+1]) && run(j+1) == 2:
+		case (n == 1 || n == 2) && j < len(w) && w[j] == ':' && run(j+1) == 2:
+			return true
+		case n == 8 && j < len(w) && (w[j] == 'T' || w[j] == 't') && run(j+1) >= 2:
 			return true
 		}
 	}
@@ -171,7 +198,8 @@ func variableParts(words []string) []string {
 
 // isDecimalNumber reports whether v is a decimal number of (e8) (2): bytes of 0-9 and ._:/- that
 // hold a digit, then at most 3 ASCII letters (a unit) and nothing after them. An exponent (a letter
-// followed by a digit or a sign) is no number. The empty v is one (the wider side).
+// followed by a digit or a sign) is no number. The empty v is one (clueColumnFault refuses an empty
+// variable part before it counts).
 func isDecimalNumber(v string) bool {
 	if v == "" {
 		return true
@@ -198,9 +226,11 @@ func isDecimalNumber(v string) bool {
 	return true
 }
 
-// isHexDigits reports whether every byte of v is a hex digit, of either case (the empty v is: the
-// wider side).
+// isHexDigits reports whether v is hex digits of either case, one at least.
 func isHexDigits(v string) bool {
+	if v == "" {
+		return false
+	}
 	for i := 0; i < len(v); i++ {
 		b := v[i]
 		if !isDigit(b) && (b < 'a' || b > 'f') && (b < 'A' || b > 'F') {
@@ -211,15 +241,15 @@ func isHexDigits(v string) bool {
 }
 
 // hexColumnFault is (e8) (3) for the variable parts of a column: "" unless all of them are hex
-// digits; then the refusal when the shortest is under 8 digits, or when, as integers, they are
-// evenly spaced (evenlySpaced).
+// digits; then the refusal when the shortest is under 8 digits, when, as integers, they are evenly
+// spaced, or when they are once one of them is left out.
 func hexColumnFault(vars []string) string {
-	vals := make([]*big.Int, 0, len(vars))
 	for _, v := range vars {
 		if !isHexDigits(v) {
 			return ""
 		}
 	}
+	vals := make([]*big.Int, 0, len(vars))
 	for _, v := range vars {
 		if len(v) < 8 {
 			return msgClueKindShortHex
@@ -231,26 +261,62 @@ func hexColumnFault(vars []string) string {
 		}
 		vals = append(vals, x)
 	}
+	slices.SortFunc(vals, func(a, b *big.Int) int { return a.Cmp(b) })
 	if evenlySpaced(vals) {
 		return msgClueKindSteppedHex
+	}
+	for i := range vals {
+		rest := append(slices.Clone(vals[:i]), vals[i+1:]...)
+		if evenlySpaced(rest) {
+			return msgClueKindStepButOne
+		}
 	}
 	return ""
 }
 
-// evenlySpaced reports whether the integers, sorted, have one difference between each two next to
+// evenlySpaced reports whether the sorted integers have one difference between each two next to
 // each other. Fewer than 3 are (any two are evenly spaced: the wider side).
-func evenlySpaced(vals []*big.Int) bool {
-	if len(vals) < 3 {
+func evenlySpaced(sorted []*big.Int) bool {
+	if len(sorted) < 3 {
 		return true
 	}
-	s := slices.Clone(vals)
-	slices.SortFunc(s, func(a, b *big.Int) int { return a.Cmp(b) })
-	step := new(big.Int).Sub(s[1], s[0])
+	step := new(big.Int).Sub(sorted[1], sorted[0])
 	d := new(big.Int)
-	for i := 2; i < len(s); i++ {
-		if d.Sub(s[i], s[i-1]).Cmp(step) != 0 {
+	for i := 2; i < len(sorted); i++ {
+		if d.Sub(sorted[i], sorted[i-1]).Cmp(step) != 0 {
 			return false
 		}
 	}
 	return true
+}
+
+// The kinds of a variable part ((e8) (4)).
+const (
+	clueKindOther = iota
+	clueKindNumber
+	clueKindHex
+)
+
+// clueKind is the kind of a variable part: a decimal number (isDecimalNumber, first: digits alone
+// are a number, not hex), else hex digits, else other.
+func clueKind(v string) int {
+	switch {
+	case isDecimalNumber(v):
+		return clueKindNumber
+	case isHexDigits(v):
+		return clueKindHex
+	}
+	return clueKindOther
+}
+
+// answerKindFault is (e8) (4): the refusal when the answer's variable part (vars[answer]) is of a
+// kind that no other variable part is of, or "".
+func answerKindFault(vars []string, answer int) string {
+	k := clueKind(vars[answer])
+	for i, v := range vars {
+		if i != answer && clueKind(v) == k {
+			return ""
+		}
+	}
+	return msgClueKindAnswerKind
 }

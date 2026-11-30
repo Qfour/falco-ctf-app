@@ -334,8 +334,11 @@ func TestPracticeClues_TheRealTreeAgainstItselfIsRefusedOncePerAnswerSlot(t *tes
 }
 
 // rpFresh is the i-th fresh word of the renaming: one token ([A-Za-z0-9._:/-]) that no input holds
-// (rpRenameClues checks it).
-func rpFresh(i int) string { return fmt.Sprintf("b18renamed%02d", i) }
+// (rpRenameClues checks it). It is 12 hex digits, of the kind of the clue columns of the real tree
+// (random hex ids of 12 digits): a word of another kind in the answer's place would be refused by
+// E2 (e8) (4) (amendment 34: the answer's word alone of its kind), and the synthetic event would
+// then not be compared at all.
+func rpFresh(i int) string { return fmt.Sprintf("b18eb18e%04x", i) }
 
 // rpRenameClues is c's edition.yaml and template/ with every clue that an answer slot declares
 // renamed to a fresh word, in every occurrence, and the number of clues renamed. The renaming is

@@ -108,9 +108,11 @@ func (s *Spec) CheckBlocksAndClues(cid string, template []BundleFile) error {
 //   - (e7) no clue line holds a mark of an answer or of a decoy (checkClueLineMarks, amendment 33,
 //     PR 4d: the renderer moves the clue lines, (r3));
 //   - (e8) the words of each clue column are of a kind with no order and no size: no time or
-//     date, not half or more decimal numbers, not short or stepped hex ids (checkClueKinds,
-//     cluekind.go, amendment 34, PR 4f; an IPv4 address column is clueaddress.go's). A violation
-//     names the file of the answer's clue line and the block, no line and no word.
+//     date, words that differ, not half or more decimal numbers, not short or stepped hex ids, and
+//     no answer of a kind of its own (checkClueKinds, cluekind.go, amendment 34, PR 4f; an IPv4
+//     address column is clueaddress.go's, whose group check needs the questions and is
+//     CheckClueAddressGroups, called beside this check). A violation names the file of the
+//     answer's clue line and the block, no line and no word.
 //
 // The keys of a block are of ONE declaration (amendment 33, security's condition, 2026-11-30: a
 // key of the answer's declared otherwise would make the order of the clue lines, (r3), say which
