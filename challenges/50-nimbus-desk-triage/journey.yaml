@@ -80,7 +80,7 @@ hints:
       ない。Q2: 読み取りのアラート Read sensitive file untrusted は 1 件ではなく、読んだ process も
       1 つではない。侵入者の shell から続いた読み取りに絞ったとき、「設定」と「資格情報」は何で
       見分けられるか。Q3: 内容をまとめて書く操作はアラートにならない。file の表は path を持たず、
-      file の id で写しの記録と結ばれている。読み取りと、外への送信の試みの間に、何が作られたか。
+      file の id で写しの記録と結ばれている。侵入者の段の時刻と、file が変わった時刻を並べてみる。
       Q4: 侵入者の操作の流れには、アラートになった段とならなかった段が混ざっている。アラートの
       時刻を区切りにして、その間に何が変わったかを見る。web service 自身が書いた file は、container
       の log に跡を残していることがある。
@@ -94,8 +94,9 @@ hints:
       集める。alert-procs.tsv と falco-events.jsonl で、それぞれの読み取りのアラートの fd.name を引く。
       同じ時間帯の読み取りの多くは、同じ container の desk-keycheck の process (親は desk-init) のもの。
       Q3: fs-inventory.tsv で、mtime_utc が資格情報の読み取りのアラートの time より後で、
-      egress-gateway.log で nimbus-desk の Pod の送信が最初に拒否された時刻より前の行を探す。その行の
-      fid を snapshot-copy.log の fid= の値で引くと path が分かる。Q4: nimbus-desk の container の
+      egress-gateway.log で nimbus-desk の Pod の送信が最初に拒否された時刻より前の行を探す。その間にも
+      web service 自身が一時 file を書いていて、それらは nimbus-desk.log に同じ時刻の行を残している。
+      行が無いものの fid を snapshot-copy.log の fid= の値で引くと path が分かる。Q4: nimbus-desk の container の
       アラート (shell の起動・API server への接続・file の読み取り。Q1・Q2 と同じ辿り方で、
       process-tree.tsv の container の列で分かる) の時刻と、fs-inventory.tsv の mtime_utc を 1 本の
       時系列に並べる。最初の shell から設定の file の読み取りまでの間に mtime_utc がある fid を、
@@ -114,8 +115,8 @@ hints:
       区間 [A, B] で目録を絞り、fid で写しの記録と結ぶ (どちらの file の行の順にも依らない):
       awk -v a=<A> -v b=<B> 'NR == FNR {if ($1 !~ /^#/ && $2 > a && $2 < b) m[$1] = $2; next} {f = substr($4, 5)} $4 ~ /^fid=/ && (f in m) {print m[f], $3, $5}' fs-inventory.tsv snapshot-copy.log
       は、区間の中に mtime がある file の mtime・pass・path を出す。Q3: A = Q2 の答えの読み取りの
-      アラートの time、B = egress-gateway.log で nimbus-desk の Pod が最初に拒否された時刻。出る 1 行の
-      path が答え。Q4: A = Q1 の時刻 (最初の shell)、B = 設定の file の読み取りのアラートの time。
+      アラートの time、B = egress-gateway.log で nimbus-desk の Pod が最初に拒否された時刻。出た行の
+      それぞれについて、下の Q4 と同じ grep で log の行を数える。0 の 1 行の path が答え。Q4: A = Q1 の時刻 (最初の shell)、B = 設定の file の読み取りのアラートの time。
       出た行のうち pass=home のものについて、grep -c '^<その mtime> ' nimbus-desk.log で log の行を
       数える。1 以上なら web service 自身が書いた file。0 の 1 行の path が答え。
 docsUrl: /missions/50-nimbus-desk-triage/

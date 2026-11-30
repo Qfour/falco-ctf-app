@@ -79,19 +79,25 @@ slots:
   # the clue lines in the order of their keys (r3, PR 4d), so no reading may lean on their order.
   #
   # Q3 bundle-file: the file the read contents were gathered into, between the reads and the
-  # first refused send. 1 x 16 x 5 x 32 = 2560 paths >= 2 x 60 seats x 21 (B8 (a2)). The 20
-  # decoys are the web service's own temporary files under /tmp: 10 between the API probe
-  # (17:15:32) and the config read (17:18:44), so after every step of the intruder before the
-  # reads, and 10 between the last refused send (17:24:11) and the exit (17:31:09); none from the
-  # config read to the last refused send. One of each 10 has a line of nimbus-desk.log at its
-  # mtime (17:16:09, 17:24:37); 9 + 9 do not. So any fixed point before the reads, "after a read"
-  # or "before the send", with the log or without it, leaves 10 or more; only the interval from
-  # the reads to the send leaves the answer.
+  # first refused send, without a line of nimbus-desk.log. 1 x 16 x 5 x 32 = 2560 paths >= 2 x
+  # 60 seats x 21 (B8 (a2)). The 20 decoys are the web service's own temporary files under /tmp:
+  #   - 9 between the API probe (17:15:32) and the config read (17:18:44), so after every step
+  #     of the intruder before the reads, without a log line;
+  #   - 2 between the last credential read of any seat (17:20:59) and the answer, so inside the
+  #     read-to-deny interval of every seat, each with a line of nimbus-desk.log of the same time
+  #     (17:21:07, 17:22:20: the web service's own writes);
+  #   - 9 between the last refused send (17:24:11) and the exit (17:31:09), without a log line.
+  # So any fixed point before the reads, "after a read" or "before the send", with the log or
+  # without it, leaves 10 or more; the interval leaves 3, and the interval with the log leaves
+  # the answer. The 21 mtimes are not evenly spaced and the answer is neither the median (the
+  # 11th is a decoy) nor next to the widest gap (17:18:36..17:21:07, between two decoys): its
+  # gaps to its neighbours lie inside the spread of the other gaps (README, the table of the
+  # shape of the clue column).
   - name: bundle
     role: answer
     question: bundle-file
     decoys: 20
-    clues: ["2026-10-21T17:21:16Z"]
+    clues: ["2026-10-21T17:23:13Z"]
     vocab:
       - [tmp]
       - [.desk-cache, upload-spool, render-work, thumbs, pdf-work, mail-queue, export, import,
@@ -115,15 +121,20 @@ slots:
   #   - 2 after the first refused send (17:23:40), without a log line.
   # None lies in Q3's read-to-deny interval. Counted from every fixed point (the start of the
   # incident, the shells, the probe, the config read, the first refused send, the isolation),
-  # "after / before it" with one more clue leaves 10 or more; only the order against the first
-  # shell (or a later step of the intruder) together with the log leaves fewer. Without the
+  # "after / before it" with one more clue leaves 10 or more; only "after" a point between the 9
+  # early decoys and the probe, together with the log, leaves fewer. The first shell is one such
+  # point, but so is any time from 16:20 to 17:15 (no decoy without a log line can lie in Q1's
+  # window, B16), so the first shell's own time adds nothing: what decides is that the answer
+  # came after the incident had reached the intruder's steps and left no log line. Without the
   # path (the file table has none), that order and the log still leave 10: the answer and 9 of
-  # Q3's decoys; the copy log's /home pass is what tells them apart.
+  # Q3's decoys; the copy log's /home pass is what tells them apart. The 21 mtimes are not
+  # evenly spaced; the answer is neither the median nor at an edge, and its gaps to its
+  # neighbours lie inside the spread of the other gaps.
   - name: survey
     role: answer
     question: survey-file
     decoys: 20
-    clues: ["2026-10-21T17:16:51Z"]
+    clues: ["2026-10-21T17:16:56Z"]
     vocab:
       - [home]
       - [desk]
@@ -215,7 +226,7 @@ slots:
   - {name: q2k-19, role: filler, format: hexid, length: 12}
   - {name: q2k-20, role: filler, format: hexid, length: 12}
   # The time of each row of Q2's block (E2: one time slot per row, all of one window): after the
-  # config read (17:18:44) and before the first bundle file write that Q3 looks for (17:21:16),
+  # config read (17:18:44) and before the first file of Q3's read-to-deny interval (17:21:07),
   # 17:19:00..17:20:59 (3060..3179 s after time.base). The renderer sorts the block by these.
   - {name: q2t-0, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
   - {name: q2t-1, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
