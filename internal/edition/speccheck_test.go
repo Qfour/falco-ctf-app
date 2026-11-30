@@ -101,9 +101,9 @@ func TestCheckQuestions_Refusals(t *testing.T) {
 	}{
 		// V62: the answer slots and the questions.
 		{"a per-seat question with no answer slot", g.without(slotTag), specQuestions, []string{"E2"}},
-		{"two answer slots for one question", extra(g, specSlot{name: "who-two", role: "answer", question: "q1", decoys: "4", vocab: specVocab(specWords("v", 200))}), specQuestions, []string{"E2"}},
+		{"two answer slots for one question", extra(g, specSlot{name: "who-two", role: "answer", question: "q1", decoys: "8", vocab: specVocab(specWords("v", 200))}), specQuestions, []string{"E2"}},
 		{"an answer slot for a question the challenge does not have", g.with(slotWho, func(s *specSlot) { s.question = "q9" }), specQuestions, []string{"E2"}},
-		{"an answer slot for a question that cannot vary per seat", extra(g5, specSlot{name: "pick", role: "answer", question: "q5", decoys: "4"}), q5, []string{"E2"}},
+		{"an answer slot for a question that cannot vary per seat", extra(g5, specSlot{name: "pick", role: "answer", question: "q5", decoys: "8"}), q5, []string{"E2"}},
 
 		// V62 / V18: the decoys' number is K = max(2 x attempts, 4).
 		{"decoys is K - 1 (3 for 2 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "3" }), specQuestions, []string{"E2"}},
@@ -148,7 +148,7 @@ func TestCheckQuestions_Refusals(t *testing.T) {
 		// B8 (a), to the unit (V6's edition side).
 		{"a name vocabulary of 199 words (2 attempts)", g.with(slotWho, wordsDoc("w", 199)), specQuestions, []string{"B8"}},
 		{"a name vocabulary of 200 words (2 attempts)", g.with(slotWho, wordsDoc("w", 200)), specQuestions, nil},
-		{"a name vocabulary that attempts raise the floor of (200 words, 5 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "10" }), q1x5, []string{"B8"}},
+		{"a name vocabulary that attempts raise the floor of (200 words, 5 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "20" }), q1x5, []string{"B8"}},
 		{"a path vocabulary of one list of 199 words", g.with(slotWhere, wordsDoc("a", 199)), specQuestions, []string{"B8"}},
 		{"a path vocabulary of one list of 200 words", g.with(slotWhere, wordsDoc("a", 200)), specQuestions, nil},
 		{"a path product of 10 x 19 = 190", g.with(slotWhere, func(s *specSlot) { s.vocab = specVocab(specWords("a", 10), specWords("b", 19)) }), specQuestions, []string{"B8"}},

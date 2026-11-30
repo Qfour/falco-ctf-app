@@ -263,7 +263,7 @@ func TestCheckEvent_EachCheckBrokenAloneRefusesTheEvent(t *testing.T) {
 		{name: "B7: two seats hold the same token at a decoy's position", brk: func(f *cevFix) {
 			f.copyDecoyLine()
 		}, wantRules: []string{"B7"}, wantB4Ran: true},
-		{name: "B8 (b): 4 decoys give 5 candidates, D3 (b) needs 10", opts: &cevOpts{nameWords: 100, decoys: 4}, wantRules: []string{"B8"}, wantB4Ran: true},
+		{name: "B8 (b): 8 decoys give 9 candidates, D3 (b) needs 10", opts: &cevOpts{nameWords: 100, decoys: 8}, wantRules: []string{"B8"}, wantB4Ran: true},
 		{name: "B10: a digest of the previous render differs", brk: func(f *cevFix) {
 			ev, _, err := f.check()
 			if err != nil {

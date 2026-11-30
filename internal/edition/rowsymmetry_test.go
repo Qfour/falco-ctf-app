@@ -23,7 +23,8 @@ import (
 const rsCID = "01-demo"
 
 // rsQuestions is the one question of the synthetic edition: a timestamp of one attempt, so K = 4
-// and B19's threshold is 2 x attempts = 2.
+// (8 by the formula of amendment 29, which the group's 8 decoys meet) and B19's threshold is
+// 2 x attempts = 2.
 func rsQuestions() []catalog.Question {
 	return rsQuestionsOf(1)
 }
@@ -50,15 +51,29 @@ type rsOpts struct {
 	keyDecl  string
 	// extra is slots added after the keys (lines of "  - {...}\n").
 	extra string
+	// lines is the number of lines of the group (the answer's and one per decoy); 0 is
+	// len(rsClueWords). The edition of cluekind_test.go and clueaddress_test.go, which E2 checks
+	// without the questions (so K does not bound it), has the 5 of their columns.
+	lines int
 }
 
-// rsSpec is the synthetic edition.yaml: the answer `when` with 4 decoys and the clues alpha and
-// sh, the keys k0..k4, the times of the clue lines c0..c4 (of another window than when's), two
-// times n0 and n1 declared as when (its window), and one block over a.log.
+// rsLines is the number of lines of the group of o.
+func (o rsOpts) rsLines() int {
+	if o.lines > 0 {
+		return o.lines
+	}
+	return len(rsClueWords)
+}
+
+// rsSpec is the synthetic edition.yaml: the answer `when` with rsLines - 1 decoys (8) and the
+// clues alpha and sh, the keys k0, k1, ..., the times of the clue lines c0, c1, ... (of another
+// window than when's), one of each a line of the group, two times n0 and n1 declared as when (its
+// window), and one block over a.log.
 func rsSpec(o rsOpts) string {
+	n := o.rsLines()
 	var b strings.Builder
 	b.WriteString("version: 1\ntime:\n  base: \"2001-01-01T00:00:00Z\"\nslots:\n")
-	b.WriteString("  - name: when\n    role: answer\n    question: q1\n    decoys: 4\n    window: {from: 0, to: 3600}\n")
+	fmt.Fprintf(&b, "  - name: when\n    role: answer\n    question: q1\n    decoys: %d\n    window: {from: 0, to: 3600}\n", n-1)
 	switch {
 	case o.clues != "":
 		b.WriteString("    clues: " + o.clues + "\n")
@@ -72,7 +87,7 @@ func rsSpec(o rsOpts) string {
 	case o.keyVocab != "":
 		keys = "format: name, vocab: " + o.keyVocab
 	}
-	for i := range 5 {
+	for i := range n {
 		if i == 3 && o.k3 != "" {
 			b.WriteString("  - " + o.k3 + "\n")
 			continue
@@ -82,7 +97,7 @@ func rsSpec(o rsOpts) string {
 	if o.extra != "" {
 		b.WriteString(o.extra)
 	}
-	for i := range 5 {
+	for i := range n {
 		if i == 2 && o.c2 != "" {
 			b.WriteString("  - " + o.c2 + "\n")
 			continue
@@ -93,33 +108,44 @@ func rsSpec(o rsOpts) string {
 		fmt.Fprintf(&b, "  - {name: n%d, role: filler, format: timestamp, window: {from: 0, to: 3600}}\n", i)
 	}
 	if !o.noBlocks {
-		b.WriteString("blocks:\n  - {file: a.log, from: 1, to: 5}\n")
+		fmt.Fprintf(&b, "blocks:\n  - {file: a.log, from: 1, to: %d}\n", n)
 	}
 	return b.String()
 }
 
-// rsBlock is a.log: the block, one line for the answer and one for each decoy.
+// rsBlock is a.log: the block, one line for the answer and one for each decoy (rsSpec's group).
 func rsBlock() string {
+	return rsBlockOf(len(rsClueWords))
+}
+
+// rsBlockOf is a.log of a group of n lines (rsOpts.lines).
+func rsBlockOf(n int) string {
 	var b strings.Builder
 	b.WriteString("at {{ctf:when}} seen key {{ctf:k0}}\n")
-	for i := 1; i <= 4; i++ {
+	for i := 1; i < n; i++ {
 		fmt.Fprintf(&b, "at {{ctf:when-d%d}} seen key {{ctf:k%d}}\n", i, i)
 	}
 	return b.String()
 }
 
-// rsClueWords are the words of the clue lines of the keys k0..k4 (the answer's first), the clue
-// columns the second and the fourth word: the answer's (alpha, sh) holds both clues, line 1's the
-// second, line 2's the first, line 3's neither (a square of four: every line of it shares a word of
-// a clue column with two others, (b17-3) (iii) and (iv)), line 4's words of its own. Each clue
-// alone leaves the answer and one decoy: 2 x attempts (B19). The decoys' clue columns hold words
-// that are not declared (V111's green case).
+// rsClueWords are the words of the clue lines of the keys k0, k1, ... (the answer's first), the
+// clue columns the second and the fourth word: the answer's (alpha, sh) holds both clues, line 1's
+// the second, line 2's the first, line 3's neither (a square of four: every line of it shares a
+// word of a clue column with two others, (b17-3) (iii) and (iv)), the lines from 4 a first word two
+// by two and a second word of their own (editiontest.ClueTuple's shape), so none shares a word
+// with the answer's. Each clue alone leaves the answer and one decoy: 2 x attempts (B19). The
+// decoys' clue columns hold words that are not declared (V111's green case). The first 5 lines are
+// the columns cluekind_test.go and clueaddress_test.go change.
 var rsClueWords = []string{
 	"container alpha proc sh",
 	"container beta proc sh",
 	"container alpha proc init",
 	"container beta proc init",
 	"container gamma proc cron",
+	"container gamma proc ntpd",
+	"container kappa proc sshd",
+	"container kappa proc tty",
+	"container sigma proc lpd",
 }
 
 // rsClues is b.log: the clue lines (one per key, with its own time) and the extra lines.
@@ -212,11 +238,12 @@ func TestRowRules_ABlockGroupWithNoCluesIsRefusedByE2(t *testing.T) {
 // The one-step shape (clue words in the lines of the block) is refused by B17 (amendment 31): the
 // lines of a block differ in their marks only.
 func TestRowRules_TheOneStepShapeIsRefused(t *testing.T) {
-	inBlock := []string{"sh", "alpha", "sh", "alpha", "sh"}
+	// sh and alpha in turn, one a line of the block.
+	inBlock := func(i int) string { return []string{"sh", "alpha"}[i%2] }
 	var b strings.Builder
-	b.WriteString("at {{ctf:when}} " + inBlock[0] + " key {{ctf:k0}}\n")
-	for i := 1; i <= 4; i++ {
-		fmt.Fprintf(&b, "at {{ctf:when-d%d}} %s key {{ctf:k%d}}\n", i, inBlock[i], i)
+	b.WriteString("at {{ctf:when}} " + inBlock(0) + " key {{ctf:k0}}\n")
+	for i := 1; i < len(rsClueWords); i++ {
+		fmt.Fprintf(&b, "at {{ctf:when-d%d}} %s key {{ctf:k%d}}\n", i, inBlock(i), i)
 	}
 	r := rsCheck(t, rsSpec(rsOpts{}), b.String(), rsClues(rsClueWords, nil))
 	if !slices.Contains(rules(r.err), edition.RuleRowSymmetry) || !strings.Contains(fmt.Sprint(r.err), "differs from the line of the answer") {
@@ -267,6 +294,11 @@ func TestRowRules_EachBrokenCopyIsRefused(t *testing.T) {
 				"container alpha proc init user root",
 				"container beta proc sh user root",
 				"container alpha proc init user www",
+				// words of their own: they share none with the lines above or one another
+				"container iota proc uucp user nobody",
+				"container kappa proc lpd user guest",
+				"container lambda proc ftp user mail",
+				"container sigma proc nfs user news",
 			}, nil)
 		}, rule: edition.RuleRowSymmetry, msg: "(b17-3) (iv)"},
 		// V111 (6): (b17-3) (ii)
@@ -281,6 +313,10 @@ func TestRowRules_EachBrokenCopyIsRefused(t *testing.T) {
 				"container beta proc sh",
 				"container gamma proc cron",
 				"container delta proc www",
+				"container iota proc uucp",
+				"container kappa proc lpd",
+				"container lambda proc ftp",
+				"container sigma proc nfs",
 			}, nil)
 		}, rule: edition.RuleRowSymmetry, msg: "(b17-3) (iii)"},
 		// V114
@@ -330,7 +366,7 @@ func TestCheckBlocksAndClues_ClueLines(t *testing.T) {
 		{"(e4) a mark in a clue column", rsOpts{}, "", rsClues(rsWords(2, "container {{ctf:n0}} proc init"), nil), "(e4)"},
 		{"(e4) a mark of a clue line declared otherwise", rsOpts{c2: "{name: c2, role: filler, format: timestamp, window: {from: 7200, to: 10800}}"}, "", "", "(e4)"},
 		{"(e4) a mark of a clue line that occurs once more", rsOpts{}, "", rsClues(rsClueWords, []string{"extra {{ctf:c3}} copy"}), "(e4)"},
-		// (e5), amendment 32: 5 keys of a vocabulary of 4 words cannot be drawn apart in a seat.
+		// (e5), amendment 32: 9 keys of a vocabulary of 4 words cannot be drawn apart in a seat.
 		{"(e5) the keys of the block draw from fewer values than the block has keys", rsOpts{keyVocab: "[[ka, kb, kc, kd]]"}, "", "", "(e5)"},
 		// (e6), amendment 32: the keys are where B7 reads them. B7's blockKeyOf refuses the same
 		// templates as a backstop; it reads the template only, after E2, so no edition that holds
@@ -362,10 +398,11 @@ func TestCheckBlocksAndClues_ClueLines(t *testing.T) {
 	}
 }
 
-// rsKeyLike is the fillers <p>0 .. <p>4, declared as the keys (so a column may hold one or a key).
+// rsKeyLike is the fillers <p>0, <p>1, ..., one a line of the group, declared as the keys (so a
+// column may hold one or a key).
 func rsKeyLike(p string) string {
 	var b strings.Builder
-	for i := range 5 {
+	for i := range len(rsClueWords) {
 		fmt.Fprintf(&b, "  - {name: %s%d, role: filler, format: name, vocab: %s}\n", p, i, editiontest.KeyVocab)
 	}
 	return b.String()
@@ -377,7 +414,7 @@ func rsKeyLike(p string) string {
 func rsBlockKeyMoved() string {
 	var b strings.Builder
 	b.WriteString("at {{ctf:when}} seen {{ctf:p0}} key {{ctf:k0}}\n")
-	for i := 1; i <= 4; i++ {
+	for i := 1; i < len(rsClueWords); i++ {
 		if i == 1 {
 			b.WriteString("at {{ctf:when-d1}} seen {{ctf:k1}} key {{ctf:p1}}\n")
 			continue
@@ -405,20 +442,23 @@ func rsCluesKeyMoved() string {
 	return b.String()
 }
 
-// E2 (e5) at its bound (amendment 32; fillerSpace): 5 keys of 5 words, or of a window of 5
-// seconds, are accepted; of 4 words, or of a window of 4 seconds, refused, with one violation of
+// E2 (e5) at its bound (amendment 32; fillerSpace): 9 keys of 9 words, or of a window of 9
+// seconds, are accepted; of 8 words, or of a window of 8 seconds, refused, with one violation of
 // (e5); and keys that cannot be sized (a timestamp key with no window: a Spec ParseSpec did not
 // make, as E1 refuses it) are refused too (fail-closed).
 func TestCheckBlocksAndClues_KeySpaceAtItsBound(t *testing.T) {
+	if len(rsClueWords) != 9 {
+		t.Fatalf("the group has %d lines, and the cases are written for 9 keys", len(rsClueWords))
+	}
 	for _, c := range []struct {
 		name    string
 		decl    string
 		refused bool
 	}{
-		{"as many words as keys", "format: name, vocab: [[ka, kb, kc, kd, ke]]", false},
-		{"one word fewer than the keys", "format: name, vocab: [[ka, kb, kc, kd]]", true},
-		{"timestamp keys of as many seconds as keys", "format: timestamp, window: {from: 7200, to: 7205}", false},
-		{"timestamp keys of a window shorter than the keys", "format: timestamp, window: {from: 7200, to: 7204}", true},
+		{"as many words as keys", "format: name, vocab: [[ka, kb, kc, kd, ke, kf, kg, kh, ki]]", false},
+		{"one word fewer than the keys", "format: name, vocab: [[ka, kb, kc, kd, ke, kf, kg, kh]]", true},
+		{"timestamp keys of as many seconds as keys", "format: timestamp, window: {from: 7200, to: 7209}", false},
+		{"timestamp keys of a window shorter than the keys", "format: timestamp, window: {from: 7200, to: 7208}", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := rsCheck(t, rsSpec(rsOpts{keyDecl: c.decl}), rsBlock(), rsClues(rsClueWords, nil))
@@ -445,8 +485,8 @@ func TestCheckBlocksAndClues_KeySpaceAtItsBound(t *testing.T) {
 			n++
 		}
 	}
-	if n != 5 {
-		t.Fatalf("%d keys cleared, want 5: the case does not test", n)
+	if n != len(rsClueWords) {
+		t.Fatalf("%d keys cleared, want %d: the case does not test", n, len(rsClueWords))
 	}
 	err := r.spec.CheckBlocksAndClues(rsCID, r.tmpl)
 	if vs := sbViolations(err); len(vs) != 1 || vs[0].Rule != edition.RuleSpecQuestion || !strings.Contains(vs[0].Msg, "(e5)") {

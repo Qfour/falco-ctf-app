@@ -41,11 +41,22 @@ func sbGroupLines(answer string, n int, f func(i int, slot string) string) []str
 
 const sbHead = "begin 2000-01-01T05:00:00Z"
 
-// sbDoc is specGoodDoc with one block over when's group in sbLines (lines 2 to 6 of log.txt)
-// and one clue of when (pod-a, a literal word of line 2). when is a timestamp answer: the mark of
-// its group is each line's time slot.
+// sbFourDecoys is d with 4 decoys for every answer slot, so that a group is the 5 lines of the
+// blocks of this file's cases. CheckBlocksAndClues, which they call, does not read the questions,
+// so K (CheckQuestions's) does not bound the decoys here; specGoodDoc's are the K of amendment 29
+// for its 2 attempts.
+func sbFourDecoys(d specDoc) specDoc {
+	for _, i := range []int{slotWho, slotWhere, slotTag, slotWhen} {
+		d = d.with(i, func(s *specSlot) { s.decoys = "4" })
+	}
+	return d
+}
+
+// sbDoc is specGoodDoc (sbFourDecoys) with one block over when's group in sbLines (lines 2 to 6 of
+// log.txt) and one clue of when (pod-a, a literal word of line 2). when is a timestamp answer: the
+// mark of its group is each line's time slot.
 func sbDoc() specDoc {
-	return specGoodDoc().
+	return sbFourDecoys(specGoodDoc()).
 		withBlocks("[{file: log.txt, from: 2, to: 6}]").
 		with(slotWhen, func(s *specSlot) { s.clues = "[pod-a]" })
 }
@@ -112,10 +123,10 @@ func sbKeyedLines(lines []string) []string {
 	return sbKeyed(lines, "when", "wk", 2, 5)
 }
 
-// sbWhereDoc is specGoodDoc with one block over where's group in sbWhereLines and its fillers:
-// tick-1..tick-6 of one window and hx, a hexid of 12.
+// sbWhereDoc is specGoodDoc (sbFourDecoys) with one block over where's group in sbWhereLines and
+// its fillers: tick-1..tick-6 of one window and hx, a hexid of 12.
 func sbWhereDoc() specDoc {
-	d := specGoodDoc().withBlocks("[{file: log.txt, from: 2, to: 6}]")
+	d := sbFourDecoys(specGoodDoc()).withBlocks("[{file: log.txt, from: 2, to: 6}]")
 	for j := 1; j <= 6; j++ {
 		d = sbWithFillers(d, sbTick(fmt.Sprintf("tick-%d", j), "{from: 0, to: 3600}"))
 	}
@@ -591,17 +602,18 @@ func TestRender_RefusesABlockOfAFileTheTemplateDoesNotHave(t *testing.T) {
 }
 
 // B8 (a2) for a group in a block (amendment 28, as revised): S >= 2 x N x (k + 1), k the group's
-// decoys (6 in rdDoc, above K = 4). With q4's window at 140 seconds, when's group in a block fits
-// 10 seats (2 x 10 x 7 = 140) and not 11 (154); without the block, 2 x 11 = 22 fits. who (200
-// words, in no block) keeps its bound of 2 x N.
+// decoys (rdDoc's 9, above K: 4 today, 8 with amendment 29). With q4's window at 200 seconds,
+// when's group in a block fits 10 seats (2 x 10 x 10 = 200) and not 11 (220); without the block,
+// 2 x 11 = 22 fits. who (200 words, in no block) keeps its bound of 2 x N.
 func TestCheckSeatSpace_AGroupInABlockNeedsTwiceTheSeatsTimesTheGroup(t *testing.T) {
 	plain := rdDoc()
 	tmpl, lines := sbRenderTemplate(rdSpec(t, plain))
 	blocked := rdSpec(t, plain.withBlocks(fmt.Sprintf("[{file: c.txt, from: 1, to: %d}]", lines)))
 	qs := rdQuestions()
-	qs[3].Params.WindowSeconds = specI64(140)
+	window := int64(2 * 10 * (rdDecoys + 1))
+	qs[3].Params.WindowSeconds = specI64(window)
 	if err := blocked.CheckSeatSpace(demoCID, qs, tmpl, 10, edition.RuleVocabSpace); err != nil {
-		t.Errorf("10 seats, 140 <= 140: %v", err)
+		t.Errorf("10 seats, %d <= %d: %v", window, window, err)
 	}
 	v := sbWantOne(t, blocked.CheckSeatSpace(demoCID, qs, tmpl, 11, edition.RuleVocabSpace), edition.RuleVocabSpace)
 	if v.Slot != "when" {
@@ -618,7 +630,7 @@ func TestCheckSeatSpace_AGroupInABlockNeedsTwiceTheSeatsTimesTheGroup(t *testing
 
 // A block whose group cannot be read (here its file is not in the template; E2 refuses it) holds
 // every answer slot to the block's bound (fail-closed): who's 200 words are short for 15 seats
-// (2 x 15 x 7 = 210) though 2 x 15 = 30 is not.
+// (2 x 15 x 10 = 300) though 2 x 15 = 30 is not.
 func TestCheckSeatSpace_ABlockThatCannotBeReadHoldsEveryAnswerToTheBlocksBound(t *testing.T) {
 	plain := rdDoc()
 	tmpl, _ := sbRenderTemplate(rdSpec(t, plain))

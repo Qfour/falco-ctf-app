@@ -97,20 +97,25 @@ const (
 	slotOther
 )
 
+// specDecoys is the decoys of each answer slot of specGoodDoc: K for its questions' 2 attempts
+// by the formula of amendment 29, max(4 x attempts, 8) = 8 (today's, max(2 x attempts, 4), is 4).
+const specDecoys = 8
+
 // specGoodDoc is the minimal example of ADR-0056 amendment 8: four answer slots (a name,
-// a path of 1 x 1 x 10 x 10 x 10, a hexid, a timestamp of an hour) with 4 decoys each, and
-// a name filler. q1's vocabulary is 200 words, the least for 2 attempts.
+// a path of 1 x 1 x 10 x 10 x 10, a hexid, a timestamp of an hour) with specDecoys decoys each,
+// and a name filler. q1's vocabulary is 200 words, the least for 2 attempts.
 func specGoodDoc() specDoc {
+	decoys := fmt.Sprint(specDecoys)
 	return specDoc{
 		version: "1",
 		base:    `"2000-01-01T00:00:00Z"`,
 		fixed:   "{}",
 		slots: []specSlot{
-			{name: "who", role: "answer", question: "q1", decoys: "4", vocab: specVocab(specWords("w", 200))},
-			{name: "where", role: "answer", question: "q2", decoys: "4",
+			{name: "who", role: "answer", question: "q1", decoys: decoys, vocab: specVocab(specWords("w", 200))},
+			{name: "where", role: "answer", question: "q2", decoys: decoys,
 				vocab: specVocab("[opt]", "[x]", specWords("a", 10), specWords("b", 10), specWords("c", 10))},
-			{name: "tag", role: "answer", question: "q3", decoys: "4"},
-			{name: "when", role: "answer", question: "q4", decoys: "4", window: "{from: 0, to: 3600}"},
+			{name: "tag", role: "answer", question: "q3", decoys: decoys},
+			{name: "when", role: "answer", question: "q4", decoys: decoys, window: "{from: 0, to: 3600}"},
 			{name: "other", role: "filler", format: "name", vocab: specVocab(specWords("n", 3))},
 		},
 	}
@@ -134,7 +139,7 @@ func TestParseSpec_AcceptsTheExample(t *testing.T) {
 	if spec.Version != 1 || spec.Time.Base != "2000-01-01T00:00:00Z" || len(spec.Fixed) != 0 || len(spec.Slots) != 5 {
 		t.Errorf("version %d, base %q, %d fixed, %d slots", spec.Version, spec.Time.Base, len(spec.Fixed), len(spec.Slots))
 	}
-	if s := spec.Slots[slotWho]; s.Role != edition.RoleAnswer || s.Question != "q1" || s.Decoys == nil || *s.Decoys != 4 || s.Format != "" {
+	if s := spec.Slots[slotWho]; s.Role != edition.RoleAnswer || s.Question != "q1" || s.Decoys == nil || *s.Decoys != specDecoys || s.Format != "" {
 		t.Errorf("who = %+v", s)
 	}
 	if s := spec.Slots[slotOther]; s.Role != edition.RoleFiller || s.Format != "name" || s.DecoyOf != "" {
@@ -156,18 +161,20 @@ func TestParseSpec_ExpandsTheImpliedDecoys(t *testing.T) {
 	for _, d := range spec.ImpliedDecoys {
 		names = append(names, d.Name)
 	}
-	want := []string{
-		"who-d1", "who-d2", "who-d3", "who-d4", "where-d1", "where-d2", "where-d3", "where-d4",
-		"tag-d1", "tag-d2", "tag-d3", "tag-d4", "when-d1", "when-d2", "when-d3", "when-d4",
+	var want []string
+	for _, a := range []string{"who", "where", "tag", "when"} {
+		for j := 1; j <= specDecoys; j++ {
+			want = append(want, fmt.Sprintf("%s-d%d", a, j))
+		}
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("implied decoys = %v, want %v", names, want)
 	}
-	d := spec.ImpliedDecoys[4] // where-d1
-	if d.DecoyOf != "where" || d.Question != "q2" || len(d.Vocab) != 5 || d.Role != "" || d.Format != "" {
+	d := spec.ImpliedDecoys[specDecoys] // where-d1
+	if d.Name != "where-d1" || d.DecoyOf != "where" || d.Question != "q2" || len(d.Vocab) != 5 || d.Role != "" || d.Format != "" {
 		t.Errorf("where-d1 = %+v", d)
 	}
-	if w := spec.ImpliedDecoys[12].Window; w == nil || *w.To != 3600 {
+	if w := spec.ImpliedDecoys[3*specDecoys].Window; w == nil || *w.To != 3600 {
 		t.Errorf("when-d1's window = %+v", w)
 	}
 	if len(spec.Slots) != 5 {
@@ -261,7 +268,7 @@ func TestParseSpec_RefusesTheFile(t *testing.T) {
 		{"an unknown key in a window", specGoodDoc().with(slotWhen, func(s *specSlot) { s.window = "{from: 0, to: 3600, step: 1}" }).yaml()},
 		{"an unknown key in time", []byte(strings.Replace(good, "  base:", "  zone: utc\n  base:", 1))},
 		{"a repeated top-level key", []byte(good + "version: 1\n")},
-		{"a repeated key in a slot", []byte(strings.Replace(good, "    decoys: 4\n", "    decoys: 4\n    decoys: 4\n", 1))},
+		{"a repeated key in a slot", []byte(strings.Replace(good, fmt.Sprintf("    decoys: %d\n", specDecoys), fmt.Sprintf("    decoys: %d\n    decoys: %d\n", specDecoys, specDecoys), 1))},
 
 		// V61: version.
 		{"no version", specGoodDoc().withVersion("").yaml()},

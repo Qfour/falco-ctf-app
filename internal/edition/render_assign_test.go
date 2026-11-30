@@ -25,13 +25,13 @@ func rdSeatNames(n int) []string {
 	return out
 }
 
-// rdPositionSlots are the slots that U2 assigns: an answer slot and its 6 decoys, for each
-// of the four per-seat questions of rdDoc. (The filler `other` is not assigned.)
+// rdPositionSlots are the slots that U2 assigns: an answer slot and its rdDecoys decoys, for
+// each of the four per-seat questions of rdDoc. (The filler `other` is not assigned.)
 func rdPositionSlots() []string {
 	var out []string
 	for _, s := range []string{"who", "where", "tag", "when"} {
 		out = append(out, s)
-		for j := 1; j <= 6; j++ {
+		for j := 1; j <= rdDecoys; j++ {
 			out = append(out, fmt.Sprintf("%s-d%d", s, j))
 		}
 	}
@@ -121,7 +121,7 @@ func TestRender_EveryPairOfSeatsDiffersAtEveryDecoy(t *testing.T) {
 					t.Errorf("%s and %s have one answer of slot %s", seats[i], seats[j], s)
 				}
 				differing := 0
-				for d := 1; d <= 6; d++ {
+				for d := 1; d <= rdDecoys; d++ {
 					if slot := fmt.Sprintf("%s-d%d", s, d); vi[slot] != vj[slot] {
 						differing++
 					}
@@ -153,7 +153,8 @@ func TestRender_AppendingASeatChangesNothingBefore(t *testing.T) {
 // V68: the order of the list matters: a seat that moves behind the others gets other values
 // where an earlier seat had taken its draw. With 100 seats in a space of 200, half of the
 // positions of the last seat are taken, so reversing the list changes the first and the last
-// seat (it would take 29 positions agreeing by chance for one of them not to).
+// seat (it would take 4 x (rdDecoys + 1) + 1 = 41 positions agreeing by chance for one of them
+// not to).
 func TestRender_ReorderingTheSeatsChangesTheLaterValues(t *testing.T) {
 	seats := rdSeatNames(100)
 	fwd := rdRender(t, rdInput(t, seats...))
