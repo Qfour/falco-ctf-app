@@ -1,7 +1,7 @@
 # alert-procs: the alert store's process table for the alerts of falco-events.jsonl
 # one row per alert: the alert id, and the exec id of the process the alert fired on
 # (the exec id is the sensor's id of one process run; process-tree.tsv names the processes of pod nimbus-desk)
-# rows are in the store's order (not sorted)
+# rows are not in time order: look a row up by its alert id
 # alert_id	exec_id
 f15b0d8a3e74	e8d1a3f02c64
 {{ctf:q1k-7}}	4ab5c8f1e27d
