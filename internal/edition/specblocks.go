@@ -110,9 +110,10 @@ func (s *Spec) CheckBlocksAndClues(cid string, template []BundleFile) error {
 //   - (e8) the words of each clue column are of a kind with no order and no size: no time or
 //     date, words that differ, not half or more decimal numbers, not short or stepped hex ids, and
 //     no answer of a kind of its own (checkClueKinds, cluekind.go, amendment 34, PR 4f; an IPv4
-//     address column is clueaddress.go's, whose group check needs the questions and is
-//     CheckClueAddressGroups, called beside this check). A violation names the file of the
-//     answer's clue line and the block, no line and no word.
+//     address column is clueaddress.go's). The groups need the questions (an address column's,
+//     and (4) the words of the answer's kind at 2 x attempts) and are CheckClueGroups, called
+//     beside this check. A violation names the file of the answer's clue line and the block, no
+//     line and no word.
 //
 // The keys of a block are of ONE declaration (amendment 33, security's condition, 2026-11-30: a
 // key of the answer's declared otherwise would make the order of the clue lines, (r3), say which

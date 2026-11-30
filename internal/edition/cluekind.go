@@ -29,9 +29,15 @@ package edition
 //     every difference the same; fewer than 3 are), or they are once one of them is left out
 //     (leave-one-out: the decoys stepped and the answer off the step; so a column of fewer than 4
 //     words is refused, which K >= 4 never makes);
-//   - (4) the answer's kind: the answer's variable part is of a kind no other word of the column is
-//     of (clueKind: a number, else hex digits, else other), as one number among hex ids, one hex
-//     word among names, or one name among numbers.
+//   - (4) the answer's kind: in a column of two kinds or more (one kind narrows nothing), the words
+//     of the answer's kind (clueKind: a number, else hex digits, else other), the answer's counted,
+//     are at least 2 x attempts (B19's threshold), as an address
+//     column's groups are (the MED of security's review of the diff of PR 710: 19 names and 2 hex
+//     ids, the answer one of these, is found in 2 tries). The attempts are the question's, so the
+//     bound is CheckClueGroups's (clueGroupFault, called beside CheckBlocksAndClues); here, with no
+//     question (CheckBlocksAndClues, which blockSpreadOf calls alone too), the floor stays: the
+//     answer's variable part is of a kind no other word of the column is of, as one number among
+//     hex ids, one hex word among names, or one name among numbers.
 //
 // What it does not see (D12 (v1), (v6), the content's R1): ids with a time in them (UUIDv7, ULID,
 // ObjectId), an outlier of rank (the one value far from the others), and an answer that stands out
@@ -45,7 +51,8 @@ import (
 	"slices"
 )
 
-// The texts of (e8)'s refusals of a clue column, one per check.
+// The texts of (e8)'s refusals of a clue column, one per check (msgClueKindAnswerFew is (4) with
+// the question's threshold, CheckClueGroups's).
 const (
 	msgClueKindFew        = "a clue column of the block has fewer than two words (E2 (e8): its words are told apart by kind, which one word cannot be)"
 	msgClueKindNoAnswer   = "the answer's clue line is not a line of the clue column of the block (E2 (e8): the column is not looked at without it, fail-closed)"
@@ -56,6 +63,7 @@ const (
 	msgClueKindSteppedHex = "the variable parts of a clue column of the block are all hex digits and, read as integers, evenly spaced (E2 (e8) (3): a stepped id orders the lines)"
 	msgClueKindStepButOne = "the variable parts of a clue column of the block are all hex digits and, read as integers, evenly spaced once one of them is left out (E2 (e8) (3): the decoys on a step and the answer off it)"
 	msgClueKindAnswerKind = "the answer's word in a clue column of the block is of a kind (a number, hex digits, or other) that no other word of the column is of (E2 (e8) (4): the kind alone would tell the answer)"
+	msgClueKindAnswerFew  = "the words of a clue column of the block that are of the answer's kind (a number, hex digits, or other), the answer's counted, are fewer than B19's threshold, 2 x attempts (E2 (e8) (4): the kind would leave fewer candidates than the attempts allow)"
 )
 
 // clueColumnWords is the words at clue column col on the clue lines of block bc, in the order of
@@ -319,4 +327,59 @@ func answerKindFault(vars []string, answer int) string {
 		}
 	}
 	return msgClueKindAnswerKind
+}
+
+// clueGroupFault is the part of (e8) that needs the question's threshold (2 x attempts), for the
+// words of one clue column (answer: the index of the answer's; clues: the number of the clue
+// columns of its block): an address column's groups (addressGroupFault, whatever E2 says of it, as
+// before (4) joined), or, for any other column that E2 passes (clueColumnFault is ""), the words of
+// the answer's kind (answerKindGroupFault). A column that E2 refuses is E2's (one defect, one
+// violation): "" here.
+func clueGroupFault(words []string, answer, clues, threshold int) string {
+	if isAddress, _ := addressColumnFault(words, 1); isAddress {
+		return addressGroupFault(words, answer, threshold)
+	}
+	if clueColumnFault(words, answer, clues) != "" {
+		return ""
+	}
+	return answerKindGroupFault(variableParts(words), answer, threshold)
+}
+
+// clueGroupAsked reports whether clueGroupFault asks anything of the column, so whether it needs the
+// question's threshold: an address column, or a column that E2 passes and whose words are of two
+// kinds or more. A column of one kind tells nothing of the answer by kind (as a partition whose
+// groups each hold one word, addressGroupFault), and a column that E2 refuses is E2's.
+func clueGroupAsked(words []string, answer, clues int) bool {
+	if isAddress, _ := addressColumnFault(words, 1); isAddress {
+		return true
+	}
+	if clueColumnFault(words, answer, clues) != "" {
+		return false
+	}
+	vars := variableParts(words)
+	for _, v := range vars {
+		if clueKind(v) != clueKind(vars[0]) {
+			return true
+		}
+	}
+	return false
+}
+
+// answerKindGroupFault is (e8) (4) with the question's threshold: in a column whose variable parts
+// are of two kinds or more, the refusal when fewer than threshold of them are of the answer's kind
+// (vars[answer]'s, clueKind), the answer's counted, or "". A column all of one kind passes: its
+// kind narrows nothing (that a block has fewer lines than 2 x attempts is E1's K and B7's, not
+// (4)'s). vars is not empty and answer is an index of it (clueColumnFault holds both).
+func answerKindGroupFault(vars []string, answer, threshold int) string {
+	k := clueKind(vars[answer])
+	n := 0
+	for _, v := range vars {
+		if clueKind(v) == k {
+			n++
+		}
+	}
+	if n < len(vars) && n < threshold {
+		return msgClueKindAnswerFew
+	}
+	return ""
 }

@@ -107,6 +107,35 @@ func TestCheckBlocksAndClues_E8Accepts(t *testing.T) {
 	}
 }
 
+// ckGroups is the part of (e8) that takes the questions (Spec.CheckClueGroups) on the edition with
+// the first clue column col, for a question of the given attempts; E2 without the questions
+// (CheckBlocksAndClues) must pass the column, so a refusal is the threshold's.
+func ckGroups(t *testing.T, col []string, attempts int) error {
+	t.Helper()
+	spec, clues := ckColumn(col)
+	r := rsCheckOf(t, rsQuestionsOf(attempts), spec, rsBlock(), clues)
+	if err := r.spec.CheckBlocksAndClues(rsCID, r.tmpl); err != nil {
+		t.Fatalf("E2 = %v; want (e8) without the questions to pass the column", err)
+	}
+	return r.spec.CheckClueGroups(rsCID, rsQuestionsOf(attempts), r.tmpl)
+}
+
+// (e8) (4) at the question's threshold (the MED of security's review of the diff of PR 710): the
+// words of the answer's kind, the answer's counted, are at least 2 x attempts. A column of 3 hex
+// ids and 2 names, the answer hex, passes with one attempt (2) and is one violation with two (4);
+// with 4 hex ids it passes with two. The second clue column (sh, init, cron) is of one kind.
+func TestCheckClueGroups_E8AnswerKindAtTheThreshold(t *testing.T) {
+	three := []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "nginx", "sshd"}
+	if err := ckGroups(t, three, 1); err != nil {
+		t.Errorf("3 words of the answer's kind for 2 x 1 attempt: %v; want them accepted", err)
+	}
+	caWantOne(t, ckGroups(t, three, 2), three, "(e8) (4)", "answer's kind", "2 x attempts")
+	four := []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "b06f3e2a9d84", "nginx"}
+	if err := ckGroups(t, four, 2); err != nil {
+		t.Errorf("4 words of the answer's kind for 2 x 2 attempts: %v; want them accepted", err)
+	}
+}
+
 // V115 on the real tree: every investigate challenge with blocks holds to E2, (e8) with it (50's
 // clue columns are random hex ids of 12 digits; 51 joins when PR 6 gives it blocks). The golden
 // render of the practice editions calls the same E2, so a refusal fails it too.
@@ -120,8 +149,8 @@ func TestCheckBlocksAndClues_E8TheRealTreeHolds(t *testing.T) {
 		if err := c.spec.CheckBlocksAndClues(c.id, c.tmpl); err != nil {
 			t.Errorf("%s: E2 = %v; want its practice edition accepted", c.id, err)
 		}
-		if err := c.spec.CheckClueAddressGroups(c.id, c.qs, c.tmpl); err != nil {
-			t.Errorf("%s: the groups of (e8)'s address columns = %v; want its practice edition accepted", c.id, err)
+		if err := c.spec.CheckClueGroups(c.id, c.qs, c.tmpl); err != nil {
+			t.Errorf("%s: the groups of (e8)'s clue columns = %v; want its practice edition accepted", c.id, err)
 		}
 	}
 	if blocked == 0 {

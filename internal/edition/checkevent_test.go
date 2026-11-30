@@ -447,7 +447,7 @@ func TestCheckEvent_B17IsWired(t *testing.T) {
 		// B20 too (ADR-0056 amendment 33, PR 4e): with who's block gone, who's lines and their clue
 		// lines are lines outside every block, which B20 compares. The template has no file of the
 		// practice's names (render-golden: a.txt, b.txt; the event: notes.txt), so it is compared
-		// with both, and the clue line of who's second decoy (it holds who-ca) is 8th from the last
+		// with both, and the clue line of who's second decoy (it holds who-ka) is 8th from the last
 		// of those lines, as the practice's records of q1's clue (u) are in a.txt and in b.txt.
 		{name: "the group of who in no block", o: cevOpts{specEdit: func(s string) string {
 			return strings.Replace(s, whoBlock, "", 1)

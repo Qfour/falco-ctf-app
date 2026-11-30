@@ -2,7 +2,7 @@ package edition_test
 
 // ADR-0056 E2 (e8), the address column (amendment 34, A7-x PR 4f; security-engineer's judgment of
 // 2026-12-01: allowed on the condition of the group check), through Spec.CheckBlocksAndClues and
-// Spec.CheckClueAddressGroups on cluekind_test.go's edition with ONE clue (an address column is the
+// Spec.CheckClueGroups on cluekind_test.go's edition with ONE clue (an address column is the
 // one clue of its block): irregular addresses pass both, evenly spaced ones and an address column
 // in a block of two clues are one violation of (e8), and an answer alone in its /24 is one
 // violation of the groups; none names a word. This file goes with clueaddress.go. Every address is
@@ -52,7 +52,7 @@ func TestCheckBlocksAndClues_E8AddressColumn(t *testing.T) {
 	if err := spec.CheckBlocksAndClues(rsCID, tmpl); err != nil {
 		t.Errorf("E2 = %v; want a column of irregular addresses accepted", err)
 	}
-	if err := spec.CheckClueAddressGroups(rsCID, rsQuestions(), tmpl); err != nil {
+	if err := spec.CheckClueGroups(rsCID, rsQuestions(), tmpl); err != nil {
 		t.Errorf("the groups = %v; want them accepted", err)
 	}
 
@@ -71,9 +71,9 @@ func TestCheckBlocksAndClues_E8AddressColumn(t *testing.T) {
 	if err := spec.CheckBlocksAndClues(rsCID, tmpl); err != nil {
 		t.Fatalf("E2 = %v; want (e8) to pass the column (the groups are another check)", err)
 	}
-	caWantOne(t, spec.CheckClueAddressGroups(rsCID, rsQuestions(), tmpl), alone, "(e8)", "group", "2 x attempts")
+	caWantOne(t, spec.CheckClueGroups(rsCID, rsQuestions(), tmpl), alone, "(e8)", "group", "2 x attempts")
 
 	// No question of the answer slot: refused (fail-closed).
 	spec, tmpl = caOneClue(t, irregular)
-	caWantOne(t, spec.CheckClueAddressGroups(rsCID, []catalog.Question{}, tmpl), irregular, "(e8)", "names no question")
+	caWantOne(t, spec.CheckClueGroups(rsCID, []catalog.Question{}, tmpl), irregular, "(e8)", "names no question")
 }

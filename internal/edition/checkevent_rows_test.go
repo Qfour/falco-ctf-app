@@ -45,7 +45,7 @@ func TestRenderEvent_AnEditionWithCluesGoesThroughTheSelfCheckAndTheCheck(t *tes
 }
 
 // (b) A clue line of when's group broken, rendered and checked: the rules that name it, and those
-// rules alone. Line 1's clue line holds the second clue (when-cb), so that without the first one
+// rules alone. Line 1's clue line holds the second clue (when-kb), so that without the first one
 // the answer and line 1 are left: 2 x attempts. A decoy's clue line with the answer's very words
 // is refused by B17 and, since PR 4c, by B7 too: (o3) finds the answer's clue line by the words of
 // its clue columns, and two lines of the bundle have them (ADR-0056 amendment 32). With the two
@@ -58,13 +58,13 @@ func TestCheckEvent_ABrokenClueLineIsRefusedByItsRule(t *testing.T) {
 	}{
 		{"accepted as it is", editiontest.GoodTemplate(), nil},
 		{"a decoy's clue line with the answer's clue words ((b17-3) (i) and (ii), and (o3))",
-			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-ca at when-cb"), []string{edition.RuleRowSymmetry, edition.RuleDecoySpread}}, // cevRuleSet's order: B17 < B7
+			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-ka at when-kb"), []string{edition.RuleRowSymmetry, edition.RuleDecoySpread}}, // cevRuleSet's order: B17 < B7
 		{"a decoy's clue line with the answer's clue words in the other columns ((b17-3) (ii))",
-			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-cb at when-ca"), []string{edition.RuleRowSymmetry}},
-		// The word put in place of when-cb is hex digits (e1), as cb is: the answer's word of the
-		// column would otherwise be its one hex word, which E2 (e8) (4) refuses (amendment 34).
+			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-kb at when-ka"), []string{edition.RuleRowSymmetry}},
+		// The word put in place of when-kb is of the column's one kind (other), as kb is: a word of
+		// another kind would make E2 (e8) (4) look at the column (amendment 34).
 		{"line 1's second clue taken away: the second clue alone leaves the answer only (B19)",
-			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-x1 at when-e1"), []string{edition.RuleClueSpace}},
+			erWithClueLine(t, "when", 1, "when clue key {{ctf:when-k1}} by when-x1 at when-z1"), []string{edition.RuleClueSpace}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -109,8 +109,8 @@ func TestCheckEvent_AKeyTakenOffItsClueLineIsE2(t *testing.T) {
 }
 
 // (c) B18 through CheckEvent (V112, A7-x PR 4b): the image's practice edition (render-golden)
-// declares the clue t of q4 on its answer's line, which the event's clue words (when-ca, when-cb)
-// do not hold, so the good event is accepted. With the practice's clue of q4 made when-ca (a word
+// declares the clue t of q4 on its answer's line, which the event's clue words (when-ka, when-kb)
+// do not hold, so the good event is accepted. With the practice's clue of q4 made when-ka (a word
 // the event's answer combination holds), or the practice's edition.yaml missing, not parsing or
 // declaring no clue of q4 (fail-closed), the event is refused by B18 alone.
 func TestCheckEvent_B18IsWired(t *testing.T) {
@@ -129,8 +129,8 @@ func TestCheckEvent_B18IsWired(t *testing.T) {
 		mutate func(f *cevFix)
 	}{
 		{"the practice's clue of q4 is a clue word of the event's answer", func(f *cevFix) {
-			replaced(f, specRel, "    clues: [t]\n", "    clues: [when-ca]\n")
-			replaced(f, tmplRel, "t={{ctf:when}}\n", "t={{ctf:when}} when-ca\n")
+			replaced(f, specRel, "    clues: [t]\n", "    clues: [when-ka]\n")
+			replaced(f, tmplRel, "t={{ctf:when}}\n", "t={{ctf:when}} when-ka\n")
 		}},
 		{"the practice's edition.yaml is missing", func(f *cevFix) {
 			if err := os.Remove(f.path(specRel)); err != nil {

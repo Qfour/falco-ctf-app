@@ -6,8 +6,10 @@ package edition
 // security-engineer's judgment (2026-12-01, PR 710): an address column is allowed on the condition
 // of the group check below. The other way (an id put between the address and the clue) was not
 // taken: the address would no longer be held to (e8) at all. This file and its two calls
-// (clueColumnFault in cluekind.go; CheckClueAddressGroups at the four places that hold an edition to
-// E2) are the address column (its tests: clueaddress_internal_test.go and clueaddress_test.go).
+// (clueColumnFault in cluekind.go; CheckClueGroups at the four places that hold an edition to E2)
+// are the address column (its tests: clueaddress_internal_test.go and clueaddress_test.go).
+// CheckClueGroups is here too: it holds every clue column to 2 x attempts, an address column's
+// groups and any other column's answer's kind ((e8) (4), cluekind.go's answerKindGroupFault).
 //
 // An address is a name written in digits: its size and order mean nothing in the story, so it is
 // not a number of (e8) (2). A column ALL of whose words are IPv4 dotted quads (parseIPv4: four
@@ -23,7 +25,7 @@ package edition
 //   - (a) its addresses, read as 32-bit integers and sorted, are evenly spaced (a column of fewer
 //     than 3 words is: the wider side), or are once one of them is left out (the decoys on a step
 //     and the answer off it);
-//   - the groups (CheckClueAddressGroups, which needs the question's attempts): for each partition
+//   - the groups (CheckClueGroups, which needs the question's attempts): for each partition
 //     of the addresses (/8, /16, /24, and the kind: RFC 1918, RFC 6598, RFC 5737, loopback, other),
 //     the words of the answer's group are at least 2 x attempts (B19's threshold), the answer's
 //     counted. A partition in which every group holds one word says nothing of the answer, and is
@@ -50,7 +52,7 @@ const (
 	msgClueKindAddressStepped = "a clue column of the block is of IPv4 addresses that, read as 32-bit integers, are evenly spaced, or are fewer than three (E2 (e8), the address column)"
 	msgClueKindAddressButOne  = "a clue column of the block is of IPv4 addresses that, read as 32-bit integers, are evenly spaced once one of them is left out (E2 (e8), the address column: the decoys on a step and the answer off it)"
 	msgClueKindAddressGroup   = "in a clue column of IPv4 addresses of the block, the answer's group of a partition (/8, /16, /24 or the kind of address) holds fewer words than B19's threshold, 2 x attempts (E2 (e8), the address column's groups)"
-	msgClueKindAddressNoQ     = "the answer slot of a block with a clue column of IPv4 addresses names no question of the challenge, so its groups cannot be held to 2 x attempts (E2 (e8), the address column's groups; fail-closed)"
+	msgClueGroupNoQ           = "the answer slot of a block with clue columns names no question of the challenge, so the groups of its clue columns cannot be held to 2 x attempts (E2 (e8), the groups of an address column and (4) the answer's kind; fail-closed)"
 )
 
 // addressColumnFault reports whether the words are an address column (every one parseIPv4's), and,
@@ -197,18 +199,23 @@ func addressGroupFault(words []string, answer, threshold int) string {
 	return ""
 }
 
-// CheckClueAddressGroups is the group check of E2 (e8)'s address columns (security-engineer's
-// condition, 2026-12-01) for the edition of challenge cid (qs: its questions; template: its
-// template/): for each block and each of its clue columns that is an address column, the answer's
-// group of every partition that is asked holds at least 2 x attempts words (clueSpaceThreshold,
-// B19's, of the question of the block's answer slot). It needs the questions, which
-// CheckBlocksAndClues does not take, so it is called beside it wherever an edition is held to E2
-// (the renderer, `edition check`, `edition render`, and readRows). An edition whose blocks or clue
-// lines cannot be read is CheckBlocksAndClues's to refuse, and gives nothing here; an answer slot
-// whose question is not in qs is refused (fail-closed). It returns nil, or an errors.Join of
-// *Violation (E2, RuleSpecQuestion), one a column, naming the file of the answer's clue line and
-// the block, no line and no word. It reads no file.
-func (s *Spec) CheckClueAddressGroups(cid string, qs []catalog.Question, template []BundleFile) error {
+// CheckClueGroups is the part of E2 (e8) that needs the questions (security-engineer's conditions,
+// 2026-12-01: the address column's groups, and the MED of the review of the diff of PR 710: (4)
+// the answer's kind) for the edition of challenge cid (qs: its questions; template: its template/):
+// for each block and each of its clue columns that is asked (clueGroupAsked), the answer's group
+// holds at least 2 x attempts words (clueSpaceThreshold, B19's, of the question of the block's
+// answer slot), the answer's counted (clueGroupFault): for an address column, the group of every
+// partition that is asked; for a column of two kinds or more, the words of the answer's kind. A
+// column of one kind is not asked. It needs the questions, which CheckBlocksAndClues
+// does not take, so it is called beside it wherever an edition is held to E2 (the renderer,
+// `edition check`, `edition render`, and readRows; cluegroups_source_test.go holds that every
+// caller of CheckBlocksAndClues but blockSpreadOf calls it too). An edition whose blocks or clue
+// lines cannot be read is CheckBlocksAndClues's to refuse, and gives nothing here; a column that is
+// asked, of a block whose answer slot's question is not in qs, is refused (fail-closed; a column
+// that is not asked needs no question, and CheckQuestions refuses the slot all the same). It
+// returns nil, or an errors.Join of *Violation (E2, RuleSpecQuestion), one a column, naming the
+// file of the answer's clue line and the block, no line and no word. It reads no file.
+func (s *Spec) CheckClueGroups(cid string, qs []catalog.Question, template []BundleFile) error {
 	if s == nil {
 		return errors.New("edition: the spec is missing")
 	}
@@ -236,25 +243,24 @@ func (s *Spec) CheckClueAddressGroups(cid string, qs []catalog.Question, templat
 			v.File = shownName(bc.lines[f.answer].at.file)
 			c.add(v)
 		}
+		var q catalog.Question
+		found := false
+		if sl := gi.decl[f.group]; sl != nil {
+			q, found = findQuestion(qs, sl.Question)
+		}
 		for _, col := range bc.cols {
 			words, ok := clueColumnWords(bc, col)
 			if !ok {
 				continue
 			}
-			if isAddress, _ := addressColumnFault(words, 1); !isAddress {
+			if !clueGroupAsked(words, f.answer, len(bc.cols)) {
 				continue
-			}
-			sl := gi.decl[f.group]
-			var q catalog.Question
-			found := false
-			if sl != nil {
-				q, found = findQuestion(qs, sl.Question)
 			}
 			if !found {
-				flag(msgClueKindAddressNoQ)
+				flag(msgClueGroupNoQ)
 				continue
 			}
-			if msg := addressGroupFault(words, f.answer, clueSpaceThreshold(q)); msg != "" {
+			if msg := clueGroupFault(words, f.answer, len(bc.cols), clueSpaceThreshold(q)); msg != "" {
 				flag(msg)
 			}
 		}
