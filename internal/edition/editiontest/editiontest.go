@@ -285,15 +285,17 @@ func Clues(g string) string {
 // second and line 2 the first (so each clue alone leaves the answer and one decoy: 2 x attempts
 // for one attempt, B19), line 3 neither (a square of four, so the answer's words are no more
 // frequent than the other lines', (b17-3) (iii) and (iv)), and the lines from 4 words of their
-// own, two by two sharing the first. No two lines have one tuple ((b17-3) (i)).
+// own, two by two sharing the first. No two lines have one tuple ((b17-3) (i)). Every word is of
+// one kind, other (each holds a letter that is no hex digit: ka and kb, not ca and cb, which are
+// hex and made the answer's words two of the column's kind, below E2 (e8) (4)'s 2 x attempts).
 func ClueTuple(p string, j int) (string, string) {
 	switch j {
 	case 0:
-		return p + "-ca", p + "-cb"
+		return p + "-ka", p + "-kb"
 	case 1:
-		return p + "-x1", p + "-cb"
+		return p + "-x1", p + "-kb"
 	case 2:
-		return p + "-ca", p + "-y1"
+		return p + "-ka", p + "-y1"
 	case 3:
 		return p + "-x1", p + "-y1"
 	}

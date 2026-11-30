@@ -1,0 +1,148 @@
+package edition
+
+// ADR-0056 E2 (e8), the address column (amendment 34, A7-x PR 4f; security-engineer's judgment of
+// 2026-12-01: allowed on the condition of the group check): a column all of whose words are IPv4
+// dotted quads is not held to the rest of (e8), and is refused when its block declares more than
+// one clue, when an address is in it twice, when the addresses are evenly spaced (or are once one is
+// left out), and when the answer's group of a partition is below the threshold. This file goes with
+// clueaddress.go. Every address is a placeholder (private and documentation ranges).
+
+import (
+	"fmt"
+	"testing"
+)
+
+// caIrregular are 21 addresses of no step (not even with one left out) and no repeat, some of them
+// in one /24 (the kind of column challenge 51's plan holds). (2) alone would refuse them: every
+// word is a number.
+var caIrregular = []string{
+	"10.4.17.203", "172.16.9.41", "192.168.3.77", "10.88.0.5", "203.0.113.42", "198.51.100.7",
+	"10.4.17.9", "172.16.200.3", "100.64.12.250", "10.0.0.17", "10.0.0.203", "192.0.2.55",
+	"172.31.4.128", "10.12.7.66", "198.18.0.91", "203.0.113.8", "10.200.1.1", "172.20.33.14",
+	"192.168.77.2", "100.64.0.199", "10.9.250.31",
+}
+
+// caWith is caIrregular's first five with word i replaced.
+func caWith(i int, w string) []string {
+	out := append([]string(nil), caIrregular[:5]...)
+	out[i] = w
+	return out
+}
+
+func TestClueAddress_Columns(t *testing.T) {
+	cases := []struct {
+		name  string
+		words []string
+		clues int
+		want  string
+	}{
+		{"21 irregular addresses: accepted", caIrregular, 1, ""},
+		{"an address column in a block of two clues", caIrregular, 2, msgClueKindAddressClues},
+		{"evenly spaced in the last octet", []string{"10.0.0.10", "10.0.0.20", "10.0.0.30", "10.0.0.40", "10.0.0.50"}, 1, msgClueKindAddressStepped},
+		{"evenly spaced across an octet (as 32-bit integers)", []string{"10.0.1.14", "10.0.0.250", "10.0.1.4"}, 1, msgClueKindAddressStepped},
+		{"the decoys evenly spaced, the answer off the step (leave-one-out)", []string{"172.16.9.41", "10.0.0.10", "10.0.0.20", "10.0.0.30", "10.0.0.40"}, 1, msgClueKindAddressButOne},
+		{"one address twice", []string{"10.4.17.203", "172.16.9.41", "10.4.17.203", "192.168.3.77"}, 1, msgClueKindAddressTwice},
+		{"two addresses (fewer than three: evenly spaced, the wider side)", []string{"10.4.17.203", "172.16.9.41"}, 1, msgClueKindAddressStepped},
+		// Not an address column: held to (2), where every word here is a number.
+		{"addresses and a number: (2)", caWith(3, "4096"), 1, msgClueKindNumber},
+		{"an octet with a leading zero is no address: (2)", caWith(1, "172.16.09.41"), 1, msgClueKindNumber},
+		{"an octet over 255 is no address: (2)", caWith(1, "10.0.256.1"), 1, msgClueKindNumber},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := clueColumnFault(c.words, 0, c.clues); got != c.want {
+				t.Errorf("clueColumnFault = %q; want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// (1) is asked of an address column first, and no dotted quad holds a time or a date.
+func TestClueAddress_NoDottedQuadIsATime(t *testing.T) {
+	for _, w := range append(append([]string(nil), caIrregular...), "12.34.56.78", "0.0.0.0", "255.255.255.255", "20.26.10.21") {
+		if holdsTimeOrDate(w) {
+			t.Errorf("holdsTimeOrDate(%q) = true; want a dotted quad read as no time", w)
+		}
+		if _, ok := parseIPv4(w); !ok {
+			t.Errorf("parseIPv4(%q) refused an address", w)
+		}
+	}
+}
+
+func TestClueAddress_ParseIPv4(t *testing.T) {
+	good := map[string]uint32{"0.0.0.0": 0, "255.255.255.255": 0xffffffff, "10.0.1.4": 0x0a000104, "192.168.3.77": 0xc0a8034d}
+	for w, want := range good {
+		if got, ok := parseIPv4(w); !ok || got != want {
+			t.Errorf("parseIPv4(%q) = %#x, %v; want %#x", w, got, ok, want)
+		}
+	}
+	for _, w := range []string{"", "1.2.3", "1.2.3.4.5", "01.2.3.4", "1.2.3.00", "1.2.3.256", "1..3.4", "1.2.3.4.", ".1.2.3", "a.b.c.d", "1234.1.1.1", "1.2.3.4a", "2001:db8::1"} {
+		if _, ok := parseIPv4(w); ok {
+			t.Errorf("parseIPv4(%q) accepted it; want it refused", w)
+		}
+	}
+}
+
+func TestClueAddress_Kind(t *testing.T) {
+	for w, want := range map[string]int{
+		"10.1.2.3": addressPrivate, "172.16.0.1": addressPrivate, "172.31.255.255": addressPrivate, "172.32.0.1": addressOther,
+		"192.168.1.1": addressPrivate, "100.64.0.1": addressShared, "100.127.255.255": addressShared, "100.128.0.1": addressOther,
+		"100.63.255.255": addressOther, "192.0.2.1": addressDocumentation, "198.51.100.1": addressDocumentation,
+		"203.0.113.1": addressDocumentation, "127.0.0.1": addressLoopback, "1.2.3.4": addressOther,
+	} {
+		a, ok := parseIPv4(w)
+		if !ok {
+			t.Fatalf("parseIPv4(%q) refused it", w)
+		}
+		if got := addressKind(a); got != want {
+			t.Errorf("addressKind(%s) = %d; want %d", w, got, want)
+		}
+	}
+}
+
+// caIn is n addresses <prefix>.<x>, x of an irregular sequence (no step, not even with one left out).
+func caIn(prefix string, n int) []string {
+	last := []int{3, 17, 29, 41, 52, 66, 71, 88, 93, 104, 119, 127, 138, 146, 159, 163, 177, 185, 201, 214, 230}
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("%s.%d", prefix, last[i])
+	}
+	return out
+}
+
+// The group check (security-engineer's condition): threshold 10 (5 attempts), the answer first.
+func TestClueAddress_Groups(t *testing.T) {
+	ownKind := []string{"100.64.3.9"}
+	for i := 1; i <= 20; i++ {
+		ownKind = append(ownKind, fmt.Sprintf("100.%d.%d.%d", i, 7*i%251, 13*i%241+1))
+	}
+	ownSlash24 := []string{}
+	for i := 1; i <= 21; i++ {
+		ownSlash24 = append(ownSlash24, fmt.Sprintf("10.0.%d.%d", i, 11*i%239+2))
+	}
+	cases := []struct {
+		name      string
+		words     []string
+		threshold int
+		want      string
+	}{
+		{"the answer alone in another /24", append([]string{"10.0.9.77"}, caIn("10.0.5", 20)...), 10, msgClueKindAddressGroup},
+		{"the answer alone of another kind (RFC 6598 among others)", ownKind, 10, msgClueKindAddressGroup},
+		{"the answer's /24 holds 11 of 21", append(caIn("10.0.5", 11), caIn("10.0.6", 10)...), 10, ""},
+		{"every word in a /24 of its own, of one kind", ownSlash24, 10, ""},
+		{"the answer's /24 holds the threshold exactly", []string{"10.0.5.3", "10.0.5.9", "10.0.5.200", "10.0.7.1", "10.0.7.2"}, 3, ""},
+		{"the answer's /24 holds one word fewer than the threshold", []string{"10.0.5.3", "10.0.5.9", "10.0.5.200", "10.0.7.1", "10.0.7.2"}, 4, msgClueKindAddressGroup},
+		{"groups all of one size above one are asked (the wider side)", []string{"10.0.5.3", "10.0.5.9", "10.0.7.1", "10.0.7.20"}, 3, msgClueKindAddressGroup},
+		{"not an address column: nothing to say", []string{"10.0.5.3", "4096", "10.0.7.1"}, 10, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := addressGroupFault(c.words, 0, c.threshold); got != c.want {
+				t.Errorf("addressGroupFault = %q; want %q", got, c.want)
+			}
+		})
+	}
+	if got := addressGroupFault(caIrregular, len(caIrregular), 2); got != msgClueKindAddressGroup {
+		t.Errorf("addressGroupFault with no answer's word = %q; want the refusal (fail-closed)", got)
+	}
+}

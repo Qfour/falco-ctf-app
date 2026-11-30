@@ -53,8 +53,8 @@ import (
 // mark. A slot name inside a mark, or a word glued to a mark, is not one.
 //
 // Then, when nothing above was refused (one defect, one violation), the clue lines of the groups
-// in blocks (amendment 31, checkClueLines): (e1) to (e4), and the space of the keys (e5,
-// amendment 32).
+// in blocks (amendment 31, checkClueLines): (e1) to (e4), the space of the keys (e5,
+// amendment 32), and on to the kind of the words of a clue column (e8, amendment 34).
 //
 // It reads no file: the caller gives the template's bytes.
 func (s *Spec) CheckBlocksAndClues(cid string, template []BundleFile) error {
@@ -90,7 +90,7 @@ func (s *Spec) CheckBlocksAndClues(cid string, template []BundleFile) error {
 	return c.err()
 }
 
-// checkClueLines is E2's (e1) to (e5) (ADR-0056 amendments 31 and 32), on an edition whose blocks and
+// checkClueLines is E2's (e1) to (e8) (ADR-0056 amendments 31 to 34), on an edition whose blocks and
 // clues passed the rules of CheckBlocksAndClues before it:
 //
 //   - (e1) the answer slot of a group in a block declares a clue at least;
@@ -106,7 +106,14 @@ func (s *Spec) CheckBlocksAndClues(cid string, template []BundleFile) error {
 //     a word alone, and the keys of every line of the block, and of every clue line, are at the
 //     words of the answer's line's and of the answer's clue line's keys;
 //   - (e7) no clue line holds a mark of an answer or of a decoy (checkClueLineMarks, amendment 33,
-//     PR 4d: the renderer moves the clue lines, (r3)).
+//     PR 4d: the renderer moves the clue lines, (r3));
+//   - (e8) the words of each clue column are of a kind with no order and no size: no time or
+//     date, words that differ, not half or more decimal numbers, not short or stepped hex ids, and
+//     no answer of a kind of its own (checkClueKinds, cluekind.go, amendment 34, PR 4f; an IPv4
+//     address column is clueaddress.go's). The groups need the questions (an address column's,
+//     and (4) the words of the answer's kind at 2 x attempts) and are CheckClueGroups, called
+//     beside this check. A violation names the file of the answer's clue line and the block, no
+//     line and no word.
 //
 // The keys of a block are of ONE declaration (amendment 33, security's condition, 2026-11-30: a
 // key of the answer's declared otherwise would make the order of the clue lines, (r3), say which
@@ -158,6 +165,7 @@ func (s *Spec) checkClueLines(cid string, template []BundleFile, gi *groupIndex,
 		}
 		checkClueLineShape(f.answer, bc.lines, bc.cols, gi, x, flag)
 		checkClueLineMarks(bc, gi, flag)
+		checkClueKinds(bc, flag)
 		checkKeySpace(bc, gi, flag)
 		// (e6): the keys are where B7 reads them (keyWords; B7's blockKeyOf holds the same, as a
 		// backstop), so the renderer makes no bundle B7 cannot read.

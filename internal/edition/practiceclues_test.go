@@ -129,7 +129,8 @@ func pcRooted(words []string) []string {
 }
 
 // Q2-1 (amendment 32, security's condition), the architect's example: the practice declares the
-// clues alpha, sh and root; the event declares alpha and sh, and every row of its group (a line of
+// clues alpha, sh and root (root on its answer's clue line only); the event declares alpha and sh,
+// and every row of its group (a line of
 // the block and its clue line) holds root, a word it does not declare. The event's declared clue
 // words do not hold the practice's (root is not one of them), so the comparison of the declared
 // words alone passes; but a grep with the practice's clues on the event's rows leaves the answer's
@@ -149,7 +150,18 @@ func TestPracticeClues_Q21APracticeClueThatEveryEventRowHolds(t *testing.T) {
 		spec, tmpl := pcPractice{answer: "pwhen", o: rsOpts{clues: clues}, words: words}.files()
 		return ev.spec.CheckPracticeClues(rsCID, rsQuestions(), ev.tmpl, spec, tmpl)
 	}
-	err := check("[alpha, sh, root]", pcRooted(rsClueWords))
+	// The practice's clue lines hold root on the answer's only: a clue column of root in every line
+	// has empty variable parts, which E2 (e8) (2) refuses (amendment 34), and the practice would
+	// then be unreadable to B18 rather than compared. Q* is the same: the practice's answer row holds
+	// alpha, sh and root.
+	practiceRooted := []string{
+		"container alpha proc sh user root",
+		"container beta proc sh user www",
+		"container alpha proc init user nobody",
+		"container beta proc init user www",
+		"container gamma proc cron user daemon",
+	}
+	err := check("[alpha, sh, root]", practiceRooted)
 	vs := sbViolations(err)
 	if len(vs) != 1 || vs[0].Rule != edition.RulePracticeClues || vs[0].QID != "q1" || !strings.Contains(vs[0].Msg, "(Q2-1)") || !strings.Contains(vs[0].Msg, "are 1, below") {
 		t.Fatalf("violations = %v, want one of B18 at q1, Q2-1, 1 row", err)
@@ -307,7 +319,10 @@ const pcRecords = "rec-a x\nrec-b zeta\nrec-c x\n"
 // answer, at the line number of a record of the practice that holds the practice's, from the first
 // or from the last of the lines outside the blocks and their clue lines, is refused, naming the
 // event's file. The files compared are namesakes, or, for an event file the practice has no
-// namesake of, the practice's files the event has no namesake of.
+// namesake of, every file of the practice (amendment 34, A7-x PR 4f: before it, only the
+// practice's files the event has no namesake of, so a copy of the records into another file while
+// the practice's name was kept passed). An event file of a name of its own whose records meet an
+// unrelated practice file's at one line number is refused: the fixed expectation (fail-closed).
 func TestPracticeClues_B20ARecordAtThePracticesLineNumber(t *testing.T) {
 	type edits = []func([]edition.BundleFile) []edition.BundleFile
 	cases := []struct {
@@ -325,8 +340,17 @@ func TestPracticeClues_B20ARecordAtThePracticesLineNumber(t *testing.T) {
 			edits{pcAdd("c.log", "rec-a x\nrec-b sh\nrec-c x\nrec-d x\n")}, edits{pcAdd("c.log", pcRecords)}, []string{"c.log"}},
 		{"the event's clue word on a record of a line number of no practice record (green)",
 			edits{pcAdd("c.log", "rec-a sh\nrec-b x\nrec-c x\nrec-d x\nrec-e x\n")}, edits{pcAdd("c.log", pcRecords)}, nil},
-		{"the copy under another name: compared with the practice's file the event has no namesake of (red)",
+		{"the copy under another name: compared with every file of the practice (red)",
 			edits{pcAdd("d.log", "rec-a x\nrec-b sh\nrec-c x\n")}, edits{pcAdd("c.log", pcRecords)}, []string{"d.log"}},
+		// Amendment 34: the event keeps the practice's c.log (its record moved) and copies the records
+		// to d.log at the practice's line numbers. The rule of amendment 33 compared d.log with the
+		// practice's files the event has no namesake of (none here), and passed it.
+		{"the practice's name kept, the records copied to another file (red)",
+			edits{pcAdd("c.log", "rec-b sh\nrec-a x\nrec-c x\n"), pcAdd("d.log", "rec-a x\nrec-b sh\nrec-c x\n")},
+			edits{pcAdd("c.log", pcRecords)}, []string{"d.log"}},
+		{"an event file of a name of its own that meets an unrelated practice file by chance (red, the fixed expectation)",
+			edits{pcAdd("c.log", "rec-b sh\nrec-a x\nrec-c x\n"), pcAdd("e.log", "note-1 x\nnote-2 sh\nnote-3 x\nnote-4 x\n")},
+			edits{pcAdd("c.log", pcRecords)}, []string{"e.log"}},
 		{"files of both editions are compared with their namesakes only (green)",
 			edits{pcAdd("c.log", "rec-b sh\nrec-a x\nrec-c x\n"), pcAdd("d.log", "rec-a x\nrec-c x\nrec-d x\n")},
 			edits{pcAdd("c.log", pcRecords), pcAdd("d.log", "rec-b zeta\nrec-a x\nrec-c x\n")}, nil},
