@@ -97,8 +97,9 @@ hints:
   - kind: solution
     text: >-
       解答の手順 (値はイベントごとに違うので、ここには書かない)。Q1:
-      awk -F '\t' '$5 == "nimbus-desk" {web[$1]} $5 == "sh" && ($2 in web) {print $1}' process-tree.tsv
-      で 3 つの exec_id が出る。それぞれを alert-procs.tsv の 2 列目で引いて 1 列目のアラートの id を得て、
+      awk -F '\t' 'NR == FNR {if ($5 == "nimbus-desk") web[$1]; next} $5 == "sh" && ($2 in web) {print $1}' process-tree.tsv process-tree.tsv
+      (同じ file を 2 回読む。1 回目で nimbus-desk の exec_id を全部集め、2 回目で sh の行を見るので、
+      行の順に依らない) で 3 つの exec_id が出る。それぞれを alert-procs.tsv の 2 列目で引いて 1 列目のアラートの id を得て、
       jq -r --arg id <アラートの id> 'select(.alert_id == $id) | .time' falco-events.jsonl
       で時刻を得る。3 つの時刻のうち最も早いものが答え。Q2: 3 つの shell のうち、子が wget と cat の
       shell の子の cat の exec_id を、process-tree.tsv の 2 列目で集める (2 つ)。それぞれのアラートの

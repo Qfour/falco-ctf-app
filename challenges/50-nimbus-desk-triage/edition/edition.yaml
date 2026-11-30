@@ -114,7 +114,8 @@ slots:
          snap-5.gz, tbl-30.csv, tbl-71.csv, word-0.lst, word-3.lst]
   # B16 fillers: the noise of Q1's window, each in its own window (seconds after time.base =
   # 16:28:00) inside [0, 2520). 1920 is 17:00:00. Alerts of other containers
-  # (falco-events.jsonl; the export is not in time order, so these windows may overlap):
+  # (falco-events.jsonl; the export is grouped by node and rule and each group is in time
+  # order, so only the windows of rows in different groups may overlap):
   - {name: q1w-metrics-a0, role: filler, format: timestamp, window: {from: 120, to: 180}}
   - {name: q1w-logship-0, role: filler, format: timestamp, window: {from: 540, to: 600}}
   - {name: q1w-metrics-b0, role: filler, format: timestamp, window: {from: 1200, to: 1260}}

@@ -70,8 +70,9 @@ render で席ごとに作る (ADR-0056 D8 / D12)。
 ```bash
 cd /srv/ir/evidence
 cat preservation-note.txt
-# Q1: web service の process の子の sh の exec_id (3 つ)
-awk -F '\t' '$5 == "nimbus-desk" {web[$1]} $5 == "sh" && ($2 in web) {print $1}' process-tree.tsv
+# Q1: web service の process の子の sh の exec_id (3 つ)。同じ file を 2 回読む
+# (1 回目で nimbus-desk の exec_id を全部集める = process-tree.tsv の行の順に依らない)
+awk -F '\t' 'NR == FNR {if ($5 == "nimbus-desk") web[$1]; next} $5 == "sh" && ($2 in web) {print $1}' process-tree.tsv process-tree.tsv
 # それぞれの exec_id のアラートの id と、その時刻 (最も早いものが答え)
 grep -E '<exec_id>$' alert-procs.tsv
 jq -r --arg id <alert_id> 'select(.alert_id == $id) | [.time, .rule] | @tsv' falco-events.jsonl
@@ -144,6 +145,11 @@ grep 'verdict=deny' egress-gateway.log | grep nimbus-desk
   消える見込み。数は `make test` の実 tree の test が確かめる)。51 の 3 件の時刻 (17:14:07・17:15:32・
   17:18:44) は、この export の固定の行に残る (B15)。
 - B15: 51 の template の literal の時刻は、すべてこの template の literal の時刻のどれかと同じ文字列。
+
+### 残課題
+
+- 51 の書き直し (PR 6) で、51 の保全の記録の説明 (資格情報の file の age を確かめる container の役割) を、
+  この課題の説明 (desk-keycheck の役割) に揃える。
 
 ## 囮とノイズ (設計)
 
