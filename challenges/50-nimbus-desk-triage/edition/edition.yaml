@@ -67,18 +67,36 @@ slots:
          chat-bridge.token, status-hook.key, vault-unseal.key, kv-store.pass, report-mailer.pass,
          preview-worker.key, translate-api.key, avatar-store.key, file-scan.token, feed-signer.key,
          ops-pager.token, error-sink.token]
-  # Q3 bundle-file: the file the read contents were gathered into. 1 x 16 x 32 = 512 paths.
-  # The 10 decoys are the web service's own temporary files, all written between 17:00 and
-  # 17:29 (the incident's hour) but outside the read-to-deny interval, each with a matching
-  # line in nimbus-desk.log, and of other sizes.
+  # Q3 bundle-file and Q4 survey-file (ADR-0056 amendments 29 and 31: the two-step shape, one
+  # clue each, as Q1 and Q2). The blocks are the /tmp pass and the /home pass of
+  # snapshot-copy.log (the preservation tool's copy log): 21 lines each, the same but for their
+  # marks: the copy time (q3t-* / q4t-*, one window per block, after the snapshot), the file id
+  # (fid, a key: q3k-* / q4k-*) and the path (the answer, or one of the K = 20 decoys). The fid of
+  # each line is on one clue line of fs-inventory.tsv (the snapshot's file table: fid, mtime,
+  # uid, mode; no path), outside the blocks. The clue column is the mtime: a literal on every
+  # clue line, 21 different ones in a block, and the clue is the answer's. No other line of the
+  # file table has the clue line's shape and that mtime ((b17-3) (i), (o3)). The renderer puts
+  # the clue lines in the order of their keys (r3, PR 4d), so no reading may lean on their order.
+  #
+  # Q3 bundle-file: the file the read contents were gathered into, between the reads and the
+  # first refused send. 1 x 16 x 5 x 32 = 2560 paths >= 2 x 60 seats x 21 (B8 (a2)). The 20
+  # decoys are the web service's own temporary files under /tmp: 10 between the API probe
+  # (17:15:32) and the config read (17:18:44), so after every step of the intruder before the
+  # reads, and 10 between the last refused send (17:24:11) and the exit (17:31:09); none from the
+  # config read to the last refused send. One of each 10 has a line of nimbus-desk.log at its
+  # mtime (17:16:09, 17:24:37); 9 + 9 do not. So any fixed point before the reads, "after a read"
+  # or "before the send", with the log or without it, leaves 10 or more; only the interval from
+  # the reads to the send leaves the answer.
   - name: bundle
     role: answer
     question: bundle-file
-    decoys: 10
+    decoys: 20
+    clues: ["2026-10-21T17:21:16Z"]
     vocab:
       - [tmp]
       - [.desk-cache, upload-spool, render-work, thumbs, pdf-work, mail-queue, export, import,
          scratch, attach-tmp, previews, spool, .session, sync, index-work, report-tmp]
+      - [w1, w2, w3, w4, w5]
       - [blob-3a1.bin, blob-7c2.bin, chunk-0004.tmp, chunk-0019.tmp, chunk-0113.tmp, job-5521.tmp,
          job-6017.tmp, job-7340.tmp, msg-20431.eml, msg-20498.eml, page-001.png, page-014.png,
          sess-9f2c.dat, sess-b41e.dat, sess-c07a.dat, tile-08.webp, tile-33.webp, up-4417.part,
@@ -86,27 +104,32 @@ slots:
          out-874.pdf, rpt-q3.csv, rpt-q4.csv, x-0001.tmp, x-0042.tmp, x-0377.tmp, wrk-12.bin,
          wrk-91.bin]
   # Q4 survey-file: the file the intruder's shell wrote what it found into, before the
-  # config and credential reads (no alert, no line in nimbus-desk.log). 1 x 1 x 16 x 32 = 512
-  # paths. The 20 decoys are the web service's own files under the same home directory:
+  # config and credential reads (no alert, no line in nimbus-desk.log). 1 x 1 x 16 x 5 x 32 =
+  # 2560 paths >= 2 x 60 seats x 21 (B8 (a2)). The 20 decoys are the web service's own files
+  # under the same home directory:
   #   - 9 between the first unusual request of the log (16:15:12) and 16:20, so after the
   #     start of the incident but before any seat's first shell (Q1's window starts at
   #     16:28:00), without a log line;
   #   - 9 between the API probe (17:15:32) and the config read (17:18:44), so after every
-  #     seat's first shell, each with a line of nimbus-desk.log of the same time and bytes;
+  #     seat's first shell, each with a line of nimbus-desk.log of the same time;
   #   - 2 after the first refused send (17:23:40), without a log line.
   # None lies in Q3's read-to-deny interval. Counted from every fixed point (the start of the
   # incident, the shells, the probe, the config read, the first refused send, the isolation),
   # "after / before it" with one more clue leaves 10 or more; only the order against the first
-  # shell (or a later step of the intruder) together with the log leaves fewer.
+  # shell (or a later step of the intruder) together with the log leaves fewer. Without the
+  # path (the file table has none), that order and the log still leave 10: the answer and 9 of
+  # Q3's decoys; the copy log's /home pass is what tells them apart.
   - name: survey
     role: answer
     question: survey-file
     decoys: 20
+    clues: ["2026-10-21T17:16:51Z"]
     vocab:
       - [home]
       - [desk]
       - [.cache, .local, .config, .state, .desk, .run, .spool, .work, .tmp, .var, .data, .lib,
          .share, .queue, .index, .scratch]
+      - [cur, new, old, prev, bak]
       - [dict-01.bin, dict-07.bin, fonts-2.cache, fonts-9.cache, glyph-11.idx, glyph-42.idx,
          hist-3.db, hist-8.db, kv-104.dat, kv-377.dat, lock-5.pid, lock-6.pid, map-21.json,
          map-88.json, note-4.txt, note-9.txt, out-12.log, out-57.log, pref-a.ini, pref-c.ini,
@@ -125,9 +148,9 @@ slots:
   - {name: q1w-metrics-a2, role: filler, format: timestamp, window: {from: 2240, to: 2300}}
   - {name: q1w-build, role: filler, format: timestamp, window: {from: 2310, to: 2370}}
   - {name: q1w-metrics-b, role: filler, format: timestamp, window: {from: 2450, to: 2510}}
-  # Lines of nimbus-desk.log, in the order of the log (the windows do not overlap). The four
-  # q1w-attach-* / q1w-render-1 / q1w-export are also the mtimes of Q3's decoys bundle-d1..d4
-  # in fs-inventory.tsv (the same mark, so the same value: a decoy keeps its matching line).
+  # Lines of nimbus-desk.log, in the order of the log (the windows do not overlap). No file of
+  # fs-inventory.tsv has one of these times (an mtime there is a literal clue, and B16 keeps every
+  # literal time out of the window), so no decoy of Q3 or Q4 lies in Q1's window.
   # The health checks of the window keep the :x0:04 of the fixed ones within 4 s (a window of
   # one value is refused: E2).
   - {name: q1w-health-1, role: filler, format: timestamp, window: {from: 124, to: 128}}
@@ -215,10 +238,107 @@ slots:
   - {name: q2t-18, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
   - {name: q2t-19, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
   - {name: q2t-20, role: filler, format: timestamp, window: {from: 3060, to: 3180}}
-# The blocks (ADR-0056 amendment 28): the lines of falco-events.jsonl that the renderer sorts by
-# their first time. Q2's: the 21 Read sensitive file untrusted rows after the config read; Q1's:
-# the 21 Run shell untrusted rows of the window (the export groups the alerts by node and rule,
-# each group in time order, so each block sits between its group's fixed rows).
+  # The keys of Q3's and Q4's blocks: the fid of each line of the /tmp and /home passes of
+  # snapshot-copy.log, which is also on that line's clue line in fs-inventory.tsv. 12 hex digits,
+  # as Q1's and Q2's keys and as the literal fids of the other files. q3k-0 / q4k-0 are the
+  # answer lines' keys.
+  - {name: q3k-0, role: filler, format: hexid, length: 12}
+  - {name: q3k-1, role: filler, format: hexid, length: 12}
+  - {name: q3k-2, role: filler, format: hexid, length: 12}
+  - {name: q3k-3, role: filler, format: hexid, length: 12}
+  - {name: q3k-4, role: filler, format: hexid, length: 12}
+  - {name: q3k-5, role: filler, format: hexid, length: 12}
+  - {name: q3k-6, role: filler, format: hexid, length: 12}
+  - {name: q3k-7, role: filler, format: hexid, length: 12}
+  - {name: q3k-8, role: filler, format: hexid, length: 12}
+  - {name: q3k-9, role: filler, format: hexid, length: 12}
+  - {name: q3k-10, role: filler, format: hexid, length: 12}
+  - {name: q3k-11, role: filler, format: hexid, length: 12}
+  - {name: q3k-12, role: filler, format: hexid, length: 12}
+  - {name: q3k-13, role: filler, format: hexid, length: 12}
+  - {name: q3k-14, role: filler, format: hexid, length: 12}
+  - {name: q3k-15, role: filler, format: hexid, length: 12}
+  - {name: q3k-16, role: filler, format: hexid, length: 12}
+  - {name: q3k-17, role: filler, format: hexid, length: 12}
+  - {name: q3k-18, role: filler, format: hexid, length: 12}
+  - {name: q3k-19, role: filler, format: hexid, length: 12}
+  - {name: q3k-20, role: filler, format: hexid, length: 12}
+  - {name: q4k-0, role: filler, format: hexid, length: 12}
+  - {name: q4k-1, role: filler, format: hexid, length: 12}
+  - {name: q4k-2, role: filler, format: hexid, length: 12}
+  - {name: q4k-3, role: filler, format: hexid, length: 12}
+  - {name: q4k-4, role: filler, format: hexid, length: 12}
+  - {name: q4k-5, role: filler, format: hexid, length: 12}
+  - {name: q4k-6, role: filler, format: hexid, length: 12}
+  - {name: q4k-7, role: filler, format: hexid, length: 12}
+  - {name: q4k-8, role: filler, format: hexid, length: 12}
+  - {name: q4k-9, role: filler, format: hexid, length: 12}
+  - {name: q4k-10, role: filler, format: hexid, length: 12}
+  - {name: q4k-11, role: filler, format: hexid, length: 12}
+  - {name: q4k-12, role: filler, format: hexid, length: 12}
+  - {name: q4k-13, role: filler, format: hexid, length: 12}
+  - {name: q4k-14, role: filler, format: hexid, length: 12}
+  - {name: q4k-15, role: filler, format: hexid, length: 12}
+  - {name: q4k-16, role: filler, format: hexid, length: 12}
+  - {name: q4k-17, role: filler, format: hexid, length: 12}
+  - {name: q4k-18, role: filler, format: hexid, length: 12}
+  - {name: q4k-19, role: filler, format: hexid, length: 12}
+  - {name: q4k-20, role: filler, format: hexid, length: 12}
+  # The copy time of each line of Q4's block (the /home pass, after the literal copy of
+  # .profile at 17:52:51): 17:53:00..17:54:59 (5100..5219 s after time.base). The renderer sorts
+  # the block by these, as the copy log lists a pass in the order the copies finished.
+  - {name: q4t-0, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-1, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-2, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-3, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-4, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-5, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-6, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-7, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-8, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-9, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-10, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-11, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-12, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-13, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-14, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-15, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-16, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-17, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-18, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-19, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  - {name: q4t-20, role: filler, format: timestamp, window: {from: 5100, to: 5220}}
+  # The copy time of each line of Q3's block (the /tmp pass, after the literal copy of
+  # desk-init.state at 17:56:31): 17:57:00..17:58:59 (5340..5459 s after time.base).
+  - {name: q3t-0, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-1, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-2, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-3, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-4, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-5, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-6, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-7, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-8, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-9, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-10, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-11, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-12, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-13, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-14, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-15, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-16, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-17, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-18, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-19, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+  - {name: q3t-20, role: filler, format: timestamp, window: {from: 5340, to: 5460}}
+# The blocks (ADR-0056 amendment 28): the lines that the renderer sorts by their first time.
+# falco-events.jsonl: Q2's (the 21 Read sensitive file untrusted rows after the config read) and
+# Q1's (the 21 Run shell untrusted rows of the window); the export groups the alerts by node and
+# rule, each group in time order, so each block sits between its group's fixed rows.
+# snapshot-copy.log: Q4's (the /home pass but .profile) and Q3's (the /tmp pass but
+# desk-init.state); a pass lists its copies in the order they finished.
 blocks:
   - {file: falco-events.jsonl, from: 17, to: 37}
   - {file: falco-events.jsonl, from: 40, to: 60}
+  - {file: snapshot-copy.log, from: 17, to: 37}
+  - {file: snapshot-copy.log, from: 68, to: 88}

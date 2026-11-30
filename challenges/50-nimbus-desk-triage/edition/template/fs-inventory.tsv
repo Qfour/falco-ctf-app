@@ -1,79 +1,90 @@
-# fs-inventory: regular files under /etc /home /srv /tmp of container nimbus-desk (3f9a1c2b7d4e)
-# pod desk-prod/nimbus-desk-7c9d5f6b8-x2k4q, captured 2026-10-21T17:52:30Z (read-only walk of the preserved snapshot)
-# rows are in walk order (not sorted); mtime_utc is the last modification time; mode is octal; uid 0 = root, 10001 = desk
+# fs-inventory: the snapshot's file table of container nimbus-desk (3f9a1c2b7d4e), pod desk-prod/nimbus-desk-7c9d5f6b8-x2k4q
+# snapshot taken 2026-10-21T17:52:30Z (read-only); one row per regular file under /etc /home /srv /tmp
+# the table names a file by its fid only: snapshot-copy.log gives the path of each fid. Rows are in the table's order (not sorted)
+# mtime_utc is the last modification time; mode is octal; uid 0 = root, 10001 = desk
 # the credential stores of the web service (mode 0600, the directories that credential reads name) are left out:
 # they went to the key owners for rotation, not into this bundle
-# path	mtime_utc	size	uid	mode
-/etc/hostname	2026-10-14T03:12:40Z	29	0	0644
-/etc/hosts	2026-10-14T03:12:40Z	214	0	0644
-/etc/resolv.conf	2026-10-14T03:12:40Z	98	0	0644
-/etc/passwd	2026-10-02T11:19:58Z	1186	0	0644
-/etc/group	2026-10-02T11:19:58Z	684	0	0644
-/etc/shadow	2026-10-02T11:19:58Z	512	0	0640
-/etc/os-release	2026-09-11T08:40:00Z	393	0	0644
-/etc/desk/build-info	2026-10-02T11:20:05Z	156	0	0644
-/etc/desk/init.conf	2026-10-02T11:20:05Z	412	0	0644
-/etc/ssl/certs/ca-certificates.crt	2026-10-02T11:19:41Z	219342	0	0644
-/home/desk/.profile	2026-10-02T11:19:58Z	161	10001	0644
-{{ctf:survey-d4}}	2026-10-21T17:15:58Z	40960	10001	0644
-{{ctf:survey-d1}}	2026-10-21T16:15:31Z	18432	10001	0644
-{{ctf:survey-d15}}	2026-10-21T16:17:29Z	311	10001	0644
-{{ctf:survey-d9}}	2026-10-21T17:17:49Z	2473	10001	0644
-{{ctf:survey-d20}}	2026-10-21T17:25:21Z	3830	10001	0644
-{{ctf:survey-d6}}	2026-10-21T17:16:37Z	3304	10001	0644
-{{ctf:survey-d13}}	2026-10-21T16:16:14Z	1024	10001	0644
-{{ctf:survey}}	2026-10-21T17:16:51Z	2917	10001	0644
-{{ctf:survey-d11}}	2026-10-21T17:18:29Z	690	10001	0644
-{{ctf:survey-d17}}	2026-10-21T16:18:26Z	1478	10001	0644
-{{ctf:survey-d2}}	2026-10-21T16:19:41Z	2730	10001	0644
-{{ctf:survey-d7}}	2026-10-21T17:17:06Z	8811	10001	0644
-{{ctf:survey-d19}}	2026-10-21T16:19:20Z	5120	10001	0644
-{{ctf:survey-d3}}	2026-10-21T17:15:41Z	1206	10001	0644
-{{ctf:survey-d14}}	2026-10-21T16:16:47Z	6650	10001	0644
-{{ctf:survey-d12}}	2026-10-21T17:30:47Z	2061	10001	0644
-{{ctf:survey-d5}}	2026-10-21T17:16:22Z	517	10001	0644
-{{ctf:survey-d18}}	2026-10-21T16:19:03Z	802	10001	0644
-{{ctf:survey-d10}}	2026-10-21T17:18:13Z	12800	10001	0644
-{{ctf:survey-d16}}	2026-10-21T16:17:58Z	9216	10001	0644
-{{ctf:survey-d8}}	2026-10-21T17:17:24Z	156	10001	0644
-/srv/nimbus-desk/bin/nimbus-desk	2026-10-02T11:20:05Z	18734592	0	0755
-/srv/nimbus-desk/bin/desk-init	2026-10-02T11:20:05Z	2261504	0	0755
-/srv/nimbus-desk/bin/desk-migrate	2026-10-02T11:20:05Z	6815744	0	0755
-/srv/nimbus-desk/conf/desk.yaml	2026-10-14T03:15:02Z	2210	10001	0640
-/srv/nimbus-desk/conf/logging.yaml	2026-10-02T11:20:05Z	388	0	0644
-/srv/nimbus-desk/conf/features.yaml	2026-10-19T06:44:31Z	1047	10001	0644
-/srv/nimbus-desk/conf/mail-templates.yaml	2026-10-02T11:20:05Z	5530	0	0644
-/srv/nimbus-desk/conf/rate-limits.yaml	2026-10-09T02:10:17Z	644	10001	0644
-/srv/nimbus-desk/static/index.html	2026-10-02T11:20:05Z	3184	0	0644
-/srv/nimbus-desk/static/css/desk.css	2026-10-02T11:20:05Z	48219	0	0644
-/srv/nimbus-desk/static/css/print.css	2026-10-02T11:20:05Z	2077	0	0644
-/srv/nimbus-desk/static/js/desk.js	2026-10-02T11:20:05Z	391027	0	0644
-/srv/nimbus-desk/static/js/editor.js	2026-10-02T11:20:05Z	152880	0	0644
-/srv/nimbus-desk/static/img/logo.svg	2026-10-02T11:20:05Z	6401	0	0644
-/srv/nimbus-desk/static/img/favicon.ico	2026-10-02T11:20:05Z	15086	0	0644
-/srv/nimbus-desk/locale/en.json	2026-10-02T11:20:05Z	27710	0	0644
-/srv/nimbus-desk/locale/ja.json	2026-10-02T11:20:05Z	33904	0	0644
-/srv/nimbus-desk/locale/de.json	2026-10-02T11:20:05Z	29988	0	0644
-/srv/nimbus-desk/data/tickets.db	2026-10-21T17:51:40Z	73400320	10001	0600
-/srv/nimbus-desk/data/tickets.db-wal	2026-10-21T17:51:40Z	4120672	10001	0600
-/srv/nimbus-desk/data/attachments.idx	2026-10-21T17:49:02Z	88112	10001	0644
-/srv/nimbus-desk/run/desk.pid	2026-10-21T17:31:12Z	3	10001	0644
-/srv/nimbus-desk/run/health	2026-10-21T17:51:58Z	2	10001	0644
-/srv/nimbus-desk/run/worker-1.state	2026-10-21T17:24:58Z	41	10001	0644
-/srv/nimbus-desk/run/queue.state	2026-10-21T17:26:02Z	512	10001	0644
-/srv/nimbus-desk/run/worker-2.state	2026-10-21T17:27:31Z	41	10001	0644
-/srv/nimbus-desk/run/worker-3.state	2026-10-21T17:29:12Z	41	10001	0644
-/srv/nimbus-desk/run/ratelimit.state	2026-10-21T17:29:48Z	2048	10001	0644
-/srv/nimbus-desk/run/worker-4.state	2026-10-21T17:30:21Z	41	10001	0644
-/tmp/desk-init.state	2026-10-21T17:31:12Z	64	10001	0644
-{{ctf:bundle-d3}}	{{ctf:q1w-export}}	52011	10001	0644
-{{ctf:bundle-d9}}	2026-10-21T17:26:44Z	4410	10001	0644
-{{ctf:bundle-d1}}	{{ctf:q1w-attach-1}}	12288	10001	0644
-{{ctf:bundle-d6}}	2026-10-21T17:16:09Z	8192	10001	0644
-{{ctf:bundle-d7}}	2026-10-21T17:18:02Z	1519	10001	0644
-{{ctf:bundle}}	2026-10-21T17:21:16Z	4083	10001	0644
-{{ctf:bundle-d4}}	{{ctf:q1w-attach-2}}	4096	10001	0644
-{{ctf:bundle-d10}}	2026-10-21T17:28:21Z	61	10001	0644
-{{ctf:bundle-d2}}	{{ctf:q1w-render-1}}	734	10001	0644
-{{ctf:bundle-d8}}	2026-10-21T17:24:37Z	20480	10001	0644
-{{ctf:bundle-d5}}	2026-10-21T17:12:31Z	3967	10001	0644
+# fid	mtime_utc	uid	mode
+5e0b7a2c91d4	2026-10-14T03:12:40Z	0	0644
+{{ctf:q4k-4}}	2026-10-21T17:15:58Z	10001	0644
+{{ctf:q3k-7}}	2026-10-21T17:16:15Z	10001	0644
+a83f16d0c27e	2026-10-14T03:12:40Z	0	0644
+0c9d4e7b1a63	2026-10-14T03:12:40Z	0	0644
+{{ctf:q3k-12}}	2026-10-21T17:25:06Z	10001	0644
+{{ctf:q4k-1}}	2026-10-21T16:15:31Z	10001	0644
+d61a2f8e04b9	2026-10-02T11:19:58Z	0	0644
+{{ctf:q4k-15}}	2026-10-21T16:17:29Z	10001	0644
+{{ctf:q3k-1}}	2026-10-21T17:15:36Z	10001	0644
+7b4c09e3d2f5	2026-10-02T11:19:58Z	0	0644
+e29f5a1c6b08	2026-10-02T11:19:58Z	0	0640
+{{ctf:q3k-18}}	2026-10-21T17:29:27Z	10001	0644
+{{ctf:q4k-9}}	2026-10-21T17:17:49Z	10001	0644
+3a07d8c5e1f2	2026-09-11T08:40:00Z	0	0644
+{{ctf:q4k-20}}	2026-10-21T17:25:21Z	10001	0644
+{{ctf:q3k-4}}	2026-10-21T17:25:44Z	10001	0644
+b5e8130f9a4c	2026-10-02T11:20:05Z	0	0644
+46c2a9e7f03d	2026-10-02T11:20:05Z	0	0644
+{{ctf:q4k-6}}	2026-10-21T17:16:37Z	10001	0644
+{{ctf:q3k-15}}	2026-10-21T17:17:55Z	10001	0644
+f0d36b4a82e1	2026-10-02T11:19:41Z	0	0644
+{{ctf:q3k-9}}	2026-10-21T17:16:45Z	10001	0644
+{{ctf:q4k-13}}	2026-10-21T16:16:14Z	10001	0644
+8c1e5d93b0a7	2026-10-02T11:19:58Z	10001	0644
+{{ctf:q4k-0}}	2026-10-21T17:16:51Z	10001	0644
+{{ctf:q3k-20}}	2026-10-21T17:30:36Z	10001	0644
+19a6f2e0c4d8	2026-10-02T11:20:05Z	0	0755
+{{ctf:q4k-11}}	2026-10-21T17:18:29Z	10001	0644
+{{ctf:q3k-2}}	2026-10-21T17:24:37Z	10001	0644
+c74b0e8d5a12	2026-10-02T11:20:05Z	0	0755
+{{ctf:q4k-17}}	2026-10-21T16:18:26Z	10001	0644
+2f8d61c3a9e0	2026-10-02T11:20:05Z	0	0755
+{{ctf:q3k-13}}	2026-10-21T17:17:38Z	10001	0644
+{{ctf:q4k-2}}	2026-10-21T16:19:41Z	10001	0644
+9e3a0b7d14c6	2026-10-14T03:15:02Z	10001	0640
+{{ctf:q3k-6}}	2026-10-21T17:27:03Z	10001	0644
+{{ctf:q4k-7}}	2026-10-21T17:17:06Z	10001	0644
+5b2f9c06e8a1	2026-10-02T11:20:05Z	0	0644
+{{ctf:q4k-19}}	2026-10-21T16:19:20Z	10001	0644
+{{ctf:q3k-0}}	2026-10-21T17:21:16Z	10001	0644
+e60c4a19d7b3	2026-10-19T06:44:31Z	10001	0644
+{{ctf:q3k-10}}	2026-10-21T17:30:09Z	10001	0644
+{{ctf:q4k-3}}	2026-10-21T17:15:41Z	10001	0644
+0a7e3d52c8f9	2026-10-02T11:20:05Z	0	0644
+{{ctf:q3k-17}}	2026-10-21T17:18:07Z	10001	0644
+{{ctf:q4k-14}}	2026-10-21T16:16:47Z	10001	0644
+73d1f8b6e2a0	2026-10-09T02:10:17Z	10001	0644
+{{ctf:q4k-12}}	2026-10-21T17:30:47Z	10001	0644
+{{ctf:q3k-3}}	2026-10-21T17:15:50Z	10001	0644
+ad590c27e1b4	2026-10-02T11:20:05Z	0	0644
+{{ctf:q3k-16}}	2026-10-21T17:27:50Z	10001	0644
+{{ctf:q4k-5}}	2026-10-21T17:16:22Z	10001	0644
+4e8b2a6f0d93	2026-10-02T11:20:05Z	0	0644
+b1c7d04e95a2	2026-10-02T11:20:05Z	0	0644
+{{ctf:q4k-18}}	2026-10-21T16:19:03Z	10001	0644
+{{ctf:q3k-8}}	2026-10-21T17:28:39Z	10001	0644
+6f3e81a0c5d7	2026-10-02T11:20:05Z	0	0644
+{{ctf:q3k-11}}	2026-10-21T17:17:13Z	10001	0644
+{{ctf:q4k-10}}	2026-10-21T17:18:13Z	10001	0644
+d8a24f7b3e10	2026-10-02T11:20:05Z	0	0644
+2c65e9d1a0f8	2026-10-02T11:20:05Z	0	0644
+{{ctf:q4k-16}}	2026-10-21T16:17:58Z	10001	0644
+{{ctf:q3k-19}}	2026-10-21T17:18:36Z	10001	0644
+91f0b3c8d6e4	2026-10-02T11:20:05Z	0	0644
+{{ctf:q3k-5}}	2026-10-21T17:16:09Z	10001	0644
+{{ctf:q4k-8}}	2026-10-21T17:17:24Z	10001	0644
+e4a7c2105bf9	2026-10-02T11:20:05Z	0	0644
+38d9e6f2a1c0	2026-10-02T11:20:05Z	0	0644
+{{ctf:q3k-14}}	2026-10-21T17:26:21Z	10001	0644
+c0b5a83e7d26	2026-10-02T11:20:05Z	0	0644
+7a1d4c9f0e5b	2026-10-21T17:51:40Z	10001	0600
+f59e2b0d63a8	2026-10-21T17:51:40Z	10001	0600
+0e6c8a3b4f17	2026-10-21T17:49:02Z	10001	0644
+a2f71e6c09d5	2026-10-21T17:31:12Z	10001	0644
+5d0a9b4e2c83	2026-10-21T17:51:58Z	10001	0644
+cb3e07f1a958	2026-10-21T17:24:58Z	10001	0644
+14f8d2a6b0e9	2026-10-21T17:26:02Z	10001	0644
+8e5b1c0d7a42	2026-10-21T17:27:31Z	10001	0644
+e3c9a5f8216d	2026-10-21T17:29:12Z	10001	0644
+60a4d7e2b1fc	2026-10-21T17:29:48Z	10001	0644
+b9d2e6a03f71	2026-10-21T17:30:21Z	10001	0644
+27e0f4b9c5a3	2026-10-21T17:31:12Z	10001	0644

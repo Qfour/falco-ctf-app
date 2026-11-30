@@ -18,9 +18,14 @@ files
   process-tree.tsv     the runtime sensor's lineage of pod nimbus-desk: every process run in the
                        pod since it started, exited ones included, with its parent, container,
                        user and program name. No times, no arguments.
-  fs-inventory.tsv     regular files of the container under /etc /home /srv /tmp:
-                       path, mtime, size, uid, mode (walk order, not sorted). The credential
-                       stores are not in it (they went to the key owners for rotation).
+  fs-inventory.tsv     the snapshot's file table: one row per regular file of the container
+                       under /etc /home /srv /tmp, by its file id (fid), with the mtime, uid
+                       and mode (not sorted). It holds no path.
+  snapshot-copy.log    the preservation tool's copy log: one line per file copied from the
+                       snapshot, with the copy time, the pass (one per top-level directory),
+                       the fid and the path. The copy times are of the preservation, not of
+                       the incident. The credential stores are in neither file (they went to
+                       the key owners for rotation).
   nimbus-desk.log      stdout and stderr of the container: the web service and its init process
                        (desk-init restarts the web service process when it exits).
   egress-gateway.log   verdicts of the egress gateway for connections that leave the cluster.

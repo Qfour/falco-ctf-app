@@ -16,14 +16,15 @@ briefing: >-
 steps:
   - label: 保全の記録を読む
     detail: |
-      /srv/ir/evidence/ に 8 つの file がある。最初に preservation-note.txt を読むと、各 file が
+      /srv/ir/evidence/ に 9 つの file がある。最初に preservation-note.txt を読むと、各 file が
       何の記録か、Pod の中の container (nimbus-desk・desk-keyrotate・desk-logship) の役割、
       運用チームが Falco に足していた設定が分かる。
         ls -l /srv/ir/evidence/
         cat /srv/ir/evidence/preservation-note.txt
       残りの file: falco-events.jsonl (Falco のアラートの簡易な export) / alert-procs.tsv
       (アラートと process の対応) / process-tree.tsv (Pod の process の系統) / fs-inventory.tsv
-      (file の目録) / nimbus-desk.log (container の log) / egress-gateway.log (外向きの通信の判定) /
+      (snapshot の file の表) / snapshot-copy.log (保全の道具が file を写した記録) /
+      nimbus-desk.log (container の log) / egress-gateway.log (外向きの通信の判定) /
       process-list.txt (保全した時点の process)
   - label: Falco のアラートの記録の形
     detail: |
@@ -40,10 +41,12 @@ steps:
       (program の名前) の TAB 区切りで、時刻を持たない。
   - label: 残りの記録の形
     detail: |
-      fs-inventory.tsv は container の file の目録 (path・mtime_utc・size・uid・mode の TAB 区切り)、
-      nimbus-desk.log は container の標準出力、egress-gateway.log は外向きの接続ごとの verdict、
-      process-list.txt は保全した時点の process。どの file の時刻も UTC の RFC 3339
-      (YYYY-MM-DDThh:mm:ssZ)。
+      fs-inventory.tsv は保全した snapshot の file の表 (fid・mtime_utc・uid・mode の TAB 区切り)。
+      fid は snapshot の中の file の id で、表は path を持たない。snapshot-copy.log は保全の道具が
+      snapshot から file を写した記録で、1 行 1 file (写した時刻・pass=<最上位の dir>・fid=・path=)。
+      写した時刻は保全の時刻で、事案の時刻ではない。nimbus-desk.log は container の標準出力、
+      egress-gateway.log は外向きの接続ごとの verdict、process-list.txt は保全した時点の process。
+      どの file の時刻も UTC の RFC 3339 (YYYY-MM-DDThh:mm:ssZ)。
   - label: 回答する
     detail: |
       ポータルの Story タブの回答欄に入れる。設問ごとに 5 回まで。形式に合わない入力は 400 に
@@ -76,9 +79,11 @@ hints:
       別の Pod の shell も同じ rule で記録されている。web service の process の子の shell は 1 つでは
       ない。Q2: 読み取りのアラート Read sensitive file untrusted は 1 件ではなく、読んだ process も
       1 つではない。侵入者の shell から続いた読み取りに絞ったとき、「設定」と「資格情報」は何で
-      見分けられるか。Q3: 内容をまとめて書く操作はアラートにならない。アラートの無い時間帯に、何が
-      作られたか。Q4: 侵入者の操作の流れには、アラートになった段とならなかった段が混ざっている。
-      アラートの時刻を区切りにして、その間に file の目録で何が変わったかを見る。
+      見分けられるか。Q3: 内容をまとめて書く操作はアラートにならない。file の表は path を持たず、
+      file の id で写しの記録と結ばれている。読み取りと、外への送信の試みの間に、何が作られたか。
+      Q4: 侵入者の操作の流れには、アラートになった段とならなかった段が混ざっている。アラートの
+      時刻を区切りにして、その間に何が変わったかを見る。web service 自身が書いた file は、container
+      の log に跡を残していることがある。
     ruleRefs: [Run shell untrusted]
   - kind: command
     text: >-
@@ -88,12 +93,14 @@ hints:
       侵入者の shell (Q1 で見つけた shell のうち、子に cat や wget を持つもの) の子の cat の exec_id を
       集める。alert-procs.tsv と falco-events.jsonl で、それぞれの読み取りのアラートの fd.name を引く。
       同じ時間帯の読み取りの多くは、同じ container の desk-keycheck の process (親は desk-init) のもの。
-      Q3: fs-inventory.tsv を mtime の列で並べ、資格情報が読まれた時刻より後で、egress-gateway.log で
-      nimbus-desk の Pod の送信が拒否された時刻より前に変わった file を探す。nimbus-desk.log に対応する
-      行が無いことも手がかりになる。Q4: nimbus-desk の container のアラート (shell の起動・API server
-      への接続・file の読み取り。Q1・Q2 と同じ辿り方で、process-tree.tsv の container の列で分かる) の
-      時刻と、fs-inventory.tsv の mtime を 1 本の時系列に並べる。最初の shell から設定の file の読み取り
-      までの間に変わった file のうち、nimbus-desk.log に同じ時刻の行が無いもの。
+      Q3: fs-inventory.tsv で、mtime_utc が資格情報の読み取りのアラートの time より後で、
+      egress-gateway.log で nimbus-desk の Pod の送信が最初に拒否された時刻より前の行を探す。その行の
+      fid を snapshot-copy.log の fid= の値で引くと path が分かる。Q4: nimbus-desk の container の
+      アラート (shell の起動・API server への接続・file の読み取り。Q1・Q2 と同じ辿り方で、
+      process-tree.tsv の container の列で分かる) の時刻と、fs-inventory.tsv の mtime_utc を 1 本の
+      時系列に並べる。最初の shell から設定の file の読み取りまでの間に mtime_utc がある fid を、
+      snapshot-copy.log で path に直し、web service の home (pass=home) の下のものに絞る。そのうち、
+      nimbus-desk.log に同じ時刻の行が無いもの。
   - kind: solution
     text: >-
       解答の手順 (値はイベントごとに違うので、ここには書かない)。Q1:
@@ -103,10 +110,12 @@ hints:
       jq -r --arg id <アラートの id> 'select(.alert_id == $id) | .time' falco-events.jsonl
       で時刻を得る。3 つの時刻のうち最も早いものが答え。Q2: 3 つの shell のうち、子が wget と cat の
       shell の子の cat の exec_id を、process-tree.tsv の 2 列目で集める (2 つ)。それぞれのアラートの
-      fd.name を Q1 と同じ手順で引く。conf の下の設定の file でない方が答え。Q3:
-      sort -t "$(printf '\t')" -k2,2 fs-inventory.tsv で mtime の順に並べ、Q2 の答えの読み取りの
-      アラートの時刻と、egress-gateway.log で nimbus-desk の Pod が最初に拒否された時刻の間に mtime が
-      ある file が答え。Q4: 同じく mtime の順に並べた目録で、Q1 の時刻 (最初の shell) より後で、設定の
-      file の読み取りのアラートの time より前に mtime がある行を取り出す。そのうち、nimbus-desk.log に
-      同じ時刻・同じ bytes の行がある行は、web service 自身が書いた file。残る 1 行の path が答え。
+      fd.name を Q1 と同じ手順で引く。conf の下の設定の file でない方が答え。Q3 と Q4 は、時刻の
+      区間 [A, B] で目録を絞り、fid で写しの記録と結ぶ (どちらの file の行の順にも依らない):
+      awk -v a=<A> -v b=<B> 'NR == FNR {if ($1 !~ /^#/ && $2 > a && $2 < b) m[$1] = $2; next} {f = substr($4, 5)} $4 ~ /^fid=/ && (f in m) {print m[f], $3, $5}' fs-inventory.tsv snapshot-copy.log
+      は、区間の中に mtime がある file の mtime・pass・path を出す。Q3: A = Q2 の答えの読み取りの
+      アラートの time、B = egress-gateway.log で nimbus-desk の Pod が最初に拒否された時刻。出る 1 行の
+      path が答え。Q4: A = Q1 の時刻 (最初の shell)、B = 設定の file の読み取りのアラートの time。
+      出た行のうち pass=home のものについて、grep -c '^<その mtime> ' nimbus-desk.log で log の行を
+      数える。1 以上なら web service 自身が書いた file。0 の 1 行の path が答え。
 docsUrl: /missions/50-nimbus-desk-triage/
