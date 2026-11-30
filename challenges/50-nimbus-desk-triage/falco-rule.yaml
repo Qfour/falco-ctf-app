@@ -29,9 +29,9 @@ investigate:
     - id: bundle-file
       format: path
       attempts: 5
-    # Q4 (per seat): the file the intruder's shell wrote its findings into, before the
-    # config and credential reads (no alert). Only the order of the incident, built across
-    # the alerts, the inventory and the log, tells it from its decoys. It replaces a fixed
+    # Q4 (per seat): the file an intruder's shell wrote its findings into, from a shell other
+    # than the one that read the config and credential files (no alert). Only the lineage of
+    # the writer, and which shell did the reads, tell it from its decoys. It replaces a fixed
     # `sequence` of the events (ADR-0056 amendment 26: a fixed answer must be able to differ
     # from the public practice edition, which the order of the story cannot).
     - id: survey-file

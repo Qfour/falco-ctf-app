@@ -12,8 +12,8 @@ package edition_test
 //     what leads to its answer), and a slot whose practice declares clues has E_c = P_c, which
 //     holds it. The reason of each slot is derived from the input (whether the practice's slot
 //     declares clues), never read from the violation's text, and the slots that declare clues are
-//     pinned (rpDeclaring: first-shell and cred-file of 50, PR 5-1). The other four declare none
-//     (bundle-file and survey-file of 50, until PR 5-2; dest-host and lookup-name of 51, until PR 6).
+//     pinned (rpDeclaring: the four of 50, PR 5-1 and PR 5-2). The other two declare none
+//     (dest-host and lookup-name of 51, until PR 6; the four of 50 declare clues since PR 5-2).
 //     6 refusals (rpSelfRefusals).
 //   - A synthetic event (TestPracticeClues_TheRealTreeWithItsCluesRenamedIsRefusedOnlyWithoutClues):
 //     the practice's inputs with every clue literal that an answer slot declares renamed to a fresh
@@ -21,7 +21,7 @@ package edition_test
 //     and process-tree.tsv among them). The renaming is a one-to-one change of a token, so the
 //     event holds to E2, B17 and B19 as the practice does; its E_c no longer holds P_c, and no word
 //     of P_c is on its rows (Q2-1's Q* is empty). The slots with clues are then not refused (0);
-//     the four with no clue still are (rpRenamedRefusals = 4). This is the positive case: a test
+//     the two with no clue still are (rpRenamedRefusals = 2). This is the positive case: a test
 //     that only sees refusals would stay green with a B18 that refuses everything.
 //
 // The text of B18's refusal tells the two reasons apart (PR 4e, amendment 33): a violation is
@@ -74,21 +74,25 @@ var rpAnswerSlots = []rpSlot{
 var rpDeclaring = []rpSlot{
 	{cid: crossIRA, qid: "first-shell"},
 	{cid: crossIRA, qid: "cred-file"},
+	{cid: crossIRA, qid: "bundle-file"},
+	{cid: crossIRA, qid: "survey-file"},
 }
 
 // The numbers of refusals each test expects (amendment 33's (B)): of B18, and of B20 (the same in
 // both tests).
 const (
 	rpSelfRefusals    = 6
-	rpRenamedRefusals = 4
-	rpRecordRefusals  = 2
+	rpRenamedRefusals = 2
+	rpRecordRefusals  = 4
 )
 
 // rpRecords are the refusals of B20 that the input gives (rpWantRecords), pinned: the clue of
-// first-shell and the clue of cred-file are each on a literal record of process-tree.tsv.
+// each of the four questions of 50 is on a literal record of process-tree.tsv (PR 5-1, PR 5-2).
 var rpRecords = []rpRecord{
 	{rpSlot{cid: crossIRA, qid: "first-shell"}, "process-tree.tsv"},
 	{rpSlot{cid: crossIRA, qid: "cred-file"}, "process-tree.tsv"},
+	{rpSlot{cid: crossIRA, qid: "bundle-file"}, "process-tree.tsv"},
+	{rpSlot{cid: crossIRA, qid: "survey-file"}, "process-tree.tsv"},
 }
 
 // The texts of B18's refusal of an answer slot, one per reason (PR 4e): an empty P_c (the practice
