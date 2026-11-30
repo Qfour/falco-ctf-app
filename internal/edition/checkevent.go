@@ -31,7 +31,8 @@ package edition
 //	7c. B17 and B19, the lines of an answer's group in the event's template (CheckRowRules,
 //	    amendments 27 and 28, A7-x PR 4);
 //	7d. B18, the clue words of the event's answers against those of the image's practice
-//	    edition (CheckPracticeClues, amendment 30, A7-x PR 4b);
+//	    edition, and B20, the line numbers of the literal records that hold them
+//	    (CheckPracticeClues, amendments 30 and 33, A7-x PR 4b and 4e);
 //	8.  B10, the continuity with the previous digests.
 //
 // A step that cannot be run (an input is missing, unreadable or malformed) stops the check
@@ -498,7 +499,7 @@ func checkRowRules(scope Scope, editions map[string]*eventEdition) error {
 	return errors.Join(errs...)
 }
 
-// checkPracticeClues is step 7d: B18 (CheckPracticeClues, ADR-0056 amendment 30) on the event
+// checkPracticeClues is step 7d: B18 and B20 (CheckPracticeClues, ADR-0056 amendments 30 and 33) on the event
 // edition of every challenge of the scope (step 4 parsed every edition.yaml, or the check stopped
 // there) against the image's practice edition of the same challenge (its edition.yaml and its
 // template, read in step 2 with the practice editions' files: table.files). A challenge whose
