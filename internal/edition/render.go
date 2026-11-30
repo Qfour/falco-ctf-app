@@ -571,18 +571,25 @@ func (s *renderSlot) drawAvoiding(d *drbg, base time.Time, seen, before, avoid m
 	return "", errors.New("no value of the slot differs from the others of its group and from the earlier seats' (the space is too small for the seats)")
 }
 
-// draw is one value of the slot, uniform over the slot's space (D12): a name is a word, a
-// path is a word of each position, a hexid is `length` lower-case hex digits (every digit
-// a uniform nibble, so there is no choice to bias), a timestamp is a second of the
-// half-open window after time.base.
+// draw is one value of the slot, uniform over the slot's space (D12): a name is a word of
+// each position joined as written (amendment 35; E1 and E2 make distinct choices distinct
+// names), a path is a word of each position, a hexid is `length` lower-case hex digits
+// (every digit a uniform nibble, so there is no choice to bias), a timestamp is a second of
+// the half-open window after time.base. A name and a path take one choice of the stream per
+// position, in the order of the lists, so a name of one list takes the one choice it took
+// before amendment 35 and draws the same word.
 func (s *renderSlot) draw(d *drbg, base time.Time) (string, error) {
 	switch s.format {
 	case answerformat.Name:
-		i, err := d.below(uint64(len(s.vocab[0])))
-		if err != nil {
-			return "", err
+		var b strings.Builder
+		for _, words := range s.vocab {
+			i, err := d.below(uint64(len(words)))
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(words[i])
 		}
-		return s.vocab[0][i], nil
+		return b.String(), nil
 	case answerformat.Path:
 		var b strings.Builder
 		for _, words := range s.vocab {
