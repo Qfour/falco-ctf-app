@@ -58,6 +58,8 @@ Q3・Q4 は、まだ前の形 (PR 5-2 で同じ型にする。それまで B17 �
 - 行の文言 (export の key の並び、rule 以外の固定の field)、block の file と位置、囮の配り方 (別の Pod の
   shell と、同じ container の読み取りの割合)。
 - Q1 の「最初の」の作り: 侵入者の shell の数と、窓の後の固定のアラートの時刻。
+- `alert-procs.tsv` と `process-tree.tsv` の行の順 (答えの手がかりの行の位置)。この 2 file は render が
+  並べ替えない = 公開の template の位置を保つと、行の番号だけで答えの鍵に届く。機械の検査は無い (人が確かめる)。
 
 答えの値は、ここにも journey にも書かない。練習版の値は `edition/practice/answers.tsv`
 (`make edition-practice CID=50-nimbus-desk-triage` の生成物)、イベント版の値は platform 側の
