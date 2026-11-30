@@ -101,7 +101,10 @@ func (s *Spec) CheckBlocksAndClues(cid string, template []BundleFile) error {
 //   - (e4) the other clue lines of the block have the answer's clue line's shape (checkClueLineShape);
 //   - (e5) every key of the block (the fillers a line shares with its clue line) draws from at least
 //     as many values as the block has keys (checkKeySpace, amendment 32, security's condition), so
-//     that the renderer can draw the keys of a block apart in a seat.
+//     that the renderer can draw the keys of a block apart in a seat;
+//   - (e6) the keys are where B7 reads them in a bundle (keyWords, amendment 32): every key mark is
+//     a word alone, and the keys of every line of the block, and of every clue line, are at the
+//     words of the answer's line's and of the answer's clue line's keys.
 //
 // It reads the template with the index B17 reads (newRowIndex, rowindex.go: there is one), and a
 // block's clue lines and clue columns with the one derivation every reader shares
@@ -145,14 +148,21 @@ func (s *Spec) checkClueLines(cid string, template []BundleFile, gi *groupIndex,
 		}
 		checkClueLineShape(f.answer, bc.lines, bc.cols, gi, x, flag)
 		checkKeySpace(bc, gi, flag)
+		// (e6): the keys are where B7 reads them (keyWords; B7's blockKeyOf holds the same, as a
+		// backstop), so the renderer makes no bundle B7 cannot read.
+		if _, _, msg, at := keyWords(bc, gi); msg != "" {
+			flag(msg, at)
+		}
 	}
 }
 
 // checkKeySpace is (e5) for one block (amendment 32, PR 4c, security's condition: each key once in
 // the lines of the block and once in the clue lines of a bundle): every key of the block draws
-// from at least as many values as the block has keys (fillerSpace), so the renderer, which draws
-// the keys of a block apart in a seat with one budget of maxDistinctTries a key, always has a value
-// left. A key that cannot be sized is refused too (fail-closed). One violation a block.
+// from at least as many values as the block has keys (fillerSpace), so a value the renderer can
+// draw for each key, apart from the others of its block in a seat, exists. The renderer looks for
+// it with one budget of maxDistinctTries a key, and a draw that does not find it within the budget
+// fails the render (E3, fail-closed). A key that cannot be sized is refused too (fail-closed). One
+// violation a block.
 func checkKeySpace(bc *blockClue, gi *groupIndex, flag func(string, fileLine)) {
 	keys := bc.keys(gi)
 	need := big.NewInt(int64(len(keys)))

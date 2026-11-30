@@ -531,7 +531,9 @@ func (s *renderSlot) drawDistinct(d *drbg, base time.Time, seen, before map[stri
 // (then avoid is the values of the group in this seat, which seen holds already, so it rejects
 // nothing more) or a filler (then before is nil, and avoid holds at most k values; seen is nil, or
 // the keys of its block drawn already when the time slot is a key too, amendment 32). A key's seen
-// holds fewer values than the key's space, which E2 (e5) holds to the block's number of keys.
+// holds fewer values than the key's space, which E2 (e5) holds to the block's number of keys: a
+// value that differs exists, but a space of just that number may not give it within the budget,
+// and then the render fails (E3, fail-closed).
 func (s *renderSlot) drawAvoiding(d *drbg, base time.Time, seen, before, avoid map[string]struct{}) (string, error) {
 	for try := 0; try < maxDistinctTries; try++ {
 		v, err := s.draw(d, base)

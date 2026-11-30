@@ -44,8 +44,12 @@ type rsOpts struct {
 	c2 string
 	// clues replaces the clues of when (alpha, sh).
 	clues string
-	// keyVocab replaces the vocabulary of every key (editiontest.KeyVocab).
+	// keyVocab replaces the vocabulary of every key (editiontest.KeyVocab), keyDecl the whole
+	// declaration of every key but its name and role (format and vocabulary or window).
 	keyVocab string
+	keyDecl  string
+	// extra is slots added after the keys (lines of "  - {...}\n").
+	extra string
 }
 
 // rsSpec is the synthetic edition.yaml: the answer `when` with 4 decoys and the clues alpha and
@@ -61,16 +65,22 @@ func rsSpec(o rsOpts) string {
 	case !o.noClues:
 		b.WriteString("    clues: [alpha, sh]\n")
 	}
-	keys := editiontest.KeyVocab
-	if o.keyVocab != "" {
-		keys = o.keyVocab
+	keys := "format: name, vocab: " + editiontest.KeyVocab
+	switch {
+	case o.keyDecl != "":
+		keys = o.keyDecl
+	case o.keyVocab != "":
+		keys = "format: name, vocab: " + o.keyVocab
 	}
 	for i := range 5 {
 		if i == 3 && o.k3 != "" {
 			b.WriteString("  - " + o.k3 + "\n")
 			continue
 		}
-		fmt.Fprintf(&b, "  - {name: k%d, role: filler, format: name, vocab: %s}\n", i, keys)
+		fmt.Fprintf(&b, "  - {name: k%d, role: filler, %s}\n", i, keys)
+	}
+	if o.extra != "" {
+		b.WriteString(o.extra)
 	}
 	for i := range 5 {
 		if i == 2 && o.c2 != "" {
@@ -322,6 +332,12 @@ func TestCheckBlocksAndClues_ClueLines(t *testing.T) {
 		{"(e4) a mark of a clue line that occurs once more", rsOpts{}, "", rsClues(rsClueWords, []string{"extra {{ctf:c3}} copy"}), "(e4)"},
 		// (e5), amendment 32: 5 keys of a vocabulary of 4 words cannot be drawn apart in a seat.
 		{"(e5) the keys of the block draw from fewer values than the block has keys", rsOpts{keyVocab: "[[ka, kb, kc, kd]]"}, "", "", "(e5)"},
+		// (e6), amendment 32: the keys are where B7 reads them. B7's blockKeyOf refuses the same
+		// templates as a backstop; it reads the template only, after E2, so no edition that holds
+		// to E2 and no change of a bundle reaches it.
+		{"(e6) a key mark glued to a token byte", rsOpts{}, strings.ReplaceAll(rsBlock(), "key {{ctf:k", "key x{{ctf:k"), "", "(e6)"},
+		{"(e6) a line of the block with its key at another word", rsOpts{extra: rsKeyLike("p")}, rsBlockKeyMoved(), "", "(e6)"},
+		{"(e6) a clue line with its key at another word", rsOpts{extra: rsKeyLike("q")}, "", rsCluesKeyMoved(), "(e6)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -343,6 +359,98 @@ func TestCheckBlocksAndClues_ClueLines(t *testing.T) {
 			}
 			rsNoValue(t, err)
 		})
+	}
+}
+
+// rsKeyLike is the fillers <p>0 .. <p>4, declared as the keys (so a column may hold one or a key).
+func rsKeyLike(p string) string {
+	var b strings.Builder
+	for i := range 5 {
+		fmt.Fprintf(&b, "  - {name: %s%d, role: filler, format: name, vocab: %s}\n", p, i, editiontest.KeyVocab)
+	}
+	return b.String()
+}
+
+// rsBlockKeyMoved is a.log with a filler p<i> of its own on each line of the block, before its key;
+// on line 1 the two are swapped, so its key (k1, of its clue line) is at another word than the
+// answer's (the lines keep one shape: the two are declared alike).
+func rsBlockKeyMoved() string {
+	var b strings.Builder
+	b.WriteString("at {{ctf:when}} seen {{ctf:p0}} key {{ctf:k0}}\n")
+	for i := 1; i <= 4; i++ {
+		if i == 1 {
+			b.WriteString("at {{ctf:when-d1}} seen {{ctf:k1}} key {{ctf:p1}}\n")
+			continue
+		}
+		fmt.Fprintf(&b, "at {{ctf:when-d%d}} seen {{ctf:p%d}} key {{ctf:k%d}}\n", i, i, i)
+	}
+	return b.String()
+}
+
+// rsCluesKeyMoved is b.log with a filler q<i> after the key of each clue line (and once more on a
+// line of its own, so each mark of the clue lines occurs as often, (e4)); on clue line 1 the two
+// are swapped, so its key is at another word than the answer's clue line's.
+func rsCluesKeyMoved() string {
+	var b strings.Builder
+	for i, w := range rsClueWords {
+		if i == 1 {
+			fmt.Fprintf(&b, "at {{ctf:c1}} key {{ctf:q1}} {{ctf:k1}} %s\n", w)
+			continue
+		}
+		fmt.Fprintf(&b, "at {{ctf:c%d}} key {{ctf:k%d}} {{ctf:q%d}} %s\n", i, i, i, w)
+	}
+	for i := range rsClueWords {
+		fmt.Fprintf(&b, "note {{ctf:q%d}}\n", i)
+	}
+	return b.String()
+}
+
+// E2 (e5) at its bound (amendment 32; fillerSpace): 5 keys of 5 words, or of a window of 5
+// seconds, are accepted; of 4 words, or of a window of 4 seconds, refused, with one violation of
+// (e5); and keys that cannot be sized (a timestamp key with no window: a Spec ParseSpec did not
+// make, as E1 refuses it) are refused too (fail-closed).
+func TestCheckBlocksAndClues_KeySpaceAtItsBound(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		decl    string
+		refused bool
+	}{
+		{"as many words as keys", "format: name, vocab: [[ka, kb, kc, kd, ke]]", false},
+		{"one word fewer than the keys", "format: name, vocab: [[ka, kb, kc, kd]]", true},
+		{"timestamp keys of as many seconds as keys", "format: timestamp, window: {from: 7200, to: 7205}", false},
+		{"timestamp keys of a window shorter than the keys", "format: timestamp, window: {from: 7200, to: 7204}", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := rsCheck(t, rsSpec(rsOpts{keyDecl: c.decl}), rsBlock(), rsClues(rsClueWords, nil))
+			err := r.spec.CheckBlocksAndClues(rsCID, r.tmpl)
+			if !c.refused {
+				if err != nil {
+					t.Errorf("E2 = %v; want it accepted", err)
+				}
+				return
+			}
+			if vs := sbViolations(err); len(vs) != 1 || vs[0].Rule != edition.RuleSpecQuestion || !strings.Contains(vs[0].Msg, "(e5)") {
+				t.Errorf("E2 = %v; want one violation of (e5)", err)
+			}
+		})
+	}
+	r := rsCheck(t, rsSpec(rsOpts{keyDecl: "format: timestamp, window: {from: 7200, to: 10800}"}), rsBlock(), rsClues(rsClueWords, nil))
+	if err := r.spec.CheckBlocksAndClues(rsCID, r.tmpl); err != nil {
+		t.Fatalf("the timestamp keys with a window: %v", err)
+	}
+	n := 0
+	for i := range r.spec.Slots {
+		if strings.HasPrefix(r.spec.Slots[i].Name, "k") {
+			r.spec.Slots[i].Window = nil
+			n++
+		}
+	}
+	if n != 5 {
+		t.Fatalf("%d keys cleared, want 5: the case does not test", n)
+	}
+	err := r.spec.CheckBlocksAndClues(rsCID, r.tmpl)
+	if vs := sbViolations(err); len(vs) != 1 || vs[0].Rule != edition.RuleSpecQuestion || !strings.Contains(vs[0].Msg, "(e5)") {
+		t.Errorf("E2 = %v; want one violation of (e5) for keys that cannot be sized", err)
 	}
 }
 

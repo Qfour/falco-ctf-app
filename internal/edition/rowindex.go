@@ -368,6 +368,51 @@ func markWord(ln *rowLine, slot string) int {
 	return -1
 }
 
+// keyWords is where the keys of block bc are (amendment 32, E2 (e6)): rowAt and clueAt are the
+// words of the key marks in the answer's line and in its clue line, pairwise (rowAt[i] and
+// clueAt[i] hold one key slot). A bundle's block is in another order than the template's, so B7
+// reads every line's key at these words: a line of the block whose keys are at other words, a clue
+// line whose keys are at other words, a key mark that is not a word alone (its word in a bundle
+// would hold more than the key's value), and a line with no key, are given back as a message (that
+// names no word) and the line it is about.
+func keyWords(bc *blockClue, gi *groupIndex) ([]int, []int, string, fileLine) {
+	words := func(j int) ([]int, []int, string) {
+		r, l := bc.rows[j], bc.lines[j]
+		var rowAt, clueAt []int
+		for _, sl := range keySlots(r, l, gi) {
+			ri, ci := markWord(r, sl), markWord(l, sl)
+			if ri < 0 || ci < 0 || !r.toks[ri].alone || !l.toks[ci].alone {
+				return nil, nil, "a key of the line or of its clue line (a filler the two share) is not a mark alone as a word (E2 (e6))"
+			}
+			rowAt, clueAt = append(rowAt, ri), append(clueAt, ci)
+		}
+		if len(rowAt) == 0 {
+			return nil, nil, "the line shares no filler with its clue line, so it has no key (E2 (e6))"
+		}
+		return rowAt, clueAt, ""
+	}
+	a := bc.f.answer
+	rowAt, clueAt, msg := words(a)
+	if msg != "" {
+		return nil, nil, msg, bc.rows[a].at
+	}
+	for j := range bc.rows {
+		if j == a {
+			continue
+		}
+		r, c, msg := words(j)
+		switch {
+		case msg != "":
+			return nil, nil, msg, bc.rows[j].at
+		case !slices.Equal(r, rowAt):
+			return nil, nil, "the keys of the line are at other words than the keys of the answer's line of its block (E2 (e6): a bundle orders the lines of a block, so every line's key is read at one set of words)", bc.rows[j].at
+		case !slices.Equal(c, clueAt):
+			return nil, nil, "the keys of the clue line are at other words than the keys of the answer's clue line (E2 (e6))", bc.lines[j].at
+		}
+	}
+	return rowAt, clueAt, "", fileLine{}
+}
+
 // rowHolds reports whether a row of a group (line r and its clue line l) holds every word of q
 // as a literal word of one of the two.
 func rowHolds(r, l *rowLine, q map[string]bool) bool {

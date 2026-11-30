@@ -315,31 +315,16 @@ type blockKey struct {
 }
 
 // blockKeyOf reads the blockKey of a block of the template, or why it cannot (a message that
-// names no word): a line of the block with no key (E2 (e2) ties each to its clue line by one), a
-// key mark that is not a word alone (its word in a bundle would hold more than the key's value),
-// keys at other words in another line of the block or in another clue line (a bundle's block is
-// in another order than the template's, so the keys are read at one set of words), and a clue
-// column that does not hold a literal word (E2 (e4)).
+// names no word): the words of the keys (keyWords, the rule E2 (e6) holds the template to: a key
+// mark alone as a word, at the same words in every line of the block and in every clue line), and
+// a clue column that does not hold a literal word (E2 (e4)). It is a backstop: blockSpreadOf calls
+// it on a template CheckBlocksAndClues accepted, so these refusals are not reached by an edition
+// that holds to E2 (they read the template only, and no bundle can reach them); kept, fail-closed.
 func blockKeyOf(bc *blockClue, gi *groupIndex) (blockKey, string) {
 	var k blockKey
-	for j, r := range bc.rows {
-		l := bc.lines[j]
-		var rowAt, clueAt []int
-		for _, sl := range keySlots(r, l, gi) {
-			ri, ci := markWord(r, sl), markWord(l, sl)
-			if ri < 0 || ci < 0 || !r.toks[ri].alone || !l.toks[ci].alone {
-				return blockKey{}, "a key of a line of a block (a filler it shares with its clue line) is not a mark alone as a word, so B7 cannot read the keys of a bundle ((o3), amendment 32)"
-			}
-			rowAt, clueAt = append(rowAt, ri), append(clueAt, ci)
-		}
-		switch {
-		case len(rowAt) == 0:
-			return blockKey{}, "a line of a block shares no filler with its clue line, so B7 cannot read its key ((o3))"
-		case j == 0:
-			k.rowAt, k.clueAt = rowAt, clueAt
-		case !slices.Equal(rowAt, k.rowAt) || !slices.Equal(clueAt, k.clueAt):
-			return blockKey{}, "the keys of the lines of a block, or of their clue lines, are not at the same words, so B7 cannot read the keys of a bundle, whose block is in another order ((o3), amendment 32)"
-		}
+	var msg string
+	if k.rowAt, k.clueAt, msg, _ = keyWords(bc, gi); msg != "" {
+		return blockKey{}, msg + ", so B7 cannot read the keys of a bundle ((o3))"
 	}
 	a := bc.f.answer
 	k.cols = bc.cols
