@@ -13,7 +13,7 @@ package edition_test
 //     holds it. The reason of each slot is derived from the input (whether the practice's slot
 //     declares clues), never read from the violation's text, and the slots that declare clues are
 //     pinned (rpDeclaring: first-shell and cred-file of 50, PR 5-1). The other four declare none
-//     (bundle-file and survey-file of 50, until PR 5-2; dest-host and lookup-name of 51, until PR 6).
+//     (dest-host and lookup-name of 51, until PR 6; the four of 50 declare clues since PR 5-2).
 //     6 refusals (rpSelfRefusals).
 //   - A synthetic event (TestPracticeClues_TheRealTreeWithItsCluesRenamedIsRefusedOnlyWithoutClues):
 //     the practice's inputs with every clue literal that an answer slot declares renamed to a fresh
@@ -21,7 +21,7 @@ package edition_test
 //     and process-tree.tsv among them). The renaming is a one-to-one change of a token, so the
 //     event holds to E2, B17 and B19 as the practice does; its E_c no longer holds P_c, and no word
 //     of P_c is on its rows (Q2-1's Q* is empty). The slots with clues are then not refused (0);
-//     the four with no clue still are (rpRenamedRefusals = 4). This is the positive case: a test
+//     the two with no clue still are (rpRenamedRefusals = 2). This is the positive case: a test
 //     that only sees refusals would stay green with a B18 that refuses everything.
 //
 // The text of B18's refusal tells the two reasons apart (PR 4e, amendment 33): a violation is
@@ -74,13 +74,15 @@ var rpAnswerSlots = []rpSlot{
 var rpDeclaring = []rpSlot{
 	{cid: crossIRA, qid: "first-shell"},
 	{cid: crossIRA, qid: "cred-file"},
+	{cid: crossIRA, qid: "bundle-file"},
+	{cid: crossIRA, qid: "survey-file"},
 }
 
 // The numbers of refusals each test expects (amendment 33's (B)): of B18, and of B20 (the same in
 // both tests).
 const (
 	rpSelfRefusals    = 6
-	rpRenamedRefusals = 4
+	rpRenamedRefusals = 2
 	rpRecordRefusals  = 2
 )
 
