@@ -75,6 +75,10 @@ block は render が各行の最初の時刻で並べ替え、手がかりの行
 
 - clue の literal (4 問の答えの行の exec_id) と、それを持つ `process-tree.tsv` の行。囮の exec_id (Q3・Q4 の
   書き手を含む) も全部入れ替える (練習版の exec_id の集合を写さない)。block の外の file の fid も入れ替える。
+- process の id (`process-tree.tsv` の 2 つの列、`alert-procs.tsv`・`file-writes.tsv` の 2 列目、clue) は、
+  script で作った擬似乱数の hex 12 桁にする (手で書かない。手で書いた id は並びに癖が出る = 2026-12-01 に
+  見つかった)。作った後に、clue の列の 21 語で (v1) を数える (階段・連番・共通の接頭辞が無いこと、答えが
+  順位の端・中央・中央の隣でないこと)。
 - clue の列には、順序も大小も持たない識別子を置く。時刻や数を clue の列にすると、組の 21 個の値の並び
   (順位・間隔) が、ほかの記録を読まずに答えを指しうる。
 - 行の文言 (export の key の並び、rule 以外の固定の field、写しの記録の key の並びと pass の名前)、block の
@@ -234,20 +238,29 @@ grep 'fid=<fid> ' snapshot-copy.log
 | block の属性 (写した時刻・pass) と path の形 (同じ語彙) | — | 21 | 21 (/tmp の下の同じ形) + 1 (desk-init.state) | 21 (/home/desk の下の同じ形) + 1 (.profile) |
 | uid・mode | — | — | — (どの記録にも無い) / 21 | — / 21 |
 | 書き手の exec_id が `process-tree.tsv` に在るか | — | — | 21 (21 個とも在る) | 21 (21 個とも在る) |
-| 書き手の program の名前だけ (系統を辿らない) | — | — | 11 (tar: 答え、web service の export の 9、2 回目の shell の子の 1) | 11 (tee: 答え、web service・desk-init の報告の 9、最後の shell の子の 1) |
-| 書き手の親が shell である行だけ (系統の 1 段目) | — | — | 3 (最後の shell の子の答えの tar と wget、2 回目の shell の子の tar) | 3 (2 回目の shell の子の tee、最後の shell の子の tee と wget) |
+| (v3) program の名前 (comm) だけ | **1** (comm は `process-tree.tsv` にしか無い。21 候補のうち process-tree に在る 1 件が sh。束全体では web service の子の sh のアラートが 3 件で、最も早いものが答え = 系統の突き合わせ) | **1** (cat。ほかの 20 は desk-keycheck。設定の読み取りの cat を足すと束全体で 2 件 = 系統の突き合わせ) | 11 (tar: 答え、web service の export の 9、2 回目の shell の子の 1) | 11 (tee: 答え、web service・desk-init の報告の 9、最後の shell の子の 1) |
+| (v4) 系統の 1 段目だけ (親が何か。書き手の親が shell である行) | **1** (親が web service の process なのは 1 件 = 系統の突き合わせ) | **1** (親が侵入者の shell なのは 1 件。設定の cat と合わせて束全体で 2 件 = 系統の突き合わせ) | 3 (最後の shell の子の答えの tar と wget、2 回目の shell の子の tar) | 3 (2 回目の shell の子の tee、最後の shell の子の tee と wget) |
 | program の名前 + 親が shell | — | — | 2 (2 つの shell の子の tar) | 2 (2 つの shell の子の tee) |
-| program の名前 + 親の exec_id がその名前の中で 1 回だけ (親が何かを見ない) | — | — | 4 (答え、2 回目の shell の子、web service の worker の子 2) | 4 (答え、最後の shell の子、web service の process の子 2) |
+| (v5) 名前 + 親の出現の数 (program の名前 + 親の exec_id がその名前の中で 1 回だけ。親が何かを見ない) | **1** (sh + 親 web service は束全体で 3 回 = 侵入者の 3 つの shell。21 候補では 1 件 = 系統の突き合わせ) | **1** (cat + 親の shell は束全体で 2 回 = 設定の cat と答え。21 候補では 1 件 = 系統の突き合わせ) | 4 (答え、2 回目の shell の子、web service の worker の子 2) | 4 (答え、最後の shell の子、web service の process の子 2) |
 | 決め手 (program の名前 + 親が shell + どの shell か = Q2 の cat の親か) | — | — | 1 (読み取りをした shell の子の tar) | 1 (読み取りをしなかった shell の子の tee) |
 | Q1 の答え (最初の shell) を知っている | — | — | 21 (最初の shell の子が書いた file は無い) | 21 (同上) |
 | `alert-procs.tsv` と結ぶ (書き手の exec_id にアラートがあるか) | — | — | 21 (21 個の書き手のどれにもアラートが無い) | 21 (同上) |
-| exec_id の値の形 (hex 12 桁、接頭辞、template での出現の順) | — | — | 21 (値は順序も大小も持たない。手がかりの行は鍵の順に並ぶ) | 21 |
+| (v1) clue の列の値の形 (長さ・文字種・共通の接頭辞・数字だけの語・連番・等差・隣の値が全桁 +1 の階段・時刻や日付を埋めた id) | 21 | 21 | 21 | 21 |
+| (v1) 順位 (最小・最大・中央値・中央の隣) | 21 (全部囮。答えは端 2 つ・中央とその隣のどれでもない) | 21 (同じ) | 21 (同じ) | 21 (同じ) |
+| (v1) 間隔 (最も近い値との差が最大の値 = 最も孤立した値 / 最小の値 = 最も詰まった値。上位 24 bit で数えた) | 21 (どちらも囮) | 21 (どちらも囮) | 21 (どちらも囮) | 21 (どちらも囮) |
+| (v1) 最小と最大 (clue の列の端) | 21 (両端とも囮) | 21 (同じ) | 21 (同じ) | 21 (同じ) |
 | `process-tree.tsv` の中の書き手の行の位置 | — | — | 21 (答えの書き手の行は親や兄弟の行の隣に無い。event の版は B20 で行を移す) | 21 |
-| process の名前だけ (Q1 = sh、Q2 = cat。系統を辿って) | 3 (Pod の中の sh は侵入者のものだけ) → 最も早いもの | 2 → conf でない方 | — | — |
 | fid の結合だけ (書き込みの記録 → 写しの記録。Q3・Q4) | — | — | 21 (同じ形の手がかりの行と block の行の組) | 21 |
 | (v2) ほかの記録で一部を除いた後の clue の列 (exec_id が `process-tree.tsv` に在るものだけ) | **1** (囮 20 の exec_id は別の Pod の shell で、`process-tree.tsv` に無い = 系統の突き合わせ) | 21 (21 個とも在る。値は順序も大小も持たない) | 21 | 21 |
 | (v6) 答えの語だけが意味・種類・形で外れる (clue の列は全部 hex 12 桁、答えは同じ窓 / 同じ語彙) | 21 | 21 | 21 | 21 |
 | (v7) clue の値の、束の全体での出現の数 | **1** (答えの exec_id は `alert-procs.tsv` 1 回 + `process-tree.tsv` 2 回 (自分の行と、子の id の親)。囮は `alert-procs.tsv` の 1 回だけ = 系統の突き合わせ) | 21 (21 個とも `alert-procs.tsv` 1 回 + `process-tree.tsv` 1 回) | 21 (21 個とも `file-writes.tsv` 1 回 + `process-tree.tsv` 1 回。どの書き手もほかの process の親でなく、アラートも無い) | 21 (同じ) |
+
+表の件数は、4 つの clue の列 (各 21 語) を練習版の証拠で実際に数えた。(v1) の形は、全部 12 桁の小文字の
+hex で、共通の接頭辞・数字だけの語・時刻や日付の形・連番・等差・桁ごとに +1 した階段が無いこと、答えが
+順位の端 2 つ・中央・中央の隣のどれでもなく、間隔の最も孤立した値・最も詰まった値のどちらでもないことを
+確かめた (2026-12-01、process の id を擬似乱数に置き換えた後。置き換える前は、手で書いた id の並びに階段と
+中央値の答えが在り、(v1) で候補が 10 件未満に絞れた)。(v2)・(v6)・(v7) は構造が同じなので、id の
+置き換えの後は 2 行を抜き取りで数え直した。
 
 10 件未満の行は、4 問とも **`process-tree.tsv` の系統の突き合わせ** (Q1・Q2 はアラート → process → 親と
 container、Q3・Q4 は file → 書いた process → 親の shell) を使っている。これが 4 問の決め手で、突き合わせを
