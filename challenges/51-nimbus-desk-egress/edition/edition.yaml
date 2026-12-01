@@ -67,7 +67,7 @@ slots:
     role: answer
     question: lookup-name
     decoys: 20
-    clues: ["192.0.2.1"]
+    clues: ["192.0.2.206"]
     vocab:
       - [amber-, cobalt-, coral-, ivory-, jade-, lilac-, ochre-, olive-, pearl-, ruby-, sage-,
          sand-, slate-, teal-, umber-, wheat-]
