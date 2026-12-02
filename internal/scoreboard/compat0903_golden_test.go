@@ -917,4 +917,3 @@ func TestCompat0903Golden(t *testing.T) {
 		})
 	}
 }
-
