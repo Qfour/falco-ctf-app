@@ -38,7 +38,7 @@ slots:
     question: first-shell
     decoys: 20
     window: {from: 0, to: 2520}
-    clues: [2d7b94e1c6a0]
+    clues: [27fae82a7cb6]
   # Q2 cred-file: the credential file the shell read. 1 x 1 x 8 x 8 x 40 = 2560 paths >= 2 x 60
   # seats x 21 (B8 (a2)). The block (falco-events.jsonl, the node-b Read sensitive file
   # untrusted rows after the config read) is 21 rows: a time of their own (q2t-*, one window
@@ -52,7 +52,7 @@ slots:
     role: answer
     question: cred-file
     decoys: 20
-    clues: [94e7b3d1a6c2]
+    clues: [bf15c1a681f6]
     vocab:
       - [srv]
       - [nimbus-desk]
@@ -98,7 +98,7 @@ slots:
     role: answer
     question: bundle-file
     decoys: 20
-    clues: ["8d3f1a6c0e52"]
+    clues: ["253f09ba08d6"]
     vocab:
       - [tmp]
       - [.desk-cache, upload-spool, render-work, thumbs, pdf-work, mail-queue, export, import,
@@ -128,7 +128,7 @@ slots:
     role: answer
     question: survey-file
     decoys: 20
-    clues: ["c5e2a07f3b94"]
+    clues: ["ab5123974e4e"]
     vocab:
       - [home]
       - [desk]
