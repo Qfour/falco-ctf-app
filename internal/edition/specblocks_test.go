@@ -602,7 +602,7 @@ func TestRender_RefusesABlockOfAFileTheTemplateDoesNotHave(t *testing.T) {
 }
 
 // B8 (a2) for a group in a block (amendment 28, as revised): S >= 2 x N x (k + 1), k the group's
-// decoys (rdDoc's 9, above K: 4 today, 8 with amendment 29). With q4's window at 200 seconds,
+// decoys (rdDoc's 9, above K = 8, amendment 29). With q4's window at 200 seconds,
 // when's group in a block fits 10 seats (2 x 10 x 10 = 200) and not 11 (220); without the block,
 // 2 x 11 = 22 fits. who (200 words, in no block) keeps its bound of 2 x N.
 func TestCheckSeatSpace_AGroupInABlockNeedsTwiceTheSeatsTimesTheGroup(t *testing.T) {

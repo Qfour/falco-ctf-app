@@ -78,16 +78,17 @@ import (
 const RuleSpecShape = "E1"
 
 // Bounds on the file (ADR-0056 D10 E1). At most 8 questions of at most 10 attempts need at
-// most 20 decoys each (K = max(2 x attempts, 4)), so 168 slots of answers and decoys; the
-// rest are fillers. A path is at most 255 bytes, so 16 positions are enough.
+// most 40 decoys each (K = max(4 x attempts, 8), amendment 29), so 328 slots of answers and
+// decoys; the rest are fillers. A path is at most 255 bytes, so 16 positions are enough.
 const (
 	MaxSpecBytes      = 1 << 20
 	MaxSlots          = 512
 	MaxVocabPositions = 16
 	MaxVocabWords     = 1024
 	// MaxDecoys is the most decoys one answer slot may declare: the largest K, which is
-	// DecoyK(answerformat.MaxAttempts) = 2 x MaxAttempts. A test pins the two equal.
-	MaxDecoys = 2 * answerformat.MaxAttempts
+	// DecoyK(answerformat.MaxAttempts) = 4 x MaxAttempts (amendment 29). A test pins the two
+	// equal.
+	MaxDecoys = 4 * answerformat.MaxAttempts
 	// MaxAnswerSlotName keeps `<name>-d<i>` (i <= MaxDecoys) inside answerformat.IDPattern's
 	// 31 bytes: 31 - len("-d") - 2 digits. A test pins it: the longest name with the
 	// longest suffix is an id, one byte more is not.
@@ -182,10 +183,12 @@ func newSpecViolation(rule, msg string, line int, cid, qid, slot, at string, err
 }
 
 // DecoyK is K (D12): the number of decoys an answer slot must declare for a question of
-// this many attempts, max(2 x attempts, 4). With 2 x attempts, two seats that pool their
-// pages cannot try every candidate within their attempts. It is the one definition of K:
-// the largest declarable number, MaxDecoys, is derived from it.
-func DecoyK(attempts int) int { return max(2*attempts, 4) }
+// this many attempts, max(4 x attempts, 8) (amendment 29; it was max(2 x attempts, 4)). Two
+// seats that pool their pages cannot try every candidate within their attempts, and a guess
+// among a group's K + 1 lines, which B17 and the public template leave, is right with
+// A / (K + 1) at most. It is the one definition of K: the largest declarable number,
+// MaxDecoys, is derived from it.
+func DecoyK(attempts int) int { return max(4*attempts, 8) }
 
 // decoyName is the name of the j-th (1-based) implied decoy of answer slot name.
 func decoyName(name string, j int) string { return fmt.Sprintf("%s-d%d", name, j) }

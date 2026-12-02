@@ -331,8 +331,8 @@ func TestBlock_R1AnAssignmentBySlotIsRed(t *testing.T) {
 
 // V113 (B7 (1)): K counts the decoys' values in the column only. A block whose decoys are K - 1
 // distinct values is red though a path filler of each line gives bkLines more paths; with K
-// distinct it passes. The answer in the column twice, or not at all, is red too. (K is today's,
-// 4; PR 7b moves the cases to the K of amendment 29.)
+// distinct it passes. The answer in the column twice, or not at all, is red too. (q2 has 2
+// attempts: K = max(4 x attempts, 8) = 8, amendment 29.)
 func TestBlock_B7CountsTheColumnOnly(t *testing.T) {
 	spec, tmpl, r := bkRender(t, bkDoc(bkDay, true, true), bkFilled, "seat-a")
 	answers := bkAnswers(r)
@@ -366,11 +366,11 @@ func TestBlock_B7CountsTheColumnOnly(t *testing.T) {
 		}
 		return ds
 	}
-	if err := bkCheck(spec, tmpl, []*edition.Bundle{with(pad("/d/0", "/d/1", "/d/2", "/d/3"), fillers)}, answers); err != nil {
-		t.Errorf("4 distinct decoys (K): %v", err)
+	if err := bkCheck(spec, tmpl, []*edition.Bundle{with(pad("/d/0", "/d/1", "/d/2", "/d/3", "/d/4", "/d/5", "/d/6", "/d/7"), fillers)}, answers); err != nil {
+		t.Errorf("8 distinct decoys (K): %v", err)
 	}
-	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{with(pad("/d/0", "/d/0", "/d/1", "/d/1", "/d/2"), fillers)}, answers),
-		"seat-a", "holds 3 distinct decoy tokens", r)
+	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{with(pad("/d/0", "/d/0", "/d/1", "/d/1", "/d/2", "/d/3", "/d/4", "/d/5", "/d/6"), fillers)}, answers),
+		"seat-a", "holds 7 distinct decoy tokens", r)
 	twice := []string{ans}
 	for i := 1; i < rdDecoys; i++ {
 		twice = append(twice, fmt.Sprintf("/d/%d", i))
