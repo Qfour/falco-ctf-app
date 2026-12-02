@@ -60,7 +60,7 @@ func TestRender_ANameOfTwoListsJoinsAWordOfEach(t *testing.T) {
 	for _, seat := range seats {
 		vals := rdValues(t, rdBundle(t, r, seat))
 		group := []string{"who"}
-		for j := 1; j <= 6; j++ {
+		for j := 1; j <= rdDecoys; j++ {
 			group = append(group, fmt.Sprintf("who-d%d", j))
 		}
 		for _, slot := range group {

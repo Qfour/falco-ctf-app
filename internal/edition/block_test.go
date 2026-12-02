@@ -4,8 +4,8 @@ package edition_test
 // block part: the renderer orders the lines of a block by their times, keeps the column of a
 // block's group apart between seats (r1) and the times of a block apart within a seat (r2), and
 // B7 reads a group in a block as the set of its lines ((1), (2), (o1) to (o3)), never by
-// position. The example is rdDoc with where's group (a path answer and 6 decoys, 1000 paths) in a
-// block of c.txt, a time filler of its own on each line. Every value is a placeholder.
+// position. The example is rdDoc with where's group (a path answer and rdDecoys decoys, 1000
+// paths) in a block of c.txt, a time filler of its own on each line. Every value is a placeholder.
 //
 // V113's other two negative cases are PR 1's: two lines that share a time slot are refused by E2
 // (TestCheckBlocksAndClues_Refusals, "two lines share a time slot"), and S < 2N(K + 1) by B8 (a2)
@@ -29,6 +29,8 @@ const (
 	// bkDay is the window of the time fillers: a day, so that two lines of a seat are drawn one
 	// time rarely (and drawn again when they are, r2).
 	bkDay = "{from: 0, to: 86400}"
+	// bkLines is the number of lines of the block: where's answer and its rdDecoys decoys.
+	bkLines = rdDecoys + 1
 )
 
 // bkLine is a line of the block for the i-th slot of where's group (the answer first).
@@ -53,10 +55,10 @@ func bkFilled(i int, slot string) string {
 	return fmt.Sprintf("{{ctf:tick-%d}} {{ctf:%s}} {{ctf:pf-%d}} {{ctf:key-%d}}", i+1, slot, i+1, i+1)
 }
 
-// bkDoc is rdDoc with where's clues (editiontest.Clues), the time fillers tick-1 .. tick-7 of
-// window, the keys key-1 .. key-7 (bkSharedKeys: E2 holds the keys, at one word of every line of
-// the block, to one declaration), the path fillers pf-1 .. pf-7 when paths is set, and where's
-// group in a block of c.txt's lines 2 to 8 when blocked is set.
+// bkDoc is rdDoc with where's clues (editiontest.Clues), the time fillers tick-1 .. tick-<bkLines>
+// of window, the keys key-1 .. key-<bkLines> (bkSharedKeys: E2 holds the keys, at one word of every
+// line of the block, to one declaration), the path fillers pf-1 .. pf-<bkLines> when paths is set,
+// and where's group in a block of c.txt's lines 2 to bkLines + 1 when blocked is set.
 func bkDoc(window string, blocked, paths bool) specDoc {
 	return bkDocKeys(window, blocked, paths, bkSharedKeys)
 }
@@ -73,17 +75,17 @@ func bkOwnKeys(j int) string {
 }
 
 // bkSharedKeys is the vocabulary of every key: editiontest.KeyVocab's 26 words (E2 (e5): at least
-// the block's 7 keys), so that keys drawn as they come meet in a seat, and the renderer has to
-// draw them apart.
+// the block's bkLines keys), so that keys drawn as they come meet in a seat, and the renderer has
+// to draw them apart.
 func bkSharedKeys(int) string { return editiontest.KeyVocab }
 
 // bkDocKeys is bkDoc with the vocabulary of key-j vocab(j).
 func bkDocKeys(window string, blocked, paths bool, vocab func(j int) string) specDoc {
 	d := rdDoc().with(slotWhere, func(s *specSlot) { s.clues = editiontest.Clues("where") })
 	if blocked {
-		d = d.withBlocks("[{file: " + bkFile + ", from: 2, to: 8}]")
+		d = d.withBlocks(fmt.Sprintf("[{file: %s, from: 2, to: %d}]", bkFile, bkLines+1))
 	}
-	for j := 1; j <= 7; j++ {
+	for j := 1; j <= bkLines; j++ {
 		d = sbWithFillers(d, sbTick(fmt.Sprintf("tick-%d", j), window))
 		d = sbWithFillers(d, specSlot{name: fmt.Sprintf("key-%d", j), role: "filler", format: "name", vocab: vocab(j)})
 		if paths {
@@ -153,8 +155,8 @@ func bkCheck(spec *edition.Spec, tmpl []edition.BundleFile, bundles []*edition.B
 	return edition.CheckDecoySpread(demoCID, spec, rdQuestions(), tmpl, bundles, answers)
 }
 
-// bkBlock is the 7 lines of the block of a bundle (c.txt after `begin`), each as its 4 words (the
-// time, the column, the third word, the key).
+// bkBlock is the bkLines lines of the block of a bundle (c.txt after `begin`), each as its 4 words
+// (the time, the column, the third word, the key).
 func bkBlock(t *testing.T, b *edition.Bundle) [][]string {
 	t.Helper()
 	for _, f := range b.Files {
@@ -162,8 +164,8 @@ func bkBlock(t *testing.T, b *edition.Bundle) [][]string {
 			continue
 		}
 		lines := strings.Split(strings.TrimSuffix(string(f.Data), "\n"), "\n")
-		if len(lines) != 8 || lines[0] != "begin" {
-			t.Fatalf("seat %s: %s has %d lines, want begin and 7", b.Seat, bkFile, len(lines))
+		if len(lines) != bkLines+1 || lines[0] != "begin" {
+			t.Fatalf("seat %s: %s has %d lines, want begin and %d", b.Seat, bkFile, len(lines), bkLines)
 		}
 		var out [][]string
 		for _, ln := range lines[1:] {
@@ -253,8 +255,8 @@ func TestBlock_TheRenderOrdersTheLinesAndTheAnswersRankVaries(t *testing.T) {
 	}
 }
 
-// V4 (block part): the columns of the block in 8 seats, 7 values each, meet in no subset of 2 seats
-// or more.
+// V4 (block part): the columns of the block in 8 seats, bkLines values each, meet in no subset of
+// 2 seats or more.
 func TestBlock_V4TheColumnsOfEightSeatsMeetInNoSubset(t *testing.T) {
 	_, _, r := bkRender(t, bkDoc(bkDay, true, false), bkPlain, rdSeatNames(8)...)
 	var cols []map[string]bool
@@ -263,8 +265,8 @@ func TestBlock_V4TheColumnsOfEightSeatsMeetInNoSubset(t *testing.T) {
 		for _, fs := range bkBlock(t, b) {
 			col[fs[1]] = true
 		}
-		if len(col) != 7 {
-			t.Errorf("seat %s: the column has %d values, want 7", b.Seat, len(col))
+		if len(col) != bkLines {
+			t.Errorf("seat %s: the column has %d values, want %d", b.Seat, len(col), bkLines)
 		}
 		cols = append(cols, col)
 	}
@@ -300,10 +302,10 @@ func TestBlock_V4TheColumnsOfEightSeatsMeetInNoSubset(t *testing.T) {
 
 // V113 (r1): a renderer that keeps each slot apart between seats, and not the group, is red. Its
 // output is made here: the same seats rendered without the block (U2 by slot), each block then put
-// in the order of its times. 70 seats take 490 values of 1000 paths, so two seats' columns meet;
-// B7 names it, while the render with the block (r1) passes.
+// in the order of its times. 50 seats take 500 values of 1000 paths, so two seats' columns meet;
+// B7 names it, while the render with the block (r1) passes (B8 (a2): 2 x 50 x bkLines = 1000).
 func TestBlock_R1AnAssignmentBySlotIsRed(t *testing.T) {
-	seats := rdSeatNames(70)
+	seats := rdSeatNames(50)
 	spec, tmpl, r := bkRender(t, bkDoc(bkDay, true, false), bkPlain, seats...)
 	if err := bkCheck(spec, tmpl, r.Bundles, bkAnswers(r)); err != nil {
 		t.Fatalf("the render with the block: %v", err)
@@ -328,8 +330,9 @@ func TestBlock_R1AnAssignmentBySlotIsRed(t *testing.T) {
 }
 
 // V113 (B7 (1)): K counts the decoys' values in the column only. A block whose decoys are K - 1
-// distinct values is red though a path filler of each line gives 7 more paths; with K distinct it
-// passes. The answer in the column twice, or not at all, is red too.
+// distinct values is red though a path filler of each line gives bkLines more paths; with K
+// distinct it passes. The answer in the column twice, or not at all, is red too. (K is today's,
+// 4; PR 7b moves the cases to the K of amendment 29.)
 func TestBlock_B7CountsTheColumnOnly(t *testing.T) {
 	spec, tmpl, r := bkRender(t, bkDoc(bkDay, true, true), bkFilled, "seat-a")
 	answers := bkAnswers(r)
@@ -352,13 +355,27 @@ func TestBlock_B7CountsTheColumnOnly(t *testing.T) {
 		}
 		return bkWithBlock(own, block)
 	}
-	fillers := []string{"/f/0", "/f/1", "/f/2", "/f/3", "/f/4", "/f/5", "/f/6"}
-	if err := bkCheck(spec, tmpl, []*edition.Bundle{with([]string{"/d/0", "/d/1", "/d/2", "/d/3", "/d/3", "/d/3"}, fillers)}, answers); err != nil {
+	fillers := make([]string, bkLines)
+	for i := range fillers {
+		fillers[i] = fmt.Sprintf("/f/%d", i)
+	}
+	// pad is the decoys of the column: ds, then its last one again up to rdDecoys.
+	pad := func(ds ...string) []string {
+		for len(ds) < rdDecoys {
+			ds = append(ds, ds[len(ds)-1])
+		}
+		return ds
+	}
+	if err := bkCheck(spec, tmpl, []*edition.Bundle{with(pad("/d/0", "/d/1", "/d/2", "/d/3"), fillers)}, answers); err != nil {
 		t.Errorf("4 distinct decoys (K): %v", err)
 	}
-	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{with([]string{"/d/0", "/d/0", "/d/1", "/d/1", "/d/2", "/d/2"}, fillers)}, answers),
+	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{with(pad("/d/0", "/d/0", "/d/1", "/d/1", "/d/2"), fillers)}, answers),
 		"seat-a", "holds 3 distinct decoy tokens", r)
-	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{with([]string{ans, "/d/1", "/d/2", "/d/3", "/d/4", "/d/5"}, fillers)}, answers),
+	twice := []string{ans}
+	for i := 1; i < rdDecoys; i++ {
+		twice = append(twice, fmt.Sprintf("/d/%d", i))
+	}
+	bkWantOne(t, bkCheck(spec, tmpl, []*edition.Bundle{with(twice, fillers)}, answers),
 		"seat-a", "answer 2 times", r)
 	gone := bkCopy(base)
 	gone[at][1] = "/d/9"
@@ -584,8 +601,8 @@ func TestBlock_R3TheClueLinesAreInTheOrderOfTheirKeys(t *testing.T) {
 	ranks := map[int]int{}
 	for _, b := range r.Bundles {
 		k := bkFileLines(t, b, "k.txt")
-		if len(k) != 7 {
-			t.Fatalf("seat %s: k.txt has %d lines, want 7", b.Seat, len(k))
+		if len(k) != bkLines {
+			t.Fatalf("seat %s: k.txt has %d lines, want %d", b.Seat, len(k), bkLines)
 		}
 		for i := 1; i < len(k); i++ {
 			if strings.Fields(k[i-1])[1] >= strings.Fields(k[i])[1] {
@@ -633,7 +650,7 @@ func TestBlock_R3TheClueLinesAreInTheOrderOfTheirKeys(t *testing.T) {
 }
 
 // (r3) with the clue lines in the block's own file and in another, each between lines that are no
-// clue line: c.txt holds 3 of them after the block, k.txt the other 4, a line `gap <n>` before
+// clue line: c.txt holds 3 of them after the block, k.txt the others, a line `gap <n>` before
 // each. The places are read in the byte order of the files (c.txt, then k.txt), then of the lines:
 // the keys are strictly ascending in that order, the other lines stay where they are, and B7 passes
 // the render.
@@ -651,8 +668,8 @@ func TestBlock_R3OrdersTheClueLinesBetweenTheirPlacesInSeveralFiles(t *testing.T
 			k = lines
 		}
 	}
-	if len(c) != 8 || len(k) != 7 {
-		t.Fatalf("the template has %d lines in %s and %d in k.txt, want 8 and 7", len(c), bkFile, len(k))
+	if len(c) != bkLines+1 || len(k) != bkLines {
+		t.Fatalf("the template has %d lines in %s and %d in k.txt, want %d and %d", len(c), bkFile, len(k), bkLines+1, bkLines)
 	}
 	gap := 0
 	withGaps := func(dst []string, lines []string) []string {
@@ -678,7 +695,7 @@ func TestBlock_R3OrdersTheClueLinesBetweenTheirPlacesInSeveralFiles(t *testing.T
 			lines := bkFileLines(t, b, name)
 			from := 0
 			if name == bkFile {
-				from = 8
+				from = bkLines + 1
 			}
 			for i := from; i < len(lines); i++ {
 				fs := strings.Fields(lines[i])
@@ -698,8 +715,8 @@ func TestBlock_R3OrdersTheClueLinesBetweenTheirPlacesInSeveralFiles(t *testing.T
 				keys = append(keys, fs[1])
 			}
 		}
-		if len(keys) != 7 || n != 7 {
-			t.Fatalf("seat %s: %d clue lines and %d gap lines, want 7 and 7", b.Seat, len(keys), n)
+		if len(keys) != bkLines || n != bkLines {
+			t.Fatalf("seat %s: %d clue lines and %d gap lines, want %d and %d", b.Seat, len(keys), n, bkLines, bkLines)
 		}
 		for i := 1; i < len(keys); i++ {
 			if keys[i-1] >= keys[i] {
@@ -771,7 +788,7 @@ func TestBlock_O4O5ClueLinesNotOrderedDroppedOrTwiceAreRed(t *testing.T) {
 // for every key the edition holds to E2.
 func TestBlock_TheKeysOfABlockAreOfOneDeclaration(t *testing.T) {
 	words := strings.Split(strings.Trim(editiontest.KeyVocab, "[]"), ", ")
-	if len(words) < 7 {
+	if len(words) < bkLines {
 		t.Fatalf("KeyVocab has %d words", len(words))
 	}
 	other := make([]string, len(words))
@@ -833,8 +850,8 @@ func TestBlock_AClueLineWithTheMarkOfAGroupIsRefused(t *testing.T) {
 		tmpl[i] = sbFile("k.txt", lines)
 	}
 	vs := sbViolations(spec.CheckBlocksAndClues(demoCID, tmpl))
-	if len(vs) != 7 {
-		t.Errorf("%d violations, want 7 (one a clue line): %v", len(vs), vs)
+	if len(vs) != bkLines {
+		t.Errorf("%d violations, want %d (one a clue line): %v", len(vs), bkLines, vs)
 	}
 	for _, v := range vs {
 		if v.Rule != edition.RuleSpecQuestion || !strings.Contains(v.Msg, "(e7)") || v.File != "k.txt" {
@@ -848,11 +865,11 @@ func TestBlock_AClueLineWithTheMarkOfAGroupIsRefused(t *testing.T) {
 	specWantRules(t, err, edition.RuleSpecQuestion)
 }
 
-// The renderer draws the keys of a block apart in a seat (amendment 32, PR 4c): with the 7 keys
-// of one vocabulary of 26 words, each of 30 seats rendered with the block has 7 keys that differ,
-// and B7 passes them. Rendered without the block, the same keys are drawn as they come, and a seat
-// has two lines with one key (the case tests something: 30 seats without a meeting would be a
-// chance below 1 in 10^11).
+// The renderer draws the keys of a block apart in a seat (amendment 32, PR 4c): with the bkLines
+// keys of one vocabulary of 26 words, each of 30 seats rendered with the block has bkLines keys
+// that differ, and B7 passes them. Rendered without the block, the same keys are drawn as they
+// come, and a seat has two lines with one key (the case tests something: 30 seats without a meeting
+// would be a chance below 1 in 10^11).
 func TestBlock_TheRenderDrawsTheKeysOfABlockApart(t *testing.T) {
 	seats := rdSeatNames(30)
 	spec, tmpl, r := bkRender(t, bkDocKeys(bkDay, true, false, bkSharedKeys), bkPlain, seats...)
@@ -861,8 +878,8 @@ func TestBlock_TheRenderDrawsTheKeysOfABlockApart(t *testing.T) {
 		for _, fs := range bkBlock(t, b) {
 			keys[fs[3]] = true
 		}
-		if len(keys) != 7 {
-			t.Errorf("seat %s: the 7 lines of the block have %d keys, want 7", b.Seat, len(keys))
+		if len(keys) != bkLines {
+			t.Errorf("seat %s: the %d lines of the block have %d keys, want %d", b.Seat, bkLines, len(keys), bkLines)
 		}
 	}
 	if err := bkCheck(spec, tmpl, r.Bundles, bkAnswers(r)); err != nil {
@@ -875,16 +892,16 @@ func TestBlock_TheRenderDrawsTheKeysOfABlockApart(t *testing.T) {
 		for _, fs := range bkBlock(t, b) {
 			keys[fs[3]] = true
 		}
-		met = met || len(keys) < 7
+		met = met || len(keys) < bkLines
 	}
 	if !met {
 		t.Error("without the block no seat has two lines with one key: the case does not show that the renderer draws the keys apart")
 	}
 }
 
-// E2 (e5) (amendment 32): keys of a vocabulary of 6 words for a block of 7 lines cannot be drawn
-// apart in a seat, so the edition is refused by E2, and the renderer refuses it with E2 before it
-// draws.
+// E2 (e5) (amendment 32): keys of a vocabulary of 6 words for a block of bkLines lines cannot be
+// drawn apart in a seat, so the edition is refused by E2, and the renderer refuses it with E2
+// before it draws.
 func TestBlock_KeysOfASpaceBelowTheBlockAreRefused(t *testing.T) {
 	small := func(int) string { return "[[ka, kb, kc, kd, ke, kf]]" }
 	spec := rdSpec(t, bkDocKeys(bkDay, true, false, small))
@@ -899,11 +916,11 @@ func TestBlock_KeysOfASpaceBelowTheBlockAreRefused(t *testing.T) {
 	})
 	specWantRules(t, err, edition.RuleSpecQuestion)
 	if wide := rdSpec(t, bkDocKeys(bkDay, true, false, bkSharedKeys)); wide.CheckBlocksAndClues(demoCID, bkTemplate(wide, bkPlain)) != nil {
-		t.Error("keys of 26 words for a block of 7 lines are refused")
+		t.Errorf("keys of 26 words for a block of %d lines are refused", bkLines)
 	}
 }
 
-// V113 (r2): times that cannot all differ (7 lines, a window of 3 seconds) fail the render (E3,
+// V113 (r2): times that cannot all differ (bkLines lines, a window of 3 seconds) fail the render (E3,
 // fail-closed); a window of 12 seconds makes the times meet often and is drawn again, and every
 // block is in the strictly ascending order of its times.
 func TestBlock_R2TimesOfABlockAreDrawnApart(t *testing.T) {
@@ -975,7 +992,7 @@ func TestBlock_B7RefusesWhatItCannotRead(t *testing.T) {
 	if !strings.Contains(err.Error(), "have no value") {
 		t.Errorf("no answers: %v", err)
 	}
-	moved := rdSpec(t, bkDoc(bkDay, false, false).withBlocks("[{file: d.txt, from: 2, to: 8}]"))
+	moved := rdSpec(t, bkDoc(bkDay, false, false).withBlocks(fmt.Sprintf("[{file: d.txt, from: 2, to: %d}]", bkLines+1)))
 	err = bkCheck(moved, tmpl, r.Bundles, bkAnswers(r))
 	specWantRules(t, err, edition.RuleDecoySpread)
 	if !strings.Contains(err.Error(), "do not hold to E2") {

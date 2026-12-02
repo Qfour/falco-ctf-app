@@ -171,8 +171,9 @@ func TestCheckDecoySpread_ADecoyThatIsTheAnswerIsNotACandidate(t *testing.T) {
 	if strings.Contains(err.Error(), rdHex(1)) || strings.Contains(err.Error(), rdHex(10)) {
 		t.Errorf("the message holds a value: %v", err)
 	}
-	// The answer's value does not make a decoy count even when K others are there: 5 decoys of a
-	// render, one of them the answer, are 4 = K candidates, and the one position is the violation.
+	// The answer's value does not make a decoy count even when K others are there: rdDecoys (9)
+	// decoys of a render, one of them the answer, are 8 candidates, K or more (K of amendment 29 is
+	// 8), and the one position is the violation.
 	r := rdRender(t, rdInput(t, "seat-000"))
 	rspec := rdSpec(t, rdDoc())
 	own := rdBundle(t, r, "seat-000")
@@ -508,13 +509,22 @@ func TestCheckDecoySpread_OneSeatOnARenderKAndKMinusOne(t *testing.T) {
 	if err := rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, r.Bundles); err != nil {
 		t.Fatalf("the render of one seat: %v", err)
 	}
-	// 6 decoys of which 4 are different: K.
-	four := rdWithValues(own, map[string]string{"who-d5": v["who-d4"], "who-d6": v["who-d4"]})
+	// sameAs is the decoys who-d<from> .. who-d<rdDecoys> given the value of the decoy of. The
+	// cases keep today's K (4); PR 7b moves them to the K of amendment 29.
+	sameAs := func(from int, of string) map[string]string {
+		m := map[string]string{}
+		for j := from; j <= rdDecoys; j++ {
+			m[fmt.Sprintf("who-d%d", j)] = v[of]
+		}
+		return m
+	}
+	// rdDecoys decoys of which 4 are different: K.
+	four := rdWithValues(own, sameAs(5, "who-d4"))
 	if err := rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, []*edition.Bundle{four}); err != nil {
 		t.Errorf("4 different decoys (K): %v", err)
 	}
-	// 6 decoys of which 3 are different: K - 1.
-	three := rdWithValues(own, map[string]string{"who-d4": v["who-d3"], "who-d5": v["who-d3"], "who-d6": v["who-d3"]})
+	// rdDecoys decoys of which 3 are different: K - 1.
+	three := rdWithValues(own, sameAs(4, "who-d3"))
 	err := rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, []*edition.Bundle{three})
 	specWantRules(t, err, "B7")
 	vs := rdViolations(err)
@@ -524,7 +534,9 @@ func TestCheckDecoySpread_OneSeatOnARenderKAndKMinusOne(t *testing.T) {
 	rdNoLeak(t, "K - 1 on a render", err, rdSecretValues(r))
 	// 3 different decoys and the answer's value as a 4th: still K - 1 candidates, and the
 	// position that holds the answer is named.
-	answerAsDecoy := rdWithValues(own, map[string]string{"who-d4": v["who"], "who-d5": v["who-d3"], "who-d6": v["who-d3"]})
+	asDecoy := sameAs(5, "who-d3")
+	asDecoy["who-d4"] = v["who"]
+	answerAsDecoy := rdWithValues(own, asDecoy)
 	err = rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, []*edition.Bundle{answerAsDecoy})
 	specWantRules(t, err, "B7")
 	if got := len(rdViolations(err)); got != 2 {

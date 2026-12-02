@@ -409,9 +409,9 @@ func TestRenderEvent_EveryRefusalWritesNothing(t *testing.T) {
 		{"E3: a mark of a slot that edition.yaml does not declare", func(f *rfFix) {
 			f.tree.Put(editiontest.EditionRootRel+"/"+editiontest.CID+"/"+edition.TemplateDirName+"/"+editiontest.TemplateName, editiontest.GoodTemplate()+"extra = {{ctf:undeclared}}\n")
 		}, false, "E3"},
-		{"the self check, B8 (b): 4 decoys give 5 candidates, D3 (b) needs 10", func(f *rfFix) {
-			f.tree.Put(editiontest.EditionRootRel+"/"+editiontest.CID+"/"+edition.SpecFileName, editiontest.SpecText(editiontest.GoodNameWords, 4))
-			f.tree.Put(editiontest.EditionRootRel+"/"+editiontest.CID+"/"+edition.TemplateDirName+"/"+editiontest.TemplateName, editiontest.TemplateText(4))
+		{"the self check, B8 (b): 8 decoys give 9 candidates, D3 (b) needs 10", func(f *rfFix) {
+			f.tree.Put(editiontest.EditionRootRel+"/"+editiontest.CID+"/"+edition.SpecFileName, editiontest.SpecText(editiontest.GoodNameWords, 8))
+			f.tree.Put(editiontest.EditionRootRel+"/"+editiontest.CID+"/"+edition.TemplateDirName+"/"+editiontest.TemplateName, editiontest.TemplateText(8))
 		}, false, "B8"},
 		// The self check of the answers table (checkAnswersData: Parse and Check in the event
 		// mode, with the practice answers): the fixed answer of q5 is the one the practice edition
