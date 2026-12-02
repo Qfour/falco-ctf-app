@@ -34,15 +34,16 @@ slots:
   # then fetched through the egress proxy (egress-proxy.log logs the upstream address, 9 of
   # them 3 times and 1 twice), 10 were never fetched. So "in another record" leaves 11 (the
   # answer is in the gateway log only), "not in the proxy log" leaves 11, and only the address
-  # that the gateway refused decides. All 21 addresses are in 203.0.113.0/24, the answer
-  # neither the lowest, the highest nor the middle one.
+  # that the gateway refused decides. All 21 addresses are in 203.0.113.0/24 and were drawn
+  # uniformly by a script (all 21 at once, the answer among them); the rank of the answer is
+  # not looked at, and an edition does not choose its values by rank either.
   # 16 x 12 x 14 = 2688 names >= 2 x 60 seats x 21 (B8 (a2)); the words are concatenated as
   # written (amendment 35). The words carry no meaning that could single out a sending host.
   - name: dest
     role: answer
     question: dest-host
     decoys: 20
-    clues: ["203.0.113.77"]
+    clues: ["203.0.113.243"]
     vocab:
       - [alder-, birch-, cedar-, elm-, fir-, hazel-, holly-, larch-, linden-, maple-, oak-,
          pine-, rowan-, spruce-, willow-, yew-]
@@ -54,10 +55,12 @@ slots:
   # 21 lookups of the nimbus-desk pod between the shell (17:14:07) and the probe: 17:14:08..
   # 17:15:31 (pt-*). The clue is the address of the probe's destination (the alert's fd.name,
   # and its flow in pod-flows.log). The 20 decoys are internal endpoints the web service
-  # resolved in the same span: 11 in 192.0.2.0/24 (their last byte starts with 1, so a prefix
-  # match of the clue leaves 12) and 9 internal systems in 10.0.0.0/8, each in its own /16 and
-  # each the .1 of its subnet (so "ends with .1" leaves 10, "the shortest" leaves 10, and the
-  # answer is neither the lowest nor the highest of the 21). Every one of the 21 addresses has
+  # resolved in the same span: 11 in 192.0.2.0/24 and 9 internal systems in 10.0.0.0/8, each
+  # in its own /16 and each the .1 of its subnet. The 12 addresses of the answer's /24 (the
+  # answer among them) were drawn by a script; the values of this practice edition were chosen
+  # after their ranks were seen, so an edition does not copy them (it draws its values and does
+  # not look at the rank). The answer is not placed on a meaningful feature (the first or
+  # last address of a range, a round number). Every one of the 21 addresses has
   # flows in pod-flows.log (9 decoys 1 flow, 9 decoys 2, 2 decoys 3; the answer 1), so "in
   # another record" leaves 21; every 1-flow decoy is on port 443 like the answer, so "1 flow
   # on 443" leaves 10; the alert decides. 16 x 12 x 14 = 2688 names. The vocabulary
