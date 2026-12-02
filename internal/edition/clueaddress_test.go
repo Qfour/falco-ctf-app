@@ -18,14 +18,15 @@ import (
 )
 
 // caOneClue is the edition with the clue lines' first clue column col (the answer's first) as its
-// one clue: the second column holds one word on every line, so it is no clue column ((e4)).
+// one clue: the second column holds one word on every line, so it is no clue column ((e4)). The
+// group has as many lines as col (ckColumn's).
 func caOneClue(t *testing.T, col []string) (*edition.Spec, []edition.BundleFile) {
 	t.Helper()
 	words := make([]string, len(col))
 	for i, w := range col {
 		words[i] = "container " + w + " proc daemon"
 	}
-	r := rsCheck(t, rsSpec(rsOpts{clues: fmt.Sprintf("[%q]", col[0])}), rsBlock(), rsClues(words, nil))
+	r := rsCheck(t, rsSpec(rsOpts{clues: fmt.Sprintf("[%q]", col[0]), lines: len(col)}), rsBlockOf(len(col)), rsClues(words, nil))
 	return r.spec, r.tmpl
 }
 

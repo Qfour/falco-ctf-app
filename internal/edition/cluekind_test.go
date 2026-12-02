@@ -16,23 +16,25 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/edition"
 )
 
-// ckColumn is rsClueWords with the words of the first clue column replaced by col (5 words, the
-// answer's first), and the edition.yaml that declares col[0] and sh as when's clues.
+// ckColumn is the first len(col) lines of rsClueWords with the words of the first clue column
+// replaced by col (5 words, the answer's first), and the edition.yaml of a group of as many lines
+// that declares col[0] and sh as when's clues. E2 without the questions (CheckBlocksAndClues) and
+// the groups (CheckClueGroups) do not read K, so the group keeps the 5 lines of the columns.
 func ckColumn(col []string) (string, string) {
-	words := make([]string, len(rsClueWords))
-	for i, w := range rsClueWords {
-		f := strings.Fields(w)
-		f[1] = col[i]
+	words := make([]string, len(col))
+	for i, c := range col {
+		f := strings.Fields(rsClueWords[i])
+		f[1] = c
 		words[i] = strings.Join(f, " ")
 	}
-	return rsSpec(rsOpts{clues: fmt.Sprintf("[%q, sh]", col[0])}), rsClues(words, nil)
+	return rsSpec(rsOpts{clues: fmt.Sprintf("[%q, sh]", col[0]), lines: len(col)}), rsClues(words, nil)
 }
 
 // ckE2 is E2 on the edition with the first clue column col.
 func ckE2(t *testing.T, col []string) error {
 	t.Helper()
 	spec, clues := ckColumn(col)
-	r := rsCheck(t, spec, rsBlock(), clues)
+	r := rsCheck(t, spec, rsBlockOf(len(col)), clues)
 	return r.spec.CheckBlocksAndClues(rsCID, r.tmpl)
 }
 
@@ -113,7 +115,7 @@ func TestCheckBlocksAndClues_E8Accepts(t *testing.T) {
 func ckGroups(t *testing.T, col []string, attempts int) error {
 	t.Helper()
 	spec, clues := ckColumn(col)
-	r := rsCheckOf(t, rsQuestionsOf(attempts), spec, rsBlock(), clues)
+	r := rsCheckOf(t, rsQuestionsOf(attempts), spec, rsBlockOf(len(col)), clues)
 	if err := r.spec.CheckBlocksAndClues(rsCID, r.tmpl); err != nil {
 		t.Fatalf("E2 = %v; want (e8) without the questions to pass the column", err)
 	}
