@@ -61,6 +61,10 @@ var pcSameSecond = []string{
 	"container gamma proc same",
 	"container delta proc same",
 	"container omega proc same",
+	"container iota proc same",
+	"container kappa proc same",
+	"container lambda proc same",
+	"container sigma proc same",
 }
 
 // V112's two green cases: a practice combination with one word swapped (the event, which B19
@@ -160,6 +164,10 @@ func TestPracticeClues_Q21APracticeClueThatEveryEventRowHolds(t *testing.T) {
 		"container alpha proc init user nobody",
 		"container beta proc init user www",
 		"container gamma proc cron user daemon",
+		"container gamma proc ntpd user guest",
+		"container kappa proc sshd user mail",
+		"container kappa proc tty user news",
+		"container sigma proc lpd user games",
 	}
 	err := check("[alpha, sh, root]", practiceRooted)
 	vs := sbViolations(err)
@@ -175,6 +183,10 @@ func TestPracticeClues_Q21APracticeClueThatEveryEventRowHolds(t *testing.T) {
 		"container gamma proc sh user nobody",
 		"container delta proc sh user www",
 		"container omega proc sh user root",
+		"container iota proc sh user guest",
+		"container kappa proc sh user mail",
+		"container lambda proc sh user news",
+		"container sigma proc sh user games",
 	}
 	if err := check("[alpha, root]", alphaRoot); err != nil {
 		t.Errorf("2 rows hold the practice's clues on the event's answer row (the threshold): %v; want it accepted", err)
@@ -182,7 +194,7 @@ func TestPracticeClues_Q21APracticeClueThatEveryEventRowHolds(t *testing.T) {
 }
 
 // Q2-1 with no practice clue word on the event's answer row (Q* empty): every row of the block
-// holds Q*, 5 of a threshold of 2, and B18 says nothing (no grep with the practice's clues
+// holds Q*, 9 of a threshold of 2, and B18 says nothing (no grep with the practice's clues
 // narrows the event's group).
 func TestPracticeClues_Q21NoPracticeClueOnTheEventsAnswerRow(t *testing.T) {
 	spec, tmpl := pcPractice{answer: "pwhen", o: rsOpts{clues: "[zeta, eta]"}, words: []string{
@@ -191,6 +203,10 @@ func TestPracticeClues_Q21NoPracticeClueOnTheEventsAnswerRow(t *testing.T) {
 		"container alpha proc init",
 		"container beta proc init",
 		"container gamma proc cron",
+		"container gamma proc ntpd",
+		"container kappa proc sshd",
+		"container kappa proc tty",
+		"container sigma proc lpd",
 	}}.files()
 	if err := pcCheck(t, spec, tmpl); err != nil {
 		t.Errorf("CheckPracticeClues = %v; want it accepted", err)
@@ -231,7 +247,8 @@ func TestPracticeClues_RefusesWhatItCannotRead(t *testing.T) {
 		{"no edition.yaml", nil, goodTmpl, "no edition.yaml that can be read"},
 		{"an edition.yaml that does not parse", []byte("x: y\n"), goodTmpl, "does not parse"},
 		{"no template", goodSpec, nil, "has no template"},
-		{"a practice edition that does not hold to E2 (decoys below K)", []byte(strings.Replace(string(goodSpec), "    decoys: 4\n", "    decoys: 3\n", 1)), goodTmpl, "does not hold to E2"},
+		// Today's K - 1 (3); PR 7b moves it to the K of amendment 29.
+		{"a practice edition that does not hold to E2 (decoys below K)", []byte(strings.Replace(string(goodSpec), "    decoys: 8\n", "    decoys: 3\n", 1)), goodTmpl, "does not hold to E2"},
 		{"a practice edition whose group in a block declares no clue (E2 (e1))", noClueSpec, goodTmpl, "does not hold to E2"},
 		{"a practice template with a mark opener that is not a mark", goodSpec, append(slices.Clone(goodTmpl), edition.BundleFile{Name: "c.log", Data: []byte("broken {{ctf: mark\n")}), "that is not a mark"},
 		// The practice's answer slot is of q2, not of the event's q1: the practice edition has no

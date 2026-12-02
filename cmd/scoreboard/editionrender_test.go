@@ -262,9 +262,9 @@ func TestEditionRender_RefusalsWriteNothing(t *testing.T) {
 			f.tree.Put(tmplRel, ecTemplate()+"extra = {{ctf:undeclared}}\n")
 			return f.out()
 		}, exitRefused, "E3:"},
-		{"the self check, B8 (b): 4 decoys give 5 candidates", func(f *erFix) string {
-			f.tree.Put(editiontest.EditionRootRel+"/"+ecCID+"/"+edition.SpecFileName, editiontest.SpecText(editiontest.GoodNameWords, 4))
-			f.tree.Put(tmplRel, editiontest.TemplateText(4))
+		{"the self check, B8 (b): 8 decoys give 9 candidates", func(f *erFix) string {
+			f.tree.Put(editiontest.EditionRootRel+"/"+ecCID+"/"+edition.SpecFileName, editiontest.SpecText(editiontest.GoodNameWords, 8))
+			f.tree.Put(tmplRel, editiontest.TemplateText(8))
 			return f.out()
 		}, exitRefused, "B8:"},
 		{"the self check, T6: the fixed answer is the practice edition's", func(f *erFix) string {
