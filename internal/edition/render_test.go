@@ -44,13 +44,18 @@ func rdQuestions() []catalog.Question {
 	return qs
 }
 
-// rdDoc is the example of amendment 8, with 6 decoys for each answer (K is 4), the name
+// rdDecoys is the decoys of each answer slot of rdDoc: one more than K of amendment 29
+// (max(4 x attempts, 8) = 8 for its 2 attempts; today's K, max(2 x attempts, 4), is 4), so that a
+// decoy made the answer's value still leaves K others (spread_test.go, block_test.go).
+const rdDecoys = 9
+
+// rdDoc is the example of amendment 8, with rdDecoys decoys for each answer, the name
 // vocabulary made of the sentinel, a fixed answer and a window of a day.
 func rdDoc() specDoc {
 	d := specGoodDoc().withFixed(specFixedQ5)
 	d = d.with(slotWho, func(s *specSlot) { s.vocab = specVocab(specWords(sentinel, 200)) })
 	for _, i := range []int{slotWho, slotWhere, slotTag, slotWhen} {
-		d = d.with(i, func(s *specSlot) { s.decoys = "6" })
+		d = d.with(i, func(s *specSlot) { s.decoys = fmt.Sprint(rdDecoys) })
 	}
 	return d.with(slotWhen, func(s *specSlot) { s.window = "{from: 0, to: 86400}" })
 }
@@ -226,9 +231,10 @@ func TestRender_RendersTheExample(t *testing.T) {
 				t.Errorf("%s/%s: a bad name or a mark left", seat, f.Name)
 			}
 		}
-		// 5 slots and 4 x 6 implied decoys: one line each.
-		if got := len(rdValues(t, b)); got != 5+24 {
-			t.Errorf("%s: %d values, want 29", seat, got)
+		// 5 slots and 4 x rdDecoys implied decoys: one line each.
+		want := 5 + 4*rdDecoys
+		if got := len(rdValues(t, b)); got != want {
+			t.Errorf("%s: %d values, want %d", seat, got, want)
 		}
 	}
 	// 4 answers and the fixed one, for every seat.
@@ -270,19 +276,19 @@ func TestRender_ValuesAreOfTheirFormatAndTheGroupsDiffer(t *testing.T) {
 		}
 		for _, slot := range []string{"who", "where", "tag", "when"} {
 			group := map[string]struct{}{vals[slot]: {}}
-			for j := 1; j <= 6; j++ {
+			for j := 1; j <= rdDecoys; j++ {
 				v := vals[fmt.Sprintf("%s-d%d", slot, j)]
 				if v == "" {
 					t.Fatalf("%s: no value for %s-d%d", seat, slot, j)
 				}
 				group[v] = struct{}{}
 			}
-			if len(group) != 7 {
-				t.Errorf("%s: the answer of slot %s and its 6 decoys are %d different values, want 7", seat, slot, len(group))
+			if len(group) != rdDecoys+1 {
+				t.Errorf("%s: the answer of slot %s and its %d decoys are %d different values, want %d", seat, slot, rdDecoys, len(group), rdDecoys+1)
 			}
 		}
 		// The vocabularies and the window.
-		for _, slot := range []string{"who", "who-d1", "who-d6", "other"} {
+		for _, slot := range []string{"who", "who-d1", fmt.Sprintf("who-d%d", rdDecoys), "other"} {
 			if v := vals[slot]; slot != "other" && !strings.HasPrefix(v, sentinel) {
 				t.Errorf("%s: %s is not a word of the vocabulary", seat, slot)
 			}
@@ -294,7 +300,7 @@ func TestRender_ValuesAreOfTheirFormatAndTheGroupsDiffer(t *testing.T) {
 				t.Errorf("%s: %s is not a path of the vocabulary", seat, slot)
 			}
 		}
-		for _, slot := range []string{"when", "when-d1", "when-d6"} {
+		for _, slot := range []string{"when", "when-d1", fmt.Sprintf("when-d%d", rdDecoys)} {
 			ts, err := time.Parse(time.RFC3339, vals[slot])
 			if err != nil || ts.Before(rdBase) || !ts.Before(rdBase.Add(86400*time.Second)) {
 				t.Errorf("%s: %s is not a second of the window [base, base + 86400 s)", seat, slot)
@@ -329,7 +335,11 @@ func TestRender_AWindowAfterBase(t *testing.T) {
 	lo, hi := rdBase.Add(90000*time.Second), rdBase.Add(176400*time.Second)
 	for _, b := range r.Bundles {
 		vals := rdValues(t, b)
-		for _, slot := range []string{"when", "when-d1", "when-d2", "when-d3", "when-d4", "when-d5", "when-d6"} {
+		group := []string{"when"}
+		for j := 1; j <= rdDecoys; j++ {
+			group = append(group, fmt.Sprintf("when-d%d", j))
+		}
+		for _, slot := range group {
 			ts, err := time.Parse(time.RFC3339, vals[slot])
 			if err != nil || ts.Before(lo) || !ts.Before(hi) {
 				t.Errorf("%s: %s is not in [base + 90000 s, base + 176400 s)", b.Seat, slot)
@@ -550,7 +560,7 @@ func TestRender_RefusesATemplateThatDoesNotFitTheSpec(t *testing.T) {
 		{"an answer slot's mark removed", dropLine("where="), "where", ""},
 		{"a filler's mark removed", dropLine("other="), "other", ""},
 		{"a mark of a slot that is not declared", addToA("x={{ctf:nope}}\n"), "nope", "a.txt"},
-		{"a mark of a decoy that is not made (decoys is 6)", addToA("x={{ctf:who-d7}}\n"), "who-d7", "a.txt"},
+		{"a mark of a decoy that is not made (decoys is rdDecoys)", addToA(fmt.Sprintf("x={{ctf:who-d%d}}\n", rdDecoys+1)), fmt.Sprintf("who-d%d", rdDecoys+1), "a.txt"},
 		{"the mark of an answer with a byte glued to it", addToA("g=x{{ctf:who}}y\n"), "who", "a.txt"},
 		{"the mark of an answer with a byte glued before it", addToA("g=x{{ctf:where}}\n"), "where", "a.txt"},
 		{"the mark of a decoy with a byte glued after it", addToA("g={{ctf:tag-d1}}y\n"), "tag-d1", "a.txt"},
