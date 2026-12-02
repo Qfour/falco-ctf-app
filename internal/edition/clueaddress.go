@@ -25,6 +25,12 @@ package edition
 //   - (a) its addresses, read as 32-bit integers and sorted, are evenly spaced (a column of fewer
 //     than 3 words is: the wider side), or are once one of them is left out (the decoys on a step
 //     and the answer off it);
+//   - (3') (amendment 36, A7-x PR 4g) addressProgressionMin (6) of its addresses or more, read as
+//     32-bit integers, are evenly spaced (an arithmetic progression of addresses that need not be
+//     neighbours: longestProgression). A run of 5 passes: 21 addresses drawn from one /24 hold a
+//     run of 5 about 3% of the time and of 6 about 0.2%. A repeated distance (hexColumnFault's
+//     repeatedStep) is not asked of an address column: in one /24 one distance comes 7 times or more
+//     by chance about 6% of the time. Like (a), it takes no answer and no rank;
 //   - the groups (CheckClueGroups, which needs the question's attempts): for each partition
 //     of the addresses (/8, /16, /24, and the kind: RFC 1918, RFC 6598, RFC 5737, loopback, other),
 //     the words of the answer's group are at least 2 x attempts (B19's threshold), the answer's
@@ -34,12 +40,15 @@ package edition
 //     answer alone in its /24, or alone of its kind, is refused; a column whose words are each in a
 //     /24 of their own (and alike in the other partitions) passes.
 //
-// An answer that stands out by its range otherwise (one address of a range no other is near) is
-// left to D12 (v1) and (v6), the content's R1.
+// An answer that stands out by its range otherwise (one address of a range no other is near), the
+// siblings of an address column (pairs one distance apart: a repeated distance, not asked here),
+// and a bias of the answer's rank are left to D12 (v1) and (v6), the content's R1, and to the tool
+// of amendment 36 (4h), which draws the values uniformly.
 
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
@@ -51,6 +60,7 @@ const (
 	msgClueKindAddressTwice   = "a clue column of the block is of IPv4 addresses and holds one of them twice (E2 (e8), the address column)"
 	msgClueKindAddressStepped = "a clue column of the block is of IPv4 addresses that, read as 32-bit integers, are evenly spaced, or are fewer than three (E2 (e8), the address column)"
 	msgClueKindAddressButOne  = "a clue column of the block is of IPv4 addresses that, read as 32-bit integers, are evenly spaced once one of them is left out (E2 (e8), the address column: the decoys on a step and the answer off it)"
+	msgClueKindAddressRun     = "a clue column of the block is of IPv4 addresses six or more of which, read as 32-bit integers, are evenly spaced, neighbours or not (E2 (e8) (3'), the address column: an arithmetic progression among the addresses orders the lines)"
 	msgClueKindAddressGroup   = "in a clue column of IPv4 addresses of the block, the answer's group of a partition (/8, /16, /24 or the kind of address) holds fewer words than B19's threshold, 2 x attempts (E2 (e8), the address column's groups)"
 	msgClueGroupNoQ           = "the answer slot of a block with clue columns names no question of the challenge, so the groups of its clue columns cannot be held to 2 x attempts (E2 (e8), the groups of an address column and (4) the answer's kind; fail-closed)"
 )
@@ -84,7 +94,44 @@ func addressColumnFault(words []string, clues int) (bool, string) {
 			return true, msgClueKindAddressButOne
 		}
 	}
+	if longestProgression(s) >= addressProgressionMin {
+		return true, msgClueKindAddressRun
+	}
 	return true, ""
+}
+
+// addressProgressionMin is the shortest arithmetic progression of addresses that (e8) (3') refuses
+// in an address column (Signpost 21: 7 if columns drawn at random are refused twice running).
+const addressProgressionMin = 6
+
+// longestProgression is the length of the longest arithmetic progression of positive difference
+// among the sorted, distinct values (its terms need not be next to each other in sorted): 1 for
+// one value, 0 for none. Every pair is tried as the first two terms (n(n-1)/2 pairs of a column of
+// K + 1 words), and the progression is followed while its next term is a value; a term past
+// 2^32 - 1 ends it.
+func longestProgression(sorted []uint32) int {
+	if len(sorted) < 2 {
+		return len(sorted)
+	}
+	in := make(map[uint32]bool, len(sorted))
+	for _, v := range sorted {
+		in[v] = true
+	}
+	longest := 2
+	for i := range sorted {
+		for j := i + 1; j < len(sorted); j++ {
+			d := uint64(sorted[j]) - uint64(sorted[i])
+			if d == 0 {
+				continue
+			}
+			n := 2
+			for next := uint64(sorted[j]) + d; next <= math.MaxUint32 && in[uint32(next)]; next += d {
+				n++
+			}
+			longest = max(longest, n)
+		}
+	}
+	return longest
 }
 
 // steppedUint32 reports whether the sorted values have one difference between each two next to

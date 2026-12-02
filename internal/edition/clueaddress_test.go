@@ -61,6 +61,17 @@ func TestCheckBlocksAndClues_E8AddressColumn(t *testing.T) {
 	spec, tmpl = caOneClue(t, stepped)
 	caWantOne(t, spec.CheckBlocksAndClues(rsCID, tmpl), stepped, "(e8)", "IPv4 addresses", "evenly spaced")
 
+	// (3') (amendment 36, A7-x PR 4g): six addresses evenly spaced (not neighbours: .15 and .33
+	// among them) are refused; five pass. (a) passes both.
+	run := []string{"10.0.0.3", "10.0.0.10", "10.0.0.15", "10.0.0.20", "10.0.0.30", "10.0.0.33", "10.0.0.40", "10.0.0.50", "10.0.0.60", "10.0.0.77"}
+	spec, tmpl = caOneClue(t, run)
+	caWantOne(t, spec.CheckBlocksAndClues(rsCID, tmpl), run, "(e8) (3')", "IPv4 addresses", "six or more")
+	five := []string{"10.0.0.3", "10.0.0.10", "10.0.0.15", "10.0.0.20", "10.0.0.30", "10.0.0.33", "10.0.0.40", "10.0.0.50", "10.0.0.77"}
+	spec, tmpl = caOneClue(t, five)
+	if err := spec.CheckBlocksAndClues(rsCID, tmpl); err != nil {
+		t.Errorf("E2 = %v; want five addresses evenly spaced accepted ((3') refuses six)", err)
+	}
+
 	// Two clues (the fixture's second clue column, sh): refused whatever the addresses.
 	twoClues := []string{"10.0.5.3", "10.0.5.77", "10.0.6.9", "10.0.6.140", "10.0.7.31"}
 	err := ckE2(t, twoClues)

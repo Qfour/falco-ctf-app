@@ -29,6 +29,15 @@ package edition
 //     every difference the same; fewer than 3 are), or they are once one of them is left out
 //     (leave-one-out: the decoys stepped and the answer off the step; so a column of fewer than 4
 //     words is refused, which K >= 4 never makes);
+//   - (3') a repeated step (amendment 36, A7-x PR 4g), of a column that (3) passes: the variable
+//     parts read as integers, two different pairs of them (any two words, not only neighbours) are
+//     the same positive distance apart (repeatedStep: {a, b} and {c, d} with b - a = d - c > 0;
+//     so three words evenly spaced, a, a+d, a+2d, are refused: {a, a+d} and {a+d, a+2d}); or two
+//     different pairs of variable parts of one length differ digit by digit (mod 16) in the same
+//     way, either way round (repeatedDigitStep: a stair written digit by digit, whose integers
+//     carry and so are not evenly spaced). It is a function of the column alone: it takes no answer
+//     and no rank (security-engineer's condition, 2026-12-01). A column of random hex ids of m
+//     digits is refused by chance about 2.2e4 x 3 x 16^-m of the time (about 1e-5 for m = 8);
 //   - (4) the answer's kind: in a column of two kinds or more (one kind narrows nothing), the words
 //     of the answer's kind (clueKind: a number, else hex digits, else other), the answer's counted,
 //     are at least 2 x attempts (B19's threshold), as an address
@@ -40,8 +49,12 @@ package edition
 //     hex ids, one hex word among names, or one name among numbers.
 //
 // What it does not see (D12 (v1), (v6), the content's R1): ids with a time in them (UUIDv7, ULID,
-// ObjectId), an outlier of rank (the one value far from the others), and an answer that stands out
-// by its meaning (a name of another family, another TLD).
+// ObjectId), an outlier of rank (the one value far from the others), an order of the names other
+// than the bytes' (their length, their meaning), an answer that stands out by its meaning (a name
+// of another family, another TLD), and a bias of the answer's rank (the answer often at an end or
+// in the middle: one edition cannot tell it from chance; the values are drawn uniformly by the
+// tool of amendment 36 (4h), and the content's review of an event's edition holds that they are
+// its output).
 //
 // It is pure (a function of the words; no file, no clock, no randomness), as E2 is: the renderer
 // and `edition check` both call it. A message names the rule and the check, never a word.
@@ -62,6 +75,8 @@ const (
 	msgClueKindShortHex   = "the variable parts of a clue column of the block are all hex digits and the shortest has fewer than 8 (E2 (e8) (3): a short hex id is a counter)"
 	msgClueKindSteppedHex = "the variable parts of a clue column of the block are all hex digits and, read as integers, evenly spaced (E2 (e8) (3): a stepped id orders the lines)"
 	msgClueKindStepButOne = "the variable parts of a clue column of the block are all hex digits and, read as integers, evenly spaced once one of them is left out (E2 (e8) (3): the decoys on a step and the answer off it)"
+	msgClueKindSameStep   = "the variable parts of a clue column of the block are all hex digits and, read as integers, two pairs of them are the same distance apart (E2 (e8) (3'), the step of the integers: a stair or siblings among the words orders the lines)"
+	msgClueKindSameDigits = "the variable parts of a clue column of the block are all hex digits and two pairs of them of one length differ digit by digit (mod 16) in the same way (E2 (e8) (3'), the step of the digits: a stair written digit by digit orders the lines)"
 	msgClueKindAnswerKind = "the answer's word in a clue column of the block is of a kind (a number, hex digits, or other) that no other word of the column is of (E2 (e8) (4): the kind alone would tell the answer)"
 	msgClueKindAnswerFew  = "the words of a clue column of the block that are of the answer's kind (a number, hex digits, or other), the answer's counted, are fewer than B19's threshold, 2 x attempts (E2 (e8) (4): the kind would leave fewer candidates than the attempts allow)"
 )
@@ -248,9 +263,11 @@ func isHexDigits(v string) bool {
 	return true
 }
 
-// hexColumnFault is (e8) (3) for the variable parts of a column: "" unless all of them are hex
-// digits; then the refusal when the shortest is under 8 digits, when, as integers, they are evenly
-// spaced, or when they are once one of them is left out.
+// hexColumnFault is (e8) (3) and (3') for the variable parts of a column: "" unless all of them are
+// hex digits; then the refusal when the shortest is under 8 digits, when, as integers, they are
+// evenly spaced, or when they are once one of them is left out ((3)); then when two pairs of them
+// are the same distance apart as integers (repeatedStep), or differ digit by digit in the same way
+// (repeatedDigitStep) ((3')).
 func hexColumnFault(vars []string) string {
 	for _, v := range vars {
 		if !isHexDigits(v) {
@@ -279,7 +296,88 @@ func hexColumnFault(vars []string) string {
 			return msgClueKindStepButOne
 		}
 	}
+	if repeatedStep(vals) {
+		return msgClueKindSameStep
+	}
+	if repeatedDigitStep(vars) {
+		return msgClueKindSameDigits
+	}
 	return ""
+}
+
+// repeatedStep reports whether two different pairs of the integers are the same positive distance
+// apart: {a, b} and {c, d} with |b - a| = |d - c| > 0, over every pair (not only neighbours; the
+// two pairs may share a word, so three evenly spaced integers are a repeated step). A distance of 0
+// (equal integers) is not counted; an integer twice and a third make two pairs one distance apart
+// (the wider side).
+func repeatedStep(vals []*big.Int) bool {
+	seen := make(map[string]bool, len(vals)*(len(vals)-1)/2)
+	d := new(big.Int)
+	for i := range vals {
+		for j := i + 1; j < len(vals); j++ {
+			d.Sub(vals[j], vals[i])
+			if d.Sign() == 0 {
+				continue
+			}
+			key := new(big.Int).Abs(d).Text(16)
+			if seen[key] {
+				return true
+			}
+			seen[key] = true
+		}
+	}
+	return false
+}
+
+// repeatedDigitStep reports whether two different pairs of the hex strings of one length differ
+// digit by digit in the same way: the differences (mod 16) of their digits, position by position,
+// are one sequence, read either way round (a pair {a, b} is the sequence of b - a or of a - b; the
+// key is the lesser of the two, byte by byte). Upper and lower case are one digit. A pair of one
+// word twice is no step (as repeatedStep). Every string is hex digits (hexColumnFault holds it).
+func repeatedDigitStep(vars []string) bool {
+	seen := make(map[string]bool)
+	for i := range vars {
+		for j := i + 1; j < len(vars); j++ {
+			a, b := vars[i], vars[j]
+			if len(a) != len(b) {
+				continue
+			}
+			fwd := make([]byte, len(a))
+			back := make([]byte, len(a))
+			zero := true
+			for k := 0; k < len(a); k++ {
+				x := (hexDigitValue(b[k]) - hexDigitValue(a[k]) + 16) % 16
+				fwd[k] = x
+				back[k] = (16 - x) % 16
+				if x != 0 {
+					zero = false
+				}
+			}
+			if zero {
+				continue
+			}
+			key := string(fwd)
+			if string(back) < key {
+				key = string(back)
+			}
+			if seen[key] {
+				return true
+			}
+			seen[key] = true
+		}
+	}
+	return false
+}
+
+// hexDigitValue is the value of the hex digit c (0-9, a-f, A-F), 0 to 15; c is a hex digit.
+func hexDigitValue(c byte) byte {
+	switch {
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10
+	}
+	return c - '0'
 }
 
 // evenlySpaced reports whether the sorted integers have one difference between each two next to
