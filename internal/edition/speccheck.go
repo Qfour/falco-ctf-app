@@ -126,7 +126,7 @@ func (s *Spec) CheckQuestions(cid string, qs []catalog.Question) error {
 		}
 		answered[q.ID] = struct{}{}
 		if sl.Decoys == nil || *sl.Decoys < DecoyK(q.Attempts) {
-			add(RuleSpecQuestion, "decoys is below K = max(2 x attempts, 4)", q.ID, sl.Name, at, nil)
+			add(RuleSpecQuestion, "decoys is below K = max(4 x attempts, 8)", q.ID, sl.Name, at, nil)
 		}
 		if !checkAnswerShape(sl, q, at, add) {
 			continue

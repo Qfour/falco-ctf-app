@@ -19,10 +19,13 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/edition"
 )
 
-// rdHexQ is one per-seat question of 2 attempts: K = 4 and R x attempts = 20.
+// rdHexQ is one per-seat question of 2 attempts: K = 8 (amendment 29) and R x attempts = 20.
 var rdHexQ = []catalog.Question{
 	{ID: "hx", Format: answerformat.HexID, Params: answerformat.Params{Length: ip(12)}, Attempts: 2},
 }
+
+// rdHexDecoys is the decoys of rdHexSpec's answer slot: K of rdHexQ, max(4 x attempts, 8) = 8.
+const rdHexDecoys = 8
 
 func rdHex(i int) string { return fmt.Sprintf("%012x", i) }
 
@@ -33,17 +36,17 @@ func rdDecoySpread(cid string, spec *edition.Spec, qs []catalog.Question, tmpl [
 }
 
 // rdHexSpec is the spec and the template that go with rdHexSeat: one answer slot `ans` of the
-// question hx with 4 decoys (ans-d1 .. ans-d4), a.txt with the answer on one line and each
-// decoy on a line of its own.
+// question hx with rdHexDecoys decoys (ans-d1 .. ans-d8), a.txt with the answer on one line and
+// each decoy on a line of its own.
 func rdHexSpec(t *testing.T) (*edition.Spec, []edition.BundleFile) {
 	t.Helper()
 	spec := rdSpec(t, specDoc{
 		version: "1", fixed: "{}",
-		slots: []specSlot{{name: "ans", role: "answer", question: "hx", decoys: "4"}},
+		slots: []specSlot{{name: "ans", role: "answer", question: "hx", decoys: fmt.Sprint(rdHexDecoys)}},
 	})
 	var b strings.Builder
 	b.WriteString("a={{ctf:ans}}\n")
-	for j := 1; j <= 4; j++ {
+	for j := 1; j <= rdHexDecoys; j++ {
 		fmt.Fprintf(&b, "d%d={{ctf:ans-d%d}}\n", j-1, j)
 	}
 	return spec, []edition.BundleFile{{Name: "a.txt", Data: []byte(b.String())}}
@@ -95,23 +98,25 @@ func rdQIDs(err error) []string {
 	return out
 }
 
-// B7 to the unit: K = 4 distinct decoy tokens that fit pass, 3 do not. A decoy that does not
+// B7 to the unit: K = 8 distinct decoy tokens that fit pass, 7 do not. A decoy that does not
 // fit (another token, capitals, glued to other bytes), and a decoy that repeats another, is
 // not a decoy the participant has to try.
 func TestCheckDecoySpread_KPassesAndKMinusOneDoesNot(t *testing.T) {
 	spec, tmpl := rdHexSpec(t)
+	// sevenAnd is 7 decoys that fit (rdHex(10) .. rdHex(16)) and last as the 8th.
+	sevenAnd := func(last string) []string { return append(rdHexRange(10, rdHexDecoys-1), last) }
 	cases := []struct {
 		name string
 		seat *edition.Bundle
 		want bool // accepted
 		have int  // the count the message gives, when it is refused
 	}{
-		{"4 decoys that fit (K)", rdHexSeat("seat-a", rdHex(1), rdHexRange(10, 4)...), true, 0},
-		{"3 decoys fit, the 4th is not a hexid", rdHexSeat("seat-a", rdHex(1), rdHex(10), rdHex(11), rdHex(12), "zz"), false, 3},
-		{"3 decoys fit, the 4th is in capitals", rdHexSeat("seat-a", rdHex(1), rdHex(10), rdHex(11), rdHex(12), strings.ToUpper(rdHex(0xabc))), false, 3},
-		{"3 decoys fit, the 4th has a byte glued to it", rdHexSeat("seat-a", rdHex(1), rdHex(10), rdHex(11), rdHex(12), "x"+rdHex(13)+"y"), false, 3},
-		{"4 decoys of which 2 are one value", rdHexSeat("seat-a", rdHex(1), rdHex(10), rdHex(10), rdHex(11), rdHex(12)), false, 3},
-		{"no decoy fits", rdHexSeat("seat-a", rdHex(1), "a", "b", "c", "d"), false, 0},
+		{"8 decoys that fit (K)", rdHexSeat("seat-a", rdHex(1), rdHexRange(10, rdHexDecoys)...), true, 0},
+		{"7 decoys fit, the 8th is not a hexid", rdHexSeat("seat-a", rdHex(1), sevenAnd("zz")...), false, 7},
+		{"7 decoys fit, the 8th is in capitals", rdHexSeat("seat-a", rdHex(1), sevenAnd(strings.ToUpper(rdHex(0xabc)))...), false, 7},
+		{"7 decoys fit, the 8th has a byte glued to it", rdHexSeat("seat-a", rdHex(1), sevenAnd("x"+rdHex(17)+"y")...), false, 7},
+		{"8 decoys of which 2 are one value", rdHexSeat("seat-a", rdHex(1), sevenAnd(rdHex(10))...), false, 7},
+		{"no decoy fits", rdHexSeat("seat-a", rdHex(1), "a", "b", "c", "d", "e", "f", "g", "h"), false, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -127,8 +132,8 @@ func TestCheckDecoySpread_KPassesAndKMinusOneDoesNot(t *testing.T) {
 			if len(vs) != 1 || vs[0].Seat != "seat-a" || vs[0].QID != "hx" || vs[0].CID != demoCID {
 				t.Fatalf("violations = %+v, want one: seat-a, hx, %s", vs, demoCID)
 			}
-			if want := fmt.Sprintf("holds %d distinct decoy tokens", c.have); !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "K = 4") {
-				t.Errorf("the message is %q, want it to say %q and K = 4", err.Error(), want)
+			if want := fmt.Sprintf("holds %d distinct decoy tokens", c.have); !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "K = 8") {
+				t.Errorf("the message is %q, want it to say %q and K = 8", err.Error(), want)
 			}
 			for _, v := range []string{rdHex(1), rdHex(10), rdHex(11), rdHex(12)} {
 				if strings.Contains(err.Error(), v) {
@@ -145,17 +150,17 @@ func TestCheckDecoySpread_KPassesAndKMinusOneDoesNot(t *testing.T) {
 // position alone.
 func TestCheckDecoySpread_ADecoyThatIsTheAnswerIsNotACandidate(t *testing.T) {
 	spec, tmpl := rdHexSpec(t)
-	// 3 different decoys and one that is the answer (the 4th line, ans-d4).
-	seat := rdHexSeat("seat-a", rdHex(1), rdHex(10), rdHex(11), rdHex(12), rdHex(1))
+	// 7 different decoys and one that is the answer (the 8th line, ans-d8).
+	seat := rdHexSeat("seat-a", rdHex(1), append(rdHexRange(10, rdHexDecoys-1), rdHex(1))...)
 	err := rdDecoySpread(demoCID, spec, rdHexQ, tmpl, []*edition.Bundle{seat})
 	specWantRules(t, err, "B7")
 	vs := rdViolations(err)
 	if len(vs) != 2 {
-		t.Fatalf("violations = %+v, want two: the decoy that is the answer, and 3 distinct decoys of K = 4", vs)
+		t.Fatalf("violations = %+v, want two: the decoy that is the answer, and 7 distinct decoys of K = 8", vs)
 	}
 	var position, count *edition.Violation
 	for _, v := range vs {
-		if v.Slot == "ans-d4" {
+		if v.Slot == "ans-d8" {
 			position = v
 		} else {
 			count = v
@@ -163,17 +168,17 @@ func TestCheckDecoySpread_ADecoyThatIsTheAnswerIsNotACandidate(t *testing.T) {
 	}
 	if position == nil || position.Seat != "seat-a" || position.QID != "hx" || position.File != "a.txt" ||
 		!strings.Contains(position.Msg, "same token as the answer") {
-		t.Errorf("the violation of the position is %+v, want seat-a, hx, slot ans-d4, a.txt, 'same token as the answer'", position)
+		t.Errorf("the violation of the position is %+v, want seat-a, hx, slot ans-d8, a.txt, 'same token as the answer'", position)
 	}
-	if count == nil || !strings.Contains(count.Msg, "holds 3 distinct decoy tokens") {
-		t.Errorf("the violation of the count is %+v, want 3 distinct decoy tokens", count)
+	if count == nil || !strings.Contains(count.Msg, "holds 7 distinct decoy tokens") {
+		t.Errorf("the violation of the count is %+v, want 7 distinct decoy tokens", count)
 	}
 	if strings.Contains(err.Error(), rdHex(1)) || strings.Contains(err.Error(), rdHex(10)) {
 		t.Errorf("the message holds a value: %v", err)
 	}
 	// The answer's value does not make a decoy count even when K others are there: rdDecoys (9)
-	// decoys of a render, one of them the answer, are 8 candidates, K or more (K of amendment 29 is
-	// 8), and the one position is the violation.
+	// decoys of a render, one of them the answer, are 8 candidates, K (8) or more, and the one
+	// position is the violation.
 	r := rdRender(t, rdInput(t, "seat-000"))
 	rspec := rdSpec(t, rdDoc())
 	own := rdBundle(t, r, "seat-000")
@@ -192,8 +197,8 @@ func TestCheckDecoySpread_ADecoyThatIsTheAnswerIsNotACandidate(t *testing.T) {
 // seat alone is checked too (the check does not need a pair).
 func TestCheckDecoySpread_EverySeatIsChecked(t *testing.T) {
 	spec, tmpl := rdHexSpec(t)
-	ok := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, 4)...)
-	short := rdHexSeat("seat-b", rdHex(2), rdHex(20), rdHex(21), rdHex(22), "zz")
+	ok := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, rdHexDecoys)...)
+	short := rdHexSeat("seat-b", rdHex(2), append(rdHexRange(20, rdHexDecoys-1), "zz")...)
 	err := rdDecoySpread(demoCID, spec, rdHexQ, tmpl, []*edition.Bundle{short, ok})
 	if vs := rdViolations(err); len(vs) != 1 || vs[0].Seat != "seat-b" {
 		t.Errorf("violations = %+v (err %v), want only seat-b", vs, err)
@@ -202,7 +207,7 @@ func TestCheckDecoySpread_EverySeatIsChecked(t *testing.T) {
 		t.Errorf("one seat that is fine: %v", err)
 	}
 	// Two seats that are fine: nothing is asked of the pair.
-	two := rdHexSeat("seat-b", rdHex(2), rdHexRange(20, 4)...)
+	two := rdHexSeat("seat-b", rdHex(2), rdHexRange(20, rdHexDecoys)...)
 	if err := rdDecoySpread(demoCID, spec, rdHexQ, tmpl, []*edition.Bundle{ok, two}); err != nil {
 		t.Errorf("two seats that are fine: %v", err)
 	}
@@ -212,8 +217,8 @@ func TestCheckDecoySpread_EverySeatIsChecked(t *testing.T) {
 // violation, not a pass.
 func TestCheckDecoySpread_ALayoutThatDiffersIsAViolation(t *testing.T) {
 	spec, tmpl := rdHexSpec(t)
-	moreTokens := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, 5)...)
-	otherName := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, 4)...)
+	moreTokens := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, rdHexDecoys+1)...)
+	otherName := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, rdHexDecoys)...)
 	otherName.Files[0].Name = "b.txt"
 	for name, s := range map[string]*edition.Bundle{"another number of tokens": moreTokens, "another file name": otherName} {
 		err := rdDecoySpread(demoCID, spec, rdHexQ, tmpl, []*edition.Bundle{s})
@@ -230,11 +235,11 @@ func TestCheckDecoySpread_ALayoutThatDiffersIsAViolation(t *testing.T) {
 // one asked about is refused too, and so is a nil bundle.
 func TestSpreadRules_RefuseWhatTheyCannotRunOn(t *testing.T) {
 	spec, tmpl := rdHexSpec(t)
-	a := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, 4)...)
-	b := rdHexSeat("seat-b", rdHex(2), rdHexRange(20, 4)...)
-	badSeat := rdHexSeat("Seat_B", rdHex(2), rdHexRange(20, 4)...)
-	starSeat := rdHexSeat("*", rdHex(2), rdHexRange(20, 4)...)
-	otherCID := rdHexSeat("seat-b", rdHex(2), rdHexRange(20, 4)...)
+	a := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, rdHexDecoys)...)
+	b := rdHexSeat("seat-b", rdHex(2), rdHexRange(20, rdHexDecoys)...)
+	badSeat := rdHexSeat("Seat_B", rdHex(2), rdHexRange(20, rdHexDecoys)...)
+	starSeat := rdHexSeat("*", rdHex(2), rdHexRange(20, rdHexDecoys)...)
+	otherCID := rdHexSeat("seat-b", rdHex(2), rdHexRange(20, rdHexDecoys)...)
 	otherCID.CID = "02-other"
 	choiceOnly := []catalog.Question{{ID: "pick", Format: answerformat.ChoiceSet, Params: answerformat.Params{Choices: []string{"ca", "cb"}}, Attempts: 2}}
 	badTemplate := []edition.BundleFile{{Name: "a.txt", Data: []byte("a={{ctf:}}\n")}}
@@ -404,14 +409,14 @@ func TestCheckDecoySpread_ATemplateWithAGluedMarkIsAViolation(t *testing.T) {
 // violation (the seat that comes second in byte order is named), while each seat alone is fine.
 func TestCheckDecoySpread_TwoSeatsWithOneTokenAtAPositionAreAViolation(t *testing.T) {
 	spec, tmpl := rdHexSpec(t)
-	a := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, 4)...)
+	a := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, rdHexDecoys)...)
 	for _, c := range []struct {
 		name string
 		b    *edition.Bundle
 		slot string
 	}{
-		{"a decoy in common", rdHexSeat("seat-b", rdHex(2), rdHex(10), rdHex(21), rdHex(22), rdHex(23)), "ans-d1"},
-		{"the answer in common", rdHexSeat("seat-b", rdHex(1), rdHexRange(20, 4)...), "ans"},
+		{"a decoy in common", rdHexSeat("seat-b", rdHex(2), append([]string{rdHex(10)}, rdHexRange(21, rdHexDecoys-1)...)...), "ans-d1"},
+		{"the answer in common", rdHexSeat("seat-b", rdHex(1), rdHexRange(20, rdHexDecoys)...), "ans"},
 	} {
 		err := rdDecoySpread(demoCID, spec, rdHexQ, tmpl, []*edition.Bundle{c.b, a})
 		specWantRules(t, err, "B7")
@@ -426,7 +431,7 @@ func TestCheckDecoySpread_TwoSeatsWithOneTokenAtAPositionAreAViolation(t *testin
 		}
 	}
 	// Each of the two alone is fine, and so are two that differ everywhere.
-	b := rdHexSeat("seat-b", rdHex(2), rdHexRange(20, 4)...)
+	b := rdHexSeat("seat-b", rdHex(2), rdHexRange(20, rdHexDecoys)...)
 	for _, seats := range [][]*edition.Bundle{{a}, {b}, {a, b}} {
 		if err := rdDecoySpread(demoCID, spec, rdHexQ, tmpl, seats); err != nil {
 			t.Errorf("%d seats that differ everywhere: %v", len(seats), err)
@@ -497,7 +502,7 @@ func TestCheckDecoySpread_OneSharedTokenOnARenderIsRed(t *testing.T) {
 	}
 }
 
-// V69, V4: the per-seat part alone (one seat): K = 4 distinct decoys that fit pass and 3 do not,
+// V69, V4: the per-seat part alone (one seat): K = 8 distinct decoys that fit pass and 7 do not,
 // on a render. The decoys are made the same as one another, within the seat, so that no other
 // seat is involved.
 func TestCheckDecoySpread_OneSeatOnARenderKAndKMinusOne(t *testing.T) {
@@ -509,8 +514,8 @@ func TestCheckDecoySpread_OneSeatOnARenderKAndKMinusOne(t *testing.T) {
 	if err := rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, r.Bundles); err != nil {
 		t.Fatalf("the render of one seat: %v", err)
 	}
-	// sameAs is the decoys who-d<from> .. who-d<rdDecoys> given the value of the decoy of. The
-	// cases keep today's K (4); PR 7b moves them to the K of amendment 29.
+	// sameAs is the decoys who-d<from> .. who-d<rdDecoys> given the value of the decoy of. q1 has
+	// 2 attempts, so K = max(4 x attempts, 8) = 8 (amendment 29), one less than rdDecoys.
 	sameAs := func(from int, of string) map[string]string {
 		m := map[string]string{}
 		for j := from; j <= rdDecoys; j++ {
@@ -518,29 +523,29 @@ func TestCheckDecoySpread_OneSeatOnARenderKAndKMinusOne(t *testing.T) {
 		}
 		return m
 	}
-	// rdDecoys decoys of which 4 are different: K.
-	four := rdWithValues(own, sameAs(5, "who-d4"))
-	if err := rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, []*edition.Bundle{four}); err != nil {
-		t.Errorf("4 different decoys (K): %v", err)
+	// rdDecoys decoys of which 8 are different: K.
+	eight := rdWithValues(own, sameAs(9, "who-d8"))
+	if err := rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, []*edition.Bundle{eight}); err != nil {
+		t.Errorf("8 different decoys (K): %v", err)
 	}
-	// rdDecoys decoys of which 3 are different: K - 1.
-	three := rdWithValues(own, sameAs(4, "who-d3"))
-	err := rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, []*edition.Bundle{three})
+	// rdDecoys decoys of which 7 are different: K - 1.
+	seven := rdWithValues(own, sameAs(8, "who-d7"))
+	err := rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, []*edition.Bundle{seven})
 	specWantRules(t, err, "B7")
 	vs := rdViolations(err)
-	if len(vs) != 1 || vs[0].Seat != "seat-000" || vs[0].QID != "q1" || !strings.Contains(vs[0].Msg, "holds 3 distinct decoy tokens") {
-		t.Errorf("violations = %+v, want one: seat-000, q1, 3 distinct decoy tokens", vs)
+	if len(vs) != 1 || vs[0].Seat != "seat-000" || vs[0].QID != "q1" || !strings.Contains(vs[0].Msg, "holds 7 distinct decoy tokens") {
+		t.Errorf("violations = %+v, want one: seat-000, q1, 7 distinct decoy tokens", vs)
 	}
 	rdNoLeak(t, "K - 1 on a render", err, rdSecretValues(r))
-	// 3 different decoys and the answer's value as a 4th: still K - 1 candidates, and the
+	// 7 different decoys and the answer's value as an 8th: still K - 1 candidates, and the
 	// position that holds the answer is named.
-	asDecoy := sameAs(5, "who-d3")
-	asDecoy["who-d4"] = v["who"]
+	asDecoy := sameAs(9, "who-d7")
+	asDecoy["who-d8"] = v["who"]
 	answerAsDecoy := rdWithValues(own, asDecoy)
 	err = rdDecoySpread(demoCID, spec, rdQuestions(), tmpl, []*edition.Bundle{answerAsDecoy})
 	specWantRules(t, err, "B7")
 	if got := len(rdViolations(err)); got != 2 {
-		t.Errorf("%d violations, want 2 (the decoy that is the answer, and the 3 candidates of K = 4): %v", got, err)
+		t.Errorf("%d violations, want 2 (the decoy that is the answer, and the 7 candidates of K = 8): %v", got, err)
 	}
 }
 
@@ -602,7 +607,7 @@ func TestSpreadRules_APracticeRenderIsNotChecked(t *testing.T) {
 // anything) are refused.
 func TestSpreadRules_RefuseInputsTheyCannotTrust(t *testing.T) {
 	spec, tmpl := rdHexSpec(t)
-	seats := []*edition.Bundle{rdHexSeat("seat-a", rdHex(1), rdHexRange(10, 4)...)}
+	seats := []*edition.Bundle{rdHexSeat("seat-a", rdHex(1), rdHexRange(10, rdHexDecoys)...)}
 
 	hand := &edition.Spec{Version: edition.SpecVersion, Fixed: spec.Fixed, Slots: spec.Slots}
 	err := rdDecoySpread(demoCID, hand, rdHexQ, tmpl, seats)
@@ -633,8 +638,8 @@ func TestSpreadRules_RefuseInputsTheyCannotTrust(t *testing.T) {
 // them in: the one that comes later in byte order is.
 func TestCheckDecoySpread_TheLaterSeatInByteOrderIsNamedWhateverTheListOrder(t *testing.T) {
 	spec, tmpl := rdHexSpec(t)
-	a := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, 4)...)
-	b := rdHexSeat("seat-b", rdHex(1), rdHexRange(20, 4)...)
+	a := rdHexSeat("seat-a", rdHex(1), rdHexRange(10, rdHexDecoys)...)
+	b := rdHexSeat("seat-b", rdHex(1), rdHexRange(20, rdHexDecoys)...)
 	for _, seats := range [][]*edition.Bundle{{a, b}, {b, a}} {
 		vs := rdViolations(rdDecoySpread(demoCID, spec, rdHexQ, tmpl, seats))
 		if len(vs) != 1 || vs[0].Seat != "seat-b" {
