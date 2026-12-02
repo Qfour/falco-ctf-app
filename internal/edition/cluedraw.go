@@ -79,12 +79,15 @@ const (
 // column, and its groups. A refusal of a column's place or of a block's clues is not one. Each is
 // a public rule decided by the edition's values alone, and a refusal draws every column's values
 // and placing anew (security-engineer, 2026-12-01 and 2026-12-02, #720); a check that reads the
-// answer is added here only once the ADR has made it a public rule, and under R1.
+// answer is added here only once the ADR has made it a public rule, and under R1. The groups of
+// amendment 37 (msgClueKindMixedKinds, msgClueKindAddressMixed) are among them: a draw of a hex
+// column gives one kind, so it changes the first; an address keeps its /24, so no draw changes the
+// second, and a column of mixed /24s is refused at the limit (it is written again before a draw).
 var clueDrawRefusals = []string{
 	msgClueKindTime, msgClueKindEmpty, msgClueKindNumber, msgClueKindShortHex, msgClueKindSteppedHex,
 	msgClueKindStepButOne, msgClueKindSameStep, msgClueKindSameDigits, msgClueKindAnswerKind,
-	msgClueKindAnswerFew, msgClueKindAddressTwice, msgClueKindAddressStepped, msgClueKindAddressButOne,
-	msgClueKindAddressRun, msgClueKindAddressGroup,
+	msgClueKindMixedKinds, msgClueKindAddressTwice, msgClueKindAddressStepped, msgClueKindAddressButOne,
+	msgClueKindAddressRun, msgClueKindAddressGroup, msgClueKindAddressMixed,
 }
 
 // ClueColumnReport is one drawn column: its block and word (indexes), its kind, the words drawn

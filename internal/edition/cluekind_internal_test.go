@@ -127,14 +127,18 @@ func ckMixed(hex, names int) []string {
 	return append(append([]string(nil), ckRandomHex[:hex]...), ckNames[:names]...)
 }
 
-// (e8) (4) with the question's threshold (the MED of security's review of the diff of PR 710):
-// the words of the answer's kind, the answer's counted, are at least 2 x attempts. clueGroupFault
-// is what CheckClueGroups asks of each clue column, the answer's word the first.
-func TestClueKind_AnswerKindAtTheThreshold(t *testing.T) {
+// (e8) (4) with the question (amendment 37, narrowing the MED of security's review of the diff of
+// PR 710): a column of two kinds or more is refused, whatever the threshold and whichever kind the
+// answer is of; a column of one kind passes. clueGroupFault is what CheckClueGroups asks of each
+// clue column, the answer's word the first.
+func TestClueKind_MixedKinds(t *testing.T) {
 	// E2 without the questions passes the column of the MED (the answer's kind is not alone), so
-	// the bound is the threshold's alone.
+	// the refusal is the groups' alone.
 	if got := ckFault(ckMixed(2, 19)); got != "" {
 		t.Fatalf("clueColumnFault of 2 hex ids and 19 names = %q; want E2 to pass it (the case of the MED)", got)
+	}
+	answerName := func(names, hex int) []string {
+		return append(append([]string(nil), ckNames[:names]...), ckRandomHex[:hex]...)
 	}
 	cases := []struct {
 		name      string
@@ -142,23 +146,22 @@ func TestClueKind_AnswerKindAtTheThreshold(t *testing.T) {
 		threshold int
 		want      string
 	}{
-		{"(4) 19 names and 2 hex ids, the answer hex, 5 attempts (10)", ckMixed(2, 19), 10, msgClueKindAnswerFew},
-		{"(4) 11 names and 10 hex ids, the answer hex, 5 attempts (10): at the threshold", ckMixed(10, 11), 10, ""},
-		{"(4) 12 names and 9 hex ids, the answer hex, 5 attempts (10): one below", ckMixed(9, 12), 10, msgClueKindAnswerFew},
+		{"(4) 19 names and 2 hex ids, the answer hex, 5 attempts (10)", ckMixed(2, 19), 10, msgClueKindMixedKinds},
+		{"(4) 19 names and 2 hex ids, the answer hex, 1 attempt (2): no threshold lets it pass", ckMixed(2, 19), 2, msgClueKindMixedKinds},
+		{"(4) 11 names and 10 hex ids, the answer hex (the larger side was the threshold's before)", ckMixed(10, 11), 10, msgClueKindMixedKinds},
+		{"(4) 1 name and 6 hex ids, the answer hex, 3 attempts (6)", ckMixed(6, 1), 6, msgClueKindMixedKinds},
+		{"(4) 12 names and 9 hex ids, the answer a name (the larger side)", answerName(12, 9), 2, msgClueKindMixedKinds},
+		{"(4) 9 names and 12 hex ids, the answer a name (the smaller side)", answerName(9, 12), 2, msgClueKindMixedKinds},
 		{"(4) 21 hex ids, 5 attempts (10): one kind", ckRandomHex, 10, ""},
 		{"(4) 5 names, 5 attempts (10): one kind, fewer words than the threshold (not (4)'s)", ckNames[:5], 10, ""},
 		{"(4) 5 hex ids, 5 attempts (10): one kind, fewer words than the threshold (not (4)'s)", ckRandomHex[:5], 10, ""},
-		{"(4) 19 names and 2 hex ids, 1 attempt (2): the old floor", ckMixed(2, 19), 2, ""},
-		{"(4) 1 name and 6 hex ids, the answer hex, 3 attempts (6): at the threshold", ckMixed(6, 1), 6, ""},
-		{"(4) 2 names and 5 hex ids, the answer hex, 3 attempts (6): one below", ckMixed(5, 2), 6, msgClueKindAnswerFew},
-		{"(4) the answer a name, 10 names and 11 hex ids, 5 attempts (10)", append(append([]string(nil), ckNames[:10]...), ckRandomHex[:11]...), 10, ""},
-		{"(4) the answer a name, 9 names and 12 hex ids, 5 attempts (10)", append(append([]string(nil), ckNames[:9]...), ckRandomHex[:12]...), 10, msgClueKindAnswerFew},
 		// A column E2 refuses is E2's (one defect, one violation).
 		{"the answer's word alone a number among hex ids: E2's (4), not here", ckWithDigitsOnly(0), 10, ""},
 		{"a time word: E2's (1), not here", []string{"alpha", "beta", "17:20:59", "gamma", "delta"}, 10, ""},
 		// An address column is held to its groups, whatever E2 says of it.
-		{"an address column, the answer alone in its /24", []string{"10.0.9.77", "10.0.5.3", "10.0.5.77", "10.0.5.140", "10.0.5.201"}, 2, msgClueKindAddressGroup},
-		{"an address column, the answer's /24 of 2", []string{"10.0.5.3", "10.0.5.77", "10.0.6.9", "10.0.6.140", "10.0.7.31"}, 2, ""},
+		{"an address column, the answer alone in its /24", []string{"10.0.9.77", "10.0.5.3", "10.0.5.77", "10.0.5.140", "10.0.5.201"}, 2, msgClueKindAddressMixed},
+		{"an address column of three /24s, the answer's /24 of 2", []string{"10.0.5.3", "10.0.5.77", "10.0.6.9", "10.0.6.140", "10.0.7.31"}, 2, msgClueKindAddressMixed},
+		{"an address column of one /24", []string{"10.0.5.3", "10.0.5.77", "10.0.5.9", "10.0.5.140", "10.0.5.31"}, 2, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -166,6 +169,13 @@ func TestClueKind_AnswerKindAtTheThreshold(t *testing.T) {
 				t.Errorf("clueGroupFault = %q; want %q", got, c.want)
 			}
 		})
+	}
+	// The refusal takes no answer: a mixed column is refused with the answer's word at any line.
+	mixed := ckMixed(9, 12)
+	for i := range mixed {
+		if got := clueGroupFault(mixed, i, 1, 2); got != msgClueKindMixedKinds {
+			t.Errorf("clueGroupFault of 9 hex ids and 12 names, the answer's line %d = %q; want %q", i, got, msgClueKindMixedKinds)
+		}
 	}
 	// clueGroupAsked: what needs the question (so is refused without one, fail-closed).
 	for _, c := range []struct {
@@ -183,8 +193,12 @@ func TestClueKind_AnswerKindAtTheThreshold(t *testing.T) {
 			t.Errorf("clueGroupAsked of %s = %v; want %v", c.name, got, c.want)
 		}
 	}
-	for _, msg := range []string{msgClueKindAnswerFew, msgClueGroupNoQ} {
-		for _, part := range []string{"(e8)", "(4)", "2 x attempts"} {
+	for msg, parts := range map[string][]string{
+		msgClueKindMixedKinds:   {"(e8) (4)", "two kinds", "amendment 37"},
+		msgClueKindAddressMixed: {"(e8)", "groups", "neither in one group nor each in a group of its own", "amendment 37"},
+		msgClueGroupNoQ:         {"(e8)", "(4)", "2 x attempts"},
+	} {
+		for _, part := range parts {
 			if !strings.Contains(msg, part) {
 				t.Errorf("the refusal %q does not say %q", msg, part)
 			}

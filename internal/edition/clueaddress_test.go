@@ -47,18 +47,21 @@ func caWantOne(t *testing.T, err error, col []string, want ...string) {
 }
 
 func TestCheckBlocksAndClues_E8AddressColumn(t *testing.T) {
-	// The answer's /24 holds 2 of the 5 (the threshold, 2 x 1 attempt); /8 and /16 hold all.
-	irregular := []string{"10.0.5.3", "10.0.5.77", "10.0.6.9", "10.0.6.140", "10.0.7.31"}
-	spec, tmpl := caOneClue(t, irregular)
-	if err := spec.CheckBlocksAndClues(rsCID, tmpl); err != nil {
-		t.Errorf("E2 = %v; want a column of irregular addresses accepted", err)
-	}
-	if err := spec.CheckClueGroups(rsCID, rsQuestions(), tmpl); err != nil {
-		t.Errorf("the groups = %v; want them accepted", err)
+	// Irregular addresses all in one /24, and each in a /24 of its own (of one /16): E2 and the
+	// groups accept both (every partition puts the words in one group or each in a group of its own).
+	irregular := []string{"10.0.5.3", "10.0.5.77", "10.0.5.9", "10.0.5.140", "10.0.5.31"}
+	for _, col := range [][]string{irregular, {"10.0.5.3", "10.0.6.77", "10.0.7.9", "10.0.9.140", "10.0.12.31"}} {
+		spec, tmpl := caOneClue(t, col)
+		if err := spec.CheckBlocksAndClues(rsCID, tmpl); err != nil {
+			t.Errorf("E2 = %v; want a column of irregular addresses accepted", err)
+		}
+		if err := spec.CheckClueGroups(rsCID, rsQuestions(), tmpl); err != nil {
+			t.Errorf("the groups = %v; want them accepted", err)
+		}
 	}
 
 	stepped := []string{"10.0.0.10", "10.0.0.20", "10.0.0.30", "10.0.0.40", "10.0.0.50"}
-	spec, tmpl = caOneClue(t, stepped)
+	spec, tmpl := caOneClue(t, stepped)
 	caWantOne(t, spec.CheckBlocksAndClues(rsCID, tmpl), stepped, "(e8)", "IPv4 addresses", "evenly spaced")
 
 	// (3') (amendment 36, A7-x PR 4g): six addresses evenly spaced (not neighbours: .15 and .33
@@ -77,13 +80,17 @@ func TestCheckBlocksAndClues_E8AddressColumn(t *testing.T) {
 	err := ckE2(t, twoClues)
 	caWantOne(t, err, twoClues, "(e8)", "more than one clue")
 
-	// The answer alone in its /24: E2's (e8) passes it, the groups refuse it.
+	// The answer alone in its /24, and the answer in the larger of two /24s (which the threshold of
+	// 2 passed before amendment 37): E2's (e8) passes both, the groups refuse both.
 	alone := []string{"10.0.9.77", "10.0.5.3", "10.0.5.77", "10.0.5.140", "10.0.5.201"}
-	spec, tmpl = caOneClue(t, alone)
-	if err := spec.CheckBlocksAndClues(rsCID, tmpl); err != nil {
-		t.Fatalf("E2 = %v; want (e8) to pass the column (the groups are another check)", err)
+	larger := []string{"10.0.5.3", "10.0.5.77", "10.0.5.140", "10.0.5.201", "10.0.9.77"}
+	for _, col := range [][]string{alone, larger} {
+		spec, tmpl = caOneClue(t, col)
+		if err := spec.CheckBlocksAndClues(rsCID, tmpl); err != nil {
+			t.Fatalf("E2 = %v; want (e8) to pass the column (the groups are another check)", err)
+		}
+		caWantOne(t, spec.CheckClueGroups(rsCID, rsQuestions(), tmpl), col, "(e8)", "groups", "neither in one group nor each in a group of its own")
 	}
-	caWantOne(t, spec.CheckClueGroups(rsCID, rsQuestions(), tmpl), alone, "(e8)", "group", "2 x attempts")
 
 	// No question of the answer slot: refused (fail-closed).
 	spec, tmpl = caOneClue(t, irregular)

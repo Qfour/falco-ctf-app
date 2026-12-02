@@ -24,12 +24,14 @@ import (
 )
 
 var (
-	// cdHex is a stair of ids that E2 (e8) refuses; cdAddr two /24s and three of their own, which
-	// E2 passes; cdNames a column the tool does not draw.
-	cdHex   = []string{"a1b2c3d4e5f1", "a1b2c3d4e5f2", "a1b2c3d4e5f3", "a1b2c3d4e5f4", "a1b2c3d4e5f5", "a1b2c3d4e5f6", "a1b2c3d4e5f7", "a1b2c3d4e5f8", "a1b2c3d4e5f9"}
-	cdAddr  = []string{"192.0.2.10", "192.0.2.33", "192.0.2.71", "192.0.2.140", "192.0.2.201", "192.0.2.222", "10.0.1.1", "10.0.2.1", "10.0.3.1"}
-	cdNames = []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india"}
-	cdRun   = regexp.MustCompile(`[A-Za-z0-9]+(\.[A-Za-z0-9]+)*`)
+	// cdHex is a stair of ids that E2 (e8) refuses; cdAddr addresses each in a /24 of its own (of
+	// one /16) and cdAddrOne addresses of one /24, whose groups (amendment 37) E2 passes; cdNames a
+	// column the tool does not draw.
+	cdHex     = []string{"a1b2c3d4e5f1", "a1b2c3d4e5f2", "a1b2c3d4e5f3", "a1b2c3d4e5f4", "a1b2c3d4e5f5", "a1b2c3d4e5f6", "a1b2c3d4e5f7", "a1b2c3d4e5f8", "a1b2c3d4e5f9"}
+	cdAddr    = []string{"10.0.3.1", "10.0.17.1", "10.0.29.1", "10.0.41.1", "10.0.52.1", "10.0.66.1", "10.0.71.1", "10.0.88.1", "10.0.93.1"}
+	cdAddrOne = []string{"192.0.2.10", "192.0.2.33", "192.0.2.71", "192.0.2.140", "192.0.2.201", "192.0.2.222", "192.0.2.5", "192.0.2.97", "192.0.2.164"}
+	cdNames   = []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india"}
+	cdRun     = regexp.MustCompile(`[A-Za-z0-9]+(\.[A-Za-z0-9]+)*`)
 )
 
 // cdExtra are records outside the clue lines that hold words of the column, one with a port.
@@ -191,12 +193,21 @@ func TestDrawClueEditions_HexColumnIsDrawnTheSameForOneSaltAndHoldsToE2(t *testi
 }
 
 // An address keeps its /24 and draws a last octet of 1 to 254; `address:port` is replaced too.
+// Both shapes of the groups that tell nothing (amendment 37) are drawn: each in a /24 of its own,
+// and all in one /24.
 func TestDrawClueEditions_AddressColumnKeepsEachSlash24(t *testing.T) {
-	files, _, _, err := cdDraw(cdAddr, 1, 1)
+	for _, words := range [][]string{cdAddr, cdAddrOne} {
+		cdKeepsSlash24(t, words)
+	}
+}
+
+func cdKeepsSlash24(t *testing.T, words []string) {
+	t.Helper()
+	files, _, _, err := cdDraw(words, 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	col := cdHolds(t, cdEdition(cdAddr, cdExtra(cdAddr)), files, cdAddr, 1)
+	col := cdHolds(t, cdEdition(words, cdExtra(words)), files, words, 1)
 	slash24 := func(ws []string) []string {
 		var out []string
 		for _, w := range ws {
@@ -209,14 +220,15 @@ func TestDrawClueEditions_AddressColumnKeepsEachSlash24(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	if !slices.Equal(slash24(col), slash24(cdAddr)) {
+	if !slices.Equal(slash24(col), slash24(words)) {
 		t.Error("the /24s of the column are not the input's")
 	}
 }
 
-// Three /24s of three addresses each, and a threshold of 4 (2 attempts): every draw is refused by
-// the groups, and the tool gives up after its limit with a rule's refusal and no output. The
-// refusal names no word: no address of the column's /24s, the old words or the drawn ones.
+// Three /24s of three addresses each: every draw is refused by the groups (the /24s are a partition
+// neither of one group nor of a group for each word, amendment 37, and a draw keeps each /24), and
+// the tool gives up after its limit with a rule's refusal and no output. The refusal names no
+// word: no address of the column's /24s, the old words or the drawn ones.
 func TestDrawClueEditions_GivesUpAfterTheLimit(t *testing.T) {
 	files, cols, draws, err := cdDraw([]string{"10.0.1.5", "10.0.1.77", "10.0.1.200", "10.0.2.9", "10.0.2.66", "10.0.2.180", "10.0.3.14", "10.0.3.99", "10.0.3.250"}, 2, 2)
 	var v *edition.Violation
