@@ -2,7 +2,9 @@ package edition
 
 // cluedraw.go is the core of the tool of ADR-0056 amendment 36 (4h, A7-x PR 4h-1): the draw of
 // `scoreboard edition clue-draw`, in memory (drawClueEditions). The salt's file, the edition root's
-// reading, the output's writing and the subcommands are 4h-2's (cluedrawio.go, the next PR). The
+// reading, the output's writing and the subcommands are 4h-2's (cluedrawio.go, the next PR). For
+// 4h-2: the output tree and its map (clue-draw-map.tsv) are the answers themselves, kept as the
+// flags are (never in the public repo), and a salt is made anew for each event. The
 // K+1 words of a clue column were written by hand, and a hand leaves a habit in their shape and in
 // the answer's rank (2026-12-01: challenge 50's stair of ids and median answer, challenge 51's
 // addresses). E2 (e8) refuses the shapes; no check can refuse a rank in one edition (a public
@@ -62,6 +64,8 @@ const (
 	clueDrawLabel       = "falco-ctf clue-draw v1"
 	// clueDrawTries bounds the draws of one word: a space with no free value left is refused.
 	clueDrawTries = 4096
+	// minClueDrawSalt is the shortest salt drawClueEditions takes, in bytes.
+	minClueDrawSalt = 32
 )
 
 // The kinds of a column the tool draws.
@@ -71,7 +75,10 @@ const (
 )
 
 // clueDrawRefusals are the texts of E2's refusals that a draw changes: (e8) on the words of a
-// column, and its groups. A refusal of a column's place or of a block's clues is not one.
+// column, and its groups. A refusal of a column's place or of a block's clues is not one. Each is
+// a public rule decided by the edition's values alone, and a refusal draws every column's values
+// and placing anew (security-engineer, 2026-12-01 and 2026-12-02, #720); a check that reads the
+// answer is added here only once the ADR has made it a public rule, and under R1.
 var clueDrawRefusals = []string{
 	msgClueKindTime, msgClueKindEmpty, msgClueKindNumber, msgClueKindShortHex, msgClueKindSteppedHex,
 	msgClueKindStepButOne, msgClueKindSameStep, msgClueKindSameDigits, msgClueKindAnswerKind,
@@ -384,11 +391,20 @@ type clueDrawn struct {
 // challenges whose files are replaced with it (--also); ids and eds are the edition root (every
 // challenge of it, in order) and qs the questions of cid and of each of alsoIDs. Its caller has
 // held the input to E2 (nothing of an also, and nothing of cid but what a draw changes, is
-// refused). It reads and writes no file; the errors are the kinds the command turns into exit
-// codes.
+// refused). A salt shorter than minClueDrawSalt, and a cid or an also that is not in eds or is
+// given twice (the cid as an also too), are an *InputError, before any draw. It reads and writes
+// no file; the errors are the kinds the command turns into exit codes.
 func drawClueEditions(salt []byte, cid string, alsoIDs []string, ids []string, eds map[string]*eventEdition, qs map[string][]catalog.Question) (clueDrawn, error) {
 	var out clueDrawn
+	if len(salt) < minClueDrawSalt {
+		return out, inputErr(fmt.Sprintf("the salt is shorter than %d bytes", minClueDrawSalt))
+	}
 	scope := append([]string{cid}, alsoIDs...)
+	for i, id := range scope {
+		if eds[id] == nil || slices.Contains(scope[:i], id) {
+			return out, inputErr("cid and each also are challenges of the edition root, each given once")
+		}
+	}
 	spec, err := ParseSpec(eds[cid].specData)
 	if err != nil {
 		return out, err

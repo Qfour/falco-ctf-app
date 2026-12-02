@@ -215,7 +215,8 @@ func TestDrawClueEditions_AddressColumnKeepsEachSlash24(t *testing.T) {
 }
 
 // Three /24s of three addresses each, and a threshold of 4 (2 attempts): every draw is refused by
-// the groups, and the tool gives up after its limit with a rule's refusal and no output.
+// the groups, and the tool gives up after its limit with a rule's refusal and no output. The
+// refusal names no word: no address of the column's /24s, the old words or the drawn ones.
 func TestDrawClueEditions_GivesUpAfterTheLimit(t *testing.T) {
 	files, cols, draws, err := cdDraw([]string{"10.0.1.5", "10.0.1.77", "10.0.1.200", "10.0.2.9", "10.0.2.66", "10.0.2.180", "10.0.3.14", "10.0.3.99", "10.0.3.250"}, 2, 2)
 	var v *edition.Violation
@@ -224,6 +225,26 @@ func TestDrawClueEditions_GivesUpAfterTheLimit(t *testing.T) {
 	}
 	if files != nil || cols != nil {
 		t.Error("a draw that gave up has an output")
+	}
+	if regexp.MustCompile(`10\.0\.[0-9]+\.[0-9]+`).MatchString(err.Error()) {
+		t.Error("the refusal names an address of the column")
+	}
+}
+
+// E2's refusal of an also's replaced edition (q1 of 5 attempts wants more decoys than its 8) stops
+// the first draw and is returned as it is: a rule's refusal, no output, and no word of the column,
+// old or drawn (no run of 12 hex digits), in its text.
+func TestDrawClueEditions_StopsAtAnAlsosRefusalAndNamesNoWord(t *testing.T) {
+	qs := cdQuestions(1, editiontest.ClueCID)
+	qs[editiontest.ClueOtherCID] = rsQuestionsOf(5)
+	root := map[string]edition.ClueEditionForTest{editiontest.ClueCID: cdEdition(cdHex, cdExtra(cdHex)), editiontest.ClueOtherCID: cdEdition(cdNames, []string{"from " + cdHex[3]})}
+	files, _, draws, err := edition.DrawClueFilesForTest(cdSalt(0), editiontest.ClueCID, []string{editiontest.ClueOtherCID}, root, qs)
+	var v *edition.Violation
+	if !errors.As(err, &v) || draws != 1 || files != nil {
+		t.Fatalf("the draw = %v (draws %d), want the also's refusal at the first draw and no output", err, draws)
+	}
+	if regexp.MustCompile(`[0-9a-f]{12}`).MatchString(err.Error()) {
+		t.Error("the refusal names a word of the column")
 	}
 }
 
@@ -256,5 +277,114 @@ func TestDrawClueEditions_RefusesWhatItCannotDraw(t *testing.T) {
 	m, _ := cdMap(t, files)
 	if got := files[editiontest.ClueOtherCID+"/template/b.log"]; !strings.Contains(got, "from "+m[cdHex[3]]+"\n") || strings.Contains(got, cdHex[3]) {
 		t.Error("the word in the other challenge given as also was not replaced")
+	}
+}
+
+// A salt shorter than 32 bytes and a call outside its contract (a cid or an also not in the root,
+// the cid as an also, an also twice) are an input error before any draw; the same call with a salt
+// of 32 bytes and the right scope draws.
+func TestDrawClueEditions_RefusesAShortSaltAndAScopeNotInTheRoot(t *testing.T) {
+	root := map[string]edition.ClueEditionForTest{editiontest.ClueCID: cdEdition(cdHex, cdExtra(cdHex)), editiontest.ClueOtherCID: cdEdition(cdNames, []string{"from " + cdHex[3]})}
+	qs := cdQuestions(1, editiontest.ClueCID, editiontest.ClueOtherCID)
+	other := []string{editiontest.ClueOtherCID}
+	for _, c := range []struct {
+		name    string
+		salt    []byte
+		cid     string
+		alsoIDs []string
+	}{
+		{"an empty salt", []byte{}, editiontest.ClueCID, other},
+		{"a salt of 31 bytes", cdSalt(0)[:31], editiontest.ClueCID, other},
+		{"a cid not in the root", cdSalt(0), "03-clue", nil},
+		{"an also not in the root", cdSalt(0), editiontest.ClueCID, []string{editiontest.ClueOtherCID, "03-clue"}},
+		{"the cid as an also", cdSalt(0), editiontest.ClueCID, []string{editiontest.ClueOtherCID, editiontest.ClueCID}},
+		{"an also twice", cdSalt(0), editiontest.ClueCID, []string{editiontest.ClueOtherCID, editiontest.ClueOtherCID}},
+	} {
+		var in *edition.InputError
+		if files, _, draws, err := edition.DrawClueFilesForTest(c.salt, c.cid, c.alsoIDs, root, qs); !errors.As(err, &in) || files != nil || draws != 0 {
+			t.Errorf("%s: %v (draws %d), want an *InputError before any draw", c.name, err, draws)
+		}
+	}
+	if salt := cdSalt(0); len(salt) != 32 {
+		t.Fatalf("the salt has %d bytes, want 32", len(salt))
+	}
+	if _, _, _, err := edition.DrawClueFilesForTest(cdSalt(0), editiontest.ClueCID, other, root, qs); err != nil {
+		t.Fatalf("a salt of 32 bytes: %v", err)
+	}
+}
+
+// cdHexWords is n words of length l, each a letter and digits (distinct).
+func cdHexWords(n, l int, letter string) []string {
+	out := make([]string, n)
+	for j := range out {
+		out[j] = letter + fmt.Sprintf("%0*d", l-1, 37*j+11)
+	}
+	return out
+}
+
+// The kinds of a column: hex of one length (8 to 64) and one case is drawn as hex of that length
+// and case, with a letter in each word (a word of digits alone among them is drawn so too); a
+// length of 7 or 65, both cases and digits alone are not the tool's.
+func TestDrawClueEditions_KindsOfAColumn(t *testing.T) {
+	mixed := cdHexWords(9, 12, "f")
+	mixed[8] = strings.ToUpper(mixed[8])
+	withDigits := cdHexWords(9, 12, "f")
+	withDigits[3] = "123456789012"
+	var digitsOnly []string
+	for j := range 9 {
+		digitsOnly = append(digitsOnly, fmt.Sprintf("%012d", 37*j+11))
+	}
+	for _, c := range []struct {
+		name   string
+		words  []string
+		kind   string // "" = refused
+		digits string
+	}{
+		{"upper-case hex of 12", cdHexWords(9, 12, "F"), "hex12", "0123456789ABCDEF"},
+		{"hex of 8", cdHexWords(9, 8, "f"), "hex8", "0123456789abcdef"},
+		{"hex of 64", cdHexWords(9, 64, "f"), "hex64", "0123456789abcdef"},
+		{"a word of digits alone among hex", withDigits, "hex12", "0123456789abcdef"},
+		{"hex of 7", cdHexWords(9, 7, "f"), "", ""},
+		{"hex of 65", cdHexWords(9, 65, "f"), "", ""},
+		{"both cases", mixed, "", ""},
+		{"digits alone", digitsOnly, "", ""},
+	} {
+		files, cols, _, err := cdDraw(c.words, 1, 3)
+		if c.kind == "" {
+			var in *edition.InputError
+			if !errors.As(err, &in) || !strings.Contains(err.Error(), "not the tool's") || files != nil {
+				t.Errorf("%s: %v, want the input error of a column that is not the tool's", c.name, err)
+			}
+			continue
+		}
+		if err != nil || len(cols) != 1 || cols[0].Kind != c.kind {
+			t.Errorf("%s: %v, columns %+v, want one column of %s", c.name, err, cols, c.kind)
+			continue
+		}
+		for _, w := range cdHolds(t, cdEdition(c.words, cdExtra(c.words)), files, c.words, 1) {
+			if len(w) != len(c.words[0]) || strings.Trim(w, c.digits) != "" || strings.Trim(w, "0123456789") == "" {
+				t.Errorf("%s: a new word is not of the column's length and case with a letter", c.name)
+			}
+		}
+	}
+}
+
+// Two clue columns (the clue lines `container <word> proc <word> daemon`, both words declared
+// clues of the answer) that hold one word between them are refused: each word gets one new word.
+func TestDrawClueEditions_RefusesAWordInTwoColumns(t *testing.T) {
+	first, second := cdHexWords(9, 12, "a"), cdHexWords(9, 12, "b")
+	second[4] = first[6]
+	spec := strings.Replace(editiontest.ClueSpec(first), fmt.Sprintf("clues: [%q]", first[0]), fmt.Sprintf("clues: [%q, %q]", first[0], second[0]), 1)
+	var lines strings.Builder
+	for j := range first {
+		fmt.Fprintf(&lines, "at {{ctf:c%d}} key {{ctf:k%d}} container %s proc %s daemon\n", j, j, first[j], second[j])
+	}
+	root := map[string]edition.ClueEditionForTest{editiontest.ClueCID: {Spec: []byte(spec), Template: []edition.BundleFile{
+		{Name: "a.log", Data: []byte(editiontest.ClueBlock(len(first)))},
+		{Name: "b.log", Data: []byte(lines.String())},
+	}}}
+	var in *edition.InputError
+	if files, _, _, err := edition.DrawClueFilesForTest(cdSalt(0), editiontest.ClueCID, nil, root, cdQuestions(1, editiontest.ClueCID)); !errors.As(err, &in) || !strings.Contains(err.Error(), "twice") || files != nil {
+		t.Errorf("a word in two clue columns: %v, want the input error of a word twice", err)
 	}
 }
