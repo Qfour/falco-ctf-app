@@ -5,11 +5,14 @@ package editiontest
 // a.log is the block: the answer's line and one line per decoy, each a time and a key (k<j>).
 // b.log holds the clue line of each key, `container <word> proc daemon` (its word the one clue
 // column; the answer's word is the clue), then the extra lines, which hold clue words in other
-// records. Every value is a placeholder.
+// records. Every value is a placeholder. PlaceClueEdition puts it on disk, with the challenge's
+// falco-rule.yaml (ClueRule), for `edition clue-draw` (4h-2).
 
 import (
 	"fmt"
 	"strings"
+
+	"github.com/Qfour/falco-ctf-app/internal/edition"
 )
 
 // The challenges of the clue fixture.
@@ -17,6 +20,25 @@ const (
 	ClueCID      = "01-clue"
 	ClueOtherCID = "02-clue"
 )
+
+// ClueRule is the challenge's falco-rule.yaml: q1, a timestamp of a 3600 s window and the given
+// attempts.
+func ClueRule(attempts int) string {
+	return fmt.Sprintf("type: investigate\ninvestigate:\n  evidence: {mountDir: /opt/ctf/evidence}\n  questions:\n    - id: q1\n      format: timestamp\n      attempts: %d\n      params: {windowSeconds: 3600}\n", attempts)
+}
+
+// PlaceClueEdition puts the challenge cid (ClueRule of the attempts) in the challenges tree, its
+// edition (ClueSpec, ClueBlock, ClueLines of the words and the extra lines) in the edition root,
+// and makes the directory OutRel (empty but for a placeholder file).
+func (tr *Tree) PlaceClueEdition(cid string, attempts int, words, extra []string) {
+	tr.T.Helper()
+	tr.Put(ChallengesRel+"/"+cid+"/falco-rule.yaml", ClueRule(attempts))
+	dir := EditionRootRel + "/" + cid + "/"
+	tr.Put(dir+edition.SpecFileName, ClueSpec(words))
+	tr.Put(dir+edition.TemplateDirName+"/a.log", ClueBlock(len(words)))
+	tr.Put(dir+edition.TemplateDirName+"/b.log", ClueLines(words, extra))
+	tr.Put(OutRel+"/.keep", "")
+}
 
 // ClueSpec is the edition.yaml: the answer when (q1) with len(words) - 1 decoys and words[0] as its
 // clue, the key (KeyVocab) and the time of each clue line, and the block over a.log.

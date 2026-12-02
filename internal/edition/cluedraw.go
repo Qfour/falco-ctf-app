@@ -2,9 +2,10 @@ package edition
 
 // cluedraw.go is the core of the tool of ADR-0056 amendment 36 (4h, A7-x PR 4h-1): the draw of
 // `scoreboard edition clue-draw`, in memory (drawClueEditions). The salt's file, the edition root's
-// reading, the output's writing and the subcommands are 4h-2's (cluedrawio.go, the next PR). For
-// 4h-2: the output tree and its map (clue-draw-map.tsv) are the answers themselves, kept as the
-// flags are (never in the public repo), and a salt is made anew for each event. The
+// reading, the output's writing are cluedrawio.go's (4h-2: DrawClues and MakeClueSalt, which
+// cmd/scoreboard's `edition clue-draw` and `edition clue-salt` call): the output tree and its map
+// (clue-draw-map.tsv) are the answers themselves, kept as the flags are (never in the public repo),
+// and a salt is made anew for each event. The
 // K+1 words of a clue column were written by hand, and a hand leaves a habit in their shape and in
 // the answer's rank (2026-12-01: challenge 50's stair of ids and median answer, challenge 51's
 // addresses). E2 (e8) refuses the shapes; no check can refuse a rank in one edition (a public

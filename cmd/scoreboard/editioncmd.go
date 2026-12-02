@@ -25,6 +25,10 @@ package main
 // `edition render --practice` (A4e-3b) has the same codes: 0 = the challenge's practice/ is the
 // new render (an earlier practice/ moved aside that could not be removed is printed), 1 and 2 as
 // above, 3 = practice/ was not replaced and is as it was (or the name that holds it is printed).
+// `edition clue-salt` and `edition clue-draw` (amendment 36, the tool (4h), at the end of this
+// file) are a content author's, not platform's, and have the same codes: 0 = the salt file or the
+// --out tree is in place, 1 = E2 refused the input of the draw or every draw up to the limit, 2 and
+// 3 as above.
 
 import (
 	"errors"
@@ -78,7 +82,7 @@ var (
 // returns the exit code and starts nothing.
 func runEdition(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: scoreboard edition check|render ... (every argument is required; see ADR-0056 D20)")
+		fmt.Fprintln(stderr, "usage: scoreboard edition check|render|clue-salt|clue-draw ... (see ADR-0056 D20)")
 		return exitUsage
 	}
 	switch args[0] {
@@ -86,8 +90,12 @@ func runEdition(args []string, stdout, stderr io.Writer) int {
 		return runEditionCheck(args[1:], stdout, stderr)
 	case subcommandRender:
 		return runEditionRender(args[1:], stdout, stderr)
+	case subcommandClueSalt:
+		return runEditionClueSalt(args[1:], stdout, stderr)
+	case subcommandClueDraw:
+		return runEditionClueDraw(args[1:], stdout, stderr)
 	}
-	fmt.Fprintln(stderr, "unknown subcommand of edition (want check or render)")
+	fmt.Fprintln(stderr, "unknown subcommand of edition (want check, render, clue-salt or clue-draw)")
 	return exitUsage
 }
 
@@ -594,5 +602,90 @@ func runEditionRenderPractice(args []string, stdout, stderr io.Writer) int {
 	}
 	printLeftWarning(stderr, "edition render --practice", left)
 	fmt.Fprintf(stdout, "ok practice cid=%s\n", cid)
+	return exitAccepted
+}
+
+// ---- edition clue-salt and edition clue-draw (ADR-0056 amendment 36, the tool (4h), PR 4h-2) ----
+
+// The content author's subcommands of amendment 36: the salt of a draw (edition.MakeClueSalt) and
+// the draw of the words of the clue columns of an edition (edition.DrawClues). They are not a
+// contract of platform's: the contract table quotes check and render, and names these two in prose
+// only (internal/contracttable's edAuthoringHandlers). The salt is given as a file and only as a
+// file (--salt-file): no argument, no environment variable and no line printed carries it, and
+// nothing printed holds a word of an edition (the output tree and its map are the answers). What is
+// printed is counts: the draws, and per column its place, its kind and how many words were drawn
+// and replaced.
+const (
+	subcommandClueSalt = "clue-salt"
+	subcommandClueDraw = "clue-draw"
+	alsoFlag           = "--also"
+)
+
+// clueSaltFlags and clueDrawFlags are the arguments of the two that take one value, every one
+// required; --also (clue-draw's) takes one value and may be given again, or not at all. Neither
+// takes an argument without a value.
+var (
+	clueSaltFlags  = []string{"--salt-file"}
+	clueDrawFlags  = []string{"--challenges", "--edition-root", "--cid", "--salt-file", "--out"}
+	clueNoSwitches = []string{}
+)
+
+// readClueArgs is readEditionArgs with every name of valued required.
+func readClueArgs(args, valued []string, repeated string) (editionArgs, error) {
+	w, err := readEditionArgs(args, valued, repeated, clueNoSwitches)
+	if err != nil {
+		return w, err
+	}
+	for _, name := range valued {
+		if _, ok := w.values[name]; !ok {
+			return w, errors.New(name + " is required")
+		}
+	}
+	return w, nil
+}
+
+// runEditionClueSalt is `scoreboard edition clue-salt --salt-file <file>`: a new salt in a new file
+// (never over a path that exists) and one line of success that holds nothing of it.
+func runEditionClueSalt(args []string, stdout, stderr io.Writer) int {
+	w, err := readClueArgs(args, clueSaltFlags, "")
+	if err != nil {
+		fmt.Fprintln(stderr, "edition clue-salt: "+err.Error())
+		return exitUsage
+	}
+	left, err := edition.MakeClueSalt(w.values["--salt-file"])
+	if err != nil {
+		fmt.Fprintln(stderr, "edition clue-salt: no salt was written")
+		return finishRefusal(stderr, err)
+	}
+	printLeftWarning(stderr, "edition clue-salt", left)
+	fmt.Fprintln(stdout, "ok clue-salt")
+	return exitAccepted
+}
+
+// runEditionClueDraw is `scoreboard edition clue-draw --challenges <dir> --edition-root <dir> --cid
+// <cid> --salt-file <file> --out <dir> [--also <cid>]...`: when the output is in place, a line per
+// column and the line of success (counts only); otherwise the draws made and the refusal.
+func runEditionClueDraw(args []string, stdout, stderr io.Writer) int {
+	w, err := readClueArgs(args, clueDrawFlags, alsoFlag)
+	if err != nil {
+		fmt.Fprintln(stderr, "edition clue-draw: "+err.Error())
+		return exitUsage
+	}
+	rep, err := edition.DrawClues(edition.ClueDrawInput{
+		Challenges:  w.values["--challenges"],
+		EditionRoot: w.values["--edition-root"],
+		CID:         w.values["--cid"],
+		SaltFile:    w.values["--salt-file"],
+		Out:         w.values["--out"],
+		Also:        w.repeated,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "edition clue-draw: nothing was put at --out (draws=%d)\n", rep.Draws)
+		return finishRefusal(stderr, err)
+	}
+	for _, c := range rep.Columns {
+		fmt.Fprintf(stdout, "column blocks[%d] word=%d kind=%s drawn=%d replaced=%d\n", c.Block, c.Word, c.Kind, c.Words, c.Places)
+	}
+	fmt.Fprintf(stdout, "ok clue-draw draws=%d columns=%d\n", rep.Draws, len(rep.Columns))
 	return exitAccepted
 }
