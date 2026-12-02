@@ -9,6 +9,8 @@ package edition
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -29,6 +31,61 @@ func caWith(i int, w string) []string {
 	return out
 }
 
+// caRun is the addresses 10.0.0.3, 10.0.0.<x> for each x of lasts, and 10.0.0.77 (the answer's the
+// first).
+func caRun(lasts ...int) []string {
+	out := []string{"10.0.0.3"}
+	for _, x := range lasts {
+		out = append(out, fmt.Sprintf("10.0.0.%d", x))
+	}
+	return append(out, "10.0.0.77")
+}
+
+// longestProgression, at its bounds: the terms need not be neighbours, and a term past 2^32 - 1
+// ends a progression (it does not wrap to a small address).
+func TestClueAddress_LongestProgression(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		vals []uint32
+		want int
+	}{
+		{"none", nil, 0},
+		{"one", []uint32{7}, 1},
+		{"two", []uint32{7, 9}, 2},
+		{"1 to 13 by 2, with 2 among them", []uint32{1, 2, 3, 5, 7, 9, 11, 13}, 7},
+		{"no wrap past 2^32 - 1", []uint32{0, 2, 0x80000001}, 2},
+		{"up to 2^32 - 1 itself", []uint32{1, 0x80000000, 0xffffffff}, 3},
+	} {
+		if got := longestProgression(c.vals); got != c.want {
+			t.Errorf("longestProgression (%s) = %d; want %d", c.name, got, c.want)
+		}
+	}
+	if got := longestProgression(caValues(t, caIrregular)); got >= addressProgressionMin {
+		t.Errorf("longestProgression of the fixture's irregular 21 = %d; want under %d", got, addressProgressionMin)
+	}
+	if addressProgressionMin != 6 {
+		t.Errorf("addressProgressionMin = %d; want 6 (amendment 36; Signpost 21 moves it to 7)", addressProgressionMin)
+	}
+	if !strings.Contains(msgClueKindAddressRun, "(e8) (3')") {
+		t.Errorf("the refusal %q does not say (e8) (3')", msgClueKindAddressRun)
+	}
+}
+
+// caValues is the sorted 32-bit values of the addresses.
+func caValues(t *testing.T, words []string) []uint32 {
+	t.Helper()
+	out := make([]uint32, 0, len(words))
+	for _, w := range words {
+		a, ok := parseIPv4(w)
+		if !ok {
+			t.Fatalf("parseIPv4(%q): not an address", w)
+		}
+		out = append(out, a)
+	}
+	slices.Sort(out)
+	return out
+}
+
 func TestClueAddress_Columns(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -43,6 +100,10 @@ func TestClueAddress_Columns(t *testing.T) {
 		{"the decoys evenly spaced, the answer off the step (leave-one-out)", []string{"172.16.9.41", "10.0.0.10", "10.0.0.20", "10.0.0.30", "10.0.0.40"}, 1, msgClueKindAddressButOne},
 		{"one address twice", []string{"10.4.17.203", "172.16.9.41", "10.4.17.203", "192.168.3.77"}, 1, msgClueKindAddressTwice},
 		{"two addresses (fewer than three: evenly spaced, the wider side)", []string{"10.4.17.203", "172.16.9.41"}, 1, msgClueKindAddressStepped},
+		// (3') (amendment 36, A7-x PR 4g): .10 to .60 by 10, with .15 and .33 among them and .3 and
+		// .77 outside, so (a) passes (not evenly spaced, not even with one left out).
+		{"(3') six addresses evenly spaced, not neighbours", caRun(10, 15, 20, 30, 33, 40, 50, 60), 1, msgClueKindAddressRun},
+		{"(3') five addresses evenly spaced: accepted", caRun(10, 15, 20, 30, 33, 40, 50), 1, ""},
 		// Not an address column: held to (2), where every word here is a number.
 		{"addresses and a number: (2)", caWith(3, "4096"), 1, msgClueKindNumber},
 		{"an octet with a leading zero is no address: (2)", caWith(1, "172.16.09.41"), 1, msgClueKindNumber},
