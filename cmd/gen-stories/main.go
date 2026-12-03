@@ -8,11 +8,8 @@
 // challenges only (catalog.NarrativeOverrideIDs and catalog.CheckNarrativeScope, ADR-0055
 // C8; the overrides are read for their challengeIds only and applied nowhere here, ADR-0056
 // V89), and the checks of ADR-0057 D3 that read the cards (catalog.LoadCards over the
-// embedded ATT&CK table, then catalog.CheckCards: C2 and the prologue's).
-//
-// C3 (catalog.CheckRequiresOrder) is not called yet: the real tree does not pass it
-// (tutorial-intro shows 03-stealth-read, whose card requires 02-credential-files), and which
-// of the two changes is content's decision.
+// embedded ATT&CK table, then catalog.CheckCards: C2 and the prologue's, and
+// catalog.CheckRequiresOrder: C3, each challenge a card requires is in the story before it).
 //
 // Usage:
 //
@@ -168,6 +165,9 @@ func generate(root string) ([]genFile, error) {
 		c, err := catalog.Compose(src.def, pool, cat)
 		if err == nil {
 			err = catalog.CheckCards(src.def, c, facts)
+		}
+		if err == nil {
+			err = catalog.CheckRequiresOrder(src.def, c, facts)
 		}
 		if err == nil {
 			err = src.def.CheckPlaybooks(src.dir)

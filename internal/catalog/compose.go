@@ -259,10 +259,7 @@ func CheckCards(d StoryDef, s Story, cards map[string]CardFacts) error {
 // it, and every challenge an unranked one requires is ranked, or unranked before it (no
 // challenge requires itself). Every challenge of the seat must have a card.
 //
-// cmd/gen-stories does not call it yet: the story tutorial-intro shows 03-stealth-read, whose
-// card requires 02-credential-files, which the story does not hold. Whether the card or the
-// story changes is content's decision (ADR-0057 addendum 3); the generator calls this check
-// once the real tree passes it.
+// cmd/gen-stories calls it for every story, after CheckCards.
 func CheckRequiresOrder(d StoryDef, s Story, cards map[string]CardFacts) error {
 	if err := cardsCover(d, s, cards); err != nil {
 		return err
