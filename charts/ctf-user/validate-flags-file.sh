@@ -40,8 +40,12 @@
 #   - no two entries carry the same value
 #   - every evade challenge IN SCOPE for this deploy has an entry:
 #       all              -> every evade challenge in <challenges-dir>
-#       story:<name>  -> the evade challenges listed in
-#                           <stories-dir>/<name>/story.gen.yaml `challenges:`
+#       story:<name>  -> the evade challenges of the story's seat:
+#                           <stories-dir>/<name>/story.gen.yaml `seat:` (the
+#                           ranked challenges and then the unranked ones,
+#                           ADR-0057 D4; read by story-seat.sh, which refuses a
+#                           file whose seat is missing, empty or not the two
+#                           lanes: exit 2)
 #       <NN-slug>        -> that challenge, if it is an evade challenge
 #     (the same scoping templates/ctf-flags-secret.yaml uses to decide which
 #     flags reach the `plant` initContainer). Entries for evade challenges
@@ -63,12 +67,18 @@ FLAGS_FILE="${1:?${USAGE}}"
 CHALLENGES_DIR="${2:?${USAGE}}"
 CHALLENGE_ID="${3:?${USAGE}}"
 STORIES_DIR="${4:-}"
-CHART_VALUES="$(cd "$(dirname "$0")" && pwd)/values.yaml"
+CHART_DIR_SELF="$(cd "$(dirname "$0")" && pwd)"
+CHART_VALUES="${CHART_DIR_SELF}/values.yaml"
 
 die() { # $1=exit-status $2=message
   printf 'validate-flags-file.sh: %s\n' "$2" >&2
   exit "$1"
 }
+
+# The one shell reader of a story's seat (ADR-0057 D4): no reader, no check (exit 2).
+[[ -f "${CHART_DIR_SELF}/story-seat.sh" ]] || die 2 "story-seat.sh not found beside this script (the reader of a story's seat, ADR-0057 D4)"
+# shellcheck source=story-seat.sh
+source "${CHART_DIR_SELF}/story-seat.sh"
 
 [[ -f "${FLAGS_FILE}" ]] || die 2 "flags file not found: ${FLAGS_FILE}"
 [[ -d "${CHALLENGES_DIR}" ]] || die 2 "challenges dir not found: ${CHALLENGES_DIR}"
@@ -162,26 +172,23 @@ case "${CHALLENGE_ID}" in
     [[ -n "${STORIES_DIR}" ]] || die 2 "challenge-id is ${CHALLENGE_ID} but no <stories-dir> was given"
     story_file="${STORIES_DIR}/${story_name}/story.gen.yaml"
     [[ -f "${story_file}" ]] || die 2 "story file not found: ${story_file}"
+    # ADR-0057 D4 (S5c): the scope is the story's SEAT (its ranked challenges and then its
+    # unranked ones: the seat holds the materials of both, so an unranked evade challenge's
+    # flag is planted too and must come from the file), read by the one shell reader,
+    # story_seat_ids (story-seat.sh, the same reading gen-values.sh's values-story-<name>.yaml
+    # is generated from). No readable seat is exit 2.
+    if ! story_seat="$(story_seat_ids "${story_file}")"; then
+      die 2 "${story_file} has no seat to read (see above)"
+    fi
     story_count=0
-    # Same `challenges:` list parsing as challenges/gen-values.sh's
-    # story_challenge_ids().
     while IFS= read -r sid; do
       [[ -z "${sid}" ]] && continue
       story_count=$((story_count + 1))
       if index_of "${sid}" ${EVADE_IDS[@]+"${EVADE_IDS[@]}"} >/dev/null; then
         REQUIRED_IDS+=("${sid}")
       fi
-    done < <(awk '
-      /^challenges:/ { inblock=1; next }
-      inblock && /^[^[:space:]]/ { inblock=0 }
-      inblock && /^[[:space:]]*-[[:space:]]*/ {
-        line=$0
-        sub(/^[[:space:]]*-[[:space:]]*/, "", line)
-        sub(/[[:space:]]*#.*$/, "", line)
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
-        if (line != "") print line
-      }' "${story_file}")
-    [[ "${story_count}" -gt 0 ]] || die 2 "${story_file} has no challenges: list"
+    done <<< "${story_seat}"
+    [[ "${story_count}" -gt 0 ]] || die 2 "${story_file} has an empty seat"
     ;;
   *)
     if index_of "${CHALLENGE_ID}" ${EVADE_IDS[@]+"${EVADE_IDS[@]}"} >/dev/null; then

@@ -90,6 +90,10 @@ GEN_VALUES="challenges/gen-values.sh"
 # helpers it sources; scope_practice_evidence below uses them and writes neither rule again.
 # shellcheck source=charts/ctf-user/evidence-bundle.sh
 source charts/ctf-user/evidence-bundle.sh
+# ADR-0057 D4 (S5c): a story's seat (what its seat Pod holds) is read by the one shell
+# reader, story_seat_ids, never by a copy of a parse here.
+# shellcheck source=charts/ctf-user/story-seat.sh
+source charts/ctf-user/story-seat.sh
 # The practice edition's layout (internal/edition/practicelayout.go: EditionDirName,
 # PracticeDirName, PracticeEvidenceDirName, PracticeAnswersFileName, PracticeDigestsFileName).
 # internal/edition/practice_flagisolation_layout_test.go (V85) holds these five literals to
@@ -1526,27 +1530,21 @@ for sfile in stories/*/story.gen.yaml; do
     violation RENDER "story '${sname}': ${svalues} not generated (run 'make gen-values')"
     continue
   fi
-  # Parse the story's own `challenges:` list once (same restrained awk
-  # shape challenges/gen-values.sh's story_challenge_ids() uses) — this
-  # feeds BOTH the PROBE_FLAG overrides below (evade ids only) AND
-  # EXPECTED_STORY_MISSIONS (every id, read by assert_missions_scope()).
+  # Read the story's seat once (ADR-0057 D4: the ranked challenges and then the
+  # unranked ones, through story_seat_ids, the reader gen-values.sh generated the
+  # values file from) — this feeds BOTH the PROBE_FLAG overrides below (evade ids
+  # only) AND EXPECTED_STORY_MISSIONS (every id, read by assert_missions_scope()).
+  if ! seat_out="$(story_seat_ids "$sfile")"; then
+    violation RENDER "story '${sname}': ${sfile} has no seat to read (ADR-0057 D4)"
+    continue
+  fi
   all_ids=()
   while IFS= read -r cid; do
     [ -z "$cid" ] && continue
     all_ids+=("$cid")
-  done < <(awk '
-    /^challenges:/ { inblock=1; next }
-    inblock && /^[^[:space:]]/ { inblock=0 }
-    inblock && /^[[:space:]]*-[[:space:]]*/ {
-      line=$0
-      sub(/^[[:space:]]*-[[:space:]]*/, "", line)
-      sub(/[[:space:]]*#.*$/, "", line)
-      gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
-      if (line != "") print line
-    }
-  ' "$sfile")
+  done <<< "$seat_out"
 
-  # PROBE_FLAG overrides only for evade ids THIS story actually lists
+  # PROBE_FLAG overrides only for evade ids on THIS story's seat
   # (same "don't leak an unrelated mission's probe flag into this Secret"
   # discipline the single-mission scopes above use).
   flag_args=()
@@ -1556,7 +1554,7 @@ for sfile in stories/*/story.gen.yaml; do
   done
 
   # EXPECTED_STORY_MISSIONS (global, read by assert_missions_scope() via
-  # run_scope): every id this story lists, space-joined. A challenge id
+  # run_scope): every id of this story's seat, space-joined. A challenge id
   # never contains whitespace (see assert-flag-isolation.sh's own probe),
   # so this is a safe wire format.
   EXPECTED_STORY_MISSIONS="${all_ids[*]}"

@@ -16,6 +16,13 @@
 #     s-noid       no top-level `id:`
 #     s-unsafe     an id outside the echo grammar: refused, and its value not printed
 #     s-dup        01-initial-recon listed twice (02-credential-files once)
+#   the seat (ADR-0057 D3 / D4, S5c; each must exit 2, nothing generated)
+#     s-noseat     no `seat:` key
+#     s-emptyseat  `seat: []`
+#     s-seatranked `seat:` is the ranked lane only, the unranked one left out
+#     s-nounranked no `unranked:` key
+#   and V-C9-3 (iv): a story with an unranked challenge (s-ur) generates a values file whose
+#   story.missions is its seat, the ranked challenge and then the unranked one.
 #
 # The real stories/ tree rides along in every case, so exit 0 in a control also shows
 # the shipped stories pass; a violation case is red for the one story it adds, and
@@ -35,6 +42,9 @@ trap 'rm -rf "${tmp}"' EXIT
 
 cp -R "${REPO_ROOT}/challenges" "${tmp}/challenges"
 cp -R "${REPO_ROOT}/stories" "${tmp}/stories"
+# gen-values.sh reads a story's seat through ../charts/ctf-user/story-seat.sh (ADR-0057 D4)
+mkdir -p "${tmp}/charts/ctf-user"
+cp "${REPO_ROOT}/charts/ctf-user/story-seat.sh" "${tmp}/charts/ctf-user/story-seat.sh"
 GEN="${tmp}/challenges/gen-values.sh"
 
 # Two challenges every checkout has (both are in stories/nimbusbreach-full).
@@ -93,38 +103,104 @@ run_case() {
   echo "ok (selftest): ${label} -> exit ${want}"
 }
 
+# lanes <ranked ids> <unranked ids or ''> -> the challenges:, unranked: and seat: lists of a
+# story.gen.yaml in the form cmd/gen-stories writes (ADR-0057 D3; seat = the two lanes)
+lanes() {
+  local id out
+  out=$'challenges:\n'
+  for id in $1; do out="${out}  - ${id}"$'\n'; done
+  if [ -z "$2" ]; then
+    out="${out}"$'unranked: []\n'
+  else
+    out="${out}"$'unranked:\n'
+    for id in $2; do out="${out}  - ${id}"$'\n'; done
+  fi
+  out="${out}"$'seat:\n'
+  for id in $1 $2; do out="${out}  - ${id}"$'\n'; done
+  printf '%s' "${out}"
+}
+
 # --- controls -----------------------------------------------------------------
 run_case "control: id equals the directory name" s-ok 0 \
-  $'id: s-ok\ntitle: Ok\nchallenges:\n  - '"${CID_A}"$'\n  - '"${CID_B}"$'\n' \
+  $'id: s-ok\ntitle: Ok\n'"$(lanes "${CID_A} ${CID_B}" '')"$'\n' \
   '!ADR-0055 V1 VIOLATION'
 
 run_case "control: a quoted id with a trailing comment equals the directory name" s-quoted 0 \
-  $'id: "s-quoted"   # the name of the directory\ntitle: Q\nchallenges:\n  - '"${CID_A}"$'\n' \
+  $'id: "s-quoted"   # the name of the directory\ntitle: Q\n'"$(lanes "${CID_A}" '')"$'\n' \
   '!ADR-0055 V1 VIOLATION'
 
 # --- violations ---------------------------------------------------------------
 run_case "id is not the name of its directory" s-mismatch 1 \
-  $'id: s-other\ntitle: M\nchallenges:\n  - '"${CID_A}"$'\n' \
+  $'id: s-other\ntitle: M\n'"$(lanes "${CID_A}" '')"$'\n' \
   "ADR-0055 V1 VIOLATION: story directory 's-mismatch' declares id 's-other'" \
   "want 's-mismatch'"
 
 run_case "no top-level id" s-noid 1 \
-  $'title: N\nchallenges:\n  - '"${CID_A}"$'\n' \
+  $'title: N\n'"$(lanes "${CID_A}" '')"$'\n' \
   "ADR-0055 V1 VIOLATION: story 's-noid'" \
   "has no top-level 'id:'"
 
 run_case "an id outside the echo grammar is refused and not printed" s-unsafe 1 \
-  $'id: \'x;y\'\ntitle: U\nchallenges:\n  - '"${CID_A}"$'\n' \
+  $'id: \'x;y\'\ntitle: U\n'"$(lanes "${CID_A}" '')"$'\n' \
   "ADR-0055 V1 VIOLATION: story directory 's-unsafe'" \
   "not echoed" \
   '!x;y'
 
 run_case "a challenge listed twice in one story" s-dup 1 \
-  $'id: s-dup\ntitle: D\nchallenges:\n  - '"${CID_A}"$'\n  - '"${CID_B}"$'\n  - '"${CID_A}"$'\n' \
+  $'id: s-dup\ntitle: D\n'"$(lanes "${CID_A} ${CID_B} ${CID_A}" '')"$'\n' \
   "ADR-0055 V1 VIOLATION: story 's-dup': challenge '${CID_A}' is listed more than once" \
   "!challenge '${CID_B}' is listed more than once"
 
-want_cases=6
+# --- the seat (ADR-0057 D3 / D4, S5c): exit 2, nothing generated ---------------
+run_case "no seat: key" s-noseat 2 \
+  $'id: s-noseat\ntitle: N\nchallenges:\n  - '"${CID_A}"$'\nunranked: []\n' \
+  "seat: is missing" "has no seat to read"
+
+run_case "seat: is empty" s-emptyseat 2 \
+  $'id: s-emptyseat\ntitle: E\nchallenges:\n  - '"${CID_A}"$'\nunranked: []\nseat: []\n' \
+  "seat: is empty"
+
+run_case "seat: is the ranked lane only" s-seatranked 2 \
+  $'id: s-seatranked\ntitle: R\nchallenges:\n  - '"${CID_A}"$'\nunranked:\n  - '"${CID_B}"$'\nseat:\n  - '"${CID_A}"$'\n' \
+  "seat: is not challenges: followed by unranked:"
+
+run_case "no unranked: key" s-nounranked 2 \
+  $'id: s-nounranked\ntitle: U\nchallenges:\n  - '"${CID_A}"$'\nseat:\n  - '"${CID_A}"$'\n' \
+  "unranked: is missing"
+
+want_cases=10
+if [ "${ran}" -ne "${want_cases}" ]; then
+  echo "FAIL: ran ${ran} cases, expected ${want_cases}" >&2
+  exit 1
+fi
+
+# --- ADR-0057 V-C9-3 (iv): an unranked challenge's materials are in the story's values ------
+# The story ranks CID_A and has CID_B in its unranked lane: the generated
+# values-story-s-ur.yaml lists both under story.missions (the missions-scope initContainer
+# copies their fixtures), in seat order.
+mkdir "${tmp}/stories/s-ur"
+printf '%s' $'id: s-ur\ntitle: U\n'"$(lanes "${CID_A}" "${CID_B}")"$'\n' > "${tmp}/stories/s-ur/story.gen.yaml"
+rc=0
+out="$(bash "${GEN}" 2>&1)" || rc=$?
+if [ "${rc}" -ne 0 ]; then
+  fail "the story with an unranked challenge: expected exit 0, got ${rc}"
+fi
+gen_out="${tmp}/challenges/values-story-s-ur.yaml"
+want_missions="$(printf 'story:\n  missions:\n    - %s\n    - %s' "${CID_A}" "${CID_B}")"
+if [ ! -f "${gen_out}" ]; then
+  fail "the story with an unranked challenge: no values-story-s-ur.yaml was generated"
+fi
+got_tail="$(sed -n '/^story:$/,$p' "${gen_out}")"
+if [ "${got_tail}" != "${want_missions}" ]; then
+  out="${got_tail}"
+  fail "the story with an unranked challenge: story.missions is not the seat (${CID_A} then ${CID_B})"
+fi
+rm -rf "${tmp}/stories/s-ur"
+rm -f "${gen_out}"
+ran=$((ran + 1))
+echo "ok (selftest): an unranked challenge is in story.missions of the generated values (V-C9-3 (iv))"
+
+want_cases=11
 if [ "${ran}" -ne "${want_cases}" ]; then
   echo "FAIL: ran ${ran} cases, expected ${want_cases}" >&2
   exit 1

@@ -780,7 +780,7 @@ case_a5e_assert_args() {
   # story:<name>: values-story-<name>.yaml
   good_setup
   mkdir -p "${SDIR}/sc1"
-  printf 'id: sc1\ntitle: sc1\nchallenges:\n  - 40-ev\n  - 41-ev\n' > "${SDIR}/sc1/story.gen.yaml"
+  printf 'id: sc1\ntitle: sc1\nchallenges:\n  - 40-ev\n  - 41-ev\nunranked: []\nseat:\n  - 40-ev\n  - 41-ev\n' > "${SDIR}/sc1/story.gen.yaml"
   cp "${CDIR}/values-all.yaml" "${CDIR}/values-story-sc1.yaml"
   set_evflags
   a5e_run story:sc1 "${EVFLAGS[@]}"
