@@ -108,6 +108,7 @@ display	stories/*/story.yaml	-	title, summary, outcomes, the acts' title / intro
 display	stories/*/story.gen.yaml	-	the title copied from story.yaml by gen-stories
 display	stories/*/*.md	-	debrief, playbooks, attack-coverage.md
 display	stories/README.md	-
+display	cmd/gen-stories/realtree_test.go	-	the golden of the real stories' titles (a literal row: the test pins the text the participants see)
 
 # --- keep: the old names the stop mechanisms of S4f name on purpose (added with S4f) ----------
 keep	cmd/scoreboard/retired.go	"SCENARIO_FILE"

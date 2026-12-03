@@ -101,7 +101,7 @@ var migrationGolden = []struct {
 }{
 	{
 		id:    "nimbusbreach-full",
-		title: "CTF Company — Full Story (10 missions)",
+		title: "CTF Company — Full Story (10 Scenarios)",
 		order: []string{
 			"01-initial-recon", "02-credential-files", "03-stealth-read", "04-key-search", "05-silent-search",
 			"06-web-rce-shell", "07-persist", "08-c2-beacon", "09-hidden-cache", "10-final-exfil",
@@ -110,7 +110,7 @@ var migrationGolden = []struct {
 	},
 	{
 		id:    "nimbusbreach-with-tutorial",
-		title: "CTF Company — Full Story + Tutorial (11 missions)",
+		title: "CTF Company — Full Story + Tutorial (11 Scenarios)",
 		order: []string{
 			"00-tutorial",
 			"01-initial-recon", "02-credential-files", "03-stealth-read", "04-key-search", "05-silent-search",
