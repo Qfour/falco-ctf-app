@@ -1,8 +1,8 @@
 # 12 — ログの消去
 
 本編 01–10 とは独立した **ボーナス課題** (11-cloud-cred-hunt と同型)。テーマは
-MITRE ATT&CK **Defense Evasion / T1070.002** (Indicator Removal: Clear Linux or
-Mac System Logs) — 侵入の証跡であるログファイルを消去する典型的な「後片付け」
+MITRE ATT&CK v19 **Defense Impairment / T1685.006** (Clear Linux or Mac System
+Logs。正は `card.yaml`) — 侵入の証跡であるログファイルを消去する典型的な「後片付け」
 動作を、upstream default rule `Clear Log Activities` で検知する。**custom rule
 新設は不要** — 既存の default ruleset だけで完結することを実クラスタで確認済み。
 
@@ -63,11 +63,13 @@ tampering も Falco の観測範囲に入っていることを示す)。
 
 ## ATT&CK
 
-`T1070.002` (Indicator Removal: Clear Linux or Mac System Logs)。upstream の
-rule tag は親カテゴリの粗い `T1070` (Indicator Removal 全般 — Windows Event Log
-消去やタイムスタンプ改変も含む) だが、実際の condition が「Linux システムログの
-truncate」そのものを検知しているため `T1070.002` が正直なマッピング
-(`challenges/02-credential-files` が upstream の粗いタグを実際の condition に
+Defense Impairment / `T1685.006` (Clear Linux or Mac System Logs)。正は `card.yaml` の
+`attack.primary` (ADR-0057 D2。ATT&CK v19 の表は `internal/attack/enterprise.tsv`)。この README
+の以前の版は v19 の前の番号 `T1070.002` (Indicator Removal、Tactic は Defense Evasion) で
+書いていた。upstream の rule tag は親カテゴリの粗い `T1070` (Indicator
+Removal 全般 — Windows Event Log 消去やタイムスタンプ改変も含む) だが、実際の condition が
+「Linux システムログの truncate」そのものを検知しているため、この sub-technique が正直な
+マッピング (`challenges/02-credential-files` が upstream の粗いタグを実際の condition に
 基づいて再マッピングした precedent と同じ規律)。
 
 ## 採点・境界メモ
