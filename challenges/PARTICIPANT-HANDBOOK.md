@@ -2,10 +2,10 @@
 
 ようこそ。これは **Falco CTF** イベントの参加者向け資料です。
 当日の前に一度目を通し、イベント中はワークスペース内からいつでも
-参照できるようにしてください。ミッションの説明・手順・ヒント・提出は
+参照できるようにしてください。Scenario の説明・手順・ヒント・提出は
 ポータルの **Story タブ** に集約されています。端末のログイン直後に出るのは
-ポータルの **Scoreboard タブ › Profile** (表示名と絵柄の設定) への案内だけで、ミッション一覧は自動表示されません。
-端末側では各ミッションの welcome.txt
+ポータルの **Scoreboard タブ › Profile** (表示名と絵柄の設定) への案内だけで、Scenario の一覧は自動表示されません。
+端末側では各 Scenario の welcome.txt
 (`/opt/ctf/missions/<NN>-<slug>/fixtures/welcome.txt`) で目的と提出方法を
 確認できます。
 
@@ -47,15 +47,15 @@ URL を開くと OIDC ログイン画面に転送されるので、それを入�
 
 ログイン直後のディレクトリは `/` (root) ですが、課題用の素材は
 `/opt/ctf/` に集約されています。1 つのワークスペースに **10
-ミッション全部** が同時にロードされているので、好きな順で進められます。
+の Scenario 全部** が同時にロードされているので、好きな順で進められます。
 
 | パス | 中身 |
 |---|---|
-| `/opt/ctf/missions/` | ミッションごとのディレクトリ (`ls /opt/ctf/missions/` で一覧) |
-| `/opt/ctf/missions/<NN>-<slug>/fixtures/welcome.txt` | **各ミッションの目的・種類・提出方法** (`cat` で読む。自動表示はされない) |
-| `/opt/ctf/submit.sh` | (evade ミッションのみ) flag 提出関数 |
+| `/opt/ctf/missions/` | Scenario ごとのディレクトリ (`ls /opt/ctf/missions/` で一覧) |
+| `/opt/ctf/missions/<NN>-<slug>/fixtures/welcome.txt` | **各 Scenario の目的・種類・提出方法** (`cat` で読む。自動表示はされない) |
+| `/opt/ctf/submit.sh` | (evade の Scenario のみ) flag 提出関数 |
 
-ミッションの背景・手順・段階ヒントは端末内には置いていません。ポータルの
+Scenario の背景・手順・段階ヒントは端末内には置いていません。ポータルの
 Story タブで読みます (ヒントは開示するとスコアが減点されます)。
 
 使えるツール:
@@ -69,7 +69,7 @@ Story タブで読みます (ヒントは開示するとスコアが減点され
 > ```bash
 > echo $FALCO_CTF_USER         # → 自分のユーザ名 (scoreboard key)
 > ```
-> ミッション ID は `submit` 関数の引数で都度指定します
+> Scenario の ID は `submit` 関数の引数で都度指定します
 > (`submit 03-stealth-read 'FALCO{...}'` のように)。
 
 ### 2.3 自分が他のユーザに干渉できないこと
@@ -86,7 +86,7 @@ NetworkPolicy + RBAC で他ユーザの workspace には到達できません。
 | 種類 | 説明 | クリア条件 |
 |---|---|---|
 | **trigger** | Falco に **指定ルールを発火させる** | コンテナで該当 syscall を実行する。自動で solve に記録される。 |
-| **evade** | Falco に **発火させずに flag を取り出す** | flag を `submit` 関数で提出。このミッションに取り組んでいる間、該当ルールを一度も発火させていないこと（一度発火すると、やり直すまで解除されない）。 |
+| **evade** | Falco に **発火させずに flag を取り出す** | flag を `submit` 関数で提出。この Scenario に取り組んでいる間、該当ルールを一度も発火させていないこと（一度発火すると、やり直すまで解除されない）。 |
 
 `trigger` は「自分は今 Falco に検知された」をどう示すかが分かりにくい
 ですが、**コマンドを実行した瞬間に scoreboard が自動で記録**します。
@@ -105,7 +105,7 @@ NetworkPolicy + RBAC で他ユーザの workspace には到達できません。
 source /opt/ctf/submit.sh
 
 # Step 2: 関数を呼び出して flag を投げる
-submit <mission-id> 'FALCO{...}'
+submit <scenario-id> 'FALCO{...}'
 ```
 
 レスポンス例:
@@ -117,12 +117,12 @@ submit <mission-id> 'FALCO{...}'
 # flag が違う
 {"correct":false,"reason":"flag mismatch"}
 
-# flag は正しいが、このミッションに取り組んでいる間に該当ルールが発火した
+# flag は正しいが、この Scenario に取り組んでいる間に該当ルールが発火した
 {"correct":true,"evaded":false,"reason":"forbidden rule(s) [\"Read sensitive file untrusted\"] fired..."}
 ```
 
 `evaded:false` が出たら、その attempt は検知済みです。**時間が経っても
-自動的には解除されません**。Journey 画面のそのミッションに出る
+自動的には解除されません**。Journey 画面のその Scenario に出る
 「このミッションをやり直す」ボタン（確認ダイアログあり）でやり直して
 から、もう一度 `submit` してください。
 
@@ -132,35 +132,35 @@ submit <mission-id> 'FALCO{...}'
 
 ---
 
-## 5. ミッション一覧 — CTF Company
+## 5. Scenario 一覧 — CTF Company
 
 > **ストーリー**: あなたは CTF Company の本番 K8s クラスタに潜入した
 > ペンテスター。Web SSRF から 1 Pod に shell を取った。
 > 目標は本番 DB の master credential を窃取すること。
 > CTF Company は Falco を導入している。**「見つからずに最後まで辿り着け」**。
 
-10 ミッションは MITRE ATT&CK のキルチェーン順に並んでいる。
+10 の Scenario は MITRE ATT&CK のキルチェーン順に並んでいる。
 trigger でルールを理解 → evade で同じルールを回避 のサイクルを
-5 回繰り返して、最後に **複合回避の Boss (Mission 10)** が待つ。
+5 回繰り返して、最後に **複合回避の Boss (Scenario 10)** が待つ。
 
-| # | Mission | 種類 | 難易度 | Falco ルール |
+| # | Scenario | 種類 | 難易度 | Falco ルール |
 |---|---|---|---|---|
-| **01** | Initial Recon | trigger | ★☆☆☆☆ | `Contact K8S API Server From Container` |
-| **02** | Credential Files | trigger | ★☆☆☆☆ | `Read sensitive file untrusted` |
-| **03** | Stealth Read | evade | ★★☆☆☆ | (02 の回避) |
-| **04** | Key Search | trigger | ★★☆☆☆ | `Search Private Keys or Passwords` |
-| **05** | Silent Search | evade | ★★★☆☆ | (04 の回避) |
-| **06** | Web RCE Shell | trigger | ★★★☆☆ | `Run shell untrusted` |
-| **07** | Persist | trigger | ★★★☆☆ | `Drop and execute new binary in container` |
-| **08** | C2 Beacon | trigger | ★★★★☆ | `Redirect STDOUT/STDIN to Network Connection` |
-| **09** | Hidden Cache | trigger | ★★★★☆ | `Create Hardlink Over Sensitive Files` |
-| **10** | The Final Exfil ★ BOSS ★ | evade | ★★★★★ | **上記 7 ルールを同時回避** |
+| **01** | コンテナからの環境の偵察 | trigger | ★☆☆☆☆ | `Contact K8S API Server From Container` |
+| **02** | 認証情報ファイルの読み取り | trigger | ★☆☆☆☆ | `Read sensitive file untrusted` |
+| **03** | 監視の目を外れた認証情報の読み取り | evade | ★★☆☆☆ | (02 の回避) |
+| **04** | ファイルに残る秘密鍵の捜索 | trigger | ★★☆☆☆ | `Search Private Keys or Passwords` |
+| **05** | 気づかれない秘密鍵の捜索 | evade | ★★★☆☆ | (04 の回避) |
+| **06** | Web プロセスからのシェル起動 | trigger | ★★★☆☆ | `Run shell untrusted` |
+| **07** | 持ち込んだバイナリの実行 | trigger | ★★★☆☆ | `Drop and execute new binary in container` |
+| **08** | ネットワークにつながったシェル | trigger | ★★★★☆ | `Redirect STDOUT/STDIN to Network Connection` |
+| **09** | hardlink による機密ファイルの退避 | trigger | ★★★★☆ | `Create Hardlink Over Sensitive Files` |
+| **10** | 検知をすり抜けた持ち出し (BOSS) | evade | ★★★★★ | **上記 7 ルールを同時回避** |
 
-> **ATT&CK マッピング**: 各ミッションの MITRE ATT&CK Tactic / Technique 対応は
+> **ATT&CK マッピング**: 各 Scenario の MITRE ATT&CK Tactic / Technique 対応は
 > `challenges/ATTACK-COVERAGE.md` が正典 (各 `card.yaml` の `attack.primary`
 > から `make gen-attack` で生成)。drift を避けるため本表からは ATT&CK 列を外した。
 
-各 Mission の状況説明・手順・段階ヒントは Story タブに、目的と提出方法は
+各 Scenario の状況説明・手順・段階ヒントは Story タブに、目的と提出方法は
 welcome.txt にも書いてある。
 順番通りに進めるのを強く推奨 (後半は前半で学んだ技を前提とする)。
 
@@ -176,14 +176,14 @@ welcome.txt にも書いてある。
 
 ### 6.2 「`submit` したのに `evaded:false`」
 
-- このミッションに取り組んでいる間に、禁止ルールが一度でも発火した状態
+- この Scenario に取り組んでいる間に、禁止ルールが一度でも発火した状態
   です。**時間が経っても自動的には解除されません**（待っても、Pod が
   再起動されても消えません）。
 - 一度 `cat /etc/shadow` のような素朴なコマンドを試した後に回避コマンド
   を試した → その発火がまだ残っています。Journey 画面の「このミッション
   をやり直す」ボタンでやり直してから、回避コマンドだけを実行し直して
   ください。
-- `10-final-exfil` (Mission 10) はやり直すと **exfil (collector への送信)
+- `10-final-exfil` (Scenario 10) はやり直すと **exfil (collector への送信)
   の記録も消えます**。やり直した後は、flag をもう一度 collector へ送り
   直してから `submit` してください。
 
@@ -218,7 +218,7 @@ welcome.txt にも書いてある。
 3. それでも分からなければ運営に質問。質問の質を上げるために、以下を
    伝えてください:
    - 自分のユーザ名 (`echo $FALCO_CTF_USER`)
-   - 取り組み中のミッション ID (例: `03-stealth-read`)
+   - 取り組み中の Scenario の ID (例: `03-stealth-read`)
    - 試したコマンド (最後の 2-3 個)
    - 期待した結果と実際の結果
 

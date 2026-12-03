@@ -17,7 +17,7 @@ steps:
       パスワードハッシュの実体ファイルを普通に開いてみよう (cat/less/head 等どれでも可)。
       /etc/sudoers や /etc/pam.d/su など sensitive_files に含まれる path でも発火する。
   - label: スコアボードで CLEARED を確認
-    detail: 読み取りが scoreboard に届くと、このミッションが自動で CLEARED になる。
+    detail: 読み取りが scoreboard に届くと、この Scenario が自動で CLEARED になる。
 hints:
   - kind: rule
     text: >-
@@ -31,7 +31,7 @@ hints:
       『2. ファイル探索・読み取り』にまとめてある。
     cheatsheetRef: "2"
   - kind: solution
-    text: "想定解: cat /etc/shadow — 開いた瞬間に Read sensitive file untrusted が発火する。path 文字列で判定している点を覚えておくと、この先の回避ミッションで効いてくる。"
+    text: "想定解: cat /etc/shadow — 開いた瞬間に Read sensitive file untrusted が発火する。path 文字列で判定している点を覚えておくと、この先の回避 Scenario で効いてくる。"
 bridge: >-
   盛大にアラートを鳴らしてしまった — SOC はもうこちらを見ている。だが今のは「正面から
   読んだ」から光ったに過ぎない。同じ Read sensitive file untrusted は /etc/shadow

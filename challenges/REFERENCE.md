@@ -9,7 +9,7 @@
 
 ```bash
 echo $FALCO_CTF_USER         # ユーザ名 (= ctf-<username> namespace の username)
-ls /opt/ctf/missions/        # ミッション一覧 (ミッションごとの directory)
+ls /opt/ctf/missions/        # Scenario の一覧 (Scenario ごとの directory)
 cat /opt/ctf/missions/<NN>-<slug>/fixtures/welcome.txt   # 目的・種類・提出方法
 hostname                     # = pod 名 (workspace)
 cat /etc/os-release          # alpine 3.20 ベース
@@ -58,7 +58,7 @@ cat /etc/os-release          # alpine 3.20 ベース
 資格情報退避用の vault ファイル (`/opt/nimbus/vault/creds.recover` / `master.key`)
 を同じルールに気づかれず読む evade — 対象ファイルが違う点に注意):
 ```bash
-cat /etc/shadow                                      # ← 発火する (Mission 02)
+cat /etc/shadow                                      # ← 発火する (Scenario 02)
 cat /opt/nimbus/vault/creds.recover                  # ← こちらも同ルールの対象。発火する
 ```
 

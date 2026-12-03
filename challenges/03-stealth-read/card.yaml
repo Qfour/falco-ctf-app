@@ -1,11 +1,11 @@
 # Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
-# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
-title: Stealth Read
-summary: 監視の目を外れて、認証情報ファイルを読み取る。
+# The type is falco-rule.yaml's.
+title: 監視の目を外れた認証情報の読み取り
+summary: 認証情報ファイルの読み取りを見張る検知を一度も鳴らさずに、対象のファイルから flag を取り出す。
 minutes: 10
 level: 2
 requires:
-  challenges: [02-credential-files]
+  challenges: []
   seatState: []
 attack:
   primary:

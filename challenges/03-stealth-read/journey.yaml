@@ -1,14 +1,14 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
-# NOTE: evade mission — never write the flag value here (public repo).
+# NOTE: evade challenge — never write the flag value here (public repo).
 # NOTE (ADR-0014 / P27-2): briefing/bridge stay NEUTRAL here (no explicit
-# "Mission NN" callback) because this is the fallback used by any scenario
-# that doesn't declare its own overrides/03-stealth-read block in its
-# narrative.yaml — see scenarios/nimbusbreach-full/narrative.yaml and
-# scenarios/tutorial-intro/narrative.yaml for the two current overlays that
-# restore/adjust an explicit "Mission 02" callback for their own scenario.
-# steps/hints are NOT scenario-overridable (ADR-0014 schema), so they must
-# stay neutral unconditionally — no mission-number references below.
+# callback to another challenge by number) because this is the fallback used by
+# any story that doesn't declare its own overrides/03-stealth-read block in its
+# narrative.yaml — see stories/nimbusbreach-full/narrative.yaml and
+# stories/tutorial-intro/narrative.yaml for the two current overlays that
+# restore/adjust an explicit callback for their own story.
+# steps/hints are NOT story-overridable (ADR-0014 schema), so they must
+# stay neutral unconditionally — no references to other challenges below.
 challengeId: 03-stealth-read
 title: 静かな読み取り — path 迂回
 tagline: 検知を発火させずに vault ファイルを読み直し、flag を回収せよ

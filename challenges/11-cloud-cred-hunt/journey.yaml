@@ -18,7 +18,7 @@ steps:
       を引数に含めるか、find の探索先を .aws/credentials に向けると発火する。
       練習用のダミー資格情報が ~/.aws/credentials と fixtures/aws-credentials.sample にある。
   - label: スコアボードで CLEARED を確認
-    detail: 発火が scoreboard に届くと、このミッションが自動で CLEARED になる。
+    detail: 発火が scoreboard に届くと、この Scenario が自動で CLEARED になる。
 hints:
   - kind: rule
     text: >-

@@ -7,7 +7,7 @@ briefing: >-
   CTF Company のネットワークに足がかりを得た。まず攻撃者が真っ先にやること —
   Kubernetes API Server に直接話しかけ、この環境で何ができるかを探る。
   無 ServiceAccount の Pod からの匿名 connect は Falco が即座に検知する。
-  検知させること自体がこのミッションのゴールだ。
+  検知させること自体がこの Scenario のゴールだ。
 steps:
   - label: ワークスペース端末を開く
     detail: 画面のターミナル (ttyd) で以下を実行できる状態にする。
@@ -16,7 +16,7 @@ steps:
       in-cluster の K8s API Server アドレスへ HTTP で触れてみよう。
       認証が失敗しても TCP connect が成立した瞬間にルールが発火する。
   - label: スコアボードで CLEARED を確認
-    detail: 発火が scoreboard に届くと、このミッションが自動で CLEARED になる。
+    detail: 発火が scoreboard に届くと、この Scenario が自動で CLEARED になる。
 hints:
   - kind: rule
     text: >-

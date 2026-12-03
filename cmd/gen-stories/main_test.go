@@ -381,6 +381,19 @@ func TestInvalidSource_WritesNothing(t *testing.T) {
 		{"C2: the cards' minutes over the timebox", func(t *testing.T, root string) {
 			put(t, root, "stories/story-b/story.yaml", strings.Replace(storyBYAML, "timebox: {minutes: 60}", "timebox: {minutes: 20}", 1))
 		}, "are 21, more than timebox.minutes 20"},
+		// C3 (catalog.CheckRequiresOrder): story-x shows 03-c before 02-b, and story-b does not
+		// hold 03-c. Each card is the plain card with one requirement; the card loader accepts
+		// it (in the pool, not itself, no cycle), so the refusal is the story's.
+		{"C3: a ranked challenge requires one that comes after it", func(t *testing.T, root string) {
+			put(t, root, "challenges/03-c/card.yaml", requiring("02-b"))
+		}, `story "story-x": the ranked challenge "03-c" requires "02-b", which is not a ranked challenge before it`},
+		{"C3: a ranked challenge requires one the story does not hold", func(t *testing.T, root string) {
+			put(t, root, "challenges/02-b/card.yaml", requiring("03-c"))
+		}, `story "story-b": the ranked challenge "02-b" requires "03-c", which is not a ranked challenge before it`},
+		{"C3: a ranked challenge requires an unranked one", func(t *testing.T, root string) {
+			put(t, root, "stories/story-b/story.yaml", storyBYAML+"unranked: {open: afterStory, challenges: [04-u]}\n")
+			put(t, root, "challenges/02-b/card.yaml", requiring("04-u"))
+		}, `story "story-b": the ranked challenge "02-b" requires "04-u", which is not a ranked challenge before it`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -399,6 +412,27 @@ func TestInvalidSource_WritesNothing(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// requiring is the plain card with requires.challenges set to ids.
+func requiring(ids ...string) string {
+	return strings.Replace(plainCard, "  challenges: []\n", "  challenges: ["+strings.Join(ids, ", ")+"]\n", 1)
+}
+
+// C3's control: a requirement that every story holds before the challenge is accepted, and
+// the generated files are the ones without it (the cards are not part of story.gen.yaml).
+// 01-a requires 00-p, the prologue both stories show first; 04-u, unranked in story-x,
+// requires 01-a, ranked there.
+func TestGenerate_RequirementsBeforeAreAccepted(t *testing.T) {
+	root := newTree(t)
+	put(t, root, "challenges/01-a/card.yaml", requiring("00-p"))
+	put(t, root, "challenges/04-u/card.yaml", requiring("01-a"))
+	if code, _, stderr := gen(t, root); code != exitOK {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if got := read(t, root, "stories/story-x/story.gen.yaml"); got != goldenX {
+		t.Fatalf("a requirement changed the generated file:\n%s", got)
 	}
 }
 

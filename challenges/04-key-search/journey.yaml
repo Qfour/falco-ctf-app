@@ -19,7 +19,7 @@ steps:
       find /tmp -name id_rsa のようにキーワードが cmdline に乗れば発火する。
       実在しない path でも、結果が空でも構わない。
   - label: スコアボードで CLEARED を確認
-    detail: 発火が scoreboard に届くと、このミッションが自動で CLEARED になる。
+    detail: 発火が scoreboard に届くと、この Scenario が自動で CLEARED になる。
 hints:
   - kind: rule
     text: >-
@@ -34,7 +34,7 @@ hints:
       find/grep での探索例はコマンド集『2. ファイル探索・読み取り』を参照。
     cheatsheetRef: "2"
   - kind: solution
-    text: "想定解: find / -name id_rsa 2>/dev/null — cmdline に id_rsa が乗った瞬間に Search Private Keys or Passwords が発火する。この後の回避ミッションでは逆にキーワードを消して同じ検索を回避する。"
+    text: "想定解: find / -name id_rsa 2>/dev/null — cmdline に id_rsa が乗った瞬間に Search Private Keys or Passwords が発火する。この後の回避 Scenario では逆にキーワードを消して同じ検索を回避する。"
 bridge: >-
   また鳴らしてしまった。今のやり方が SOC の目に留まったのは明らかだ。
   同じ id_rsa を、今度は気づかれずに静かに抜く方法を探る番だ。

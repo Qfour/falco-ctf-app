@@ -11,5 +11,5 @@
 
 | # | Mission | Tactic | Technique | Technique 名 |
 |---|---|---|---|---|
-| 01 | Initial Recon | Discovery | `T1613` | Container and Resource Discovery |
-| 03 | Stealth Read | Stealth | `T1564` | Hide Artifacts |
+| 01 | コンテナからの環境の偵察 | Discovery | `T1613` | Container and Resource Discovery |
+| 03 | 監視の目を外れた認証情報の読み取り | Stealth | `T1564` | Hide Artifacts |

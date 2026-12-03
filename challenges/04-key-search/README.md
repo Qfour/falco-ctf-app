@@ -1,4 +1,4 @@
-# 04 — Key Search
+# 04 — ファイルに残る秘密鍵の捜索
 
 `Search Private Keys or Passwords` の発火を体験。ルールは `proc.cmdline`
 の文字列マッチで判定するので、ファイルが実在しなくても発火する。

@@ -41,7 +41,7 @@ hints:
       条件は 3 つ — 別経路で読み positive-proof ルールを発火させる / collector へ exfil 済み /
       禁止ルールを 1 本も踏んでいない。禁止ルールはこれまでの 01〜09 で学んだ全 7 本 —
       この attempt で 1 つでも発火させると、やり直すまで通らなくなる (時間が経っても
-      自動的には解除されない)。加えてこのミッションは、positive-proof ルール
+      自動的には解除されない)。加えてこの Scenario は、positive-proof ルール
       Nimbus Vault Master Key Read の発火を CLEARED の条件にしている
       (05 と同じく、発火させないと成立しない)。
     ruleRefs:

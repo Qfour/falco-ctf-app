@@ -314,18 +314,20 @@ func TestListJA(t *testing.T) {
 	}
 }
 
-// checkMap is the real map without its keep rows, with extra rows (keep rows, for the check's tests).
+// checkMap is the real map without its keep and display rows, with extra rows (keep and
+// display rows, for the check's tests).
 func checkMap(t *testing.T, extra string) string {
 	t.Helper()
 	raw, err := os.ReadFile("rename-map.tsv")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The real map's own keep rows name files of the repository: in a synthetic tree they hit
-	// nothing, and a keep row that hits nothing is a failure of the check. Leave them out.
+	// The real map's own keep and display rows name files of the repository: in a synthetic
+	// tree they hit nothing, and a keep or display row that hits nothing is a failure of the
+	// check. Leave them out.
 	var rows []string
 	for _, l := range strings.SplitAfter(string(raw), "\n") {
-		if !strings.HasPrefix(l, "keep\t") {
+		if !strings.HasPrefix(l, "keep\t") && !strings.HasPrefix(l, "display\t") {
 			rows = append(rows, l)
 		}
 	}
@@ -411,6 +413,149 @@ func TestCheck(t *testing.T) {
 			t.Fatalf("exit %d\n%s", code, errs)
 		}
 	})
+}
+
+// TestCheck_Display is ADR-0057 追補 5 on --mode check: in a display path the display word
+// of a sentence passes and every other form of the old word fails; outside a display path
+// the display word fails; a display row that matches no file, and a display pattern that
+// matches a Go file, fail.
+func TestCheck_Display(t *testing.T) {
+	const tmpl = "internal/scoreboard/view/templates/portal/pane-story.tmpl"
+	const rowTmpl = "display\tinternal/scoreboard/view/templates/**\t-\n"
+	base := []treeFile{
+		{"cmd/scoreboard/main.go", "package main\n\nfunc main() {}\n", 0o644},
+		{tmpl, "<h2>Story</h2>\n", 0o644},
+	}
+	// with is base with the file at p holding body (replaced or added).
+	with := func(p, body string) []treeFile {
+		files := append([]treeFile(nil), base...)
+		for i := range files {
+			if files[i].path == p {
+				files[i].body = body
+				return files
+			}
+		}
+		return append(files, treeFile{p, body, 0o644})
+	}
+	check := func(t *testing.T, files []treeFile, rows string) (int, string) {
+		t.Helper()
+		root := writeTree(t, files)
+		code, out, errs := runTool(t, "--root", root, "--map", checkMap(t, rows), "--mode", "check")
+		return code, out + errs
+	}
+
+	t.Run("a display row whose files hold no display word yet passes", func(t *testing.T) {
+		if code, out := check(t, base, rowTmpl); code != exitOK {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+	})
+	for _, body := range []string{
+		"<p>この Scenario を選ぶ</p>\n",
+		"<h2>Scenarios</h2>\n",
+		"このScenarioを",
+		"Scenario Scenarios\n",
+		"<span title=\"Scenario\">x</span>\n",
+		"Scenario's order (Scenarios, one by one)\n",
+	} {
+		t.Run("passes in a display path: "+strings.TrimSuffix(body, "\n"), func(t *testing.T) {
+			if code, out := check(t, with(tmpl, body), rowTmpl); code != exitOK {
+				t.Fatalf("exit %d\n%s", code, out)
+			}
+		})
+	}
+	for _, body := range []string{
+		"<p>a scenario</p>\n",
+		"<p>SCENARIO</p>\n",
+		"<p>ScEnArIo</p>\n",
+		"scenarioFile\n",
+		"{{.Scenario}}\n",
+		"<div data-scenario=\"x\"></div>\n",
+		"<div data-Scenario=\"x\"></div>\n",
+		"Scenario: x\n",
+		"Scenario_x\n",
+		"--scenario\n",
+		"Scenarios/a\n",
+		"StoryScenario\n",
+		"ScenarioFile\n",
+		"Scenarios2\n",
+		"$Scenario\n",
+	} {
+		t.Run("fails in a display path: "+strings.TrimSuffix(body, "\n"), func(t *testing.T) {
+			code, out := check(t, with(tmpl, body), rowTmpl)
+			if code != exitFailed || !strings.Contains(out, "hit\t"+tmpl+":1") {
+				t.Fatalf("exit %d\n%s", code, out)
+			}
+		})
+	}
+	t.Run("the display word fails outside a display path", func(t *testing.T) {
+		code, out := check(t, with("cmd/scoreboard/main.go", "package main\n\n// この Scenario を\nfunc main() {}\n"), rowTmpl)
+		if code != exitFailed || !strings.Contains(out, "hit\tcmd/scoreboard/main.go:3") {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+	})
+	t.Run("the display word fails in the same file without the display row", func(t *testing.T) {
+		code, out := check(t, with(tmpl, "<p>この Scenario を</p>\n"), "")
+		if code != exitFailed || !strings.Contains(out, "hit\t"+tmpl+":1") {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+	})
+	t.Run("a display row that matches no file fails", func(t *testing.T) {
+		code, out := check(t, base, rowTmpl+"display\tstories/*/narrative.yaml\t-\n")
+		if code != exitFailed || !strings.Contains(out, "stale-display\t") {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+	})
+	t.Run("a display pattern that matches a Go file fails", func(t *testing.T) {
+		files := with("internal/scoreboard/view/view.go", "package view\n")
+		code, out := check(t, files, "display\tinternal/scoreboard/view/**\t-\n")
+		if code != exitFailed || !strings.Contains(out, "display-go\t") {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+	})
+	t.Run("a Go file named literally by a display row passes", func(t *testing.T) {
+		const gen = "internal/scoreboard/view/homefragments_gen.go"
+		files := with(gen, "package view\n\nconst home = \"<p>この Scenario を</p>\"\n")
+		if code, out := check(t, files, rowTmpl+"display\t"+gen+"\t-\n"); code != exitOK {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+	})
+}
+
+// TestApply_LeavesTheDisplayWord is V3 with the display rows of the real map: apply leaves
+// the display word of a display path as it is, rewrites every other form, and a second run
+// changes nothing.
+func TestApply_LeavesTheDisplayWord(t *testing.T) {
+	root := writeTree(t, []treeFile{
+		{"stories/a/story.yaml", "title: \"この Scenario を選ぶ\"\nkey: scenario\n", 0o644},
+		{"internal/scoreboard/view/templates/portal/x.tmpl", "<h2>Scenarios</h2>{{.Scenario}} data-scenario\n", 0o644},
+		{"cmd/x/main.go", "package main\n\n// a Scenario here\n", 0o644},
+	})
+	code, out, errs := runTool(t, "--root", root, "--map", "rename-map.tsv", "--mode", "apply", "--files", listFiles(t, root, false))
+	if code != exitOK || !strings.Contains(out, "\tresidue=0\t") {
+		t.Fatalf("apply exit %d\n%s\n%s", code, out, errs)
+	}
+	got := snapshot(t, root)
+	for _, w := range [][2]string{
+		{"stories/a/story.yaml", "title: \"この Scenario を選ぶ\"\nkey: story\n"},
+		{"internal/scoreboard/view/templates/portal/x.tmpl", "<h2>Scenarios</h2>{{.Story}} data-story\n"},
+		{"cmd/x/main.go", "package main\n\n// a Story here\n"},
+	} {
+		if g := strings.SplitN(got[w[0]], "\n", 2); len(g) != 2 || g[1] != w[1] {
+			t.Errorf("%s after apply: %q, want %q", w[0], got[w[0]], w[1])
+		}
+	}
+	before := snapshot(t, root)
+	code, out, errs = runTool(t, "--root", root, "--map", "rename-map.tsv", "--mode", "apply", "--files", listFiles(t, root, false))
+	if code != exitOK || !strings.Contains(out, "\trenamed=0\trewritten=0\treplacements=0\t") {
+		t.Fatalf("the second run is not a no-op: exit %d\n%s\n%s", code, out, errs)
+	}
+	if after := snapshot(t, root); !reflect.DeepEqual(before, after) {
+		t.Fatal("the second run changed the tree")
+	}
+	rows := "display\tstories/*/story.yaml\t-\ndisplay\tinternal/scoreboard/view/templates/**\t-\n"
+	if code, out, errs := runTool(t, "--root", root, "--map", checkMap(t, rows), "--mode", "check"); code != exitOK {
+		t.Fatalf("check after apply: exit %d\n%s\n%s", code, out, errs)
+	}
 }
 
 func TestReadList(t *testing.T) {

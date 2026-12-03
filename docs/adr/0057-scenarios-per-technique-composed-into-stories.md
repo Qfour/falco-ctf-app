@@ -111,7 +111,7 @@
 - scoreboard は、`SCENARIO_FILE` が環境に在れば (値が空でも) exit 1 する。
 - `charts/scoreboard` は、`env.scenarioFile` が values に在れば `fail` で render を拒否する。理由: Helm は未知の値を黙って捨てるので、止めないと `STORY_FILE` が空のまま起動し、全課題が採点の対象になる (ADR-0055 C3 と同じ型の穴)。
 - それ以外の古い名前 (`--scenario`・`--scenarios-dir`・`scenario:<name>`) は、既存の CLI が未知の引数・モードを使い方の誤りとして拒否することを、S4f の test で固定する (受けてしまう CLI があれば S4f で拒否を足す)。
-- **検査**: code の path (`cmd/`・`internal/`・`charts/`・`scripts/`・`stories/`・`Makefile`・`images/`・`.github/`) で、語 `scenario` (大文字・小文字を問わない) が 0 件。日本語の「シナリオ」は機械の検査の対象にしない (S4 の道具が `path:line` の一覧を出し、人が 1 行ずつ判断し、台帳を PR の本文に置く)。
+- **検査**: code の path (`cmd/`・`internal/`・`charts/`・`scripts/`・`stories/`・`Makefile`・`images/`・`.github/`) で、語 `scenario` (大文字・小文字を問わない) が 0 件。ただし表示の path (参加者が読む文。`rename-map.tsv` の `display` の行) でだけ、文の中の単語としての表示の語 `Scenario`・`Scenarios` を許す (追補 5)。日本語の「シナリオ」は機械の検査の対象にしない (S4 の道具が `path:line` の一覧を出し、人が 1 行ずつ判断し、台帳を PR の本文に置く)。
 
 ### D2 card.yaml と ATT&CK v19 の表
 
@@ -390,7 +390,7 @@
 (app は `make test` / `flag-guard` / `chart-lint` = required。exit status で判定する。故意の違反で赤になる case を常設する)
 
 - **V1 (S4)**: `SCENARIO_FILE` が環境に在ると scoreboard が非ゼロで終了する (値が空の場合を含む)。`env.scenarioFile` を渡すと `helm template charts/scoreboard` が失敗する。`--scenario`・`--scenarios-dir`・`scenario:<name>` を各 CLI が使い方の誤りとして拒否する。
-- **V2 (S4)**: code の path (D1 の検査) で `scenario` の語が 0 件。故意に 1 語を足したコピーで赤。抽出の対象の file が 0 件なら fail。
+- **V2 (S4)**: code の path (D1 の検査) で `scenario` の語が 0 件 (表示の path の、文の中の表示の語 `Scenario`・`Scenarios` を除く = 追補 5)。故意に 1 語を足したコピーで赤。表示の path でも小文字・全部大文字・識別子の形 (`{{.Scenario}}`・`data-scenario`・`scenarioFile` など) は赤。表示の path でない file の表示の語は赤。抽出の対象の file が 0 件なら fail。file に 1 つも当たらない `display` の行は fail。
 - **V3 (S4)**: 道具を S4f の木に再び走らせて diff 0 (CI で再実行する)。
 - **V4 (S3 / 毎段)**: D6 の (g1)〜(g4) が B0 の literal と一致する。最終の版では、対応表を当てた literal と一致する。Grader の結果の 1 値を変えたコピーで赤。
 - **V5 (S5a)**: story.yaml の strict decode (未知の key・`scenarios` と `from` の両方・どちらも無い act・2 段の `from:`・循環・無い参照) がそれぞれ fail する。
@@ -467,7 +467,7 @@
 - act の `intro`・`bridge` は任意 (書くなら空白だけは不可)。act の `title` は必須。`summary` と `outcomes` (3〜5) は全 Story で必須 (旧 course の `nimbusbreach-with-tutorial` には、2 つの旧 source の文から書いた)。
 - requirements の導出の範囲 = seat (D3) を、生成器 (`Compose`) と起動 (`LoadScored`: seat に Restrict した catalog から導出し直す) の両方で同じにした。採点の catalog と Order は ranked のまま (unranked の lane は S7a)。
 - 生成物の `unranked` と `seat` は `requirements` の後に、空でも書く (D3)。欠落・null・list でない値は拒否する。unranked の無い Story では `seat` = `challenges` で、ScopeDigest (Order = `challenges`) と gen-values の生成物は変わらない (9/3 の golden)。生成物の bytes は変わる (header の source の file 名、`source:` の形、`unranked: []` と `seat:`)。
-- 合成の検査のうち card を読むもの (C2: ranked の課題の `minutes` の和 + intro + closing ≤ `timebox.minutes`。unranked の時間は数えない / C3: ranked の課題の前提は ranked の中で先、unranked の課題の前提は ranked か unranked の中で先 / 前置きの検査 (追補 1)) は、C2 と前置きを `catalog.CheckCards`、C3 を `catalog.CheckRequiresOrder` に置き、どちらも負の test を持つ。seat の課題に card が無ければ fail (`ErrNoCard`)。生成器は card (`catalog.LoadCards`、追補 4) を読み、**`CheckCards` (C2・前置き) を全 Story に当てる** (CI の `--check` と `go test` で効く)。**C3 は生成器につないでいない**: 実の木が通らない (`tutorial-intro` は `03-stealth-read` を出し、その card は `02-credential-files` を前提にするが、Story は 02 を持たない)。card と Story のどちらを直すかは content が決め、実の木が通った時に生成器につなぐ。
+- 合成の検査のうち card を読むもの (C2: ranked の課題の `minutes` の和 + intro + closing ≤ `timebox.minutes`。unranked の時間は数えない / C3: ranked の課題の前提は ranked の中で先、unranked の課題の前提は ranked か unranked の中で先 / 前置きの検査 (追補 1)) は、C2 と前置きを `catalog.CheckCards`、C3 を `catalog.CheckRequiresOrder` に置き、どちらも負の test を持つ。seat の課題に card が無ければ fail (`ErrNoCard`)。生成器は card (`catalog.LoadCards`、追補 4) を読み、**`CheckCards` (C2・前置き) を全 Story に当てる** (CI の `--check` と `go test` で効く)。**C3 も生成器につないだ** (2026-12-03、S5a の続き。`CheckCards` の後に `CheckRequiresOrder` を全 Story に当てる。負の test = 前提が Story の中で後ろに在る・Story に無い・ranked の課題が unranked の課題を前提にする)。S5a の時点では実の木が通らなかった (`tutorial-intro` は `03-stealth-read` を出し、その card は `02-credential-files` を前提にするが、Story は 02 を持たない)。content の決定で 16 枚の card の `requires.challenges` は全部 `[]` になり (追補 4 (7) の申し送りへの答え)、実の木はそれで通る。
 - 生成器の C8 の検査は `narrative.yaml` の challengeId だけを読む (`catalog.NarrativeOverrideIDs`。override の文を返さず、適用もしない)。override を読んで適用するのは `catalog.LoadHintInputs` の 1 か所のまま (ADR-0056 V89。2 つは同じ parse の関数を使い、1 つの file を 2 通りに読まない)。
 - V39 は lane ごと (D4): ranked の列と unranked の列を、それぞれ単独で検査する (生成器)。起動は今と同じく Order (ranked) を検査する。
 - A8: 全課題をそれぞれ 1 act の Story にして生成し、`LoadScored` が受けることを `cmd/gen-stories/realtree_test.go` が確かめる (列挙が 10 件未満なら fail)。flag の隔離の検査 (shell) はこの test に入れていない。
@@ -505,7 +505,22 @@ D2 が「S6a の PR が決める」とした 2 点と、S6a で決めたこと�
 
 **(7) C3 との関係 (S5a・S6b への申し送り)**: 入れた `requires.challenges` は product の対応表の「推奨の前提」(03 ← 02、05 ← 04、08 ← 06、09 ← 02、10 ← 03・05、51 ← 50)。C3 を「Story の中で先に在る」と強制すると、`tutorial-intro` (00・01・03) が 03 ← 02 で落ちる。S5a が C3 を実装する前に、S6b が `requires` を「強制する前提」だけに絞るか、C3 を「Story の中に在れば先」に読むかを決める。
 
-### 追補 5 (段 S5c、2026-12-03): 端末に何を載せるかの読み手を `seat:` に、ranked を読むものの表
+### 追補 5 (段 S7 の前、2026-12-03。CTO 代行の決定): 表示の語 `Scenario` と V2 の検査
+
+**衝突**: D1 の V2 は code の path (`cmd/`・`internal/`・`charts/`・`scripts/`・`stories/` ほか) で語 `scenario` を大文字・小文字を問わず 0 件にする。一方 C7 (CEO 決定 2026-12-02) は、参加者の画面の語を英語の Story / Chapter / Scenario にする。portal の template (`internal/scoreboard/view/templates/**`)、`stories/**` の文 (`narrative.yaml`・`story.yaml` の title や intro・`debrief.md`・playbook)、`internal/` に写される docs の生成断片 (home・rule-explain = `homefragments_gen.go`、tutorial = `tutorialfragments_gen.go`) は、どれも V2 の範囲にあり、表示の語 "Scenario" を書けない。
+
+**決定**: 表示の語 `Scenario`・`Scenarios` (S だけ大文字) を、文の中の単語の形でだけ、表示の path でだけ許す。
+- 文の中の単語 = 前後の byte が識別子の文字 `[A-Za-z0-9_$]` でも `-` `.` `/` `:` でもない (file の端は可)。正規表現: `(^|[^A-Za-z0-9_$./:-])Scenarios?([^A-Za-z0-9_$./:-]|$)`。前後の byte は見るだけで消費しない (`Scenario Scenarios` は 2 語)。日本語の文字に接していても単語 (`このScenarioを`)。
+- 表示の path でも拒否のまま: 小文字の `scenario`、全部大文字、大文字小文字の混在、識別子の形 (`scenarioFile`・`StoryScenario`・`ScenarioFile`・`Scenario_x`・`--scenario`・`scenario:`・`Scenario:`・`scenario/`・`{{.Scenario}}`・`data-scenario`・`$Scenario`)。表示の path でない file では、表示の語も拒否。
+- 表示の path の一覧は data: `cmd/rename-story/rename-map.tsv` の `display<TAB><glob><TAB>-` の行。今の行 = `internal/scoreboard/view/templates/**`・`internal/scoreboard/view/homefragments_gen.go`・`internal/scoreboard/view/tutorialfragments_gen.go`・`stories/*/narrative.yaml`・`stories/*/story.yaml`・`stories/*/story.gen.yaml`・`stories/*/*.md`・`stories/README.md`。
+- Go の source は pattern でまとめて許さない: `display` の行の最後の段が `*.go`・`*_test.go`・`*_gen.go` に当たる pattern なら map の読み込みで拒否、`**` などの pattern が実の Go の file に当たれば `--mode check` が赤 (`display-go`)。Go の file は 1 行に 1 つの literal の path でだけ表示の path になる (今は生成された断片の 2 つだけ)。view の test file は一覧に入れない (期待値は template から読む。どうしても literal が要る file だけを、理由の note つきで 1 行ずつ足す)。
+- `display` の行が `--mode check` の読む file に 1 つも当たらなければ赤 (`stale-display`)。表示の語がまだ 1 つも無いことは赤にしない (行を足す時点では語は書かれていない)。
+- 道具の plan / apply (V3 の再実行) は、表示の path の表示の語を `Story` に書き換えない (語の行 `Scenario`→`Story`・`Scenarios`→`Stories` を、上の形に限って当てない)。ほかの形は今までどおり書き換える。
+
+**理由**: V2 の目的は、同じ語が逆の意味 (組み合わせ) の識別子として repo に戻ることを防ぐことで、その検査 (識別子の形・小文字・code の file) は保つ。画面の語は CEO 決定 (C7) に従う。表示の形 (S だけ大文字、前後が識別子の文字でない) と表示の path の両方を条件にすれば、template の field (`{{.Scenario}}`)・属性 (`data-scenario`)・YAML の key (`scenario:`)・path は今までどおり赤のまま。残る穴: 表示の path の中で、空白に挟まれた識別子 (template の関数名、JS の変数名 `const Scenario`) は表示の語と区別できない。表示の path を template と文の file と生成された断片に限ることで狭める (Go の source を pattern で入れない理由も同じ)。
+
+**V2 の修正**: Verification の V2 と D1 の検査の文に、この例外を書き足した。
+### 追補 6 (段 S5c、2026-12-03): 端末に何を載せるかの読み手を `seat:` に、ranked を読むものの表
 
 D3 の「shell の読み手は `seat:` の 1 つの key だけを読む」と D4 (d) の「seat の範囲で計算する」を実装した。最後にまとめて行う review (R1) で受ける。
 

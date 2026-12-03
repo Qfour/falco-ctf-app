@@ -1,4 +1,4 @@
-# 11 — Cloud Cred Hunt (クラウド脅威検知・疑似版 / bonus)
+# 11 — クラウドの資格情報の捜索
 
 本編 01–10 とは独立した **ボーナス課題** (Issue #46 の MVP)。テーマは
 「クラウド脅威検知」だが、**実 AWS 接続・実クレデンシャル・実 API 呼び出しは
@@ -62,9 +62,9 @@ find ~ -path '*.aws/credentials'
 
 - type: trigger。`expectedRules: [Find AWS Credentials]` のみ。既存 01–10 の
   expected/forbidden とルール名が重複しないため採点衝突なし。
-- 本課題は scenario `nimbusbreach-full` (01–10 固定) には **編入しない**。
-  ボーナスとして単体 launch する想定。scoreboard 既定 (SCENARIO_FILE 指定時) の
-  01–10 の並び順・物語は不変。`SCENARIO_FILE` 未指定 = 全課題モードでは 11 も出る。
+- 本課題は Story `nimbusbreach-full` (01–10 固定) には **編入しない**。
+  ボーナスとして単体 launch する想定。scoreboard 既定 (STORY_FILE 指定時) の
+  01–10 の並び順・物語は不変。`STORY_FILE` 未指定 = 全課題モードでは 11 も出る。
 - evade ではないので `plant.sh` / `values.yaml` / フラグ注入は不要 (実フラグ非関与、
   公開境界 OK)。fixtures のダミーキーは AWS 公式 EXAMPLE = LOW 扱い。
 

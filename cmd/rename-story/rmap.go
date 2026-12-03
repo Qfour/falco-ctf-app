@@ -23,6 +23,7 @@ const (
 	kindKeep      = "keep"       // a path and a literal of an old name the stop mechanisms need
 	kindScope     = "scope"      // a glob of the code paths --mode check holds to zero old words
 	kindScopeSkip = "scope-skip" // a glob inside the scope that --mode check does not read
+	kindDisplay   = "display"    // a glob of text the participant reads: the display word Scenario(s) stays there
 )
 
 // The policies of a `generated` row.
@@ -54,7 +55,7 @@ type keepRule struct {
 	line    int
 }
 
-// globRule is one exclude / generated / scope / scope-skip row.
+// globRule is one exclude / generated / scope / scope-skip / display row.
 type globRule struct {
 	glob   string
 	policy string // generated only
@@ -70,6 +71,7 @@ type renameMap struct {
 	keeps     []keepRule
 	scopes    []globRule
 	scopeSkip []globRule
+	displays  []globRule
 }
 
 // loadMap reads and checks rename-map.tsv. Any row it does not understand is an error: a
@@ -123,7 +125,7 @@ func parseMap(raw []byte) (*renameMap, error) {
 			}
 			seenWord[a] = n
 			m.words = append(m.words, wordRule{old: a, new: b, line: n})
-		case kindExclude, kindScope, kindScopeSkip:
+		case kindExclude, kindScope, kindScopeSkip, kindDisplay:
 			if b != "-" {
 				return nil, fmt.Errorf("rename map:%d: %s takes `-` in the third column", n, kind)
 			}
@@ -136,6 +138,11 @@ func parseMap(raw []byte) (*renameMap, error) {
 				m.excludes = append(m.excludes, g)
 			case kindScope:
 				m.scopes = append(m.scopes, g)
+			case kindDisplay:
+				if err := checkDisplayGlob(a); err != nil {
+					return nil, fmt.Errorf("rename map:%d: %w", n, err)
+				}
+				m.displays = append(m.displays, g)
 			default:
 				m.scopeSkip = append(m.scopeSkip, g)
 			}
@@ -275,6 +282,36 @@ func (m *renameMap) keepsFor(p string) []string {
 // inScope reports whether --mode check reads p.
 func (m *renameMap) inScope(p string) bool {
 	return firstGlob(m.scopes, p) != nil && firstGlob(m.scopeSkip, p) == nil
+}
+
+// isDisplay reports whether p is text the participant reads (a display row matches it):
+// there, the display word Scenario / Scenarios (displayword.go) is neither rewritten nor
+// residue. Every other spelling and every identifier form stays a failure there too.
+func (m *renameMap) isDisplay(p string) bool {
+	return firstGlob(m.displays, p) != nil
+}
+
+// checkDisplayGlob refuses a display row that names Go sources by a pattern: in Go code the
+// display word's form (a word between spaces) is also an identifier (`type Scenario struct`),
+// so a Go file is a display path only when a row names it literally (a generated fragment).
+// A row that ends with `**` is held to the same rule by --mode check, on the files it matches.
+func checkDisplayGlob(g string) error {
+	segs := strings.Split(g, "/")
+	last := segs[len(segs)-1]
+	if last == "**" || !hasMeta(last) {
+		return nil
+	}
+	for _, name := range []string{"a.go", "a_test.go", "a_gen.go"} {
+		if ok, _ := path.Match(last, name); ok {
+			return fmt.Errorf("display glob %q matches Go sources: name each Go file on a row of its own", g)
+		}
+	}
+	return nil
+}
+
+// hasMeta reports whether a glob (or one segment of it) is a pattern rather than a literal.
+func hasMeta(g string) bool {
+	return strings.ContainsAny(g, `*?[\`)
 }
 
 func firstGlob(rules []globRule, p string) *globRule {

@@ -1,11 +1,11 @@
 # Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
-# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
-title: C2 Beacon
-summary: ネットワークの向こうとつながるシェルを張る。
+# The type is falco-rule.yaml's.
+title: ネットワークにつながったシェル
+summary: ネットワークの接続を標準入出力につないだシェル (reverse shell) を、Falco に検知させる。
 minutes: 10
 level: 4
 requires:
-  challenges: [06-web-rce-shell]
+  challenges: []
   seatState: []
 attack:
   primary:

@@ -17,7 +17,9 @@
 // list-ja prints every line that holds the Japanese word for "scenario" (シナリオ), with
 // path:line, and changes nothing: those lines are decided by a person (ADR-0057 D9).
 // check walks the code paths the map's scope rows name and fails when the old word is left
-// in one of them outside the map's keep literals (ADR-0057 D1 / V2).
+// in one of them outside the map's keep literals (ADR-0057 D1 / V2), and, in the display
+// paths the map's display rows name, outside the display word Scenario / Scenarios of a
+// sentence (displayword.go, ADR-0057 追補 5). plan and apply leave that word as it is there.
 //
 // The files plan, apply and list-ja read are the ones listed in <list> (one repository-
 // relative path per line, or NUL-separated as `git ls-files -z` writes them): the tool does
@@ -216,13 +218,13 @@ func planRename(root string, m *renameMap, list []string) ([]fileResult, error) 
 			if isBinary(src) {
 				r.skip = "binary"
 			} else {
-				keeps := m.keepsFor(r.new)
-				out, changes := rewrite(src, m.words, keeps)
+				keeps, display := m.keepsFor(r.new), m.isDisplay(r.new)
+				out, changes := rewriteIn(src, m.words, keeps, display)
 				r.changes = changes
 				if len(changes) > 0 {
 					r.out = out
 				}
-				r.residue = residue(out, keeps)
+				r.residue = residueIn(out, keeps, display)
 			}
 		}
 		res = append(res, r)
@@ -516,10 +518,11 @@ func clip(s string, n int) string {
 }
 
 // runCheck is --mode check: under root, every regular file a scope row names (and no
-// scope-skip row) is read; the old word left in its contents (outside its keep literals) or
-// in its path, a path a path row would still move, and a keep row that matches nothing in
-// the scope are failures. Reading no file at all is a failure too: a scope that names
-// nothing proves nothing.
+// scope-skip row) is read; the old word left in its contents (outside its keep literals,
+// and in a display path outside the display words) or in its path, a path a path row would
+// still move, a keep row that matches nothing in the scope, a display row that matches no
+// file in the scope, and a Go file a display pattern matches are failures. Reading no file
+// at all is a failure too: a scope that names nothing proves nothing.
 func runCheck(root string, m *renameMap, stdout, stderr io.Writer) int {
 	if len(m.scopes) == 0 {
 		fmt.Fprintln(stderr, "rename-story: the map has no scope row")
@@ -567,8 +570,8 @@ func runCheck(root string, m *renameMap, stdout, stderr io.Writer) int {
 	failures := 0
 	for _, rel := range scanned {
 		src := contents[rel]
-		keeps := m.keepsFor(rel)
-		for _, l := range residue(src, keeps) {
+		keeps, display := m.keepsFor(rel), m.isDisplay(rel)
+		for _, l := range residueIn(src, keeps, display) {
 			fmt.Fprintf(stdout, "hit\t%s:%d\n", rel, l)
 			failures++
 		}
@@ -580,7 +583,7 @@ func runCheck(root string, m *renameMap, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "hit-move\t%s\t%s\tmap:%d\n", rel, to, r.line)
 			failures++
 		}
-		if _, changes := rewrite(src, m.words, keeps); len(changes) > 0 {
+		if _, changes := rewriteIn(src, m.words, keeps, display); len(changes) > 0 {
 			fmt.Fprintf(stdout, "hit-rewrite\t%s\t%d\n", rel, len(changes))
 			failures++
 		}
@@ -595,6 +598,26 @@ func runCheck(root string, m *renameMap, stdout, stderr io.Writer) int {
 		}
 		if !used {
 			fmt.Fprintf(stdout, "stale-keep\tmap:%d\t%s\t%s\n", k.line, k.path, k.literal)
+			failures++
+		}
+	}
+	// A display row is checked on the files, not on the word: none is written yet when the
+	// row is added, so a row is stale only when its glob matches no file the check reads. A
+	// Go file is a display path only by a row that names it literally (checkDisplayGlob).
+	for _, g := range m.displays {
+		matched := false
+		for _, rel := range scanned {
+			if !matchGlob(g.glob, rel) {
+				continue
+			}
+			matched = true
+			if strings.HasSuffix(rel, ".go") && hasMeta(g.glob) {
+				fmt.Fprintf(stdout, "display-go\tmap:%d\t%s\t%s\n", g.line, g.glob, rel)
+				failures++
+			}
+		}
+		if !matched {
+			fmt.Fprintf(stdout, "stale-display\tmap:%d\t%s\n", g.line, g.glob)
 			failures++
 		}
 	}

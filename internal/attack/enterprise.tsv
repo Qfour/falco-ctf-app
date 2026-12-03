@@ -39,6 +39,7 @@ technique	T1003.008	/etc/passwd and /etc/shadow	TA0006
 technique	T1027	Obfuscated Files or Information	TA0005
 technique	T1027.010	Command Obfuscation	TA0005
 technique	T1041	Exfiltration Over C2 Channel	TA0010
+technique	T1048	Exfiltration Over Alternative Protocol	TA0010
 technique	T1059	Command and Scripting Interpreter	TA0002
 technique	T1059.004	Unix Shell	TA0002
 technique	T1095	Non-Application Layer Protocol	TA0011

@@ -19,7 +19,7 @@
 # R1 and R2 are not limited to READERS, so a new reader that parses the lists itself is red
 # without being listed. Python is not scanned: scripts/gen-attack-layer.py reads the ranked
 # challenges: of a story for its coverage page, which is not what a seat holds (ADR-0057
-# amendment 5).
+# amendment 6).
 #
 # Self-test: the rules run on a copy of the readers and the lib; the copy as it is passes, and
 # each mutation (a reader that parses challenges: with awk, one whose call of story_seat_ids is

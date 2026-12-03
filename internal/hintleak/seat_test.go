@@ -9,7 +9,7 @@ package hintleak_test
 //   - boundary 3: in a story with an unranked lane, an unranked challenge's hint or step that
 //     carries a ranked challenge's hint word for word is RED, in that story only. What an
 //     n-gram cannot see (the same hint said in other words) is the R1 text review's
-//     (ADR-0057 amendment 5).
+//     (ADR-0057 amendment 6).
 
 import (
 	"os"
