@@ -105,10 +105,13 @@ func TestClueAddress_Columns(t *testing.T) {
 		// .77 outside, so (a) passes (not evenly spaced, not even with one left out).
 		{"(3') six addresses evenly spaced, not neighbours", caRun(10, 15, 20, 30, 33, 40, 50, 60), 1, msgClueKindAddressRun},
 		{"(3') five addresses evenly spaced: accepted", caRun(10, 15, 20, 30, 33, 40, 50), 1, ""},
-		// Not an address column: held to (2), where every word here is a number.
-		{"addresses and a number: (2)", caWith(3, "4096"), 1, msgClueKindNumber},
-		{"an octet with a leading zero is no address: (2)", caWith(1, "172.16.09.41"), 1, msgClueKindNumber},
-		{"an octet over 255 is no address: (2)", caWith(1, "10.0.256.1"), 1, msgClueKindNumber},
+		// Not an address column, but addresses in it (fix F-M2): refused before (2), whichever word
+		// is not an address (these were (2)'s before: every word here is a number).
+		{"addresses and a number", caWith(3, "4096"), 1, msgClueKindAddressPart},
+		{"an octet with a leading zero is no address, among addresses", caWith(1, "172.16.09.41"), 1, msgClueKindAddressPart},
+		{"an octet over 255 is no address, among addresses", caWith(1, "10.0.256.1"), 1, msgClueKindAddressPart},
+		// No address in it: held to (2) as before.
+		{"numbers with no address: (2)", []string{"4096", "172.16.09.41", "10.0.256.1", "8192", "77"}, 1, msgClueKindNumber},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -116,6 +119,49 @@ func TestClueAddress_Columns(t *testing.T) {
 				t.Errorf("clueColumnFault = %q; want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// caNames are 21 host names (RFC 2606's example.net) whose variable parts are names (a letter
+// outside a-f in each: no hex id), so a column of them passes (e8).
+var caNames = []string{
+	"golf.example.net", "hotel.example.net", "india.example.net", "juliet.example.net", "kilo.example.net",
+	"lima.example.net", "mike.example.net", "november.example.net", "oscar.example.net", "papa.example.net",
+	"quebec.example.net", "romeo.example.net", "sierra.example.net", "tango.example.net", "uniform.example.net",
+	"victor.example.net", "whiskey.example.net", "xray.example.net", "yankee.example.net", "zulu.example.net",
+	"alpha.example.net",
+}
+
+// fix F-M2: a column of kinds mixed with IPv4 addresses (20 addresses and one host name, or one
+// IPv6 address; one address among 20 host names) is refused whichever line is the answer's, and
+// the refusal is not one a draw changes. A column all of addresses or all of names is not.
+func TestClueAddress_MixedWithOtherWords(t *testing.T) {
+	quads := caIrregular[:20]
+	for _, c := range []struct {
+		name  string
+		words []string
+		want  string
+	}{
+		{"20 addresses and a host name", append(append([]string(nil), quads...), "golf.example.net"), msgClueKindAddressPart},
+		{"20 addresses and an IPv6 address", append(append([]string(nil), quads...), "2001:db8::7"), msgClueKindAddressPart},
+		{"a host name and 20 addresses, the name first", append([]string{"golf.example.net"}, quads...), msgClueKindAddressPart},
+		{"one address among 20 host names", append(append([]string(nil), caNames[:20]...), "192.0.2.55"), msgClueKindAddressPart},
+		{"21 addresses (control)", caIrregular, ""},
+		{"21 host names (control)", caNames, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for answer := range c.words {
+				if got := clueColumnFault(c.words, answer, 1); got != c.want {
+					t.Fatalf("clueColumnFault (the answer's line %d) = %q; want %q", answer, got, c.want)
+				}
+			}
+		})
+	}
+	if slices.Contains(clueDrawRefusals, msgClueKindAddressPart) {
+		t.Error("a column of mixed kinds is listed as a refusal a draw changes; the tool draws a column of one kind only")
+	}
+	if !strings.Contains(msgClueKindAddressPart, "(e8)") {
+		t.Errorf("the refusal %q does not say (e8)", msgClueKindAddressPart)
 	}
 }
 

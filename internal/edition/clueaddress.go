@@ -14,8 +14,10 @@ package edition
 // An address is a name written in digits: its size and order mean nothing in the story, so it is
 // not a number of (e8) (2). A column ALL of whose words are IPv4 dotted quads (parseIPv4: four
 // octets 0 to 255 in decimal, no leading zero) is an address column; one with a word that is not
-// (another word, an IPv6 address, an octet with a leading zero or over 255) is none, and is held to
-// the rest of (e8) as any column (an address among numbers is a number of (2)). An address column is held to (1) (cluekind.go: a dotted quad holds
+// (another word, an IPv6 address, an octet with a leading zero or over 255) is none. A column that
+// is none but holds a dotted quad all the same is refused (partAddressFault, fix F-M2: 20 addresses
+// and a name, or a name and 20 addresses, are not told apart by (e8)'s kinds); one with no dotted
+// quad is held to the rest of (e8) as any column. An address column is held to (1) (cluekind.go: a dotted quad holds
 // no time nor date) and, in place of the rest of (e8), refused when:
 //
 //   - it is a clue column of a block that declares more than one clue (c >= 2): two addresses
@@ -68,7 +70,24 @@ const (
 	msgClueKindAddressGroup   = "in a clue column of IPv4 addresses of the block, the answer's group of a partition (/8, /16, /24 or the kind of address) holds fewer words than B19's threshold, 2 x attempts (E2 (e8), the address column's groups)"
 	msgClueKindAddressMixed   = "in a clue column of IPv4 addresses of the block, a partition (/8, /16, /24 or the kind of address) puts the words neither in one group nor each in a group of its own (E2 (e8), the address column's groups, amendment 37: a group of a public rule tells the side of the answer)"
 	msgClueGroupNoQ           = "the answer slot of a block with clue columns names no question of the challenge, so the groups of its clue columns cannot be held to 2 x attempts (E2 (e8), the groups of an address column and (4) the answer's kind; fail-closed)"
+	msgClueKindAddressPart    = "a clue column of the block holds an IPv4 address among words that are not IPv4 addresses (E2 (e8), the address column: a column with an address is of addresses only, so that no word stands out by its kind)"
 )
+
+// partAddressFault is the refusal of a column that holds an IPv4 dotted quad (parseIPv4) among
+// words that are not all dotted quads (fix F-M2), or "". Such a column is no address column, and
+// (e8)'s kinds (clueKind, of the variable parts) can read an address and a name, or an address and
+// an IPv6 address, as one kind: the one word of another kind would pass. A property of the column
+// alone (no answer, no rank). clueColumnFault asks it right after addressColumnFault (so only of a
+// column that is not all addresses). No draw changes it (the tool draws a column of one kind), so it
+// is not one of clueDrawRefusals.
+func partAddressFault(words []string) string {
+	for _, w := range words {
+		if _, ok := parseIPv4(w); ok {
+			return msgClueKindAddressPart
+		}
+	}
+	return ""
+}
 
 // addressColumnFault reports whether the words are an address column (every one parseIPv4's), and,
 // when they are, the text of its refusal or "" (clues: the number of the clue columns of the block).
