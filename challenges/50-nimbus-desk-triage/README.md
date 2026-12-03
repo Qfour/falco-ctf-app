@@ -1,4 +1,4 @@
-# 50 — nimbus-desk Triage (調査 A)
+# 50 — 事案調査 — Web から始まった侵入を辿る
 
 防御側シナリオ (モジュール `scenarios/ir-nimbus-desk/`) の最初の調査型の課題
 (ADR-0056 の `type: investigate`)。参加者は、架空の事案で保全された痕跡

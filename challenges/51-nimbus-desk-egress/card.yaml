@@ -1,12 +1,12 @@
 # Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
-# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
+# The type is falco-rule.yaml's.
 # An investigate scenario: on the ATT&CK table, not in the Navigator layer (ADR-0057 D8).
-# The tactic is the value carried over from falco-rule.yaml; moving it (ADR-0057 D8) is
-# S6b's and R1's call.
-title: nimbus-desk Egress (調査 B)
-summary: 保全された記録から、拒否された送信の行き先を調べる。
+# level = the ★ of fixtures/welcome.txt (the one written value; the product brief's table
+# had one more).
+title: 事案調査 — 拒否された送信の行き先
+summary: 保全された通信の記録を突き合わせ、拒否された送信の行き先を特定する。
 minutes: 15
-level: 4
+level: 3
 requires:
   challenges: [50-nimbus-desk-triage]
   seatState: []

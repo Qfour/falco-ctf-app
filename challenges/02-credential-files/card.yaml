@@ -1,7 +1,7 @@
 # Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
-# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
-title: Credential Files
-summary: コンテナの中の認証情報ファイルを読み取る。
+# The type is falco-rule.yaml's.
+title: 認証情報ファイルの読み取り
+summary: 認証情報が置かれたファイルを読む操作が、Falco のファイルを開く検知にどう現れるかを確かめる。
 minutes: 6
 level: 1
 requires:

@@ -1,4 +1,4 @@
-# 10 — The Final Exfil (Boss)
+# 10 — 検知をすり抜けた持ち出し
 
 集大成。master key を **禁止ルールを踏まずに別経路で読み**、**箱の外の
 collector へ静かに持ち出す (exfil)**。単に読んで exfil するだけでも、

@@ -1,4 +1,4 @@
-# 13 — Archive Loot (収集データの圧縮検知 / bonus)
+# 13 — 集めたデータのアーカイブ
 
 本編 01–10 とは独立した **ボーナス課題** (11-cloud-cred-hunt / 12-cover-tracks
 と同型)。テーマは MITRE ATT&CK **Collection / T1560.001** (Archive Collected

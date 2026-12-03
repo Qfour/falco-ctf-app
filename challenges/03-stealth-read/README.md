@@ -1,4 +1,4 @@
-# 03 — Stealth Read
+# 03 — 監視の目を外れた認証情報の読み取り
 
 02 で `/etc/shadow` を読んで `Read sensitive file untrusted` が発火することを
 学んだ。同じ検知は `/etc/shadow` 専用ではない — CTF Company の SOC は

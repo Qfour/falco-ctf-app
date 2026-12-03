@@ -1,4 +1,4 @@
-# 12 — Cover Tracks (ログ消去検知 / bonus)
+# 12 — ログの消去
 
 本編 01–10 とは独立した **ボーナス課題** (11-cloud-cred-hunt と同型)。テーマは
 MITRE ATT&CK **Defense Evasion / T1070.002** (Indicator Removal: Clear Linux or

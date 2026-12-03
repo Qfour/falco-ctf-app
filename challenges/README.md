@@ -18,8 +18,8 @@
 ## card.yaml (ADR-0057 D2)
 
 ```yaml
-title: Web RCE Shell
-summary: Web サーバのプロセスからシェルを起動する。
+title: Web プロセスからのシェル起動
+summary: Web サーバのプロセスがシェルを起こす、Web RCE の典型的な挙動を Falco に検知させる。
 minutes: 8
 level: 3
 requires:
@@ -32,7 +32,8 @@ attack:
   also: []
 ```
 
-- `title`: plain で key の行に書く (引用符・行末の comment を付けない。`scripts/gen-attack-layer.py` がこの行を読む)。`summary`: 1 行の公開の文。
+- `title`: plain で key の行に書く (引用符・行末の comment を付けない。`scripts/gen-attack-layer.py` がこの行を読む)。手口が分かる短い名前 (Story の物語の名前や「Boss」のような Story の印は入れない)。`: ` (コロンと空白) は plain に書けないので `—` を使う。`summary`: 1 行の公開の文 = 何の手口を学ぶ Scenario か。解き方・答え・flag・ヒントの本文・検知を避ける具体の手、ほかの Scenario の番号や名前を書かない。
+- 名前・★ の写し (課題の `README.md` の H1 = docs のページの題、`PARTICIPANT-HANDBOOK.md`・`PRESENTATION.md`・`docs-site/docs/story.md` の表、`fixtures/welcome.txt` の ★) は card と一致させる。
 - `minutes`: 整数 >= 1、宣言した値 (Story の時間の検査 C2 の左辺)。`level`: 1..5 (★)。
 - `requires.challenges`: 先に解く課題の id (無ければ `[]`)。`requires.seatState`: 語彙はまだ無い (値は拒否される)。2 つの key は空でも書く。
 - `attack.primary`: `tactic` は ATT&CK v19 の Tactic の名前、`techniqueId` は Technique の id。`tactic:` と `techniqueId:` の行も plain で、行末に comment を付けない。`also`: 任意。札に関連として出すだけ (表の列には使わない)。

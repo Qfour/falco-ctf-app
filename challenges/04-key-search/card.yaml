@@ -1,7 +1,7 @@
 # Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
-# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
-title: Key Search
-summary: ファイルに残された秘密鍵を探し出す。
+# The type is falco-rule.yaml's.
+title: ファイルに残る秘密鍵の捜索
+summary: ファイルに残された秘密鍵やパスワードを探す検索が、Falco にどう検知されるかを確かめる。
 minutes: 6
 level: 2
 requires:

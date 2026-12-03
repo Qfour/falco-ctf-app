@@ -332,18 +332,18 @@ CTF で扱う 7 ルール、それぞれ判定に使うフィールド:
 
 ATT&CK のキルチェーン順 + trigger/evade の対 (5 ペア):
 
-| # | Mission | 種類 | Falco rule | 想定難易度 |
+| # | Scenario | 種類 | Falco rule | 想定難易度 |
 |---|---|---|---|---|
-| 01 | Initial Recon | trigger | Contact K8S API Server From Container | ★☆☆☆☆ |
-| 02 | Credential Files | trigger | Read sensitive file untrusted | ★☆☆☆☆ |
-| **03** | **Stealth Read** | **evade** | (02 の回避) | ★★☆☆☆ |
-| 04 | Key Search | trigger | Search Private Keys or Passwords | ★★☆☆☆ |
-| **05** | **Silent Search** | **evade** | (04 の回避) | ★★★☆☆ |
-| 06 | Web RCE Shell | trigger | Run shell untrusted | ★★★☆☆ |
-| 07 | Persist | trigger | Drop and execute new binary in container | ★★★☆☆ |
-| 08 | C2 Beacon | trigger | Redirect STDOUT/STDIN to Network Connection | ★★★★☆ |
-| 09 | Hidden Cache | trigger | Create Hardlink Over Sensitive Files | ★★★★☆ |
-| **10** | **The Final Exfil ★BOSS★** | **evade** | **上記 7 ルールを同時回避** | ★★★★★ |
+| 01 | コンテナからの環境の偵察 | trigger | Contact K8S API Server From Container | ★☆☆☆☆ |
+| 02 | 認証情報ファイルの読み取り | trigger | Read sensitive file untrusted | ★☆☆☆☆ |
+| **03** | **監視の目を外れた認証情報の読み取り** | **evade** | (02 の回避) | ★★☆☆☆ |
+| 04 | ファイルに残る秘密鍵の捜索 | trigger | Search Private Keys or Passwords | ★★☆☆☆ |
+| **05** | **気づかれない秘密鍵の捜索** | **evade** | (04 の回避) | ★★★☆☆ |
+| 06 | Web プロセスからのシェル起動 | trigger | Run shell untrusted | ★★★☆☆ |
+| 07 | 持ち込んだバイナリの実行 | trigger | Drop and execute new binary in container | ★★★☆☆ |
+| 08 | ネットワークにつながったシェル | trigger | Redirect STDOUT/STDIN to Network Connection | ★★★★☆ |
+| 09 | hardlink による機密ファイルの退避 | trigger | Create Hardlink Over Sensitive Files | ★★★★☆ |
+| **10** | **検知をすり抜けた持ち出し (BOSS)** | **evade** | **上記 7 ルールを同時回避** | ★★★★★ |
 
 10 を解いた段階で、次の問い:
 **「もし自分が運用者なら、このバイパスをどう塞ぐか?」**

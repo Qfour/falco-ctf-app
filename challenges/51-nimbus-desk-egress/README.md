@@ -1,4 +1,4 @@
-# 51 — nimbus-desk Egress (調査 B)
+# 51 — 事案調査 — 拒否された送信の行き先
 
 モジュール `scenarios/ir-nimbus-desk/` の 2 本目の調査型の課題 (速い人向け)。`50-nimbus-desk-triage`
 (調査 A) と**同じ事案・同じ保全の時点**の、通信の側の記録を読む。証拠の束は課題ごとに別で、

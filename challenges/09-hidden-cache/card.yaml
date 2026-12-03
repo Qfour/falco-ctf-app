@@ -1,7 +1,7 @@
 # Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
-# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
-title: Hidden Cache
-summary: 機密ファイルを、別の場所に確保しておく。
+# The type is falco-rule.yaml's.
+title: hardlink による機密ファイルの退避
+summary: 機密ファイルに hardlink を張って別の名前で確保する挙動を、Falco に検知させる。
 minutes: 10
 level: 4
 requires:

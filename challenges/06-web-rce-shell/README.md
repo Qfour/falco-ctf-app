@@ -1,4 +1,4 @@
-# 06 — Web RCE Shell
+# 06 — Web プロセスからのシェル起動
 
 ストーリー上「Web サーバの RCE で shell を取った」状況を再現。Falco の
 `Run shell untrusted` を発火させる。

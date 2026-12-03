@@ -1,4 +1,4 @@
-# 01 — Initial Recon
+# 01 — コンテナからの環境の偵察
 
 CTF Company のオープニング。Pod に侵入した attacker が真っ先に
 やる事 = **K8s API Server に直接話しかけて環境を探る**。

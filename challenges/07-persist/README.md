@@ -1,4 +1,4 @@
-# 07 — Persist
+# 07 — 持ち込んだバイナリの実行
 
 `Drop and execute new binary in container` の発火。コンテナの base
 image に含まれない binary を **drop** (= filesystem 上に置く) し、

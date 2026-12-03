@@ -1,4 +1,4 @@
-# 09 — Hidden Cache
+# 09 — hardlink による機密ファイルの退避
 
 機密ファイルを別場所に hardlink で確保しておく defense-evasion 手口。
 オリジナルが rotate / 削除されても、hardlink 経由で **同じ inode に
