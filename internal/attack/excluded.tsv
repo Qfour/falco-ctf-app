@@ -1,0 +1,15 @@
+# The tactics this kit does not cover on purpose (ADR-0057 D2 / T9): the ATT&CK table shows
+# each as a narrow column in the state `excluded` with its reasonKey. This is a decision of
+# this kit, not MITRE's data, so it is a file of its own next to enterprise.tsv.
+# The sentence a reasonKey stands for is content's (the screen and the docs), not this file's.
+# The intentional gaps of challenges/ATTACK-COVERAGE.md (scripts/gen-attack-layer.py
+# INTENTIONAL_GAPS) name tactics of this list only (the script refuses to run otherwise).
+#
+# Format: <TAxxxx> TAB <reasonKey>; reasonKey matches ^[a-z][a-z0-9-]*$.
+# A challenge card's attack.primary may not name a tactic of this list (internal/catalog).
+TA0043	pre-compromise
+TA0042	pre-compromise
+TA0001	no-outside-to-enter-from
+TA0004	always-root-single-pod
+TA0008	single-pod-nowhere-to-move
+TA0040	shared-environment-not-destroyed

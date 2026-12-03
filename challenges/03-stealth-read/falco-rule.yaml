@@ -6,7 +6,7 @@ forbiddenRules:
 # (rendered from falco-ctf-platform events/<date>/flags.sops.yaml). Must equal
 # the ctf-user chart's dev default so local end-to-end submit passes.
 expectedFlag: FALCO{dev-stealth-read}
-# ATT&CK mapping — canonical source for docs/Navigator layer (make gen-attack).
+# ATT&CK mapping: in card.yaml (ADR-0057 D2, the one place). Why that technique:
 # T1006 (previous mapping) is Network Devices/Windows only on attack.mitre.org —
 # no Linux platform, so it cannot describe this procfs technique. Checked Linux
 # Hide Artifacts sub-techniques for a closer fit: T1564.001 (hidden files/dirs),
@@ -19,7 +19,3 @@ expectedFlag: FALCO{dev-stealth-read}
 # (TA0005) and "Defense Impairment" (TA0112, new). T1564 stayed under
 # Stealth — verified attack.mitre.org (ADR-0024). techniqueId/Name
 # unchanged, tactic label only.
-attack:
-  tactic: "Stealth"
-  techniqueId: "T1564"
-  techniqueName: "Hide Artifacts"

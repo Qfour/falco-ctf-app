@@ -232,32 +232,34 @@ func TestLoad_Investigate_V25_TopLevelIsStrict(t *testing.T) {
 
 const invAttack = "attack:\n  tactic: \"Discovery\"\n  techniqueId: \"T1083\"\n  techniqueName: \"File and Directory Discovery\"\n"
 
-// V25 and gen-attack-layer.py: every challenge carries a top-level `attack:` block
-// (make gen-attack refuses a challenge without it), so the strict schema of an
-// investigate challenge must accept it, or the type could not satisfy the catalog
-// and gen-attack at once. Inside the block the decode is strict as well.
-func TestLoad_Investigate_V25_AttackBlockIsAccepted(t *testing.T) {
-	ok := t.TempDir()
-	writeChallenge(t, ok, "14-ir-demo", inv(invAttack, evMount(invMount), invHexQ))
-	if _, err := catalog.Load(ok); err != nil {
-		t.Fatalf("an investigate challenge with a complete attack block must load: %v", err)
-	}
-	for _, c := range []struct{ name, extra, want string }{
-		{"unknown key inside attack", invAttack + "  subTechnique: x\n", "field subTechnique not found"},
-		{"answer inside attack", invAttack + "  answer: deadbeef\n", "field answer not found"},
+// ADR-0057 D2: the ATT&CK mapping is the card's (card.yaml). A top-level `attack:` left in
+// falco-rule.yaml is a second copy nothing reads, so it is refused for every type, the
+// lenient ones included (and with or without an answer-looking key inside it).
+func TestLoad_AttackBlockInTheRuleFileIsRefused(t *testing.T) {
+	for _, c := range []struct{ name, id, src string }{
+		{"investigate", "14-ir-demo", inv(invAttack, evMount(invMount), invHexQ)},
+		{"investigate, an answer inside attack", "14-ir-demo", inv(invAttack+"  answer: deadbeef\n", evMount(invMount), invHexQ)},
+		{"trigger (lenient decode)", "01-a", "type: trigger\nexpectedRules: [r]\n" + invAttack},
+		{"evade, flow style", "02-b", "type: evade\nexpectedFlag: FALCO{dev-b}\nattack: {tactic: x}\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
-			writeChallenge(t, dir, "14-ir-demo", inv(c.extra, evMount(invMount), invHexQ))
+			writeChallenge(t, dir, c.id, c.src)
 			_, err := catalog.Load(dir)
-			wantLoadError(t, err, c.want)
+			wantLoadError(t, err, "the ATT&CK mapping is in card.yaml")
 		})
+	}
+	// control: the investigate file without the block loads
+	ok := t.TempDir()
+	writeChallenge(t, ok, "14-ir-demo", inv("", evMount(invMount), invHexQ))
+	if _, err := catalog.Load(ok); err != nil {
+		t.Fatalf("the control file must load: %v", err)
 	}
 }
 
 func TestLoad_V25_OtherTypesKeepTheLenientDecode(t *testing.T) {
 	dir := t.TempDir()
-	writeChallenge(t, dir, "01-a", "type: trigger\nexpectedRules: [r]\nfutureKey: 1\nattack: {tactic: x}\n")
+	writeChallenge(t, dir, "01-a", "type: trigger\nexpectedRules: [r]\nfutureKey: 1\n")
 	writeChallenge(t, dir, "02-b", "type: evade\nexpectedFlag: FALCO{dev-b}\nfutureKey: 1\n")
 	if _, err := catalog.Load(dir); err != nil {
 		t.Fatalf("an unknown top-level key must still load for the existing types: %v", err)

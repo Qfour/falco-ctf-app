@@ -1,0 +1,14 @@
+# Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
+# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
+title: Cover Tracks (ログ消去検知 / bonus)
+summary: 活動の痕跡が残るログを消去する。
+minutes: 6
+level: 2
+requires:
+  challenges: []
+  seatState: []
+attack:
+  primary:
+    tactic: Defense Impairment
+    techniqueId: T1685.006
+  also: []
