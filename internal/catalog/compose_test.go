@@ -5,6 +5,7 @@ package catalog
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -258,13 +259,17 @@ func TestCheckCards_OneDefectOneCase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckCards(d, s, cardsFixture()); err != nil {
-		t.Fatalf("the untouched fixture was rejected: %v", err)
+	for name, check := range map[string]func(StoryDef, Story, map[string]CardFacts) error{"CheckCards": CheckCards, "CheckRequiresOrder": CheckRequiresOrder} {
+		if err := check(d, s, cardsFixture()); err != nil {
+			t.Fatalf("%s: the untouched fixture was rejected: %v", name, err)
+		}
 	}
 	d.Timebox.Minutes = 45 // 35 ranked + 10: the unranked minutes are not counted
 	if err := CheckCards(d, s, cardsFixture()); err != nil {
 		t.Fatalf("a timebox the ranked lane fills exactly: %v", err)
 	}
+	// A C3 case (its name starts with "C3:") is CheckRequiresOrder's; every other case is
+	// CheckCards'. Each function also reports a missing card.
 	cases := []struct {
 		name string
 		bad  func(d *StoryDef, cards map[string]CardFacts)
@@ -303,39 +308,79 @@ func TestCheckCards_OneDefectOneCase(t *testing.T) {
 			d, _, _ := composeFixture()
 			cards := cardsFixture()
 			tc.bad(&d, cards)
-			err := CheckCards(d, s, cards)
+			check, other, name := CheckCards, CheckRequiresOrder, "CheckCards"
+			if strings.HasPrefix(tc.name, "C3:") {
+				check, other, name = CheckRequiresOrder, CheckCards, "CheckRequiresOrder"
+			}
+			err := check(d, s, cards)
 			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), `story "story-a"`) {
-				t.Fatalf("CheckCards = %v, want an error naming the story and containing %q", err, tc.want)
+				t.Fatalf("%s = %v, want an error naming the story and containing %q", name, err, tc.want)
+			}
+			// The two functions check different things: the other one passes, except on a
+			// missing card, which both refuse.
+			if err := other(d, s, cards); (err == nil) == errors.Is(check(d, s, cards), ErrNoCard) {
+				t.Fatalf("the other check on the same defect: %v", err)
 			}
 		})
 	}
-	if err := CheckCards(fixtureDef("story-q", d.Acts...), s, cardsFixture()); err == nil || !strings.Contains(err.Error(), `the composition is of the story "story-a"`) {
-		t.Fatalf("the composition of another story: %v", err)
-	}
-	cards := cardsFixture()
-	delete(cards, "00-p")
-	if err := CheckCards(d, s, cards); !errors.Is(err, ErrNoCard) {
-		t.Fatalf("a missing card does not wrap ErrNoCard: %v", err)
+	for name, check := range map[string]func(StoryDef, Story, map[string]CardFacts) error{"CheckCards": CheckCards, "CheckRequiresOrder": CheckRequiresOrder} {
+		if err := check(fixtureDef("story-q", d.Acts...), s, cardsFixture()); err == nil || !strings.Contains(err.Error(), `the composition is of the story "story-a"`) {
+			t.Fatalf("%s: the composition of another story: %v", name, err)
+		}
+		cards := cardsFixture()
+		delete(cards, "00-p")
+		if err := check(d, s, cards); !errors.Is(err, ErrNoCard) {
+			t.Fatalf("%s: a missing card does not wrap ErrNoCard: %v", name, err)
+		}
 	}
 }
 
-// C8 for the overlay: it overrides ranked challenges of its story only.
+// FactsOf reads the prologue mark, the minutes and requires.challenges of each card.
+func TestFactsOf(t *testing.T) {
+	yes, no := true, false
+	got := FactsOf(Cards{
+		"00-p": {Minutes: 5, Prologue: &yes, Requires: &CardRequires{Challenges: []string{}}},
+		"01-a": {Minutes: 8, Prologue: &no, Requires: &CardRequires{Challenges: []string{"00-p"}}},
+		"02-b": {Minutes: 6},
+	})
+	want := map[string]CardFacts{
+		"00-p": {Prologue: true, Minutes: 5, Requires: []string{}},
+		"01-a": {Minutes: 8, Requires: []string{"00-p"}},
+		"02-b": {Minutes: 6},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("FactsOf = %#v, want %#v", got, want)
+	}
+}
+
+// C8 for the overlay: it overrides ranked challenges of its story only. The ids are read by
+// NarrativeOverrideIDs (which applies nothing: ADR-0056 V89).
 func TestCheckNarrativeScope(t *testing.T) {
 	d, pool, cat := composeFixture()
 	s, err := Compose(d, pool, cat)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ok := Narrative{Overrides: map[string]NarrativeOverride{"01-a": {Briefing: "b"}, "00-p": {}}}
-	if err := CheckNarrativeScope(ok, s); err != nil {
+	dir := t.TempDir()
+	p := putFile(t, dir, NarrativeFile, "overrides:\n  01-a:\n    briefing: b\n  00-p:\n    bridge: c\n")
+	ids, err := NarrativeOverrideIDs(p)
+	if err != nil || !slices.Equal(ids, []string{"00-p", "01-a"}) {
+		t.Fatalf("NarrativeOverrideIDs = %v, %v; want [00-p 01-a]", ids, err)
+	}
+	if err := CheckNarrativeScope(ids, s); err != nil {
 		t.Fatalf("an overlay of ranked challenges: %v", err)
 	}
-	if err := CheckNarrativeScope(Narrative{}, s); err != nil {
+	if ids, err := NarrativeOverrideIDs(filepath.Join(dir, "none", NarrativeFile)); err != nil || len(ids) != 0 {
+		t.Fatalf("no overlay: %v, %v", ids, err)
+	}
+	if err := CheckNarrativeScope(nil, s); err != nil {
 		t.Fatalf("no overlay: %v", err)
 	}
+	if _, err := NarrativeOverrideIDs(putFile(t, dir, "bad.yaml", "overrides: [\n")); err == nil || !strings.Contains(err.Error(), "parse narrative") {
+		t.Fatalf("an overlay that does not parse: %v", err)
+	}
 	for _, id := range []string{"05-u", "06-e", "99-x"} {
-		bad := Narrative{Overrides: map[string]NarrativeOverride{"01-a": {}, id: {}}}
-		if err := CheckNarrativeScope(bad, s); err == nil || !strings.Contains(err.Error(), `overrides "`+id+`"`) {
+		if err := CheckNarrativeScope([]string{"01-a", id}, s); err == nil || !strings.Contains(err.Error(), `overrides "`+id+`"`) {
 			t.Fatalf("an override of %s: %v", id, err)
 		}
 	}

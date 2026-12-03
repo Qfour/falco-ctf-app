@@ -445,7 +445,7 @@
 - 前置きは top-level の key `prologue:` ではなく、`acts[]` の**最初の act** に `kind: prologue` と書く。前置きの act は 1 つまで、最初の位置だけ。`extra` の act は `main` の act の後に置く。
   - 理由: 前置きも Chapter で、D3 は「`onboarding` はどの Story の前置きにも書ける」とする。top-level の key では `from: <story>/<act>` の形で指せない。act の 1 つにすれば、id・title・intro・bridge・`challenges` / `from`・生成物の `source.acts` の形が 1 つで済む。
 - `from:` と kind: 前置きの act は前置きの act だけを引き、前置きでない act (`main`・`extra`) は前置きの act を引かない。
-- 前置きの card かどうかの検査 (D2・D3: 前置きの act の課題は前置きの card だけ、ほかの act と unranked に前置きの card を置かない) は、card を読む `catalog.CheckCards` に置いた (追補 3)。
+- 前置きの card かどうかの検査 (D2・D3: 前置きの act の課題は前置きの card だけ、ほかの act と unranked に前置きの card を置かない) は、card を読む `catalog.CheckCards` に置き、生成器が全 Story に当てる (追補 3)。
 - 結び: top-level の任意の key `epilogue: {title, text}`。書くなら 2 つとも書く。書かなければ結びは無い。
 - `onboarding` の dir は残し、前置きの act 1 つの Story にした (D3 の「dir としては無くなる」と違う)。理由 = CoS の委譲 (S5、2026-12-03): `nimbusbreach-with-tutorial` の前置きを `from: onboarding/tutorial` で引く形にするため。生成物 `stories/onboarding/story.gen.yaml` と `challenges/values-story-onboarding.yaml` は今のまま残る。
 - 生成物の `source` の形 (D3 が S5a に任せた): `source: {acts: [{id, kind, from, challenges}]}`。`from` は引いた act だけが書く。`challenges` は各 act が出す課題 (先の act が出した課題 = `shared` は出さない。何も出さない act は `[]`)。acts の `challenges` を順に並べると、生成物の `challenges` に一致する (`DecodeStory` が検査する)。起動 (`LoadStory`) は、同じ dir の `story.yaml` の acts の id・kind・from と一致することも確かめる (手書きの生成物と、source と食い違う生成物を拒否する)。
@@ -467,7 +467,8 @@
 - act の `intro`・`bridge` は任意 (書くなら空白だけは不可)。act の `title` は必須。`summary` と `outcomes` (3〜5) は全 Story で必須 (旧 course の `nimbusbreach-with-tutorial` には、2 つの旧 source の文から書いた)。
 - requirements の導出の範囲 = seat (D3) を、生成器 (`Compose`) と起動 (`LoadScored`: seat に Restrict した catalog から導出し直す) の両方で同じにした。採点の catalog と Order は ranked のまま (unranked の lane は S7a)。
 - 生成物の `unranked` と `seat` は `requirements` の後に、空でも書く (D3)。欠落・null・list でない値は拒否する。unranked の無い Story では `seat` = `challenges` で、ScopeDigest (Order = `challenges`) と gen-values の生成物は変わらない (9/3 の golden)。生成物の bytes は変わる (header の source の file 名、`source:` の形、`unranked: []` と `seat:`)。
-- 合成の検査のうち card を読むもの (C2: ranked の課題の `minutes` の和 + intro + closing ≤ `timebox.minutes`。unranked の時間は数えない / C3: ranked の課題の前提は ranked の中で先、unranked の課題の前提は ranked か unranked の中で先 / 前置きの検査 (追補 1)) は `catalog.CheckCards` に置き、負の test を持つ。seat の課題に card が無ければ fail (`ErrNoCard`)。**生成器への配線は card の loader (S6a) の後**で、それまでこの 3 つは CI で効かない。
+- 合成の検査のうち card を読むもの (C2: ranked の課題の `minutes` の和 + intro + closing ≤ `timebox.minutes`。unranked の時間は数えない / C3: ranked の課題の前提は ranked の中で先、unranked の課題の前提は ranked か unranked の中で先 / 前置きの検査 (追補 1)) は、C2 と前置きを `catalog.CheckCards`、C3 を `catalog.CheckRequiresOrder` に置き、どちらも負の test を持つ。seat の課題に card が無ければ fail (`ErrNoCard`)。生成器は card (`catalog.LoadCards`、追補 4) を読み、**`CheckCards` (C2・前置き) を全 Story に当てる** (CI の `--check` と `go test` で効く)。**C3 は生成器につないでいない**: 実の木が通らない (`tutorial-intro` は `03-stealth-read` を出し、その card は `02-credential-files` を前提にするが、Story は 02 を持たない)。card と Story のどちらを直すかは content が決め、実の木が通った時に生成器につなぐ。
+- 生成器の C8 の検査は `narrative.yaml` の challengeId だけを読む (`catalog.NarrativeOverrideIDs`。override の文を返さず、適用もしない)。override を読んで適用するのは `catalog.LoadHintInputs` の 1 か所のまま (ADR-0056 V89。2 つは同じ parse の関数を使い、1 つの file を 2 通りに読まない)。
 - V39 は lane ごと (D4): ranked の列と unranked の列を、それぞれ単独で検査する (生成器)。起動は今と同じく Order (ranked) を検査する。
 - A8: 全課題をそれぞれ 1 act の Story にして生成し、`LoadScored` が受けることを `cmd/gen-stories/realtree_test.go` が確かめる (列挙が 10 件未満なら fail)。flag の隔離の検査 (shell) はこの test に入れていない。
 - A3: 生成器が `stories/<id>/story.gen.yaml` 以外の file を書かないことを、Story を足した合成の木で確かめる (`challenges/` の file は byte で同じ)。PR の差分を見る CI の検査は作っていない。

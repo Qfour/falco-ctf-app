@@ -45,17 +45,32 @@ import (
 // NarrativeFile is the name of the overlay of a story directory.
 const NarrativeFile = "narrative.yaml"
 
+// NarrativeOverrideIDs is the challengeIds the overlay at path overrides, sorted, and nothing
+// else: the override texts are not returned, and nothing is applied. It is the generator's
+// reader for CheckNarrativeScope. Reading the overrides in order to apply them stays
+// LoadHintInputs's alone (ADR-0056 V89: LoadNarrative and ApplyNarrativeOverrides are called
+// there only); this function parses the file the same way (readNarrative), so the two cannot
+// read one file two ways. A missing file is no override.
+func NarrativeOverrideIDs(path string) ([]string, error) {
+	n, err := readNarrative(path)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(n.Overrides)), nil
+}
+
 // CheckNarrativeScope is ADR-0055 C8 for the overlay (kept by ADR-0057 D3, overlay =
-// "Story > challenge"): every challengeId n overrides is a ranked challenge of s, the
-// composition of the story whose directory holds the overlay. The scoreboard refuses the
-// same at its start (ApplyNarrativeOverrides on the journeys of the scored catalog); the
-// generator checks it before a file is written, so a stale overlay is red in CI first.
+// "Story > challenge"): every challengeId the overlay overrides (ids, NarrativeOverrideIDs)
+// is a ranked challenge of s, the composition of the story whose directory holds the overlay.
+// The scoreboard refuses the same at its start (ApplyNarrativeOverrides on the journeys of
+// the scored catalog); the generator checks it before a file is written, so a stale overlay
+// is red in CI first.
 //
 // An act taken with from: brings its challenges only (ADR-0057 addendum 2): the overlay of
 // the story it is taken from is not read for the story that takes it, and an override for
 // one of those challenges is written in the overlay of the story that takes it.
-func CheckNarrativeScope(n Narrative, s Story) error {
-	for _, id := range slices.Sorted(maps.Keys(n.Overrides)) {
+func CheckNarrativeScope(ids []string, s Story) error {
+	for _, id := range ids {
 		if !slices.Contains(s.Challenges, id) {
 			return fmt.Errorf("%s overrides %q, which is not a ranked challenge of the story %q (ADR-0055 C8)", NarrativeFile, id, s.ID)
 		}
@@ -83,6 +98,11 @@ type Narrative struct {
 // of them) will not have one. A malformed file IS an error (content mistake,
 // same fail-loud posture as LoadStory/LoadJourneys for parse failures).
 func LoadNarrative(path string) (Narrative, error) {
+	return readNarrative(path)
+}
+
+// readNarrative is the read and the parse of LoadNarrative, shared with NarrativeOverrideIDs.
+func readNarrative(path string) (Narrative, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {

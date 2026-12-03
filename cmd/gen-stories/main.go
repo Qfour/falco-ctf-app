@@ -5,11 +5,14 @@
 // pool challenges/ (catalog.Load): the code the runtime uses, not a second copy. Before a
 // file is generated it also checks what the scoreboard does not read: each format's playbook
 // is a file of the story directory, and the story's narrative.yaml overrides its ranked
-// challenges only (catalog.CheckNarrativeScope, ADR-0055 C8).
+// challenges only (catalog.NarrativeOverrideIDs and catalog.CheckNarrativeScope, ADR-0055
+// C8; the overrides are read for their challengeIds only and applied nowhere here, ADR-0056
+// V89), and the checks of ADR-0057 D3 that read the cards (catalog.LoadCards over the
+// embedded ATT&CK table, then catalog.CheckCards: C2 and the prologue's).
 //
-// The checks of ADR-0057 D3 that read the cards (catalog.CheckCards: C2, C3 and the
-// prologue's) are not called here yet: the cards are stage S6a's, and the generator calls
-// them when the card loader is in the tree.
+// C3 (catalog.CheckRequiresOrder) is not called yet: the real tree does not pass it
+// (tutorial-intro shows 03-stealth-read, whose card requires 02-credential-files), and which
+// of the two changes is content's decision.
 //
 // Usage:
 //
@@ -50,6 +53,7 @@ import (
 	"path"
 	"path/filepath"
 
+	"github.com/Qfour/falco-ctf-app/internal/attack"
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
 )
 
@@ -113,9 +117,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // generate composes every story.yaml under <root>/stories, in directory-name order. Every
 // directory must hold a story.yaml (catalog.LoadStoryDefDir): one without is an error,
-// whatever else it holds.
+// whatever else it holds. The cards of challenges/ are read when there is a story to compose
+// (no story is "no source", run's error).
 func generate(root string) ([]genFile, error) {
-	cat, err := catalog.Load(filepath.Join(root, "challenges"))
+	chalDir := filepath.Join(root, "challenges")
+	cat, err := catalog.Load(chalDir)
 	if err != nil {
 		return nil, err
 	}
@@ -145,9 +151,24 @@ func generate(root string) ([]genFile, error) {
 		pool[def.ID] = def
 		sources = append(sources, source{dir: dir, def: def})
 	}
+	if len(sources) == 0 {
+		return nil, nil
+	}
+	tbl, err := attack.Enterprise()
+	if err != nil {
+		return nil, err
+	}
+	cards, err := catalog.LoadCards(chalDir, cat, tbl)
+	if err != nil {
+		return nil, err
+	}
+	facts := catalog.FactsOf(cards)
 	files := make([]genFile, 0, len(sources))
 	for _, src := range sources {
 		c, err := catalog.Compose(src.def, pool, cat)
+		if err == nil {
+			err = catalog.CheckCards(src.def, c, facts)
+		}
 		if err == nil {
 			err = src.def.CheckPlaybooks(src.dir)
 		}
@@ -166,14 +187,16 @@ func generate(root string) ([]genFile, error) {
 	return files, nil
 }
 
-// checkNarrative is catalog.CheckNarrativeScope on the overlay of dir, the directory of the
-// story c (none is nothing to check).
+// checkNarrative is catalog.CheckNarrativeScope on the challengeIds the overlay of dir, the
+// directory of the story c, overrides (none is nothing to check). It reads the ids only
+// (catalog.NarrativeOverrideIDs): reading the overrides to apply them is
+// catalog.LoadHintInputs's alone (ADR-0056 V89).
 func checkNarrative(dir string, c catalog.Story) error {
-	n, err := catalog.LoadNarrative(filepath.Join(dir, catalog.NarrativeFile))
+	ids, err := catalog.NarrativeOverrideIDs(filepath.Join(dir, catalog.NarrativeFile))
 	if err != nil {
 		return err
 	}
-	return catalog.CheckNarrativeScope(n, c)
+	return catalog.CheckNarrativeScope(ids, c)
 }
 
 // checkFiles compares each generated file with the one in root, byte for byte.

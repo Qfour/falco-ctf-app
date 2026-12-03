@@ -33,7 +33,8 @@ import (
 // The requirements are DeriveRequirements of cat restricted to the seat, the ranked
 // challenges and then the unranked ones (ADR-0055 D6, ADR-0057 D3 and D4).
 //
-// The checks that read a challenge's card (C2, C3 and the prologue's) are CheckCards'.
+// The checks that read a challenge's card are CheckCards' (C2 and the prologue's) and
+// CheckRequiresOrder's (C3).
 func Compose(d StoryDef, pool map[string]StoryDef, cat Catalog) (Story, error) {
 	s, err := compose(d, pool, cat)
 	if err != nil {
@@ -169,31 +170,37 @@ func flatten(acts []Act, lists [][]string, shared []string, cat Catalog) ([]stri
 	return out, shown, nil
 }
 
-// CardFacts is what the checks of CheckCards read from a challenge's card
+// CardFacts is what CheckCards and CheckRequiresOrder read from a challenge's card
 // (challenges/<id>/card.yaml, ADR-0057 D2): whether it is a prologue card, its declared
-// minutes, and the challenges it requires before it (requires.challenges). The card's
-// loader (stage S6a) fills it; this file does not read the cards.
+// minutes, and the challenges it requires before it (requires.challenges). FactsOf makes it
+// from the cards LoadCards read.
 type CardFacts struct {
 	Prologue bool
 	Minutes  int
 	Requires []string
 }
 
-// ErrNoCard wraps CheckCards' refusal of a challenge of the seat that has no card.
+// FactsOf is the facts the card checks read (CheckCards, CheckRequiresOrder), of every card
+// of cards (LoadCards).
+func FactsOf(cards Cards) map[string]CardFacts {
+	out := make(map[string]CardFacts, len(cards))
+	for id, c := range cards {
+		f := CardFacts{Prologue: c.IsPrologue(), Minutes: c.Minutes}
+		if c.Requires != nil {
+			f.Requires = slices.Clone(c.Requires.Challenges)
+		}
+		out[id] = f
+	}
+	return out
+}
+
+// ErrNoCard wraps the refusal of CheckCards and CheckRequiresOrder of a challenge of the seat
+// that has no card.
 var ErrNoCard = errors.New("a challenge of the seat has no card")
 
-// CheckCards holds s, the composition of d (Compose), to the checks of ADR-0057 D3 that
-// read the cards (A12). cards maps a challenge id to its card's facts; every challenge of
-// the seat must have one (fail-closed: ErrNoCard). The checks:
-//   - the prologue: every challenge a prologue act shows is a prologue card, and no other
-//     act and no unranked challenge shows one (ADR-0057 D2 / D3, T4);
-//   - C2: the declared minutes of the ranked challenges, each at least 1, plus introMinutes
-//     and closingMinutes, are at most timebox.minutes (declared values, not measured ones;
-//     the unranked lane is played after the story and is not counted);
-//   - C3: every challenge a ranked challenge requires is a ranked challenge before it, and
-//     every challenge an unranked one requires is ranked, or unranked before it (no challenge
-//     requires itself).
-func CheckCards(d StoryDef, s Story, cards map[string]CardFacts) error {
+// cardsCover is an error when s is not the composition of d, or when a challenge of the seat
+// has no card (fail-closed: ErrNoCard).
+func cardsCover(d StoryDef, s Story, cards map[string]CardFacts) error {
 	if d.ID != s.ID {
 		return fmt.Errorf("story %q: the composition is of the story %q", d.ID, s.ID)
 	}
@@ -201,6 +208,23 @@ func CheckCards(d StoryDef, s Story, cards map[string]CardFacts) error {
 		if _, ok := cards[id]; !ok {
 			return fmt.Errorf("story %q: %w: %q", d.ID, ErrNoCard, id)
 		}
+	}
+	return nil
+}
+
+// CheckCards holds s, the composition of d (Compose), to the checks of ADR-0057 D3 that
+// read the cards (A12), but C3 (CheckRequiresOrder). cards maps a challenge id to its card's
+// facts (FactsOf); every challenge of the seat must have one. The checks:
+//   - the prologue: every challenge a prologue act shows is a prologue card, and no other
+//     act and no unranked challenge shows one (ADR-0057 D2 / D3, T4);
+//   - C2: the declared minutes of the ranked challenges, each at least 1, plus introMinutes
+//     and closingMinutes, are at most timebox.minutes (declared values, not measured ones;
+//     the unranked lane is played after the story and is not counted).
+//
+// cmd/gen-stories calls it for every story.
+func CheckCards(d StoryDef, s Story, cards map[string]CardFacts) error {
+	if err := cardsCover(d, s, cards); err != nil {
+		return err
 	}
 	for _, a := range s.Source.Acts {
 		for _, id := range a.Challenges {
@@ -226,6 +250,22 @@ func CheckCards(d StoryDef, s Story, cards map[string]CardFacts) error {
 	if total > d.Timebox.Minutes {
 		return fmt.Errorf("story %q: the ranked challenges' minutes with introMinutes and closingMinutes are %d, more than timebox.minutes %d (ADR-0055 C2)",
 			d.ID, total, d.Timebox.Minutes)
+	}
+	return nil
+}
+
+// CheckRequiresOrder is C3 of ADR-0057 D3 (A12) on s, the composition of d: every challenge
+// a ranked challenge requires (its card's requires.challenges) is a ranked challenge before
+// it, and every challenge an unranked one requires is ranked, or unranked before it (no
+// challenge requires itself). Every challenge of the seat must have a card.
+//
+// cmd/gen-stories does not call it yet: the story tutorial-intro shows 03-stealth-read, whose
+// card requires 02-credential-files, which the story does not hold. Whether the card or the
+// story changes is content's decision (ADR-0057 addendum 3); the generator calls this check
+// once the real tree passes it.
+func CheckRequiresOrder(d StoryDef, s Story, cards map[string]CardFacts) error {
+	if err := cardsCover(d, s, cards); err != nil {
+		return err
 	}
 	for i, id := range s.Seat {
 		lane, before := "ranked", s.Seat[:i]

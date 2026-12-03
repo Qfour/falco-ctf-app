@@ -134,13 +134,27 @@ func read(t *testing.T, root, rel string) string {
 	return string(b)
 }
 
-// newTree is a pool of five trigger challenges, the two stories, story-b's playbook and a
-// README.
+// The cards of the pool (ADR-0057 D2, the forms internal/catalog's card tests use): 00-p is a
+// prologue card, the others are cards of 8 minutes on the ATT&CK table.
+const (
+	cardRequires = "requires:\n  challenges: []\n  seatState: []\n"
+	plainCard    = "title: Web Shell\nsummary: Web サーバのプロセスからシェルを起動する。\nminutes: 8\nlevel: 3\n" + cardRequires +
+		"attack:\n  primary:\n    tactic: Execution\n    techniqueId: T1059.004\n  also: []\n"
+	prologueCard = "title: 遊び方\nsummary: ポータルでの遊び方を体験する。\nminutes: 5\nlevel: 1\n" + cardRequires + "prologue: true\n"
+)
+
+// newTree is a pool of five trigger challenges with their cards, the two stories, story-b's
+// playbook and a README.
 func newTree(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	for _, id := range []string{"00-p", "01-a", "02-b", "03-c", "04-u"} {
 		put(t, root, "challenges/"+id+"/falco-rule.yaml", "type: trigger\nexpectedRules: [Rule "+id+"]\n")
+		card := plainCard
+		if id == "00-p" {
+			card = prologueCard
+		}
+		put(t, root, "challenges/"+id+"/card.yaml", card)
 	}
 	put(t, root, "stories/story-b/story.yaml", storyBYAML)
 	put(t, root, "stories/story-b/playbook-2h.md", "run of show\n")
@@ -353,6 +367,20 @@ func TestInvalidSource_WritesNothing(t *testing.T) {
 		{"an overlay that does not parse", func(t *testing.T, root string) {
 			put(t, root, "stories/story-b/narrative.yaml", "overrides: [\n")
 		}, "parse narrative"},
+		{"a challenge with no card", func(t *testing.T, root string) {
+			if err := os.Remove(filepath.Join(root, "challenges", "04-u", "card.yaml")); err != nil {
+				t.Fatal(err)
+			}
+		}, `challenge "04-u"`},
+		{"a prologue act that shows a card that is not a prologue card", func(t *testing.T, root string) {
+			put(t, root, "challenges/00-p/card.yaml", plainCard)
+		}, `shows "00-p", a card that is not a prologue card`},
+		{"a main act that shows a prologue card", func(t *testing.T, root string) {
+			put(t, root, "challenges/03-c/card.yaml", prologueCard)
+		}, `shows "03-c", a prologue card`},
+		{"C2: the cards' minutes over the timebox", func(t *testing.T, root string) {
+			put(t, root, "stories/story-b/story.yaml", strings.Replace(storyBYAML, "timebox: {minutes: 60}", "timebox: {minutes: 20}", 1))
+		}, "are 21, more than timebox.minutes 20"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -520,7 +548,8 @@ func TestRender_IsTheFixtureHelpersStory(t *testing.T) {
 	}{
 		{"a seat that requires nothing", []string{"02-b", "01-a"},
 			catalog.Catalog{"01-a": {ID: "01-a"}, "02-b": {ID: "02-b"}}, catalogtest.Requirements{}},
-		{"a seat with every key set", []string{"04-d", "01-a", "03-c", "02-b"},
+		// the evade 02-b before the investigate 04-d (ADR-0056 V39), and not in id order
+		{"a seat with every key set", []string{"02-b", "01-a", "03-c", "04-d"},
 			catalog.Catalog{
 				"01-a": {ID: "01-a", Type: catalog.TypeTrigger, ExpectedRules: []string{"Rule b", "Rule a"}},
 				"02-b": {ID: "02-b", Type: catalog.TypeEvade, ForbiddenRules: []string{"Rule a"}, RequireExfil: true},
