@@ -1,30 +1,38 @@
 #!/usr/bin/env python3
-"""Generate the MITRE ATT&CK Navigator layer + coverage table from challenges/.
+"""Generate the MITRE ATT&CK Navigator layer + coverage tables from the challenge cards.
 
   python3 scripts/gen-attack-layer.py [repo-root]     # default: repo root (../ of scripts/)
 
-Single source of truth: the `attack:` block in each
-challenges/<NN>-<slug>/falco-rule.yaml (tactic / techniqueId / techniqueName).
-catalog.go ignores that block (yaml.v3, non-strict), so it lives with the
-challenge it describes and cannot drift from the mission definition.
+Single source of truth (ADR-0057 D2): `attack.primary` of each
+challenges/<NN>-<slug>/card.yaml (tactic, techniqueId) and the pinned ATT&CK table
+internal/attack/enterprise.tsv (the version, the tactics, each technique's name and
+tactics) with internal/attack/excluded.tsv (the tactics this kit leaves out). The Go
+catalog (internal/catalog/card.go) decodes the same cards strictly and holds the lines
+read here (title, prologue, attack.primary) to the one shape this script reads, so the
+two readers cannot read one card two ways. The challenge's type is not on the card: it
+is the `type:` of the challenge's falco-rule.yaml.
 
-Global outputs (both committed, both GENERATED — do not hand-edit, and both
-UNCHANGED by the story support below — they aggregate every challenge under
-challenges/ regardless of story membership):
+What is counted where:
+  - a prologue card (`prologue: true`) is on neither output (ADR-0057 D2 / T4);
+  - an investigate challenge (`type: investigate`) is a row of the coverage tables but
+    not a technique of the Navigator layer, which is the coverage of Falco's detection
+    (ADR-0057 D8).
+
+Global outputs (both committed, both GENERATED — do not hand-edit):
   challenges/attack-navigator-layer.json  — ATT&CK Navigator layer format v4.5
-  challenges/ATTACK-COVERAGE.md            — tactic-by-tactic coverage table
+  challenges/ATTACK-COVERAGE.md            — the coverage table
 
-Per-story output (P27-3, additive, GENERATED — do not hand-edit), one per
-stories/<name>/story.gen.yaml found:
-  stories/<name>/attack-coverage.md      — same table, scoped to that
-                                              story's `challenges:` list
+Per-story output (GENERATED — do not hand-edit), one per stories/<name>/story.gen.yaml:
+  stories/<name>/attack-coverage.md      — the same table, scoped to that story's
+                                           `challenges:` list
 
-A story's tactics are derived from its challenges here, and only here: the
-generated story.gen.yaml declares none (ADR-0055 D6; the Go loader refuses a
-`tactics:` key).
+A story's tactics are derived from its challenges here, and only here: the generated
+story.gen.yaml declares none (ADR-0055 D6; the Go loader refuses a `tactics:` key).
 
 The run is idempotent: running twice produces a zero diff. Regenerate with
-`make gen-attack` after changing any attack: block or any story.gen.yaml.
+`make gen-attack` after changing any card.yaml, the ATT&CK table or any story.gen.yaml.
+internal/catalog's TestRealNavigatorLayer_IsTheCardsWithoutInvestigate (go test, the
+required `test` job) is red while the committed layer is not this script's output.
 """
 import json
 import os
@@ -32,15 +40,8 @@ import re
 import sys
 
 # --- config -----------------------------------------------------------------
-# ATT&CK Enterprise version the mappings were authored against. Bump together
-# with any technique-id review. navigatorVersion tracks the layer schema.
-# v15 -> v19 bump: ADR-0024 (2026-08-31) — TA0005 "Defense Evasion" split into
-# "Stealth" (TA0005) and "Defense Impairment" (TA0112, new) in v19
-# (2026-04-28). All 14 challenges' techniqueIds re-verified against
-# attack.mitre.org before this bump (03/05/09/12 affected; 12 also needed a
-# techniqueId remap, T1070.002 -> T1685.006 — see the challenge's
-# falco-rule.yaml comment).
-ATTACK_VERSION = "19"
+# The ATT&CK version is the `version` row of internal/attack/enterprise.tsv (ADR-0024
+# pinned v19). navigatorVersion tracks the layer schema.
 NAVIGATOR_VERSION = "4.9.5"
 LAYER_VERSION = "4.5"
 DOMAIN = "enterprise-attack"
@@ -48,8 +49,11 @@ DOMAIN = "enterprise-attack"
 COVERED_COLOR = "#e60d0d"   # Navigator red — techniques a mission exercises
 COVERED_SCORE = 100
 
+INVESTIGATE_TYPE = "investigate"
+
 # Gaps we intentionally leave uncovered, surfaced in the coverage doc so the
-# story's scope is explicit rather than accidental.
+# story's scope is explicit rather than accidental. Each tactic named here must be
+# a tactic of internal/attack/excluded.tsv (checked below).
 INTENTIONAL_GAPS = [
     ("Lateral Movement", "T1021 系 (Remote Services)",
      "意図的除外 (ADR-0018) — 単一 Pod 隔離・SA token 狭域スコープ・egress lockdown "
@@ -75,79 +79,207 @@ INTENTIONAL_GAPS = [
      "除外 (単一 Pod という前提) とも表裏一体。"),
 ]
 
+SOURCE_NOTE = ("challenges/*/card.yaml `attack.primary` + internal/attack/enterprise.tsv")
+
 GENERATED_NOTE_JSON = (
     "GENERATED by scripts/gen-attack-layer.py — DO NOT EDIT. "
-    "Source: challenges/*/falco-rule.yaml `attack:` blocks. Regenerate: make gen-attack."
+    "Source: " + SOURCE_NOTE + ". Investigate challenges are not counted (ADR-0057 D8). "
+    "Regenerate: make gen-attack."
 )
 
 
-# --- minimal YAML read (no PyYAML dependency) --------------------------------
-# We only need the flat `attack:` block; parse it directly so the generator has
-# no third-party deps (matches gen-pages.py, which is stdlib-only).
-def read_attack(path):
-    """Return {tactic, techniqueId, techniqueName} from a falco-rule.yaml, or None."""
+def fail(msg):
+    sys.exit(f"error: {msg}")
+
+
+# --- the ATT&CK table (internal/attack, the same format rules as attack.Parse) --------
+def _tsv_rows(path):
     with open(path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
-    in_block = False
-    out = {}
-    for ln in lines:
-        if re.match(r"^attack:\s*$", ln):
-            in_block = True
+        text = f.read()
+    for n, ln in enumerate(text.split("\n"), 1):
+        if ln == "" or ln.startswith("#"):
             continue
-        if in_block:
-            m = re.match(r"^  (\w+):\s*(.+?)\s*$", ln)
+        if "\r" in ln:
+            fail(f"{path}:{n}: a CR")
+        fields = ln.split("\t")
+        if any(v == "" or v.strip() != v for v in fields):
+            fail(f"{path}:{n}: an empty field or a space around a field")
+        yield n, fields
+
+
+def load_table(root):
+    path = os.path.join(root, "internal", "attack", "enterprise.tsv")
+    version = None
+    tactics = []          # [(id, name)] in the order of the matrix
+    tactic_by_name = {}   # name -> id
+    techniques = {}       # id -> (name, [tactic ids])
+    for n, f in _tsv_rows(path):
+        if f[0] == "version" and len(f) == 2 and version is None:
+            version = f[1]
+        elif f[0] == "tactic" and len(f) == 3:
+            if f[2] in tactic_by_name or any(t[0] == f[1] for t in tactics):
+                fail(f"{path}:{n}: a tactic twice")
+            tactics.append((f[1], f[2]))
+            tactic_by_name[f[2]] = f[1]
+        elif f[0] == "technique" and len(f) == 4:
+            if f[1] in techniques:
+                fail(f"{path}:{n}: technique {f[1]} twice")
+            techniques[f[1]] = (f[2], f[3].split(","))
+        else:
+            fail(f"{path}:{n}: not a version / tactic / technique row")
+    if version is None or not tactics or not techniques:
+        fail(f"{path}: no version row, no tactic row or no technique row")
+
+    excluded = {}  # tactic id -> reason key
+    xpath = os.path.join(root, "internal", "attack", "excluded.tsv")
+    for n, f in _tsv_rows(xpath):
+        if len(f) != 2 or f[0] not in {t[0] for t in tactics} or f[0] in excluded:
+            fail(f"{xpath}:{n}: not a <TAxxxx of enterprise.tsv> <reasonKey> row (or a tactic twice)")
+        excluded[f[0]] = f[1]
+
+    for tactic, _, _ in INTENTIONAL_GAPS:
+        if tactic_by_name.get(tactic) not in excluded:
+            fail(f"INTENTIONAL_GAPS names {tactic!r}, which is not a tactic of {xpath}")
+    return {"version": version, "tactic_by_name": tactic_by_name,
+            "techniques": techniques, "excluded": excluded}
+
+
+def display_name(table, tid):
+    tq = table["techniques"].get(tid)
+    if tq is None:
+        return None
+    if "." in tid:
+        parent = table["techniques"].get(tid.split(".", 1)[0])
+        if parent is None:
+            fail(f"technique {tid} has no parent row in enterprise.tsv")
+        return f"{parent[0]}: {tq[0]}"
+    return tq[0]
+
+
+# --- the cards (the lines internal/catalog/card.go's cardShape fixes) ---------------
+TOP_KEY_RE = re.compile(r"^([A-Za-z][A-Za-z0-9]*):(.*)$")
+SUB_KEY_RE = re.compile(r"^  ([A-Za-z][A-Za-z0-9]*):(.*)$")
+PRIMARY_FIELD_RE = re.compile(r"^    (tactic|techniqueId): (.+)$")
+
+
+def read_card(path):
+    """Return {title, prologue, tactic, techniqueId} of a card.yaml.
+
+    Reads only `title:`, `prologue:` and the block `attack:` / `  primary:` /
+    `    tactic:` / `    techniqueId:`; any other form of those lines is an error
+    (never a guess). Every other line is skipped (the Go decode checks it)."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    if "\r" in text:
+        fail(f"{path}: a CR")
+    out = {"title": None, "prologue": False, "tactic": None, "techniqueId": None}
+    top = sub = None
+    for n, ln in enumerate(text.split("\n"), 1):
+        s = ln.rstrip(" \t")
+        if not s or s.lstrip().startswith("#"):
+            continue
+        m = TOP_KEY_RE.match(s)
+        if m:
+            top, rest, sub = m.group(1), m.group(2), None
+            if top == "title":
+                if not rest.startswith(" ") or not rest[1:].strip():
+                    fail(f"{path}:{n}: title is not `title: <text>`")
+                out["title"] = rest[1:]
+            elif top == "prologue":
+                if rest != " true":
+                    fail(f"{path}:{n}: the prologue mark is `prologue: true`")
+                out["prologue"] = True
+            elif top == "attack" and rest != "":
+                fail(f"{path}:{n}: attack is a block mapping (`attack:` alone on its line)")
+            continue
+        if top != "attack":
+            continue
+        m = SUB_KEY_RE.match(s)
+        if m:
+            sub = m.group(1)
+            if sub == "primary" and m.group(2) != "":
+                fail(f"{path}:{n}: attack.primary is a block mapping (`  primary:` alone on its line)")
+            continue
+        if sub == "primary":
+            m = PRIMARY_FIELD_RE.match(s)
+            if not m:
+                fail(f"{path}:{n}: not `    tactic: <name>` / `    techniqueId: <id>` under attack.primary")
+            out[m.group(1)] = m.group(2)
+    if out["title"] is None:
+        fail(f"{path}: no title")
+    has_attack = out["tactic"] is not None or out["techniqueId"] is not None
+    if out["prologue"] == has_attack:
+        fail(f"{path}: a card has either `prologue: true` or attack.primary (tactic and techniqueId), not both, not neither")
+    if has_attack and (out["tactic"] is None or out["techniqueId"] is None):
+        fail(f"{path}: attack.primary needs both tactic and techniqueId")
+    return out
+
+
+def read_type(path):
+    """The top-level `type:` of a falco-rule.yaml (the challenge's type; not on the card)."""
+    with open(path, encoding="utf-8") as f:
+        for ln in f.read().splitlines():
+            m = re.match(r"^type:\s*(\S+)\s*$", ln)
             if m:
-                out[m.group(1)] = m.group(2).strip().strip('"').strip("'")
-            elif ln.strip() and not ln.startswith("  "):
-                break  # dedented out of the block
-    if {"tactic", "techniqueId", "techniqueName"} <= out.keys():
-        return out
-    return None
+                return m.group(1).strip('"').strip("'")
+    fail(f"{path}: no top-level type:")
 
 
-def mission_title(cdir):
-    readme = os.path.join(cdir, "README.md")
-    title = os.path.basename(cdir)
-    if os.path.isfile(readme):
-        first = open(readme, encoding="utf-8").readline().lstrip("# ").strip()
-        if first:
-            title = first
-    # Drop a leading "NN — " / "NN - " prefix; the table has its own # column
-    # and the Navigator comment already carries the slug.
-    return re.sub(r"^\d\d\s*[—-]\s*", "", title)
-
-
-def load_missions(root):
+def load_missions(root, table):
+    """Return (missions, prologue_ids): every non-prologue card in directory order."""
     cdir_root = os.path.join(root, "challenges")
     names = sorted(
         d for d in os.listdir(cdir_root)
         if re.match(r"^\d\d-", d) and os.path.isdir(os.path.join(cdir_root, d))
     )
-    missions = []
+    missions, prologue = [], []
     for nn in names:
         cdir = os.path.join(cdir_root, nn)
-        attack = read_attack(os.path.join(cdir, "falco-rule.yaml"))
-        if attack is None:
-            sys.exit(f"error: {nn}/falco-rule.yaml has no complete attack: block")
+        rule = os.path.join(cdir, "falco-rule.yaml")
+        card_path = os.path.join(cdir, "card.yaml")
+        has_rule, has_card = os.path.isfile(rule), os.path.isfile(card_path)
+        if has_card and not has_rule:
+            fail(f"{nn}/card.yaml has no falco-rule.yaml: a card without a challenge")
+        if not has_rule:
+            continue
+        if not has_card:
+            fail(f"{nn} has no card.yaml (every challenge has a card: ADR-0057 D2)")
+        card = read_card(card_path)
+        if card["prologue"]:
+            prologue.append(nn)
+            continue
+        tactic_id = table["tactic_by_name"].get(card["tactic"])
+        if tactic_id is None:
+            fail(f"{nn}/card.yaml: tactic {card['tactic']!r} is not in enterprise.tsv")
+        tq = table["techniques"].get(card["techniqueId"])
+        if tq is None:
+            fail(f"{nn}/card.yaml: technique {card['techniqueId']!r} is not in enterprise.tsv")
+        if tactic_id not in tq[1]:
+            fail(f"{nn}/card.yaml: technique {card['techniqueId']} is not in tactic {card['tactic']!r}")
+        if tactic_id in table["excluded"]:
+            fail(f"{nn}/card.yaml: tactic {card['tactic']!r} is excluded (internal/attack/excluded.tsv)")
         missions.append({
             "slug": nn,
-            "title": mission_title(cdir),
-            "tactic": attack["tactic"],
-            "techniqueId": attack["techniqueId"],
-            "techniqueName": attack["techniqueName"],
+            "title": card["title"],
+            "tactic": card["tactic"],
+            "techniqueId": card["techniqueId"],
+            "techniqueName": display_name(table, card["techniqueId"]),
+            "type": read_type(rule),
         })
     if not missions:
-        sys.exit("error: no missions found under challenges/")
-    return missions
+        fail("no challenge card under challenges/")
+    return missions, prologue
 
 
 # --- Navigator layer ---------------------------------------------------------
-def build_layer(missions):
+def build_layer(missions, version):
+    # Falco's detection coverage: the investigate challenges are not counted (D8).
+    observed = [m for m in missions if m["type"] != INVESTIGATE_TYPE]
     # Group missions by technique id so a technique hit by >1 mission gets one
     # entry with a combined comment (deterministic order = mission order).
     by_tech = {}
     order = []
-    for m in missions:
+    for m in observed:
         tid = m["techniqueId"]
         if tid not in by_tech:
             by_tech[tid] = []
@@ -170,7 +302,7 @@ def build_layer(missions):
         "name": "Falco CTF — CTF Company killchain",
         "description": GENERATED_NOTE_JSON,
         "versions": {
-            "attack": ATTACK_VERSION,
+            "attack": version,
             "navigator": NAVIGATOR_VERSION,
             "layer": LAYER_VERSION,
         },
@@ -190,26 +322,34 @@ def build_layer(missions):
 
 
 # --- coverage markdown -------------------------------------------------------
-def build_coverage_md(missions):
+def _rows(missions):
+    out = []
+    for m in missions:
+        out.append(
+            f"| {m['slug'][:2]} | {m['title']} | {m['tactic']} | "
+            f"`{m['techniqueId']}` | {m['techniqueName']} |"
+        )
+    return out
+
+
+def build_coverage_md(missions, version):
     lines = []
     lines.append("<!-- GENERATED by scripts/gen-attack-layer.py — DO NOT EDIT. -->")
-    lines.append("<!-- Source: challenges/*/falco-rule.yaml `attack:` blocks. "
-                 "Regenerate: make gen-attack. -->")
+    lines.append(f"<!-- Source: {SOURCE_NOTE}. Regenerate: make gen-attack. -->")
     lines.append("")
     lines.append("# ATT&CK カバレッジ — CTF Company killchain")
     lines.append("")
-    lines.append(f"MITRE ATT&CK Enterprise (v{ATTACK_VERSION}) 対応表。"
+    lines.append(f"MITRE ATT&CK Enterprise (v{version}) 対応表。"
                  "Navigator レイヤは `attack-navigator-layer.json`。")
+    lines.append("")
+    lines.append("前置きの課題は載せない (ADR-0057 D2)。調査型の課題は表に載るが、"
+                 "Navigator レイヤ (Falco の検知の範囲) には数えない (ADR-0057 D8)。")
     lines.append("")
     lines.append("## カバーする Tactic / Technique")
     lines.append("")
     lines.append("| # | Mission | Tactic | Technique | Technique 名 |")
     lines.append("|---|---|---|---|---|")
-    for m in missions:
-        lines.append(
-            f"| {m['slug'][:2]} | {m['title']} | {m['tactic']} | "
-            f"`{m['techniqueId']}` | {m['techniqueName']} |"
-        )
+    lines.extend(_rows(missions))
     lines.append("")
     lines.append("## 意図的に扱わない領域 (カバレッジの穴)")
     lines.append("")
@@ -222,13 +362,6 @@ def build_coverage_md(missions):
 
 
 # --- story support (P27-3) ------------------------------------------------
-STORY_GENERATED_NOTE = (
-    "GENERATED by scripts/gen-attack-layer.py — DO NOT EDIT. "
-    "Source: stories/<name>/story.gen.yaml `challenges:` + "
-    "challenges/*/falco-rule.yaml `attack:` blocks. Regenerate: make gen-attack."
-)
-
-
 def _yaml_scalar(ln, key):
     """Return the stripped/unquoted scalar value of a `key: value` line, or None."""
     m = re.match(rf"^{re.escape(key)}:\s*(.+?)\s*$", ln)
@@ -306,13 +439,12 @@ def load_stories(root):
     return stories
 
 
-def build_story_coverage_md(story, selected_missions):
+def build_story_coverage_md(story, selected_missions, prologue_ids):
     """Same table shape as build_coverage_md(), scoped to one story."""
     lines = []
     lines.append("<!-- GENERATED by scripts/gen-attack-layer.py — DO NOT EDIT. -->")
-    lines.append("<!-- Source: stories/{}/story.gen.yaml `challenges:` + "
-                 "challenges/*/falco-rule.yaml `attack:` blocks. "
-                 "Regenerate: make gen-attack. -->".format(story["dir"]))
+    lines.append("<!-- Source: stories/{}/story.gen.yaml `challenges:` + {}. "
+                 "Regenerate: make gen-attack. -->".format(story["dir"], SOURCE_NOTE))
     lines.append("")
     lines.append(f"# ATT&CK カバレッジ — {story['title']} (`{story['id']}`)")
     lines.append("")
@@ -320,15 +452,15 @@ def build_story_coverage_md(story, selected_missions):
                  "(story.gen.yaml の `challenges:` 順)。全課題のグローバルカバレッジは "
                  "`challenges/ATTACK-COVERAGE.md` を参照。")
     lines.append("")
+    if prologue_ids:
+        lines.append("前置き (ATT&CK の表に載せない。ADR-0057 D2): "
+                     + "、".join(f"`{p}`" for p in prologue_ids))
+        lines.append("")
     lines.append("## カバーする Tactic / Technique")
     lines.append("")
     lines.append("| # | Mission | Tactic | Technique | Technique 名 |")
     lines.append("|---|---|---|---|---|")
-    for m in selected_missions:
-        lines.append(
-            f"| {m['slug'][:2]} | {m['title']} | {m['tactic']} | "
-            f"`{m['techniqueId']}` | {m['techniqueName']} |"
-        )
+    lines.extend(_rows(selected_missions))
     lines.append("")
     return "\n".join(lines)
 
@@ -336,38 +468,41 @@ def build_story_coverage_md(story, selected_missions):
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else \
         os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    missions = load_missions(root)
+    table = load_table(root)
+    missions, prologue = load_missions(root, table)
 
-    layer = build_layer(missions)
+    layer = build_layer(missions, table["version"])
     layer_path = os.path.join(root, "challenges", "attack-navigator-layer.json")
     with open(layer_path, "w", encoding="utf-8") as f:
         json.dump(layer, f, ensure_ascii=False, indent=2, sort_keys=False)
         f.write("\n")
     print(f"wrote {os.path.relpath(layer_path, root)} "
-          f"({len(layer['techniques'])} techniques, {len(missions)} missions)")
+          f"({len(layer['techniques'])} techniques, {len(missions)} challenges on the table)")
 
     cov_path = os.path.join(root, "challenges", "ATTACK-COVERAGE.md")
     with open(cov_path, "w", encoding="utf-8") as f:
-        f.write(build_coverage_md(missions))
+        f.write(build_coverage_md(missions, table["version"]))
     print(f"wrote {os.path.relpath(cov_path, root)}")
 
     # --- per-story coverage (P27-3, additive) -----------------------------
-    # By the time we're here, load_missions() above already fail-closed on any
-    # challenges/NN-* dir missing a complete attack: block, so every id a
-    # story.gen.yaml can legally reference is guaranteed present in by_slug.
+    # load_missions() above already failed on any challenge without a valid card, so
+    # every id a story.gen.yaml can legally reference is a mission or a prologue card.
     by_slug = {m["slug"]: m for m in missions}
     for story in load_stories(root):
-        selected = []
+        selected, story_prologue = [], []
         for cid in story["challenges"]:
+            if cid in prologue:
+                story_prologue.append(cid)
+                continue
             m = by_slug.get(cid)
             if m is None:
-                sys.exit(f"error: stories/{story['dir']}/story.gen.yaml "
-                         f"references unknown challenge id '{cid}'")
+                fail(f"stories/{story['dir']}/story.gen.yaml "
+                     f"references unknown challenge id '{cid}'")
             selected.append(m)
 
         scen_cov_path = os.path.join(root, "stories", story["dir"], "attack-coverage.md")
         with open(scen_cov_path, "w", encoding="utf-8") as f:
-            f.write(build_story_coverage_md(story, selected))
+            f.write(build_story_coverage_md(story, selected, story_prologue))
         print(f"wrote {os.path.relpath(scen_cov_path, root)} ({len(selected)} challenges)")
 
 
