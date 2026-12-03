@@ -46,7 +46,7 @@
  *   4. Avatar namespace (--avatar-<color>, ADR-0034 D9): aliases only; the
  *      four hues the palette did not have are written in section 1.
  *   5. Role namespace (--ui-NAME, portal rebuild S8a): tokens named by ROLE
- *      (surface, text, accent, the state of a Scenario, its type, focus),
+ *      (surface, text, accent, the state of a challenge, its type, focus),
  *      not by color. The portal CSS reads these and nothing else; section 3
  *      is now a set of aliases onto section 5, kept for old references.
  * A new namespace (the P28 --q-NAME quest tokens, if still wanted) gets the
@@ -119,7 +119,7 @@
                                 doc for why 3-digit hex needed its own pass. */
   /* Portal rebuild S8a, dark theme: the hues the role tokens (section 5)
      needed and the palette did not have. */
-  --mint: #3DD68C;          /* a solved Scenario; apart from --falco (current) by hue */
+  --mint: #3DD68C;          /* a solved challenge; apart from --falco (current) by hue */
   --periwinkle: #8FA8FF;    /* the detect type */
   --steel: #5F7A8A;         /* strong border: 3:1 against every dark surface
                                (WCAG 1.4.11), which --border-strong is not */
@@ -278,7 +278,7 @@
   --ui-focus: var(--focus-ring);
   --ui-danger: var(--danger);
   --ui-on-danger: var(--bg);
-  /* State of a Scenario or a Chapter. current = "you are here" = the accent. */
+  /* State of a challenge or a Chapter. current = "you are here" = the accent. */
   --ui-state-solved: var(--mint);
   --ui-on-solved: var(--bg);
   --ui-state-current: var(--ui-accent);
@@ -287,7 +287,7 @@
   --ui-state-tainted: var(--ui-danger);
   --ui-state-unranked: var(--ui-text-2);
   --ui-state-caution: var(--warn);
-  /* Type of a Scenario (with its glyph and its word, never alone). */
+  /* Type of a challenge (with its glyph and its word, never alone). */
   --ui-type-trigger: var(--warn);
   --ui-type-evade: var(--evade);
   --ui-type-investigate: var(--silver);
@@ -339,7 +339,7 @@
   --ui-ease: cubic-bezier(0.2, 0, 0, 1);
   --ui-tap-min: 2.75rem;    /* 44px, a target a finger can hit */
   --ui-nav-h: 3.25rem;      /* height of the top bar; the dock sits under it */
-  --ui-col-min: 9.5rem;     /* a matrix column with Scenarios */
+  --ui-col-min: 9.5rem;     /* a matrix column with challenges */
   --ui-col-narrow: 2.75rem; /* a matrix column with none (none / excluded) */
 }
 
