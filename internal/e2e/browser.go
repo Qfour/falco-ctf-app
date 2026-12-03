@@ -25,7 +25,7 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/e2e/harness"
 )
 
-// The checks every story shares (ADR-0031 D2). A Violation carries the name
+// The checks every case shares (ADR-0031 D2). A Violation carries the name
 // of the check that fired, so the self-test can say which assertion caught a
 // planted defect.
 const (

@@ -402,7 +402,7 @@ run('a\tb', 'hello').then(function (r) { out.tab = r; return run('\uFEFFhi', 'he
 	for _, k := range []string{"tab", "bom", "empty", "noBody"} {
 		r, ok := got[k]
 		if !ok {
-			t.Fatalf("%s: the story did not finish", k)
+			t.Fatalf("%s: the case did not finish", k)
 		}
 		if len(r.Calls) != 0 {
 			t.Errorf("%s: a refused submit sent %d request(s)", k, len(r.Calls))

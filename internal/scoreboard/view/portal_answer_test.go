@@ -484,7 +484,7 @@ func TestPortalAnswer_SubmitPath(t *testing.T) {
 	const wantURL = "/api/users/u1/challenges/c1/questions/q1/answer"
 	for _, k := range []string{"empty", "incorrect", "correctOpen", "correctSolved", "alreadyOpen", "exhausted", "e400", "e403", "e404", "e429", "e500", "e502", "down", "busy"} {
 		if _, ok := sub[k]; !ok {
-			t.Fatalf("%s: the story did not finish", k)
+			t.Fatalf("%s: the case did not finish", k)
 		}
 	}
 	inc := sub["incorrect"]

@@ -5,7 +5,7 @@ package catalog
 // catalog and never declared, by one function (DeriveRequirements) that the generator
 // (Compose and ComposeSolo, so cmd/gen-stories and its --check) and the scoreboard's start
 // (LoadScored) both call. The platform reads the block from the generated file (the contract
-// table's row "コースの必要な機能"); the app refuses a file whose block is not the derived one.
+// table's row "Story の必要な機能"); the app refuses a file whose block is not the derived one.
 
 import (
 	"errors"

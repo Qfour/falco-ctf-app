@@ -1,14 +1,14 @@
 # Browser E2E image (ADR-0031). NOT one of the I5 images: it is never pushed,
 # is not in Makefile's IMAGES, and is not in ci.yaml's build matrix.
 #
-#   make e2e                          # run the stories (target `export`)
+#   make e2e                          # run the E2E cases (target `export`)
 #   make e2e-serve SEED=dirty-05      # look at the portal (target `serve`)
 #
 # Stages
 #   tools   base of Dockerfile.test + exact-pinned Chromium + module cache
 #   build   sources, `go vet -tags e2e`, the scoreboard binary (built like
 #           scoreboard/Dockerfile), the e2e-serve binary
-#   run     the stories, offline. BuildKit does not export a failed RUN, so
+#   run     the E2E cases, offline. BuildKit does not export a failed RUN, so
 #           scripts/e2e-run.sh always exits 0 and writes `go test -json` and its
 #           exit code to /verdict; the verdict is made on the host
 #           (scripts/e2e-verdict.py), where a missing or stale file is a failure
@@ -52,7 +52,7 @@ FROM build AS run
 # cache hit; they are written to the verdict, where the host checks them.
 ARG E2E_RUN_ID=unset
 ARG E2E_GIT_SHA=unset
-# No network: nothing the stories do may reach outside (loopback only).
+# No network: nothing the E2E cases do may reach outside (loopback only).
 RUN --network=none E2E_RUN_ID="${E2E_RUN_ID}" E2E_GIT_SHA="${E2E_GIT_SHA}" ./scripts/e2e-run.sh
 
 FROM scratch AS export

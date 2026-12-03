@@ -160,7 +160,7 @@ trigger でルールを理解 → evade で同じルールを回避 のサイク
 > `challenges/ATTACK-COVERAGE.md` が正典 (各 `falco-rule.yaml` の `attack:` ブロック
 > から `make gen-attack` で生成)。drift を避けるため本表からは ATT&CK 列を外した。
 
-各 Mission のシナリオ・手順・段階ヒントは Story タブに、目的と提出方法は
+各 Mission の状況説明・手順・段階ヒントは Story タブに、目的と提出方法は
 welcome.txt にも書いてある。
 順番通りに進めるのを強く推奨 (後半は前半で学んだ技を前提とする)。
 

@@ -5,7 +5,7 @@ type: trigger
 # どの課題も使っていない (auto-solve 衝突なし)。deterministic に発火する
 # 安全な 1 コマンドで解けるため、初回発火のフィードバックを体験できる。
 #
-# 採点非影響の担保 (デフォルト): 本番公式シナリオ nimbusbreach-full/story.gen.yaml
+# 採点非影響の担保 (デフォルト): 本番公式 Story nimbusbreach-full/story.gen.yaml
 # はこの 00-tutorial を含まない。scoreboard は STORY_FILE で Restrict
 # (fail-closed) するため、それを使う限り本番採点・/api/state・leaderboard・
 # total には出てこない。参加者専用のチュートリアルには tutorial-intro を使う。

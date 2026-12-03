@@ -246,6 +246,7 @@
 | chart の値と env (`charts/scoreboard`) | `env.scenarioFile` → `env.storyFile`、`SCENARIO_FILE` → `STORY_FILE`、古い値で `fail` (D1) | S4 |
 | Hard Invariant の本文の語 (I11 の「実 scenario」、I16 の「scenario / `all` / 単一課題の 3 モード」) | 語を `story` に。主張と機械強制は変えない (architect の合意 + CTO の承認) | S4 |
 | `.github/CODEOWNERS` の `/scenarios/` | `/stories/` (CEO の手。S4 の merge の前) | S4 の前 |
+| (S4e で追加) workspace の namespace の label `falco-ctf/challenge-id` の値 (`deploy-user.sh` が challenge id の `:` を `-` にして書く) | `scenario-<name>` → `story-<name>` (rename の帰結。`all`・単一課題の値は変わらない。label の値の長さは `story-` の 6 + 54 = 60 で上限 63 の内)。platform にこの label を読む側 (teardown・verify・選択子) が在るかを S9 で確かめ、在れば両読みの対象に足す | S4 (値)・S9 (読み手の確認) |
 | **追加だけ**: API | `GET /api/story` (新しい route)、journey の行に `attack` と `act` (D7) | S7b |
 | **変えない** | Flags の key (challenge id)、challenge id、store の主キー、webhook payload、cookie domain、image の名前と tag、fixtures の絶対 path、collector の forward 集合、metric の label、`missions` の API | — |
 

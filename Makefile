@@ -46,7 +46,7 @@ help:
 	@echo "  gen             — regenerate Go types from OpenAPI specs (docs/openapi-*.yaml)"
 	@echo "  gen-home-fragments — regenerate Portal Home tab HTML fragments (docs-site/home-fragments.yaml)"
 	@echo "  gen-tutorial-fragments — regenerate Portal Tutorial tab HTML fragments (docs-site/tutorial-chapters.yaml)"
-	@echo "  gen-stories   — regenerate stories/<id>/story.gen.yaml from its module.yaml / course.yaml (ADR-0055 D5; run before gen-values)"
+	@echo "  gen-stories     — regenerate stories/<id>/story.gen.yaml from its module.yaml / course.yaml (ADR-0055 D5; run before gen-values)"
 	@echo "  check-gen-stories — fail naming each stories/<id>/story.gen.yaml that differs from what its source generates (writes nothing)"
 	@echo "  gen-values      — regenerate challenge values.yaml / values-all.yaml / values-story-<name>.yaml from plant.sh + stories/"
 	@echo "  gen-attack      — regenerate ATT&CK Navigator layer + coverage table from falco-rule.yaml attack: blocks"
@@ -205,7 +205,7 @@ fmt-check:
 	./scripts/fmt-check.sh .
 
 # Browser E2E (ADR-0031). Not part of `make test`: that only COMPILES the
-# e2e-tagged code (`go vet -tags e2e`). The stories run inside a BuildKit RUN
+# e2e-tagged code (`go vet -tags e2e`). The E2E cases run inside a BuildKit RUN
 # with no network; BuildKit exports nothing from a failed RUN, so the run script
 # always exits 0 and leaves `go test -json` + its exit code in the export dir, and
 # scripts/e2e-verdict.py judges them HERE, fail-closed: exit code, this run's id and

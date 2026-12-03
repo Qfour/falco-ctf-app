@@ -1,7 +1,7 @@
 package catalog
 
 // narrative.go loads the optional, story-owned narrative overlay
-// (ADR-0014: docs/adr/0014-journey-narrative-story-overlay.md).
+// (ADR-0014: docs/adr/0014-journey-narrative-*.md; the file keeps its pre-ADR-0057 name).
 //
 // Problem this solves: challenges/<NN>-<slug>/journey.yaml's `briefing`/
 // `bridge` are content contract fields (see journey.go's schema comment) that

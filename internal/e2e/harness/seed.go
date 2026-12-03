@@ -42,7 +42,7 @@ type Plan struct {
 	Order   []string
 	Catalog catalog.Catalog
 	// Journeys is the journey.yaml content the child serves (hint texts are
-	// read from here by a story, never copied into it).
+	// read from here by a case, never copied into it).
 	Journeys catalog.Journeys
 }
 
@@ -63,7 +63,7 @@ func LoadPlan(challengesDir, storyFile string) (*Plan, error) {
 // Seeder puts a scoreboard child into a state using its HTTP surface only:
 // POST /falco/events and POST /api/challenges/{cid}/submit (ADR-0031 D3). It
 // talks to the child directly, not through the Proxy, so a seed never appears
-// in the request log a story judges.
+// in the request log a case judges.
 //
 // Each request has the shape its production caller gives it (see caller), not
 // one shape for all: a seed that sent the ingress's identity header on the
@@ -268,7 +268,7 @@ func (s *Seeder) TaintCurrent(ctx context.Context, user, cid string) error {
 	return nil
 }
 
-// The seeds `make e2e-serve SEED=` and the stories share (ADR-0031 D3: one
+// The seeds `make e2e-serve SEED=` and the E2E cases share (ADR-0031 D3: one
 // place, so a change to how a mission is started is fixed once).
 const (
 	SeedFresh   = "fresh"

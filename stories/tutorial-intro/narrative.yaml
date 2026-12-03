@@ -1,5 +1,5 @@
 # ADR-0014 narrative overlay for story `tutorial-intro`
-# (docs/adr/0014-journey-narrative-story-overlay.md).
+# (docs/adr/0014-journey-narrative-*.md; the file keeps its pre-ADR-0057 name).
 #
 # `tutorial-intro` walks 00 -> 01 -> 03 (never runs 02 or 04).
 #

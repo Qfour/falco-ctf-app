@@ -62,7 +62,7 @@ type boardSendResult struct {
 }
 
 // runBoardSend runs the two handlers' source (appendJS, replyJS: the real text, or a
-// mutation of it) through the stories and returns "<append|admin>.<story>" -> result.
+// mutation of it) through the cases and returns "<append|admin>.<case>" -> result.
 func runBoardSend(t *testing.T, appendJS, replyJS string) map[string]boardSendResult {
 	t.Helper()
 	parts := portalPartials(t)
@@ -127,7 +127,7 @@ func TestBoardReplyPaths_TrimLikeTheServerAndShowTheServerSentence(t *testing.T)
 		t.Run(w.name, func(t *testing.T) {
 			for _, k := range []string{"nel", "bom", "zwj", "empty", "bad", "nobody", "recovered"} {
 				if _, ok := got[w.name+"."+k]; !ok {
-					t.Fatalf("%s: the story did not finish", k)
+					t.Fatalf("%s: the case did not finish", k)
 				}
 			}
 			sent := func(k string) (string, bool) {
@@ -168,7 +168,7 @@ func TestBoardReplyPaths_TrimLikeTheServerAndShowTheServerSentence(t *testing.T)
 // TestBoardReplyPaths_MockCatchesTheBodyReadBeforeTheStatusCheck: the fake Response is
 // one-shot like Fetch's, so a handler that reads r.json() BEFORE `if (!r.ok)` (the shape
 // this PR removed) leaves serverErrorText nothing: the server's sentence is lost and the
-// 'bad' story goes red. The mutation is applied to the real source of each handler.
+// 'bad' case goes red. The mutation is applied to the real source of each handler.
 func TestBoardReplyPaths_MockCatchesTheBodyReadBeforeTheStatusCheck(t *testing.T) {
 	appendJS, replyJS := boardHandlerJS(t, "onAppendSubmit"), boardHandlerJS(t, "onReplySubmit")
 	got := runBoardSend(t, readBodyBeforeStatusCheck(t, appendJS), readBodyBeforeStatusCheck(t, replyJS))
@@ -200,7 +200,7 @@ type boardActionResult struct {
 }
 
 // runBoardAction runs the two handlers' source (moderateJS, likeJS: the real text, or a
-// mutation of it) through the stories and returns "<moderate|like>.<story>" -> result.
+// mutation of it) through the cases and returns "<moderate|like>.<case>" -> result.
 func runBoardAction(t *testing.T, moderateJS, likeJS string) map[string]boardActionResult {
 	t.Helper()
 	parts := portalPartials(t)
@@ -284,7 +284,7 @@ func TestBoardActions_ShowTheServerSentenceAndClearItOnSuccess(t *testing.T) {
 		t.Run(w.name, func(t *testing.T) {
 			for _, k := range []string{"forbidden", "server", "nobody", "rate", "down", "switched", "rateAfterRefusal", "downAfterRefusal", "recovered"} {
 				if _, ok := got[w.name+"."+k]; !ok {
-					t.Fatalf("%s: the story did not finish", k)
+					t.Fatalf("%s: the case did not finish", k)
 				}
 			}
 			if f := got[w.name+".forbidden"]; f.URL != w.url || f.Msg != "<img src=x onerror=alert(1)>" || !strings.Contains(f.Cls, "err") || f.Hidden || f.Rendered != 0 || f.Reloads != 0 || f.Updated != "" {

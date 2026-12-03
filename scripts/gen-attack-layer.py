@@ -72,7 +72,7 @@ INTENTIONAL_GAPS = [
      "privileged 未使用・hostPath/docker.sock 非マウント・追加 capability 無し・"
      "Pod レベル seccompProfile RuntimeDefault (mount/pivot_root/unshare 等を遮断)・"
      "automountServiceAccountToken:false により構造的に阻止済み。Lateral Movement の"
-     "除外 (単一 Pod シナリオ) とも表裏一体。"),
+     "除外 (単一 Pod という前提) とも表裏一体。"),
 ]
 
 GENERATED_NOTE_JSON = (
@@ -316,7 +316,7 @@ def build_story_coverage_md(story, selected_missions):
     lines.append("")
     lines.append(f"# ATT&CK カバレッジ — {story['title']} (`{story['id']}`)")
     lines.append("")
-    lines.append(f"このシナリオが含む {len(selected_missions)} 課題の Tactic / Technique 対応表 "
+    lines.append(f"この Story が含む {len(selected_missions)} 課題の Tactic / Technique 対応表 "
                  "(story.gen.yaml の `challenges:` 順)。全課題のグローバルカバレッジは "
                  "`challenges/ATTACK-COVERAGE.md` を参照。")
     lines.append("")
