@@ -25,10 +25,11 @@
     padding: calc(var(--avatar-size) * 0.2);
     border-radius: 50%;
     object-fit: contain;
-    background-color: var(--p-surface-2);
-    /* A 1px ring so the disc still separates from --p-bg / --p-surface when
-       two colors sit side by side in the Result list. */
-    box-shadow: 0 0 0 1px var(--p-border-strong);
+    background-color: var(--ui-surface-2);
+    /* A 1px ring so the disc still separates from the page and the panel
+       when two colors sit side by side in the Result list (role tokens:
+       follows the light / dark theme, S8a). */
+    box-shadow: 0 0 0 1px var(--ui-border-strong);
   }
   .avatar-cyan    { background-color: var(--avatar-cyan); }
   .avatar-magenta { background-color: var(--avatar-magenta); }
