@@ -538,6 +538,7 @@ D3 の「shell の読み手は `seat:` の 1 つの key だけを読む」と D4
 | `edition.Load` (起動時の Judge)、`edition render` / `check` (`CheckEvent`・`RenderEvent`) | seat (`Scored.SeatView()`) | 答え表・痕跡束・版の検査の scope、ScopeDigest (B12) |
 | `internal/catalog` の V53 の test (`evidence_mount_parity_test.go`) | seat | values の evidence の mount と catalog の突き合わせ |
 | `catalog.LoadScored` の `Catalog`・`Order`、scoreboard の Grader・journey・順位・`/api/state` | `challenges:` (ranked) | 採点 (unranked の lane の Grader は S7a) |
+| `catalog.Scored.UnrankedLane` → `scoring.Unranked` (S7a、追補 7) | `unranked:` (seat の `challenges:` の後ろ。flags は seat のもの) | unranked の lane の採点 (別の Store) |
 | `catalog.LoadScored` の V39 (`checkPlacement`) | ranked の列と unranked の列を別々に | 配置の規則は lane ごと (S5c で unranked の列にも起動時に当てた) |
 | `internal/hintleak` の scope `story/<id>` | 検査するヒント・無料の journey = ranked、unranked の hints・steps = 検査の対象 (targets) | D4 の境界 2・3 (下の (3)) |
 | `scripts/gen-attack-layer.py` (Story ごとの `attack-coverage.md`) | `challenges:` (ranked) | Story の表の範囲。表の scope を ranked にするか seat にするかは S7b (追補 4 (3)) |
@@ -554,3 +555,34 @@ D3 の「shell の読み手は `seat:` の 1 つの key だけを読む」と D4
 **(5) S7a・S9 への申し送り**
 - S7a: unranked の Grader は `Scored.SeatCatalog` (flags を当てた seat) の unranked の課題と、`edition.Load` が seat で作った Judge を使える。ranked の Grader・journey・順位は `Scored.Catalog`・`Order` だけを読む (`SeatView` を渡さない。V-C9-5 の source の検査で固定する)。閉じている間の採点の扱い (D4) は S7a。
 - S9: platform が端末の範囲を決めるときは `seat:` を読む (今 platform は `challenges:` を読む読み手を持つか、S9 で確かめる)。`validate-flags-file.sh`・`assert-flag-isolation.sh` の引数・exit code は変えていない (seat の読めない story の file は exit 2 = 使い方の誤り・読めない入力の類)。`edition render` / `check` の scope digest は seat の列 (unranked の無い Story では今と同じ)。
+
+### 追補 7 (段 S7a、2026-12-04): unranked の lane の runtime
+
+D4 の lane の採点を実装した。最後にまとめて行う review (R1) で受ける。決めた点:
+
+**(1) Store と file**
+- file = `<SCOREBOARD_DB の dir>/unranked.db` (`scoring.UnrankedDBFile`。scoreboard.db・board.db と同じ PVC)。`cmd/scoreboard` の `openUnranked` が、`catalog.Scored.UnrankedLane` (seat の `challenges:` の後ろ、flags は seat のもの) が空でないときだけ開く。unranked の無い Story (今の 5 つ全部) では開かず、file を作らない。
+- Store の handle は不透明: `scoring.OpenUnrankedStore` が返す `*scoring.UnrankedStore` の exported の method は `Close`・`SolvedCount` だけで、中の store を読み書きするのは `internal/scoreboard/scoring/unranked.go` だけ。D4 の「unranked の Grader」= `scoring.Unranked` (lane の Grader と、lane の entry = feed・hint の記録・reset-dirty・admin の reset)。`scoring.Unranked` は store・Grader・`UnrankedStore` を返さない。
+- 2 つの file を 1 process の中で、それぞれの store の単一の writer が書く (I1 のまま)。1 つの操作で 2 つを書くことはない。
+
+**(2) 開く条件と lane の選び方**
+- 開く = ranked の Grader の `Finished(user)` = `CurrentMission(order, rankedCat, solved) == ""` (同じ order・catalog・store。写しを作らない)。user は seat の文法。lane が ranked の Grader に `Attach` できない (課題が ranked と重なる、ranked が空) とき、lane は誰にも開かない (起動は続け、error の log を 1 行)。
+- Falco の event: ingest が attribution の後で lane を 1 つ選ぶ (`laneFor`)。lane が開いた participant の event は全部 lane へ (feed・event の数・rate limit の判定・taint・trigger の solve)。ranked の Store には行かない (ranked の current は空で、もう動かない)。閉じている participant の event は今までどおり ranked だけ (lane の Grader に渡さない = 開く前の taint は無い)。lane の entry 自身も、閉じた lane には `ErrUnrankedClosed` を返して何も書かない (二重の門)。
+
+**(3) API: 閉じている間の応答の正確な形**
+- 閉じている lane の課題は、scope の外の cid と同じ: status 404、body `{"error":"unknown challenge"}`、submit の metric `scoreboard_api_submissions_total{challenge_id="_unknown",outcome="unknown_challenge"}` と audit の行も同じ。hint・reset-dirty・回答 (identity が証明された route) は、identity の検査の後で、ranked の catalog → 開いた lane の順に cid を引く (`api.Handler.resolve`)。
+- submit と collector の exfil (identity は body の自己申告): body を読み (1 KiB まで)、lane の evade の課題・seat の文法の user・**その課題の flag**・開いた lane の全部が揃ったときだけ lane が受ける。どれかが欠ければ何も書かず、上の 404。開いた lane でも flag が違えば 404 (他人の名前だけでは、その人の lane が開いたかを読めない。flag を持つ人が名前を変えて Grader の答えを読めるのは ranked の submit と同じ残余)。lane の trigger・調査型の課題への submit / exfil は 404。lane の exfil は正しい flag の receipt だけを保存する (ranked は任意の値を保存して submit で落とす)。
+- 開いた lane の応答の body の形は ranked の route と同じ (新しい key は無い。lane・ranked・locked は S7b)。admin の reset の応答も今の 2 key (`cleared_solves` は ranked の数)。
+- submit-detect と step check は lane を見ない (lane の課題は 404)。lane に detect の課題は無く、step check は journey と一緒に S7b。
+
+**(4) hint と点**: lane の hint は記録する (開いたままの表示と、順に開く検査のため)。減点は 0 (`Unranked.HintPenaltyFor` は常に 0、`Unranked.Progress(user).Score` = 1 解の点 × 解の数)。journey は課題の `journey.yaml` (Story の narrative の overlay は ranked の課題だけを名指す = 追補 2 の C8 の検査なので、lane には当たらない)。
+
+**(5) metric**: `scoreboard_unranked_solves_total{challenge_id}`。assembly (`scoreboard.NewHandler`) で lane の課題ごとに 0 の series を作る。lane の無い Story では series 0 本。lane の solve・提出は `scoreboard_solves_total`・`scoreboard_api_submissions_total` を動かさない (ingest と HTTP の request ごとの family は、ほかの request と同じに数える)。platform は読まないので契約表の family ではない。
+
+**(6) admin の reset と sweeper**: reset は lane の Store を先に消し、それから ranked。lane の reset が失敗すれば何も消さずに 500、ranked が失敗すれば lane は空・ranked は元のまま (閉じた lane に lane の結果が残る状態を作らない)。lane の sweeper は、lane が閉じた participant の receipt を飛ばす (別の ranked の列で再起動した場合など)。
+
+**(7) 起動 log**: `msg="unranked lane"` (INFO、1 起動に 1 回。`challenges`・`store_opened`、開いたときは `path`・`solved_loaded`)。app の内部の記録で、契約表の起動ログの行には足さない (platform は読まない)。
+
+**(8) 検査**: V-C9-1 = `internal/scoreboard/compat0903_unranked_test.go` (9/3 の 2 つの Story の ranked の列に、外の 3 課題 11・12・13 を unranked に足した合成の Story で、9/3 の入力の列を流し、全部を解いた alice が lane を遊んだ後も、`compat-0903/<id>.golden.json` の order・steps・participants・state が一致する。lane の側は新しい file `compat-0903/<id>.unranked.golden.json`。既存の golden は変えない)。V-C9-2・V-C9-4 = `internal/scoreboard/unranked_lane_test.go`、V-C9-5 = `internal/scoreboard/unranked_door_test.go`。
+
+**(9) S7b に渡す点**: API に足す field (lane・ranked・locked、`GET /api/story`)、lane の journey と me の値 (`Unranked.Progress`: solve・hint・taint・current・score、`Unranked.IsOpen`、`Unranked.HintPenaltyFor`)、submit-detect と step check の lane、閉じた lane の課題の card の field だけの応答 (V-C9-4 の S7b の側)。
