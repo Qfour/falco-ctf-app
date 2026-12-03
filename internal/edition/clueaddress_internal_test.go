@@ -4,7 +4,8 @@ package edition
 // 2026-12-01: allowed on the condition of the group check): a column all of whose words are IPv4
 // dotted quads is not held to the rest of (e8), and is refused when its block declares more than
 // one clue, when an address is in it twice, when the addresses are evenly spaced (or are once one is
-// left out), and when the answer's group of a partition is below the threshold. This file goes with
+// left out), and when a partition puts the words neither in one group (of the threshold or more)
+// nor each in a group of its own (amendment 37). This file goes with
 // clueaddress.go. Every address is a placeholder (private and documentation ranges).
 
 import (
@@ -171,7 +172,10 @@ func caIn(prefix string, n int) []string {
 	return out
 }
 
-// The group check (security-engineer's condition): threshold 10 (5 attempts), the answer first.
+// The group check (security-engineer's condition, narrowed by amendment 37): every partition puts
+// the words all in one group (of the threshold or more) or each in a group of its own; any other
+// partition is refused, whichever group the answer is in. Threshold 10 (5 attempts), the answer
+// first unless a case says otherwise.
 func TestClueAddress_Groups(t *testing.T) {
 	ownKind := []string{"100.64.3.9"}
 	for i := 1; i <= 20; i++ {
@@ -181,27 +185,48 @@ func TestClueAddress_Groups(t *testing.T) {
 	for i := 1; i <= 21; i++ {
 		ownSlash24 = append(ownSlash24, fmt.Sprintf("10.0.%d.%d", i, 11*i%239+2))
 	}
+	ownSlash8 := []string{}
+	for i := 1; i <= 21; i++ {
+		ownSlash8 = append(ownSlash8, fmt.Sprintf("%d.%d.%d.%d", 20+3*i, 7*i%251, 13*i%241, 17*i%233+1))
+	}
+	twoSlash16 := []string{}
+	for i := 1; i <= 21; i++ {
+		twoSlash16 = append(twoSlash16, fmt.Sprintf("10.%d.%d.%d", i%2, i, 11*i%239+2))
+	}
 	cases := []struct {
 		name      string
 		words     []string
+		answer    int
 		threshold int
 		want      string
 	}{
-		{"the answer alone in another /24", append([]string{"10.0.9.77"}, caIn("10.0.5", 20)...), 10, msgClueKindAddressGroup},
-		{"the answer alone of another kind (RFC 6598 among others)", ownKind, 10, msgClueKindAddressGroup},
-		{"the answer's /24 holds 11 of 21", append(caIn("10.0.5", 11), caIn("10.0.6", 10)...), 10, ""},
-		{"every word in a /24 of its own, of one kind", ownSlash24, 10, ""},
-		{"the answer's /24 holds the threshold exactly", []string{"10.0.5.3", "10.0.5.9", "10.0.5.200", "10.0.7.1", "10.0.7.2"}, 3, ""},
-		{"the answer's /24 holds one word fewer than the threshold", []string{"10.0.5.3", "10.0.5.9", "10.0.5.200", "10.0.7.1", "10.0.7.2"}, 4, msgClueKindAddressGroup},
-		{"groups all of one size above one are asked (the wider side)", []string{"10.0.5.3", "10.0.5.9", "10.0.7.1", "10.0.7.20"}, 3, msgClueKindAddressGroup},
-		{"not an address column: nothing to say", []string{"10.0.5.3", "4096", "10.0.7.1"}, 10, ""},
+		{"the answer alone in another /24", append([]string{"10.0.9.77"}, caIn("10.0.5", 20)...), 0, 10, msgClueKindAddressMixed},
+		{"the answer alone of another kind (RFC 6598 among others)", ownKind, 0, 10, msgClueKindAddressMixed},
+		{"a /24 of 11 and one of 10, the answer in the larger", append(caIn("10.0.5", 11), caIn("10.0.6", 10)...), 0, 10, msgClueKindAddressMixed},
+		{"a /24 of 11 and one of 10, the answer in the smaller", append(caIn("10.0.5", 11), caIn("10.0.6", 10)...), 20, 10, msgClueKindAddressMixed},
+		{"a /24 of 12 and nine of one word each", append(caIn("192.0.2", 12), ownSlash24[:9]...), 0, 2, msgClueKindAddressMixed},
+		{"two /24s of two words each (groups all of one size above one)", []string{"10.0.5.3", "10.0.5.9", "10.0.7.1", "10.0.7.20"}, 0, 3, msgClueKindAddressMixed},
+		{"two /16s, each word in a /24 of its own", twoSlash16, 0, 10, msgClueKindAddressMixed},
+		{"every word in a /24 of its own, of one /16 and one kind", ownSlash24, 0, 10, ""},
+		{"every word in a /8 of its own, of one kind", ownSlash8, 0, 10, ""},
+		{"every word in one /24", caIn("192.0.2", 21), 0, 10, ""},
+		{"one /24 of the threshold exactly", caIn("10.0.5", 10), 0, 10, ""},
+		{"one /24 of one word fewer than the threshold", caIn("10.0.5", 9), 0, 10, msgClueKindAddressGroup},
+		{"not an address column: nothing to say", []string{"10.0.5.3", "4096", "10.0.7.1"}, 0, 10, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := addressGroupFault(c.words, 0, c.threshold); got != c.want {
+			if got := addressGroupFault(c.words, c.answer, c.threshold); got != c.want {
 				t.Errorf("addressGroupFault = %q; want %q", got, c.want)
 			}
 		})
+	}
+	// The refusal takes no answer: a mixed column is refused with the answer's word at any line.
+	mixed := append(caIn("10.0.5", 11), caIn("10.0.6", 10)...)
+	for i := range mixed {
+		if got := addressGroupFault(mixed, i, 2); got != msgClueKindAddressMixed {
+			t.Errorf("addressGroupFault of two /24s, the answer's line %d = %q; want %q", i, got, msgClueKindAddressMixed)
+		}
 	}
 	if got := addressGroupFault(caIrregular, len(caIrregular), 2); got != msgClueKindAddressGroup {
 		t.Errorf("addressGroupFault with no answer's word = %q; want the refusal (fail-closed)", got)

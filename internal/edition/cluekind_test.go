@@ -127,19 +127,21 @@ func ckGroups(t *testing.T, col []string, attempts int) error {
 	return r.spec.CheckClueGroups(rsCID, rsQuestionsOf(attempts), r.tmpl)
 }
 
-// (e8) (4) at the question's threshold (the MED of security's review of the diff of PR 710): the
-// words of the answer's kind, the answer's counted, are at least 2 x attempts. A column of 3 hex
-// ids and 2 names, the answer hex, passes with one attempt (2) and is one violation with two (4);
-// with 4 hex ids it passes with two. The second clue column (sh, init, cron) is of one kind.
-func TestCheckClueGroups_E8AnswerKindAtTheThreshold(t *testing.T) {
+// (e8) (4) with the question (amendment 37, narrowing the MED of security's review of the diff of
+// PR 710): a clue column of two kinds or more is one violation, whatever the attempts and
+// whichever kind the answer is of (3 hex ids and 2 names, the answer hex, was accepted with one
+// attempt before); a column of one kind is accepted. The second clue column (sh, init, cron) is of
+// one kind.
+func TestCheckClueGroups_E8MixedKinds(t *testing.T) {
 	three := []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "nginx", "sshd"}
-	if err := ckGroups(t, three, 1); err != nil {
-		t.Errorf("3 words of the answer's kind for 2 x 1 attempt: %v; want them accepted", err)
-	}
-	caWantOne(t, ckGroups(t, three, 2), three, "(e8) (4)", "answer's kind", "2 x attempts")
 	four := []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "b06f3e2a9d84", "nginx"}
-	if err := ckGroups(t, four, 2); err != nil {
-		t.Errorf("4 words of the answer's kind for 2 x 2 attempts: %v; want them accepted", err)
+	for _, attempts := range []int{1, 2} {
+		caWantOne(t, ckGroups(t, three, attempts), three, "(e8) (4)", "two kinds")
+		caWantOne(t, ckGroups(t, four, attempts), four, "(e8) (4)", "two kinds")
+	}
+	hex := []string{"7c1e9a04b3d2", "e52b8f0d6a17", "3a9d04c7e1f5", "b06f3e2a9d84", "48e7c1b5f02a"}
+	if err := ckGroups(t, hex, 2); err != nil {
+		t.Errorf("a column of one kind (hex ids): %v; want it accepted", err)
 	}
 }
 

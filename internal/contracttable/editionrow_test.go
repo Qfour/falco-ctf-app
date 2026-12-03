@@ -74,6 +74,8 @@ type edCLI struct {
 	edition                 string
 	check, render, practice edArgs
 	exits                   [4]int
+	// authoring are the words of the author's subcommands (edAuthoringHandlers), in its order.
+	authoring []string
 }
 
 // edSource is what one Go file declares at its top level, as far as this test reads it: string
@@ -342,6 +344,13 @@ func edArgsWords(e ast.Expr) []string {
 	return found
 }
 
+// edAuthoringHandlers are the cases of runEdition that are a content author's tools (ADR-0056
+// amendment 36, PR 4h-2: the salt and the draw of the clue columns, `edition clue-salt` and
+// `edition clue-draw`), not a contract of platform's. The CLI row names them in prose only (edForm
+// refuses a code span of a subcommand that is not check or render), and runEdition's switch holds
+// exactly them, check and render.
+var edAuthoringHandlers = []string{"runEditionClueSalt", "runEditionClueDraw"}
+
 // edReadCLI reads the command from the sources of editioncmd.go and main.go.
 func edReadCLI(cmdSrc, mainSrc string) (edCLI, error) {
 	var c edCLI
@@ -359,8 +368,13 @@ func edReadCLI(cmdSrc, mainSrc string) (edCLI, error) {
 		return c, err
 	}
 	checkWord, renderWord := subs["runEditionCheck"], subs["runEditionRender"]
-	if len(subs) != 2 || checkWord == "" || renderWord == "" {
-		return c, fmt.Errorf("runEdition's switch is %v, want one case for runEditionCheck and one for runEditionRender", subs)
+	for _, h := range edAuthoringHandlers {
+		if subs[h] != "" {
+			c.authoring = append(c.authoring, subs[h])
+		}
+	}
+	if len(subs) != 2+len(edAuthoringHandlers) || len(c.authoring) != len(edAuthoringHandlers) || checkWord == "" || renderWord == "" {
+		return c, fmt.Errorf("runEdition's switch is %v, want one case for runEditionCheck, one for runEditionRender and one for each of %v", subs, edAuthoringHandlers)
 	}
 	for _, f := range []struct {
 		fn   string
@@ -802,6 +816,13 @@ func edRowMismatch(conventions string, c edCLI, f edFiles) error {
 			problems = append(problems, fmt.Sprintf("the CLI row has %d synopses of %s, want 1", forms[k], k))
 		}
 	}
+	// The author's subcommands are named in prose, as outside the contract (a code span of one is
+	// refused above, by edForm).
+	for _, w := range c.authoring {
+		if !strings.Contains(cli, c.edition+" "+w) {
+			problems = append(problems, fmt.Sprintf("the CLI row does not name %s %s in prose (the author's subcommand, outside the contract)", c.edition, w))
+		}
+	}
 	for _, phrase := range []string{
 		fmt.Sprintf("`%d`, `%d`, `%d`, `%d`", c.exits[0], c.exits[1], c.exits[2], c.exits[3]),
 		fmt.Sprintf("`--out` (dir `%s`, file `%s`)", edOctal(f.outDir), edOctal(f.outFile)),
@@ -952,6 +973,8 @@ func TestEditionRows(t *testing.T) {
 			{"a code span that nothing holds", "`4096`", "`4096` `:ro`"},
 			{"an odd backtick", "`4096`", "`4096"},
 			{"the CLI row's tag", edCLITag, "/ D20: CL1"},
+			{"an author's subcommand as a code span", "`4096`", "`4096` `edition clue-draw`"},
+			{"an author's subcommand not named", "edition clue-salt", "edition salt"},
 		} {
 			if err := edRowMismatch(in(cli, m.old, m.repl), c, f); err == nil {
 				t.Errorf("%s: edRowMismatch accepted it", m.name)
@@ -987,6 +1010,7 @@ func TestEditionRows(t *testing.T) {
 			{"--all-challenges taken out of check", func(c *edCLI, _ *edFiles) { c.check.flags = []string{"--no-previous"} }},
 			{"an argument without a value added to render", func(c *edCLI, _ *edFiles) { c.render.flags = append(slices.Clone(c.render.flags), "--every") }},
 			{"an exit code changed", func(c *edCLI, _ *edFiles) { c.exits[3] = 4 }},
+			{"an author's subcommand renamed", func(c *edCLI, _ *edFiles) { c.authoring = []string{"clue-salt", "clue-pick"} }},
 			{"two exit codes swapped", func(c *edCLI, _ *edFiles) { c.exits[1], c.exits[2] = c.exits[2], c.exits[1] }},
 			{"the seats header", func(_ *edCLI, f *edFiles) { f.seatsHeader += "x" }},
 			{"the answers header", func(_ *edCLI, f *edFiles) { f.answersHeader = strings.Replace(f.answersHeader, "v1", "v2", 1) }},
@@ -1039,6 +1063,8 @@ func TestEditionRows(t *testing.T) {
 			{"--all-challenges taken out of check", repl(cmdSrc, "checkSwitches    = []string{noPreviousFlag, allChallengesFlag}", "checkSwitches    = []string{noPreviousFlag}"), mainSrc},
 			{"--all-challenges renamed", repl(cmdSrc, `allChallengesFlag = "--all-challenges"`, `allChallengesFlag = "--every-challenge"`), mainSrc},
 			{"--scenario renamed", repl(cmdSrc, `const scenarioFlag = "--scenario"`, `const scenarioFlag = "--scenario-file"`), mainSrc},
+			{"an author's subcommand taken out", repl(cmdSrc, "\tcase subcommandClueSalt:\n\t\treturn runEditionClueSalt(args[1:], stdout, stderr)\n", ""), mainSrc},
+			{"a third author's subcommand", repl(cmdSrc, "\tcase subcommandClueDraw:\n", "\tcase alsoFlag:\n\t\treturn runEditionClueOther(args[1:], stdout, stderr)\n\tcase subcommandClueDraw:\n"), mainSrc},
 			{"main.go's word", cmdSrc, repl(mainSrc, `os.Args[1] == "edition"`, `os.Args[1] == "editions"`)},
 			{"no editioncmd.go", "", mainSrc},
 			{"no main.go", cmdSrc, ""},

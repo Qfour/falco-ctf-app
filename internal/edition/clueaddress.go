@@ -8,8 +8,8 @@ package edition
 // taken: the address would no longer be held to (e8) at all. This file and its two calls
 // (clueColumnFault in cluekind.go; CheckClueGroups at the four places that hold an edition to E2)
 // are the address column (its tests: clueaddress_internal_test.go and clueaddress_test.go).
-// CheckClueGroups is here too: it holds every clue column to 2 x attempts, an address column's
-// groups and any other column's answer's kind ((e8) (4), cluekind.go's answerKindGroupFault).
+// CheckClueGroups is here too: it holds an address column's groups and any other column's kinds
+// ((e8) (4), cluekind.go's mixedKindsFault) to partitions that tell nothing (amendment 37).
 //
 // An address is a name written in digits: its size and order mean nothing in the story, so it is
 // not a number of (e8) (2). A column ALL of whose words are IPv4 dotted quads (parseIPv4: four
@@ -31,19 +31,23 @@ package edition
 //     run of 5 about 3% of the time and of 6 about 0.2%. A repeated distance (hexColumnFault's
 //     repeatedStep) is not asked of an address column: in one /24 one distance comes 7 times or more
 //     by chance about 6% of the time. Like (a), it takes no answer and no rank;
-//   - the groups (CheckClueGroups, which needs the question's attempts): for each partition
-//     of the addresses (/8, /16, /24, and the kind: RFC 1918, RFC 6598, RFC 5737, loopback, other),
-//     the words of the answer's group are at least 2 x attempts (B19's threshold), the answer's
-//     counted. A partition in which every group holds one word says nothing of the answer, and is
-//     not asked; that is the only partition not asked (groups all of one size greater than one are
-//     asked: the wider side). So an
-//     answer alone in its /24, or alone of its kind, is refused; a column whose words are each in a
-//     /24 of their own (and alike in the other partitions) passes.
+//   - the groups (CheckClueGroups; amendment 37, the CTO's decision of 2026-12-02): each partition
+//     of the addresses (/8, /16, /24, and the kind: RFC 1918, RFC 6598, RFC 5737, loopback, other)
+//     is one that tells nothing: all the words in one group, or each word in a group of its own.
+//     Any other partition (a /24 of 12 and other /24s of 9, say) is refused, whichever group the
+//     answer is in: the rule is public, so a group that a rule would refuse to hold the answer is a
+//     group a reader leaves out, and the chance of a guess goes up. It takes no answer and no rank.
+//     A partition of one group holds every word, so it is held to 2 x attempts (B19's threshold),
+//     which K >= 4 x attempts meets (the question's attempts: the one part that needs them). So a
+//     column whose words are all in one /24, or each in a /24 of its own (and alike in the other
+//     partitions), passes; an answer alone in its /24, and a column of two /24s, are refused.
 //
 // An answer that stands out by its range otherwise (one address of a range no other is near), the
 // siblings of an address column (pairs one distance apart: a repeated distance, not asked here),
 // and a bias of the answer's rank are left to D12 (v1) and (v6), the content's R1, and to the tool
-// of amendment 36 (4h), which draws the values uniformly.
+// of amendment 36 (4h), which draws the values uniformly. The tool keeps each word's /24, so it
+// never changes a partition: a column that the groups refuse is written again, in one /24 or in a
+// /24 for each word, before it is drawn.
 
 import (
 	"errors"
@@ -62,6 +66,7 @@ const (
 	msgClueKindAddressButOne  = "a clue column of the block is of IPv4 addresses that, read as 32-bit integers, are evenly spaced once one of them is left out (E2 (e8), the address column: the decoys on a step and the answer off it)"
 	msgClueKindAddressRun     = "a clue column of the block is of IPv4 addresses six or more of which, read as 32-bit integers, are evenly spaced, neighbours or not (E2 (e8) (3'), the address column: an arithmetic progression among the addresses orders the lines)"
 	msgClueKindAddressGroup   = "in a clue column of IPv4 addresses of the block, the answer's group of a partition (/8, /16, /24 or the kind of address) holds fewer words than B19's threshold, 2 x attempts (E2 (e8), the address column's groups)"
+	msgClueKindAddressMixed   = "in a clue column of IPv4 addresses of the block, a partition (/8, /16, /24 or the kind of address) puts the words neither in one group nor each in a group of its own (E2 (e8), the address column's groups, amendment 37: a group of a public rule tells the side of the answer)"
 	msgClueGroupNoQ           = "the answer slot of a block with clue columns names no question of the challenge, so the groups of its clue columns cannot be held to 2 x attempts (E2 (e8), the groups of an address column and (4) the answer's kind; fail-closed)"
 )
 
@@ -209,10 +214,11 @@ func addressKind(a uint32) int {
 	return addressOther
 }
 
-// addressGroupFault is the group check of an address column: for each partition (/8, /16, /24 and
-// addressKind) in which a group holds more than one word, the answer's group (words[answer]'s)
-// holds at least threshold words. It is "" for words that are not all addresses (no address column)
-// and the refusal otherwise.
+// addressGroupFault is the group check of an address column (amendment 37): each partition (/8,
+// /16, /24 and addressKind) puts every word in a group of its own, or every word in one group of
+// threshold words or more; any other partition is refused (msgClueKindAddressMixed), whichever
+// group the answer is in. It is "" for words that are not all addresses (no address column), and
+// the refusal (msgClueKindAddressGroup) when answer is not an index of words (fail-closed).
 func addressGroupFault(words []string, answer, threshold int) string {
 	addrs := make([]uint32, 0, len(words))
 	for _, w := range words {
@@ -236,24 +242,27 @@ func addressGroupFault(words []string, answer, threshold int) string {
 		for _, a := range addrs {
 			groups[key(a)]++
 		}
-		if len(groups) == len(addrs) {
-			continue // every group holds one word
-		}
-		if groups[key(addrs[answer])] < threshold {
+		switch {
+		case len(groups) == len(addrs):
+			// every group holds one word
+		case len(groups) > 1:
+			return msgClueKindAddressMixed
+		case len(addrs) < threshold:
+			// one group of every word, fewer than the threshold
 			return msgClueKindAddressGroup
 		}
 	}
 	return ""
 }
 
-// CheckClueGroups is the part of E2 (e8) that needs the questions (security-engineer's conditions,
-// 2026-12-01: the address column's groups, and the MED of the review of the diff of PR 710: (4)
-// the answer's kind) for the edition of challenge cid (qs: its questions; template: its template/):
-// for each block and each of its clue columns that is asked (clueGroupAsked), the answer's group
-// holds at least 2 x attempts words (clueSpaceThreshold, B19's, of the question of the block's
-// answer slot), the answer's counted (clueGroupFault): for an address column, the group of every
-// partition that is asked; for a column of two kinds or more, the words of the answer's kind. A
-// column of one kind is not asked. It needs the questions, which CheckBlocksAndClues
+// CheckClueGroups is the part of E2 (e8) that is asked with the questions (security-engineer's
+// conditions, 2026-12-01: the address column's groups, and the MED of the review of the diff of PR
+// 710: (4) the answer's kind; narrowed by amendment 37, 2026-12-02) for the edition of challenge
+// cid (qs: its questions; template: its template/): for each block and each of its clue columns
+// that is asked (clueGroupAsked), clueGroupFault: an address column's every partition puts the
+// words all in one group of at least 2 x attempts (clueSpaceThreshold, B19's, of the question of
+// the block's answer slot) or each in a group of its own; a column of two kinds or more is
+// refused. A column of one kind is not asked. It needs the questions, which CheckBlocksAndClues
 // does not take, so it is called beside it wherever an edition is held to E2 (the renderer,
 // `edition check`, `edition render`, and readRows; cluegroups_source_test.go holds that every
 // caller of CheckBlocksAndClues but blockSpreadOf calls it too). An edition whose blocks or clue

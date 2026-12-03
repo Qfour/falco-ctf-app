@@ -35,7 +35,8 @@ func TestClueDrawRedrawable_OnlyRefusalsADrawChanges(t *testing.T) {
 	}{
 		{"one listed refusal", listed(msgClueKindSteppedHex), true},
 		{"listed refusals joined", errors.Join(listed(msgClueKindNumber), listed(msgClueKindAddressGroup)), true},
-		{"listed refusals joined twice over", errors.Join(errors.Join(listed(msgClueKindSameStep)), listed(msgClueKindAnswerFew)), true},
+		{"listed refusals joined twice over", errors.Join(errors.Join(listed(msgClueKindSameStep)), listed(msgClueKindMixedKinds)), true},
+		{"the groups of amendment 37 joined", errors.Join(listed(msgClueKindMixedKinds), listed(msgClueKindAddressMixed)), true},
 		{"no error", nil, false},
 		{"a join of nothing", cdiMulti{}, false},
 		{"another rule", &Violation{Rule: "E1", CID: cdiCID, Msg: msgClueKindNumber}, false},
