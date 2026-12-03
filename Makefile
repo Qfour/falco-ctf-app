@@ -40,7 +40,7 @@ help:
 	@echo "  test            — go test ./... (runs in $(GO_IMAGE) container)"
 	@echo "  fmt-check       - fail if a Go file is not gofmt-formatted (scripts/fmt-check.sh; needs gofmt on the host; make test runs it in the container; ADR-0056 V88)"
 	@echo "  e2e             — browser E2E (ADR-0031): real scoreboard + real Chromium in Dockerfile.e2e; verdict made on the host, needs python3 (advisory CI job: e2e)"
-	@echo "  e2e-serve       — SEED=<name> [AS=user1] [E2E_PORT=8787]: seeded portal with injected identity on 127.0.0.1 only (ADR-0031 D1 (a))"
+	@echo "  e2e-serve       — SEED=<name> [AS=user1] [E2E_PORT=8787] [STORY=nimbusbreach-full]: seeded portal with injected identity on 127.0.0.1 only (ADR-0031 D1 (a))"
 	@echo "  check-e2e-verdict — planted-defect fixtures for the e2e verdict (ADR-0031 V6)"
 	@echo "  tidy            — go mod tidy (runs in $(GO_IMAGE) container)"
 	@echo "  gen             — regenerate Go types from OpenAPI specs (docs/openapi-*.yaml)"
@@ -246,15 +246,21 @@ E2E_PORT ?= 8787
 # AS is make's built-in name for the assembler (default "as"), so `?=` would keep
 # that: take it from the command line only, else user1.
 E2E_USER := $(if $(filter command line,$(origin AS)),$(AS),user1)
+# STORY (ADR-0057 S7b): the story under stories/ the seeded scoreboard scores, from the
+# command line only (like AS, so a STORY in the environment does not pick it); default the
+# 9/3 story. The binary checks it again (catalog.ValidStoryName). SEED=fresh works with any
+# story; clean-05 / dirty-05 need 05-silent-search in it.
+E2E_STORY := $(if $(filter command line,$(origin STORY)),$(STORY),nimbusbreach-full)
 e2e-serve:
 	@case "$(SEED)" in ''|*[!a-z0-9-]*|-*) echo "error: SEED=<name> is required ([a-z0-9-]); see internal/e2e/harness/seed.go (fresh, clean-05, dirty-05)" >&2; exit 2;; esac
 	@case "$(E2E_USER)" in ''|*[!a-z0-9-]*|-*|*-|??????????????????????????????????????????????????????*) echo "error: AS must match ^[a-z0-9]([a-z0-9-]{0,51}[a-z0-9])?$$ (a seat: 1 to 53 characters, ending in a letter or digit)" >&2; exit 2;; esac
 	@case "$(E2E_PORT)" in ''|*[!0-9]*) echo "error: E2E_PORT must be a number >= 1024" >&2; exit 2;; esac
+	@case "$(E2E_STORY)" in ''|*[!a-z0-9-]*|-*|*-) echo "error: STORY must be a story name under stories/ ([a-z0-9-], not starting or ending with -)" >&2; exit 2;; esac
 	docker build -f Dockerfile.e2e --target serve -t falco-ctf/e2e-serve:local .
 	docker run --rm --name falco-ctf-e2e-serve \
 	  -p 127.0.0.1:$(E2E_PORT):$(E2E_PORT) \
 	  --read-only --tmpfs /tmp:rw,mode=1777 --cap-drop ALL --security-opt no-new-privileges \
-	  -e SEED=$(SEED) -e AS=$(E2E_USER) -e E2E_PORT=$(E2E_PORT) \
+	  -e SEED=$(SEED) -e AS=$(E2E_USER) -e E2E_PORT=$(E2E_PORT) -e STORY=$(E2E_STORY) \
 	  falco-ctf/e2e-serve:local
 
 check-e2e-verdict:

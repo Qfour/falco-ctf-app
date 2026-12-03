@@ -6,9 +6,13 @@
 // 127.0.0.1:<port> only (on the host, nothing but the host itself reaches it);
 // the scoreboard child listens on loopback inside the container, and the
 // proxy's upstream is that child alone (harness.NewProxy takes no URL). See run
-// for what the proxy does and does not refuse on the container's network. Configuration is SEED, AS and E2E_PORT, each validated; there
+// for what the proxy does and does not refuse on the container's network. Configuration is SEED, AS, E2E_PORT and STORY, each validated; there
 // is no other knob, and no secret or real flag is involved (FLAGS_FILE and
 // ADMIN_EMAILS are never in the child's env: harness.CheckChildEnv).
+//
+// STORY names the story under /app/stories/ the child scores (catalog.ValidStoryName;
+// default nimbusbreach-full, the 9/3 story). The seed fresh works with any story; clean-05
+// and dirty-05 need the story to have 05-silent-search, and say so when it does not.
 package main
 
 import (
@@ -24,10 +28,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Qfour/falco-ctf-app/internal/catalog"
 	"github.com/Qfour/falco-ctf-app/internal/e2e/harness"
 )
 
 var seedPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// defaultStory is the story the child scores when STORY is not set: the 9/3 story.
+const defaultStory = "nimbusbreach-full"
 
 func main() {
 	if err := run(); err != nil {
@@ -59,7 +67,14 @@ func run() error {
 	}
 	bin := os.Getenv("E2E_SCOREBOARD_BIN")
 	challenges := filepath.Join(root, "challenges")
-	story := filepath.Join(root, "stories", "nimbusbreach-full", "story.gen.yaml")
+	storyName := os.Getenv("STORY")
+	if storyName == "" {
+		storyName = defaultStory
+	}
+	if !catalog.ValidStoryName(storyName) {
+		return fmt.Errorf("STORY=%q is not a story name (a directory under %s)", storyName, filepath.Join(root, "stories"))
+	}
+	story := filepath.Join(root, "stories", storyName, catalog.StoryFile)
 	plan, err := harness.LoadPlan(challenges, story)
 	if err != nil {
 		return err
@@ -118,7 +133,7 @@ func run() error {
 
 	// The one URL to open (the site permission of a browser extension should
 	// name this origin only).
-	fmt.Printf("e2e-serve: seed %s as %s -> open %s/portal\n", seed, email, origin)
+	fmt.Printf("e2e-serve: story %s, seed %s as %s -> open %s/portal\n", storyName, seed, email, origin)
 	select {
 	case <-ctx.Done():
 	case <-child.Done():

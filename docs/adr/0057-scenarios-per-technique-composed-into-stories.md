@@ -586,3 +586,36 @@ D4 の lane の採点を実装した。最後にまとめて行う review (R1) �
 **(8) 検査**: V-C9-1 = `internal/scoreboard/compat0903_unranked_test.go` (9/3 の 2 つの Story の ranked の列に、外の 3 課題 11・12・13 を unranked に足した合成の Story で、9/3 の入力の列を流し、全部を解いた alice が lane を遊んだ後も、`compat-0903/<id>.golden.json` の order・steps・participants・state が一致する。lane の側は新しい file `compat-0903/<id>.unranked.golden.json`。既存の golden は変えない)。V-C9-2・V-C9-4 = `internal/scoreboard/unranked_lane_test.go`、V-C9-5 = `internal/scoreboard/unranked_door_test.go`。
 
 **(9) S7b に渡す点**: API に足す field (lane・ranked・locked、`GET /api/story`)、lane の journey と me の値 (`Unranked.Progress`: solve・hint・taint・current・score、`Unranked.IsOpen`、`Unranked.HintPenaltyFor`)、submit-detect と step check の lane、閉じた lane の課題の card の field だけの応答 (V-C9-4 の S7b の側)。
+
+### 追補 8 (段 S7b、2026-12-04): 応答の形、Story が無い起動の応答、本人の状態の置き場
+
+D7 を実装した。最後にまとめて行う review (architect = API の契約、R1 = 下の (4)(5)) で受ける。spec (`docs/openapi-scoreboard.yaml`) が正で、ここは決めた点と理由だけ。
+
+**(1) `GET /api/story` は全員に同じ body、本人の状態は journey に置く**
+- D7 の「応答は呼び手の seat の状態だけ」を、「誰の seat の状態も持たない」で満たす。`/api/story` は Story の定義と表と card だけを返し、本人の状態 (行の solved / current / locked、unranked の lane が開いているか) は既存の `GET /api/users/{user}/journey` (self-or-admin) の行に置く。理由: I8 の self-scope は `{user}` の path と `selfOrAdmin` の 1 つの形で守られている。`{user}` の無い route に本人の状態を載せると、header から seat を導く別の形 (board の `boardIdentity` の型) が読みの route に増える。全員に同じ body なら self-scope の対象が無い。
+- 認可 = `authenticated` (identity header が無い・空なら 403、`requireAuthenticated`)。origin-guard なし (GET)、rate-limit なし、collector は forward しない。route は 32 → 33、origin-guard は 16 のまま、forward は 2 のまま、`authenticated` の route は 6 → 7。
+- 参加者の ingress (`charts/scoreboard/templates/ingress-journey.yaml`) に `/api/story` (Exact) を足した (I15 が mux と照合する)。**契約表の「Participant path 集合」の行の変更** (path の追加) で、platform の文書の一覧は S9 で直す。
+- body は start-up に 1 回だけ作る (`api.NewStoryView`。入力 = `catalog.LoadScored` が読んだ story.gen.yaml と story.yaml、全課題の card、v19 の表)。request は何も読まない。生成型 `oapi.Story` で組み立てる。作れない (card が無い・表が読めない・ranked の列が Story と違う・acts が story.yaml と違う) と scoreboard は起動しない (`story view failed`)。
+
+**(2) body の key** (`Story`): `id`・`title`・`summary`・`landing` (`story` | `matrix`)・`acts[]` (`id`・`number`・`title`・`kind`・`intro`・`bridge`・`challenges`)・`epilogue` (`title`・`text`)・`timebox` (`minutes`・`introMinutes`・`closingMinutes`)・`unranked` (id の列)・`matrix` (`version`・`columns[]` = `tacticId`・`name`・`order`・`state`・`reasonKey`・`challenges`)・`cards[]` (`id`・`type`・`lane` = `ranked` | `unranked` | `outside`・`ranked`・`card`)。
+- `card` (`Card`) = `title`・`summary`・`minutes`・`level`・`prologue`・`attack` (前置きの card は null。`primary` と `also` = `tacticId`・`tacticName`・`techniqueId`・`techniqueName`。名前は v19 の表の値、sub-technique は「親: 自分」)。型は card に書かない (行と `cards[]` の `type`)。
+- 列の `state` の scope = **seat** (追補 4 (3) が S7b に任せた点): ranked と unranked の課題の card の primary が在る列が `covered`。表の札は scope の外の card も全部載せ (`lane: outside`)、列の `challenges` は外の card も含む (画面の「この Story だけ」の filter は `lane` で行う)。理由: unranked の課題も event の中で遊べる (端末に材料が在る) ので、表の上で「この Story で触れる Tactic」に数える。
+- `cards[]` = 表の全部の card (前置きを除く) と、Story の前置きの課題の card。どの id も、body のどこか (acts・unranked・列) に出るなら `cards[]` に在る。
+- `epilogue` の文は body に入れる。story.yaml は公開の repo に在る文で、隠す境界ではない。product brief §4.2 の「結びは ranked を全部解いた後に読める」は表示の規則として画面 (S8) が journey の `current` が null かを見て守る (API の境界にはしない)。
+- `number` = Chapter の番号: 前置きの act は 0、ほかは 1 から順。
+- 持たないもの (design の 11 点の 7・8・10): 残り時間 (event の開始の時刻は platform の契約が要る)、自分の順位 (`me.rank` が 1 か所)、調査型の証拠の file の一覧 (`mountDir` は表示の段で card か journey に足す。今は持たない)。
+
+**(3) Story が無い起動** (`STORY_FILE` が空 = 全課題の練習の mode): `id`・`title`・`summary` は `""`、`acts`・`unranked` は `[]`、`timebox` は 0、`epilogue` は空、`landing` は `matrix` (T10)、全部の card が `lane: ranked`、列の `covered` は全課題で数える。journey の行は `act` が `""`、`chapter` が null。
+
+**(4) journey の行に足した key** (`MissionSummary`、足すだけ): `card`・`act`・`chapter` (`number`・`title`。act が無ければ null)・`lane` (`ranked` | `unranked`)・`ranked`・`locked`。既存の 8 key は同じ順・同じ bytes で先頭に在り、top-level の 11 key・`detail` は変わらない (test が byte で固定)。`missions`・`MissionDetail`・`?mission=` の名前は変えず、別名を作らない。
+- **unranked の lane の行**は ranked の行の後に lane の順で並ぶ (`total`・`solved_count`・`current`・`score`・`detail` は ranked のまま)。**閉じている間** (ranked に未解決が在る) の行は `id`・`card`・`lane`・`ranked`・`locked` の 5 key だけ (`locked: true`。journey の文・状態を返さない = D4 の境界 6、V-C9-4)。**開いた後**は ranked の行と同じ key で、`status` は lane の Store (`Unranked.Progress`: solved、lane の順で最初の未解決が current、その後ろは locked)。`?mission=` は ranked の行だけを選ぶ (lane の id は `current` に落ちる)。
+- spec の `MissionSummary.required` は 2 つの形の共通の 5 key にした (前は 8 key)。閉じた行に無い key を required と書くと spec が嘘になるため。oneOf は生成器が runtime の依存を足すので使わない。生成型 `oapi.MissionSummary` の 8 field は pointer になる (どこからも参照されていない)。
+- 行の `locked` (lane が閉じている) と `status: locked` (ranked の順の案内の label、何も止めない) は別物 (spec に書いた)。
+
+**(5) V-C9-5 の source の検査の変更** (`internal/scoreboard/unranked_door_test.go`): journey の route を、ranked の投影 `rankedJourney` (lane を名指さない) と、lane の行 `laneRows` (`unranked.go`、lane を名指す) に分け、`journey` は 2 つを合わせるだけにした。検査: `rankedJourney`・`getStory` を ranked の読み手に足し、`journey` は `laneRows` だけを出口として許す (`readerLaneExits`。`rankedJourney` は出口なしの読み手なので、`laneRows` を `rankedJourney` から呼ぶと赤)。`laneRows` を lane を名指す関数の一覧に足した。故意の違反 4 つ (ranked の投影が lane を名指す、journey が `laneRows` 以外で lane に届く、ranked の投影が `laneRows` を呼ぶ、`/api/story` が lane を名指す) で赤。
+
+**(6) S7b に入れなかった点 (要判断)**: 開いた lane の課題の `detail` (`?mission=`) と lane の step check、submit-detect の lane。`missionDetail` は ranked の読み手で、`AnswerAttempts` の読みは `missionQuestions` の 1 か所 (`mission_questions_static_test.go`) という 2 つの source の検査と、lane の Store の読みの method (step・exfil・proof・発火・回答の回数) の追加を同時に設計し直す必要がある (R1 の境界)。それが無いと、開いた lane の課題の briefing・steps・hints を画面に出せない (hint の route は動く)。別の段 (S7c) で入れる案。
+
+**(7) 検査**: `internal/scoreboard/story_api_test.go` = golden (`testdata/story-api/nimbusbreach-full.golden.json` と、9/3 の ranked に 11・12・13 を unranked に足した合成の Story の `synthetic-unranked.golden.json`。9/3 の golden と同じ規律で test は file を書かない)、V15 (body と行の key の集合 = spec、閉じた行 = `required`)、V-C9-4 (閉じた行の key・`?mission=`・本人ごとに開く・lane の solve が ranked を動かさない)、表 (15 列、excluded 6 列の `reasonKey`、card から計算し直した `state`、9/3 の Persistence が none、Defense Impairment は 9/3 で none・合成の Story で covered)、行の既存の bytes、認可 (header 無し・空で 403、どの identity でも同じ bytes、lane が開いても同じ bytes、view が無ければ 503)、`NewStoryView` の拒否 7 件。spec の parity は route 33・`authenticated` 7・string の node 156 → 187。
+
+**(8) `make e2e-serve STORY=<id>`**: seed した scoreboard が採点する Story を選べる (既定 = `nimbusbreach-full`。`catalog.ValidStoryName` で検査)。seed の `fresh` はどの Story でも使え、`clean-05`・`dirty-05` は 05 を持つ Story だけ (無ければ seed が誤りを返す)。
