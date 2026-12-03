@@ -156,6 +156,109 @@ const avatarImg = (id, size) => {
   return '<img class="avatar' + esc(cls) + ' avatar-' + esc(p.color) + '" src="' + esc(src) + '" alt="" width="32" height="32">';
 };
 
+// ---- The Story body and the Scenario cards (portal rebuild S8b). Declared AFTER esc
+// (TDZ note above). pane-story (the Story screen) and pane-matrix (the ATT&CK table)
+// both draw cards, so a card is drawn here, once. Every value from the server or the
+// catalog goes through esc(), with no exemption by origin; a state, a type or a lane is
+// a word from the closed lists below (never the raw value), next to the glyph the CSS
+// draws (docs/portal-ui-design.md: a state is never shown by color alone).
+
+// storyOnce() -> Promise of the GET /api/story body (the Story, its Chapters, the ATT&CK
+// columns and every card). The body is the same for every caller and is built once at
+// the server's start (ADR-0057 addendum 8), so the page fetches it once and shares the
+// promise. A failed fetch is not kept: the next call tries again. The caller catches.
+const storyOnce = (() => {
+  let pending = null;
+  return () => {
+    if (!pending) {
+      pending = fetch('/api/story').then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+      pending.catch(() => { pending = null; });
+    }
+    return pending;
+  };
+})();
+
+// cardTypeWord(type): the word for a Scenario type; '' for a value outside the list.
+const cardTypeWord = (type) => {
+  switch (type) {
+    case 'trigger': return '踏む';
+    case 'evade': return '避ける';
+    case 'investigate': return '調べる';
+    case 'detect': return '書く';
+    default: return '';
+  }
+};
+
+// cardTypeMark(type): the type mark (glyph + word); '' for an unknown type.
+const cardTypeMark = (type) => {
+  const w = cardTypeWord(type);
+  return w ? '<span class="mark" data-type="' + esc(type) + '">' + esc(w) + '</span>' : '';
+};
+
+// cardStateOf(row): {state, word} of a card from the caller's journey row, or null (no
+// row, or a status outside the list). row.locked === true is a Free play lane that is
+// still closed (nothing opens). status 'locked' only means "not reached yet on the
+// guided path" (ADR-0027: it opens, its hints too), so it reads as 未着手, not 鍵.
+const cardStateOf = (row) => {
+  if (!row || typeof row !== 'object') return null;
+  if (row.locked === true) return { state: 'locked', word: '鍵' };
+  switch (row.status) {
+    case 'solved': return { state: 'solved', word: '解いた' };
+    case 'current': return { state: 'current', word: 'いま' };
+    case 'locked': return { state: 'todo', word: '未着手' };
+    default: return null;
+  }
+};
+
+// cardStarsHTML(level): the difficulty (card.level, 1 to 5) as stars with a spoken
+// label; '' outside that range.
+const cardStarsHTML = (level) => {
+  if (!Number.isInteger(level) || level < 1 || level > 5) return '';
+  return '<span class="card-stars" role="img" aria-label="難しさ 5 段階の ' + esc(level) + '">' + '★'.repeat(level) + '☆'.repeat(5 - level) + '</span>';
+};
+
+// cardMinutesHTML(minutes): the time a card takes; '' unless a positive integer.
+const cardMinutesHTML = (minutes) => (Number.isInteger(minutes) && minutes > 0 ? '<span class="card-mins">' + esc(minutes) + ' 分</span>' : '');
+
+// cardTileHTML(o) -> markup of one card (.card-tile). o:
+//   id       challenge id. The link is "#s/" + the id, URI-encoded, built here only: a
+//            hash route of this page, never a scheme (no javascript: can come of it).
+//   card     the card from the API (title, summary, minutes, level, attack.primary)
+//   type     trigger | evade | investigate | detect (another value: no type mark)
+//   row      the caller's journey row (the state), or null
+//   lane     ranked | unranked (Free play) | outside (not in this Story)
+//   chapter  the Chapter number for the badge, or null for none
+//   open     true: a link that opens the Scenario screen; false: a card that does not open
+//   note     one more line under the summary ('' for none)
+// The link's accessible name reads: Chapter, title, Tactic and Technique, type, state, lane.
+const cardTileHTML = (o) => {
+  const card = o && o.card && typeof o.card === 'object' ? o.card : {};
+  const prim = card.attack && typeof card.attack === 'object' && card.attack.primary ? card.attack.primary : null;
+  const lane = o.lane === 'unranked' || o.lane === 'outside' ? o.lane : 'ranked';
+  const st = cardStateOf(o.row);
+  const id = String(o.id == null ? '' : o.id);
+  const title = card.title ? String(card.title) : id;
+  const chapter = Number.isInteger(o.chapter) ? o.chapter : null;
+  const laneMark = lane === 'unranked' ? '<span class="mark" data-lane="unranked">Free play</span>'
+    : lane === 'outside' ? '<span class="mark">この Story の外</span>' : '';
+  const body =
+    (chapter !== null ? '<span class="card-chapter"><span class="sr-only">Chapter </span>' + esc(chapter) + '</span>' : '') +
+    '<span class="card-head">' + '<span class="card-title">' + esc(title) + '</span>' + cardTypeMark(o.type) +
+    (st ? '<span class="mark" data-state="' + esc(st.state) + '">' + esc(st.word) + '</span>' : '') + laneMark + '</span>' +
+    (card.summary ? '<span class="card-summary">' + esc(card.summary) + '</span>' : '') +
+    (o.note ? '<span class="card-note">' + esc(o.note) + '</span>' : '') +
+    '<span class="card-meta">' + (prim ? '<span class="card-tech">' + esc(prim.techniqueId) + '</span>' : '') +
+    cardStarsHTML(card.level) + cardMinutesHTML(card.minutes) + '</span>';
+  const attrs = ' data-lane="' + esc(lane) + '"' + (st ? ' data-state="' + esc(st.state) + '"' : '');
+  if (!o.open) return '<div class="card-tile"' + attrs + '>' + body + '</div>';
+  const name = [chapter !== null ? 'Chapter ' + chapter : '', title, prim ? String(prim.tacticName) + ' ' + String(prim.techniqueId) : '',
+    cardTypeWord(o.type), st ? st.word : '', lane === 'unranked' ? 'Free play (順位に入りません)' : ''].filter(Boolean).join('、');
+  return '<a class="card-tile"' + attrs + ' aria-label="' + esc(name) + '" href="#s/' + esc(encodeURIComponent(id)) + '">' + body + '</a>';
+};
+
 // ---- Theme: light / dark (portal rebuild S8a). After esc (TDZ note above), and
 // one IIFE, so it adds no global name and touches no pane's wiring.
 // All the colors are in tokens.css. With no data-theme on <html>, the OS setting
