@@ -138,6 +138,7 @@ func TestUnranked_ClosedEntriesWriteNothing(t *testing.T) {
 	_, calls["SubmitAnswer"] = f.lane.SubmitAnswer(ctx, ulAlice, ulUEvade, "q", "x")
 	_, calls["RevealHint"] = f.lane.RevealHint(ulAlice, ulUTrig, 1)
 	calls["ResetDirty"] = f.lane.ResetDirty(ulAlice, ulUEvade)
+	calls["SetStepCheck"] = f.lane.SetStepCheck(ulAlice, ulUTrig, 0, true)
 	for name, err := range calls {
 		if !errors.Is(err, scoring.ErrUnrankedClosed) {
 			t.Errorf("%s on a closed lane: %v, want ErrUnrankedClosed", name, err)
@@ -148,6 +149,64 @@ func TestUnranked_ClosedEntriesWriteNothing(t *testing.T) {
 	}
 	if len(f.lane.HintViews(ulAlice)) != 0 {
 		t.Fatal("hint views of a closed lane")
+	}
+	// the detail's reads answer as for an empty Store
+	rows, err := f.lane.AnswerAttempts(ulAlice, ulUEvade)
+	if len(f.lane.StepChecks(ulAlice)) != 0 || f.lane.HasExfilAny(ulAlice, ulUEvade) || f.lane.HasExpectedRuleFire(ulAlice, ulUEvade) ||
+		len(f.lane.DirtyRules(ulAlice, ulUEvade)) != 0 || len(f.lane.RecentFiresMatching(ulAlice, []string{ulRU}, 1, 60)) != 0 || len(rows) != 0 || err != nil {
+		t.Fatalf("a read of a closed lane is not empty (attempts %v, %v)", rows, err)
+	}
+}
+
+// ADR-0057 S7c: the step tick and the detail's reads are the lane's Store's, and only for an
+// open lane; the ranked Store does not move.
+func TestUnranked_StepCheckAndReadsAreTheLanes(t *testing.T) {
+	f := newUL(t, t.TempDir())
+	f.finishRanked(t, ulAlice)
+
+	if err := f.lane.SetStepCheck(ulAlice, ulUTrig, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.lane.SetStepCheck(ulAlice, ulTrigger, 0, true); !errors.Is(err, scoring.ErrUnknownChallenge) {
+		t.Fatalf("a tick of a ranked challenge through the lane: %v, want ErrUnknownChallenge", err)
+	}
+	if err := f.lane.SetStepCheck(ulAlice, ulUTrig, -1, true); err == nil {
+		t.Fatal("a negative step index was recorded")
+	}
+	if got := f.lane.StepChecks(ulAlice); len(got) != 1 || len(got[ulUTrig]) != 1 || got[ulUTrig][0] != 1 {
+		t.Fatalf("the lane's ticks %v, want %s: [1]", got, ulUTrig)
+	}
+	if got := f.rst.StepChecks(ulAlice); len(got) != 0 {
+		t.Fatalf("a tick on the lane reached the ranked Store: %v", got)
+	}
+	if err := f.lane.SetStepCheck(ulAlice, ulUTrig, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.lane.StepChecks(ulAlice); len(got[ulUTrig]) != 0 {
+		t.Fatalf("the cleared tick is still there: %v", got)
+	}
+
+	// the lane's trigger solved, a taint and a receipt on the lane's evade: the lane's reads
+	if _, err := f.lane.OnRuleFire(ulAlice, ulRU); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.lane.OnRuleFire(ulAlice, ulShared); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.lane.ReceiveExfil(ulAlice, ulUEvade, ulFlagV); err != nil {
+		t.Fatal(err)
+	}
+	if d := f.lane.DirtyRules(ulAlice, ulUEvade); len(d) != 1 || d[0] != ulShared {
+		t.Fatalf("the lane's taint %v, want [%s]", d, ulShared)
+	}
+	if !f.lane.HasExfilAny(ulAlice, ulUEvade) {
+		t.Fatal("the lane's receipt is not read")
+	}
+	if f.rst.HasExfilAny(ulAlice, ulUEvade) || len(f.rst.DirtyRules(ulAlice, ulEvade)) != 0 {
+		t.Fatal("the lane's receipt or taint is in the ranked Store")
+	}
+	if rows, err := f.lane.AnswerAttempts(ulAlice, ulUEvade); err != nil || len(rows) != 0 {
+		t.Fatalf("attempts of a challenge with no question: %v %v", rows, err)
 	}
 }
 
