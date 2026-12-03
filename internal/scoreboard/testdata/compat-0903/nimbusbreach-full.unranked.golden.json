@@ -1,0 +1,170 @@
+{
+ "afterRestart": {
+  "alice": {
+   "current": "13-archive-loot",
+   "dirty": {},
+   "hints": {
+    "12-cover-tracks": [
+     1
+    ],
+    "13-archive-loot": [
+     1
+    ]
+   },
+   "score": 200,
+   "solved": [
+    {
+     "at": "2026-09-03T01:01:53Z",
+     "challenge": "11-cloud-cred-hunt"
+    },
+    {
+     "at": "2026-09-03T01:01:47Z",
+     "challenge": "12-cover-tracks"
+    }
+   ]
+  }
+ },
+ "lane": [
+  "11-cloud-cred-hunt",
+  "12-cover-tracks",
+  "13-archive-loot"
+ ],
+ "openAfterTheStream": [
+  "alice",
+  "dave"
+ ],
+ "seats": {
+  "alice": {
+   "current": "13-archive-loot",
+   "dirty": {},
+   "hints": {
+    "12-cover-tracks": [
+     1
+    ],
+    "13-archive-loot": [
+     1
+    ]
+   },
+   "score": 200,
+   "solved": [
+    {
+     "at": "2026-09-03T01:01:53Z",
+     "challenge": "11-cloud-cred-hunt"
+    },
+    {
+     "at": "2026-09-03T01:01:47Z",
+     "challenge": "12-cover-tracks"
+    }
+   ]
+  }
+ },
+ "tail": [
+  {
+   "bools": {
+    "newly": true,
+    "ok": true
+   },
+   "n": 105,
+   "op": "hint alice 12-cover-tracks 1",
+   "solves": 44,
+   "status": 200,
+   "unrankedSolves": 0
+  },
+  {
+   "bools": {
+    "newly": false,
+    "ok": true
+   },
+   "n": 106,
+   "op": "hint alice 12-cover-tracks 1",
+   "solves": 44,
+   "status": 200,
+   "unrankedSolves": 0
+  },
+  {
+   "n": 107,
+   "op": "hint alice 12-cover-tracks 3",
+   "solves": 44,
+   "status": 409,
+   "unrankedSolves": 0
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 108,
+   "op": "fire alice 12-cover-tracks/expected/0",
+   "solves": 44,
+   "status": 200,
+   "unrankedSolves": 1
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 109,
+   "op": "fire alice 12-cover-tracks/expected/0",
+   "solves": 44,
+   "status": 200,
+   "unrankedSolves": 1
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 110,
+   "op": "fire alice 03-stealth-read/forbidden/0",
+   "solves": 44,
+   "status": 200,
+   "unrankedSolves": 1
+  },
+  {
+   "n": 111,
+   "op": "submit alice 12-cover-tracks correct",
+   "solves": 44,
+   "status": 404,
+   "unrankedSolves": 1
+  },
+  {
+   "n": 112,
+   "op": "exfil alice 12-cover-tracks correct",
+   "solves": 44,
+   "status": 404,
+   "unrankedSolves": 1
+  },
+  {
+   "n": 113,
+   "op": "reset alice 12-cover-tracks",
+   "solves": 44,
+   "status": 400,
+   "unrankedSolves": 1
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 114,
+   "op": "fire alice 11-cloud-cred-hunt/expected/0",
+   "solves": 44,
+   "status": 200,
+   "unrankedSolves": 2
+  },
+  {
+   "bools": {
+    "newly": true,
+    "ok": true
+   },
+   "n": 115,
+   "op": "hint alice 13-archive-loot 1",
+   "solves": 44,
+   "status": 200,
+   "unrankedSolves": 2
+  },
+  {
+   "n": 116,
+   "op": "sweep",
+   "solves": 44,
+   "unrankedSolves": 2
+  }
+ ]
+}

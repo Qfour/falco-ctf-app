@@ -452,7 +452,7 @@ func TestUnrankedLane_SingleEntry(t *testing.T) {
 		{"the ingest handler names the lane outside laneFor", mutate("internal/scoreboard/ingest/ingest.go",
 			"lane := h.laneFor(user)", "lane := h.laneFor(user)\n\t_ = h.unranked")},
 		{"another package opens the lane's store", add("internal/scoreboard/view/x.go",
-			"package view\n\nimport \"" + udScoringImport + "\"\n\nfunc x() { _, _ = scoring.OpenUnrankedStore(\"x\") }\n")},
+			"package view\n\nimport \""+udScoringImport+"\"\n\nfunc x() { _, _ = scoring.OpenUnrankedStore(\"x\") }\n")},
 		{"another file of package scoring reaches the store field", add(udScoringDir+"x.go",
 			"package scoring\n\nfunc (u *Unranked) peek() int { return u.st.SolvedCount() }\n")},
 		{"the store handle is exported", mutate(udDefiner,
@@ -463,7 +463,7 @@ func TestUnrankedLane_SingleEntry(t *testing.T) {
 			"func (u *Unranked) Inner() *Grader { return u.grader }\n\nfunc (u *Unranked) IDs() []string {")},
 		{"the file name is written twice", add("cmd/scoreboard/x.go", "package main\n\nconst x = \"unranked.db\"\n")},
 		{"the metrics package imports the store", add("internal/scoreboard/metrics/x.go",
-			"package metrics\n\nimport _ \"" + udStoreImport + "\"\n")},
+			"package metrics\n\nimport _ \""+udStoreImport+"\"\n")},
 	}
 	for _, c := range cases {
 		if v := udScan(t, c.files); len(v) == 0 {
