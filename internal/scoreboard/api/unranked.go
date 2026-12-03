@@ -26,8 +26,16 @@ package api
 // The journey (S7b, ADR-0057 D7): laneRows are the lane's rows of `missions`, after the
 // ranked ones. While the lane is closed for the participant, a row is closedRow: the card
 // and the lane, nothing of the challenge's journey and no state (D4 boundary 6). Open, it is
-// a ranked row's shape (missionView) with the lane's own status (Unranked.Progress). The
-// detail of a lane's challenge (?mission=) and the lane's step check are not served yet.
+// a ranked row's shape (missionView) with the lane's own status (Unranked.Progress).
+//
+// The detail and the step check (S7c): while the lane is open, `?mission=<a challenge of
+// the lane>` makes laneRows return that challenge's detail, built by the one detail
+// projection (missionDetail) from the lane's catalog, journey, rule excerpt, hint cost (0)
+// and Store (scoring.Unranked's reads). Closed, laneRows returns no detail, so the journey
+// is what it is for an id outside the scope (`?mission=` falls back to the ranked current).
+// The step check resolves the cid like the hint route and records the tick in the lane's
+// Store (setStepCheckOf). submit-detect does not take the lane: no challenge of a lane is a
+// detect challenge (ADR-0057 追補 9).
 
 import (
 	"encoding/json"
@@ -43,14 +51,18 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/scoring"
 )
 
-// WithUnranked hands the handler the story's unranked lane and its challenges' journeys
-// (the challenge's own journey.yaml: a story's narrative overlay names ranked challenges
-// only). nil = no lane: every route is as it was.
-func (h *Handler) WithUnranked(u *scoring.Unranked, journeys catalog.Journeys) *Handler {
+// WithUnranked hands the handler the story's unranked lane, its challenges' journeys (the
+// challenge's own journey.yaml: a story's narrative overlay names ranked challenges only)
+// and their rule excerpts, both as catalog.LoadHintInputs read them for the lane. nil = no
+// lane: every route is as it was.
+func (h *Handler) WithUnranked(u *scoring.Unranked, journeys catalog.Journeys, rules catalog.FalcoRuleExcerpts) *Handler {
 	if journeys == nil {
 		journeys = catalog.Journeys{}
 	}
-	h.unranked, h.unrankedJourneys = u, journeys
+	if rules == nil {
+		rules = catalog.FalcoRuleExcerpts{}
+	}
+	h.unranked, h.unrankedJourneys, h.unrankedRules = u, journeys, rules
 	return h
 }
 
@@ -89,19 +101,28 @@ type closedRow struct {
 // unsolved of the lane's order; locked = after it, a guidance label as on a ranked row).
 // It is the one function of the journey that names the lane (journey calls it after the
 // ranked projection, rankedJourney, which does not).
-func (h *Handler) laneRows(user string) []any {
+//
+// detail (S7c) is the detail of selected when the lane is open for user and selected is a
+// challenge of the lane, else nil (closed, or an id of no row of the lane: the journey then
+// answers as for an id outside the scope). It is missionDetail over the lane's detailSource:
+// the lane's catalog, journey and rule excerpt, the lane's hint cost (0) and the lane's Store
+// for every per-participant value (ticks, opened hints, receipt, proof, live cue, taint,
+// attempt budget). leadIn is the bridge of the challenge before it in the lane's order. On an
+// error (an investigate challenge's attempt budget could not be read) failed is selected.
+func (h *Handler) laneRows(user, selected string) (rows []any, detail map[string]any, failed string, err error) {
 	if h.unranked == nil {
-		return nil
+		return nil, nil, "", nil
 	}
 	ids := h.unranked.IDs()
-	rows := make([]any, 0, len(ids))
+	rows = make([]any, 0, len(ids))
 	if !h.unranked.IsOpen(user) {
 		for _, id := range ids {
 			rows = append(rows, closedRow{ID: id, Card: h.story.rowOf(id).card, Lane: laneUnranked, Locked: true})
 		}
-		return rows
+		return rows, nil, "", nil
 	}
 	p := h.unranked.Progress(user)
+	statusOf := make(map[string]string, len(ids))
 	for _, id := range ids {
 		ch, _ := h.unranked.Challenge(id)
 		j, hasJourney := h.unrankedJourneys[id]
@@ -115,6 +136,7 @@ func (h *Handler) laneRows(user string) []any {
 		} else if id == p.Current {
 			status = "current"
 		}
+		statusOf[id] = status
 		rows = append(rows, missionView{
 			ID:         id,
 			Title:      title,
@@ -128,7 +150,43 @@ func (h *Handler) laneRows(user string) []any {
 			Lane:       laneUnranked,
 		})
 	}
-	return rows
+	status, inLane := statusOf[selected]
+	if !inLane {
+		return rows, nil, "", nil
+	}
+	leadIn := ""
+	for i, id := range ids {
+		if id == selected && i > 0 {
+			leadIn = h.unrankedJourneys[ids[i-1]].Bridge
+			break
+		}
+	}
+	ch, _ := h.unranked.Challenge(selected)
+	j, hasJourney := h.unrankedJourneys[selected]
+	rule, hasRule := h.unrankedRules[selected]
+	src := detailSource{
+		ch:         ch,
+		journey:    j,
+		hasJourney: hasJourney,
+		rule:       rule,
+		hasRule:    hasRule,
+		penaltyFor: h.unranked.HintPenaltyFor,
+		reads:      h.unranked,
+	}
+	detail, err = h.missionDetail(src, user, selected, status, leadIn, h.unranked.StepChecks(user)[selected], p.Hints[selected])
+	if err != nil {
+		return nil, nil, selected, err
+	}
+	return rows, detail, "", nil
+}
+
+// setStepCheckOf records the step tick in the lane's Store (S7c: the unranked lane's ticks
+// are in its Store, never in the ranked one).
+func (h *Handler) setStepCheckOf(unranked bool, user, cid string, idx int, checked bool, at string) error {
+	if unranked {
+		return h.unranked.SetStepCheck(user, cid, idx, checked)
+	}
+	return h.store.SetStepCheck(user, cid, idx, checked, at)
 }
 
 // journeyOf is the journey of cid in its lane.

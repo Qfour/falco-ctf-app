@@ -126,7 +126,7 @@ func newSVFixture(t *testing.T, storyFile string, withView bool) *svFixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		opts = append(opts, scoreboard.WithUnranked(lane, laneShown.Journeys))
+		opts = append(opts, scoreboard.WithUnranked(lane, laneShown.Journeys, laneShown.Excerpts))
 	}
 	if withView {
 		opts = append(opts, scoreboard.WithStoryView(svView(t, scored)))

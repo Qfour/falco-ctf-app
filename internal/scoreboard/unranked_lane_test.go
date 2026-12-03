@@ -131,6 +131,14 @@ type lnFixture struct {
 // as cmd/scoreboard does. A second call on the same dir is a restart.
 func newLnFixture(t *testing.T, dir string, clock *testClock) *lnFixture {
 	t.Helper()
+	journeys := catalog.Journeys{lnUT: {ChallengeID: lnUT, Title: "Unranked trigger", Hints: catalog.JourneyHints{{Text: "one"}, {Text: "two"}}}}
+	return newLnFixtureWith(t, dir, clock, journeys, nil)
+}
+
+// newLnFixtureWith is newLnFixture with the lane's journeys and rule excerpts given (what
+// cmd/scoreboard reads with catalog.LoadHintInputs for the lane).
+func newLnFixtureWith(t *testing.T, dir string, clock *testClock, journeys catalog.Journeys, rules catalog.FalcoRuleExcerpts) *lnFixture {
+	t.Helper()
 	ranked, laneCat := lnCatalogs(t)
 	st, err := store.Open(filepath.Join(dir, "scoreboard.db"))
 	if err != nil {
@@ -144,7 +152,6 @@ func newLnFixture(t *testing.T, dir string, clock *testClock) *lnFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journeys := catalog.Journeys{lnUT: {ChallengeID: lnUT, Title: "Unranked trigger", Hints: catalog.JourneyHints{{Text: "one"}, {Text: "two"}}}}
 	srv := scoreboard.NewHandler(ranked, st, slog.New(slog.NewJSONHandler(io.Discard, nil)),
 		scoreboard.WithNow(clock.now),
 		scoreboard.WithExpectedEmailDomain(fixtureEmailDomain),
@@ -152,7 +159,7 @@ func newLnFixture(t *testing.T, dir string, clock *testClock) *lnFixture {
 		scoreboard.WithAllowedOrigins([]string{fixtureOrigin}),
 		scoreboard.WithOrder([]string{lnRT, lnRE}),
 		scoreboard.WithEditionJudge(lnJudge(t)),
-		scoreboard.WithUnranked(lane, journeys),
+		scoreboard.WithUnranked(lane, journeys, rules),
 	)
 	f := &lnFixture{t: t, dir: dir, clock: clock, st: st, us: us, lane: lane, srv: srv}
 	t.Cleanup(f.close)
@@ -260,6 +267,7 @@ func (f *lnFixture) rankedSnapshot() string {
 	per := map[string]any{"solved": solved, "events": snap.EventsPerUser, "names": snap.DisplayNames}
 	for _, u := range []string{lnAlice, "bob"} {
 		per[u+"/hints"] = f.st.HintViews(u)
+		per[u+"/steps"] = f.st.StepChecks(u)
 		for id := range lnYAML {
 			per[u+"/"+id] = pair{f.st.DirtyRules(u, id), f.st.HasExpectedRuleFire(u, id), f.st.HasExfilAny(u, id), f.st.IsSolved(u, id)}
 		}
@@ -529,7 +537,7 @@ func TestUnrankedLane_ALaneThatCannotAttachStaysClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := scoreboard.NewHandler(ranked, st, slog.New(slog.NewJSONHandler(io.Discard, nil)),
-		scoreboard.WithUnranked(lane, nil), scoreboard.WithOrder([]string{lnRT, lnRE}))
+		scoreboard.WithUnranked(lane, nil, nil), scoreboard.WithOrder([]string{lnRT, lnRE}))
 	if srv.UnrankedSweeper() != nil || lane.IsOpen(lnAlice) {
 		t.Fatal("a lane sharing a ranked challenge was attached")
 	}
