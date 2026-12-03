@@ -33,12 +33,9 @@ investigate:
     - id: lookup-name
       format: name
       attempts: 5
-# ATT&CK mapping — canonical source for docs/Navigator layer (make gen-attack).
-# Provisional (the brief leaves the Technique ID column to the CEO; gen-attack-layer.py needs
-# one complete block). The Falco-observed behaviour in this bundle is the shell under the web
-# service process (the alerts the responder linked); the refused connection is in the network
-# records, which Falco did not alert on (ADR-0015: tag only what Falco observed).
-attack:
-  tactic: "Execution"
-  techniqueId: "T1059.004"
-  techniqueName: "Command and Scripting Interpreter: Unix Shell"
+# ATT&CK mapping: in card.yaml (ADR-0057 D2, the one place). Why that technique, for now:
+# the Falco-observed behaviour in this bundle is the shell under the web service process
+# (the alerts the responder linked); the refused connection is in the network records,
+# which Falco did not alert on (ADR-0015 before its ADR-0057 D8 amendment). D8 tags an
+# investigate challenge by what its preserved evidence records, so the card's tactic may
+# move to Exfiltration: that is S6b's and R1's call, not this file's.

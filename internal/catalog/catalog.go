@@ -228,6 +228,16 @@ func parseFile(path, dirName string) (Challenge, error) {
 		return Challenge{}, fmt.Errorf("challenge %q lives in directory %q: challengeId must equal the directory name (omit it to default to the directory name)", ch.ID, dirName)
 	}
 	ch.dir = dirName
+	// ADR-0057 D2: the ATT&CK mapping is the challenge card's (card.yaml, card.go). A
+	// top-level `attack:` left here would be a second copy that nothing reads, so it is
+	// refused for every type (the decode of trigger / evade / detect is otherwise lenient).
+	var top map[string]any
+	if err := yaml.Unmarshal(data, &top); err != nil {
+		return Challenge{}, err
+	}
+	if _, ok := top["attack"]; ok {
+		return Challenge{}, fmt.Errorf("challenge %q: falco-rule.yaml has an attack: block; the ATT&CK mapping is in %s (ADR-0057 D2)", ch.ID, CardFile)
+	}
 	// ADR-0056 D1 (V25): an investigate challenge's top level is strict, so a key
 	// that looks like an answer cannot sit ignored in a public file. Only this type:
 	// the decode of trigger / evade / detect stays as lenient as before.

@@ -2,7 +2,7 @@ challengeId: 13-archive-loot
 type: trigger
 expectedRules:
   - Archive Collected Data
-# ATT&CK mapping — canonical source for docs/Navigator layer (make gen-attack).
+# ATT&CK mapping: in card.yaml (ADR-0057 D2, the one place). Why that technique:
 # T1560.001: the rule fires on an open_read whose fd.name is under the staged
 # "collected data" directory for this mission AND whose proc.name is a known
 # archive/compression utility (tar/gzip/gunzip/bzip2/bunzip2/xz/unxz/zip/
@@ -13,7 +13,3 @@ expectedRules:
 # which this detection technique distinguishes). Same remapping discipline
 # as 02-credential-files / 12-cover-tracks (upstream's coarser tag ->
 # honest sub-technique based on the actual condition, ADR-0017 Decision (2)).
-attack:
-  tactic: "Collection"
-  techniqueId: "T1560.001"
-  techniqueName: "Archive Collected Data: Archive via Utility"

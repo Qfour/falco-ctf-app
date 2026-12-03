@@ -37,12 +37,8 @@ investigate:
     - id: survey-file
       format: path
       attempts: 5
-# ATT&CK mapping — canonical source for docs/Navigator layer (make gen-attack).
-# The behaviour Falco observed in the evidence that the first question is about: a
+# ATT&CK mapping: in card.yaml (ADR-0057 D2, the one place). Why that technique:
+# the behaviour Falco observed in the evidence that the first question is about: a
 # Unix shell spawned below the web service process (the same technique as
-# 06-web-rce-shell). Provisional: the brief (§4) leaves the Technique ID column to the
-# CEO, and gen-attack-layer.py requires one complete attack: block per challenge.
-attack:
-  tactic: "Execution"
-  techniqueId: "T1059.004"
-  techniqueName: "Command and Scripting Interpreter: Unix Shell"
+# 06-web-rce-shell). An investigate challenge is tagged by the behaviour its preserved
+# evidence records (ADR-0057 D8) and is not counted in the Navigator layer.

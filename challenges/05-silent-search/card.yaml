@@ -1,0 +1,14 @@
+# Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
+# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
+title: Silent Search
+summary: 気づかれずに、ファイルに残された秘密鍵を探し出す。
+minutes: 12
+level: 3
+requires:
+  challenges: [04-key-search]
+  seatState: []
+attack:
+  primary:
+    tactic: Stealth
+    techniqueId: T1027.010
+  also: []

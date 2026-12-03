@@ -1,0 +1,16 @@
+# Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
+# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
+# An investigate scenario: on the ATT&CK table, not in the Navigator layer (ADR-0057 D8).
+# The related techniques of the later questions (attack.also) are S6b's.
+title: nimbus-desk Triage (調査 A)
+summary: 保全された記録を突き合わせ、Web から始まった侵入の流れを辿る。
+minutes: 25
+level: 3
+requires:
+  challenges: []
+  seatState: []
+attack:
+  primary:
+    tactic: Execution
+    techniqueId: T1059.004
+  also: []

@@ -49,7 +49,7 @@ help:
 	@echo "  gen-stories     — regenerate stories/<id>/story.gen.yaml from its story.yaml (ADR-0055 D5, ADR-0057 D3; run before gen-values)"
 	@echo "  check-gen-stories — fail naming each stories/<id>/story.gen.yaml that differs from what its source generates (writes nothing)"
 	@echo "  gen-values      — regenerate challenge values.yaml / values-all.yaml / values-story-<name>.yaml from plant.sh + stories/"
-	@echo "  gen-attack      — regenerate ATT&CK Navigator layer + coverage table from falco-rule.yaml attack: blocks"
+	@echo "  gen-attack      — regenerate ATT&CK Navigator layer + coverage tables from challenges/*/card.yaml (ADR-0057 D2)"
 	@echo "  edition-practice — CID=<cid>: re-render challenges/<cid>/edition/practice/ from its edition.yaml + template/ with scoreboard edition render --practice in Dockerfile.edition-practice (no Go on the host; ADR-0056 D20); commits nothing"
 	@echo "  check-flags     — fail if real flags leak into tracked files or values are stale; + deploy-user.sh --flags-file validation tests + deploy-time missions allowlist (ADR-0026 V4, 3-8) selftest; + self-tests of the shared shell case-table reader scripts/lib/casetable.sh and the deploy-user.sh stub harness scripts/lib/deploy-user-harness.sh (app#509); + deploy-user.sh seat-grammar check against the shared case table (app#480); + deploy-user.sh challenge-id / story-name grammar check against their shared case tables (app#494); + the shell evidence-bundle digest against the shared case table and deploy-user.sh --evidence-dir / --evidence-digests with stub kubectl / helm (ADR-0056 V16 / V17 / V49 / V50); + fail on any tracked email outside the reserved domains (ADR-0034 V17); + fail on a tracked file with the header of an event's render output (scripts/check-edition-headers.sh + its self-test, ADR-0056 V84); + fail on a tracked path with the layout of an event's evidence bundle, evidence/<seat>/<cid>/<file> at any depth (same script and self-test, ADR-0056 V93); + deploy-user.sh, validate-flags-file.sh and assert-flag-isolation.sh refuse the names the S4 rename retired (scripts/check-retired-names.sh + its self-test, ADR-0057 D1)"
 	@echo "  check-template-hex — fail if a raw hex color literal appears under view/templates/ (recursive: index.html + portal/*.tmpl; app#116 — single design-token source is static/tokens.css)"
@@ -341,8 +341,10 @@ edition-practice:
 	if [ "$$had" = 1 ] && ! rm -rf "$$old"; then echo "warning: practice/ is the new render; the earlier one, moved aside, could not be removed (remove it): $$old" >&2; fi; \
 	echo "== $$dest/ is the new render: review git diff, then commit it =="
 
-# Regenerates challenges/attack-navigator-layer.json + challenges/ATTACK-COVERAGE.md
-# from the attack: blocks in challenges/*/falco-rule.yaml (single source). Idempotent.
+# Regenerates challenges/attack-navigator-layer.json + challenges/ATTACK-COVERAGE.md and
+# stories/*/attack-coverage.md from attack.primary of challenges/*/card.yaml and the pinned
+# ATT&CK table internal/attack/*.tsv (ADR-0057 D2; investigate challenges are not in the
+# Navigator layer, D8). Idempotent. `go test ./internal/catalog/` is red on a stale layer.
 gen-attack:
 	python3 scripts/gen-attack-layer.py
 
