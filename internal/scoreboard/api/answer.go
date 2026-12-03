@@ -154,7 +154,10 @@ func (h *Handler) submitAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cid := r.PathValue("cid")
-	ch, label, ok := h.challenge(cid)
+	// ADR-0057 D4: a challenge of the unranked lane is found only while the lane is open
+	// for {user}; closed, it is a cid outside the scope (the same 404), and nothing is
+	// spent anywhere.
+	ch, label, unranked, ok := h.resolve(user, cid)
 	if !ok {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": errMsgUnknownChallenge})
 		return
@@ -182,9 +185,13 @@ func (h *Handler) submitAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := h.gradeAnswer(r.Context(), user, cid, qid, req.Answer)
+	grade := h.gradeAnswer
+	if unranked {
+		grade = h.unranked.SubmitAnswer
+	}
+	res, err := grade(r.Context(), user, cid, qid, req.Answer)
 	if err != nil {
-		h.answerRefused(w, r, label, qid, err)
+		h.answerRefused(w, r, label, qid, err, !unranked)
 		return
 	}
 	// res.Newly (this call recorded the solve) is deliberately NOT in the response.
@@ -193,9 +200,15 @@ func (h *Handler) submitAnswer(w http.ResponseWriter, r *http.Request) {
 	// recorded the solve, so a solve is counted once however many answers follow it
 	// (an already-correct answer that completes a solve whose write had failed is
 	// the one that records it, and is counted then).
-	h.countAnswer(label, res)
-	h.logger.Info("answer", "user", user, "cid", label, "qid", qid,
-		"status", string(res.Status), "newly", res.Newly, "remote_addr", r.RemoteAddr)
+	fields := []any{"user", user, "cid", label, "qid", qid,
+		"status", string(res.Status), "newly", res.Newly, "remote_addr", r.RemoteAddr}
+	if unranked {
+		countUnrankedAnswer(label, res)
+		fields = append(fields, "lane", "unranked")
+	} else {
+		h.countAnswer(label, res)
+	}
+	h.logger.Info("answer", fields...)
 	httpx.WriteJSON(w, http.StatusOK, oapi.AnswerResult{
 		Status:    oapi.AnswerResultStatus(res.Status),
 		Correct:   res.Correct,
@@ -262,8 +275,15 @@ func (h *Handler) countAnswer(label string, res scoring.AnswerResult) {
 // The 500 body never carries the error. err can name a store, a table, a file;
 // the Grader's errors carry no input, no expected value and no length (D13), so
 // logging err for the operator is safe, and the answer text is never in scope here.
-func (h *Handler) answerRefused(w http.ResponseWriter, r *http.Request, label, qid string, err error) {
+//
+// ranked is the lane (ADR-0057 D4): only the ranked lane counts answer_store_error; an
+// unranked answer moves no ranked family. scoring.ErrUnrankedClosed (the lane closed
+// between the route's check and the Grader's, which only an admin reset can do) is the
+// 404 of a cid outside the scope.
+func (h *Handler) answerRefused(w http.ResponseWriter, r *http.Request, label, qid string, err error, ranked bool) {
 	switch {
+	case errors.Is(err, scoring.ErrUnrankedClosed):
+		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": errMsgUnknownChallenge})
 	case errors.Is(err, scoring.ErrInvalidUser):
 		h.refuseGraderUser(w, r, scoring.EntrySubmitAnswer, func() {})
 	case errors.Is(err, scoring.ErrUnknownChallenge):
@@ -276,11 +296,24 @@ func (h *Handler) answerRefused(w http.ResponseWriter, r *http.Request, label, q
 		httpx.WriteJSON(w, http.StatusBadRequest, map[string]any{"error": errMsgAnswerFormat})
 	case errors.Is(err, scoring.ErrAnswerCellMissing):
 		// The Grader logged this once, with ids only; a second line is noise.
-		metrics.SubmissionsTotal.WithLabelValues(label, outcomeAnswerStoreError).Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, outcomeAnswerStoreError).Inc()
+		}
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgAnswerFailed})
 	default:
 		h.logger.Error("answer: could not grade", "err", err, "cid", label, "qid", qid, "remote_addr", r.RemoteAddr)
-		metrics.SubmissionsTotal.WithLabelValues(label, outcomeAnswerStoreError).Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, outcomeAnswerStoreError).Inc()
+		}
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgAnswerFailed})
+	}
+}
+
+// countUnrankedAnswer counts an answer of the unranked lane (ADR-0057 D4): only the
+// solve this call recorded, in the lane's own family. No submission outcome is counted
+// (the ranked submission family does not move for the lane).
+func countUnrankedAnswer(label string, res scoring.AnswerResult) {
+	if res.Newly {
+		metrics.UnrankedSolvesTotal.WithLabelValues(label).Inc()
 	}
 }

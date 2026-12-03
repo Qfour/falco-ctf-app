@@ -125,6 +125,38 @@ type ruleFireGrader interface {
 	TaintOnOverflow(user, rule string) (tainted string, err error)
 }
 
+// fireLane is where one attributed event goes (ADR-0057 D4, S7a): the ranked lane
+// (rankedFires: the ranked Grader and Store, as before the lane existed), or the
+// unranked lane of a participant whose unranked lane is open (unrankedFires). receive
+// picks one per event (laneFor) and runs the same steps on it; an event never reaches
+// both.
+type fireLane interface {
+	AffectsScoring(rule string) bool
+	RecordRuleFire(user, rule string, atUnix float64) (int, error)
+	OnRuleFire(user, rule string) (scoring.RuleFireOutcome, error)
+	TaintOnOverflow(user, rule string) (tainted string, err error)
+	// countSolve counts a newly recorded trigger solve in the lane's own family.
+	countSolve(cid string)
+}
+
+// rankedFires is the ranked lane: h.grader and h.store, with the ranked solve family.
+type rankedFires struct {
+	ruleFireGrader
+	st *store.Store
+}
+
+func (l rankedFires) RecordRuleFire(user, rule string, atUnix float64) (int, error) {
+	return l.st.RecordRuleFire(user, rule, atUnix)
+}
+
+func (rankedFires) countSolve(cid string) { metrics.SolvesTotal.WithLabelValues(cid, "trigger").Inc() }
+
+// unrankedFires is the unranked lane (its entries refuse a closed lane themselves), with
+// its own solve family: no ranked family moves for it.
+type unrankedFires struct{ *scoring.Unranked }
+
+func (unrankedFires) countSolve(cid string) { metrics.UnrankedSolvesTotal.WithLabelValues(cid).Inc() }
+
 type Handler struct {
 	store  *store.Store
 	grader ruleFireGrader
@@ -141,6 +173,10 @@ type Handler struct {
 	// verification config. See SecretMode's doc for the 3 states.
 	sharedSecret string
 	secretMode   SecretMode
+	// unranked is the story's unranked lane (ADR-0057 D4), nil when the story has none.
+	// laneFor hands it an event only when the lane is open for the event's participant;
+	// while it is closed the event is the ranked lane's, as if the lane did not exist.
+	unranked *scoring.Unranked
 }
 
 func New(grader *scoring.Grader, s *store.Store, logger *slog.Logger, now func() time.Time, sharedSecret string, secretMode SecretMode) *Handler {
@@ -159,6 +195,25 @@ func New(grader *scoring.Grader, s *store.Store, logger *slog.Logger, now func()
 		sharedSecret: sharedSecret,
 		secretMode:   secretMode,
 	}).WithLimits(observationRate, observationBurst, scoringRate, scoringBurst)
+}
+
+// WithUnranked hands the handler the story's unranked lane (ADR-0057 D4). nil (a story
+// without one) leaves every event the ranked lane's.
+func (h *Handler) WithUnranked(u *scoring.Unranked) *Handler {
+	h.unranked = u
+	return h
+}
+
+// laneFor is the one place that says which lane an event of user goes to: the
+// unranked lane when it is open for user (every ranked challenge solved), else the
+// ranked lane. So while the lane is closed nothing reaches it (no taint of an unranked
+// evade challenge before the lane opens), and once it is open nothing of user's reaches
+// the ranked Store (which can no longer move).
+func (h *Handler) laneFor(user string) fireLane {
+	if h.unranked != nil && h.unranked.IsOpen(user) {
+		return unrankedFires{h.unranked}
+	}
+	return rankedFires{ruleFireGrader: h.grader, st: h.store}
 }
 
 // WithLimits replaces the per-participant buckets (tests use tiny ones). Not
@@ -339,6 +394,9 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user := strings.TrimPrefix(ns, "ctf-")
+	// ADR-0057 D4: the event is the ranked lane's, or (when it is open for user) the
+	// unranked lane's, never both. Every step below runs on the lane picked here.
+	lane := h.laneFor(user)
 
 	// app#359: per-participant limit, applied only after attribution so the
 	// bucket is the participant's, not the (single, shared) sender's. A
@@ -350,9 +408,9 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 	// X-Auth-Request-* (the browser path) has to be refused before it can touch
 	// any bucket, audit entry or taint — otherwise a cross-site POST could drain
 	// a participant's bucket or force an overflow taint.
-	if h.grader.AffectsScoring(ev.Rule) {
+	if lane.AffectsScoring(ev.Rule) {
 		if !h.scoringLimiter.Allow(user) {
-			h.scoringOverflow(w, r, ns, user, ev.Rule)
+			h.scoringOverflow(w, r, ns, user, ev.Rule, lane)
 			return
 		}
 	} else if !h.observeLimiter.Allow(user) {
@@ -372,7 +430,7 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 	recvNow := h.now()
 	tsUnix := float64(recvNow.UnixNano()) / 1e9
 
-	if _, err := h.store.RecordRuleFire(user, ev.Rule, tsUnix); err != nil {
+	if _, err := lane.RecordRuleFire(user, ev.Rule, tsUnix); err != nil {
 		h.logger.Error("record rule fire", "err", err)
 		metrics.FalcoEventsReceived.WithLabelValues("store_error").Inc()
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgRecordRuleFire})
@@ -384,7 +442,7 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 	// forbidden for it (App-H2 + attempt-scope persistent dirty flag), and
 	// THEN evaluates any trigger solve — that exact order is what makes the
 	// twin-mission pairs (02→03, 04→05) work; see scoring package doc.
-	res, err := h.grader.OnRuleFire(user, ev.Rule)
+	res, err := lane.OnRuleFire(user, ev.Rule)
 	if errors.Is(err, scoring.ErrInvalidUser) {
 		h.graderRefused(w, r, scoring.EntryOnRuleFire)
 		return
@@ -410,7 +468,7 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 	// rather than the DB.
 	for _, r := range res.Results {
 		if r.Newly {
-			metrics.SolvesTotal.WithLabelValues(r.Challenge, "trigger").Inc()
+			lane.countSolve(r.Challenge)
 		}
 	}
 
@@ -495,8 +553,8 @@ func (h *Handler) graderRefused(w http.ResponseWriter, r *http.Request, entry st
 // (an event was not fully processed); the outcome label says whether a mission
 // was actually tainted. Answered like an accepted event; a failed taint write is
 // the same 500 + taint_error as the normal path.
-func (h *Handler) scoringOverflow(w http.ResponseWriter, r *http.Request, ns, user, rule string) {
-	tainted, err := h.grader.TaintOnOverflow(user, rule)
+func (h *Handler) scoringOverflow(w http.ResponseWriter, r *http.Request, ns, user, rule string, lane fireLane) {
+	tainted, err := lane.TaintOnOverflow(user, rule)
 	if errors.Is(err, scoring.ErrInvalidUser) {
 		// Not an overflow of a seat's bucket: nothing is counted or tainted.
 		h.graderRefused(w, r, scoring.EntryTaintOnOverflow)

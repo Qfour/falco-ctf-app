@@ -268,6 +268,16 @@ func main() {
 	// and receipts keyed by anything else (counts only).
 	warnStoredUsers(logger, st)
 
+	// ADR-0057 D4 (S7a): the story's unranked lane, with its own Store file beside
+	// SCOREBOARD_DB (none for a story without one). openUnranked writes the boot
+	// record `unranked lane`.
+	unranked, err := openUnranked(logger, scored, challengesDir, dbPath)
+	if err != nil {
+		logger.Error("unranked lane failed", "err", err)
+		os.Exit(1)
+	}
+	defer unranked.close()
+
 	// QA Board (app#292 — destination model, replaces P25's per-user QA
 	// ticket chat wholesale as of Phase 2): a second SQLite file in the SAME
 	// PVC directory as SCOREBOARD_DB, physically separate from the
@@ -343,6 +353,7 @@ func main() {
 		scoreboard.WithWebhookSecret(webhookSharedSecret, webhookSecretMode),
 		scoreboard.WithEditionJudge(editionJudge),
 		scoreboard.WithEditionRunID(editionRunID),
+		scoreboard.WithUnranked(unranked.lane, unranked.journeys),
 	)
 
 	// Auto-solve sweeper (P16): re-derives exfil-delivered-but-unsolved evade
@@ -357,6 +368,15 @@ func main() {
 		defer sweepWG.Done()
 		handler.Sweeper().Run(sweepCtx)
 	}()
+	// The unranked lane's sweeper (ADR-0057 D4), on its own Store, with the same
+	// lifecycle.
+	if us := handler.UnrankedSweeper(); us != nil {
+		sweepWG.Add(1)
+		go func() {
+			defer sweepWG.Done()
+			us.Run(sweepCtx)
+		}()
+	}
 
 	err = serverutil.Serve(addr, handler, logger, func() {
 		logger.Info("listening", "addr", addr)

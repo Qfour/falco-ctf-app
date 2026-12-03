@@ -88,6 +88,13 @@ type Handler struct {
 	// gauge scoreboard_edition_loaded_info (ADR-0056 A4f); nothing reads it at
 	// request time, and it plays no part in grading.
 	editionRunID string
+	// unranked / unrankedJourneys are the story's unranked lane (ADR-0057 D4) — see
+	// WithUnranked. A WIRING-TIME TRANSFER: NewHandler attaches the lane to the ranked
+	// Grader and hands it to the ingest and api handlers. unrankedSweeper is the lane's
+	// auto-solve sweeper (nil without a lane).
+	unranked         *scoring.Unranked
+	unrankedJourneys catalog.Journeys
+	unrankedSweeper  *scoring.Sweeper
 	// routes is the FULL, flattened route table this binary registers —
 	// this package's own /healthz + /metrics rows, plus ingest's, api's and
 	// view's Routes() (ADR-0005 V2). Stored so Routes() can return it to the
@@ -238,6 +245,17 @@ func WithEditionRunID(runID string) Option {
 	return func(h *Handler) { h.editionRunID = runID }
 }
 
+// WithUnranked hands the handler the story's unranked lane (ADR-0057 D4, S7a): built by
+// cmd/scoreboard from catalog.Scored.UnrankedLane and the lane's own Store file
+// (scoring.OpenUnrankedStore), with its challenges' journeys. NewHandler attaches it to
+// the one ranked Grader (the open condition is that Grader's Finished), gives it the
+// answers-table Judge when there is one, creates its metric series at 0, and hands it to
+// the ingest and api handlers. Unset or nil (every story without an unranked lane) = the
+// handler is exactly as it was.
+func WithUnranked(lane *scoring.Unranked, journeys catalog.Journeys) Option {
+	return func(h *Handler) { h.unranked, h.unrankedJourneys = lane, journeys }
+}
+
 // editionLoadedLabel is the run_id of scoreboard_edition_loaded_info (ADR-0056 A4f):
 // the run id when a Judge is wired and the run id has the form of one (32 lower-case
 // hex digits; the practice edition's is 32 zeros), else metrics.EditionNone. So the
@@ -298,13 +316,37 @@ func NewHandler(cat catalog.Catalog, s *store.Store, logger *slog.Logger, opts .
 		metrics.SolvesTotal.WithLabelValues(r.Challenge, "evade").Inc()
 	})
 
-	ih := ingest.New(grader, s, logger, h.now, h.webhookSharedSecret, h.webhookSecretMode)
+	// ADR-0057 D4 (S7a): the unranked lane, attached to the one ranked Grader above (its
+	// Finished is the open condition). A lane that cannot be attached (a wiring error:
+	// it shares a challenge with the ranked lane) is not handed on, so every unranked
+	// challenge stays a cid outside the scope (fail-closed), and the error is logged.
+	lane := h.unranked
+	if lane != nil {
+		if err := lane.Attach(grader); err != nil {
+			logger.Error("unranked lane not attached: its challenges stay closed", "err", err)
+			lane = nil
+		}
+	}
+	if lane != nil {
+		if h.editionJudge != nil {
+			if err := lane.WithAnswers(h.editionJudge, logger); err != nil {
+				logger.Error("unranked lane: answers table not wired", "err", err)
+			}
+		}
+		metrics.PrepareUnrankedSolves(lane.IDs())
+		h.unrankedSweeper = lane.Sweeper(scoring.DefaultSweepCadence, logger, func(r scoring.SweepResult) {
+			metrics.UnrankedSolvesTotal.WithLabelValues(r.Challenge).Inc()
+		})
+	}
+
+	ih := ingest.New(grader, s, logger, h.now, h.webhookSharedSecret, h.webhookSecretMode).WithUnranked(lane)
 	ah := api.New(cat, grader, s, logger, h.now, h.adminEmails, h.allowedOrigins, h.hiddenUsers, api.JourneyConfig{
 		Journeys:    h.journeys,
 		FalcoRules:  h.falcoRules,
 		Order:       h.order,
 		DocsBaseURL: h.docsBaseURL,
-	}, h.detect, api.BoardConfig{Store: h.boardStore}, api.IdentityConfig{ExpectedEmailDomain: h.emailDomain})
+	}, h.detect, api.BoardConfig{Store: h.boardStore}, api.IdentityConfig{ExpectedEmailDomain: h.emailDomain}).
+		WithUnranked(lane, h.unrankedJourneys)
 	// The operator index page (GET /) is admin-gated in the app layer too
 	// (P18-1 defense-in-depth) using the same ADMIN_EMAILS rule the api handler
 	// enforces. The participant journey/me pages are served ungated as static
@@ -375,6 +417,10 @@ func (h *Handler) Routes() []apispec.Route {
 // server's lifecycle context, so it stops on shutdown. Always non-nil after
 // NewHandler.
 func (h *Handler) Sweeper() *scoring.Sweeper { return h.sweeper }
+
+// UnrankedSweeper returns the unranked lane's auto-solve sweeper (ADR-0057 D4), nil when
+// the handler has no attached lane. The command layer runs it beside Sweeper.
+func (h *Handler) UnrankedSweeper() *scoring.Sweeper { return h.unrankedSweeper }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Reject an empty {user} path segment under /api/users/ explicitly, before

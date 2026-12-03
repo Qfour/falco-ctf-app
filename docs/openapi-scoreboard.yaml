@@ -205,7 +205,13 @@ paths:
               `investigate` (ADR-0056 D5) is counted once per solve, on the
               answer that recorded it, however many answers follow.
               challenge_id in the catalog's ids, plus the single value
-              `_unknown` (see the `Cid` parameter).
+              `_unknown` (see the `Cid` parameter). The ranked lane only.
+          - `scoreboard_unranked_solves_total{challenge_id}` (ADR-0057 D4)
+              the solves of the story's unranked lane (recorded, never
+              ranked). challenge_id in the lane's ids: each has a series at 0
+              from the start; a story without an unranked lane has none.
+              Playing the lane moves no solve or submission family; the
+              per-request ingest and HTTP families count its requests as any.
           - `scoreboard_api_submissions_total{challenge_id, outcome}`
               outcome in {solved, wrong_flag, not_evaded, not_exfiltrated,
                           unknown_challenge, not_evade, not_detect,

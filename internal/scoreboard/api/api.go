@@ -317,6 +317,14 @@ type Handler struct {
 	order       []string
 	docsBaseURL string // docs-site origin for absolutising docsUrl; "" = relative
 
+	// unranked is the story's unranked lane and unrankedJourneys its challenges'
+	// journeys (ADR-0057 D4, S7a; WithUnranked, unranked.go). nil = no lane. Only the
+	// routing functions of unranked.go and the write routes (submit, exfil, hint,
+	// reset-dirty, answer, admin reset) read them; the ranked readers (state, me,
+	// journey, the leaderboard) never do (internal/scoreboard/unranked_door_test.go).
+	unranked         *scoring.Unranked
+	unrankedJourneys catalog.Journeys
+
 	// detect challenge grading (nil when no runner is configured — then
 	// /submit-detect returns 503). detectInflight is a buffered channel used as a
 	// counting semaphore: a slot is acquired non-blockingly before a grade and
@@ -1173,11 +1181,25 @@ func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusForbidden, map[string]any{"error": "admin only"})
 		return
 	}
+	// ADR-0057 D4: the admin reset wipes both Stores. The unranked lane's goes first: if
+	// it fails, nothing is wiped and the 500 asks for a retry; if the ranked one then
+	// fails, the unranked Store is empty and the ranked one is as it was, so no
+	// participant whose lane is closed is left with unranked results. cleared_solves is
+	// the ranked count, as before; the lane's count is in the log.
+	unrankedCleared, err := h.resetUnranked()
+	if err != nil {
+		h.logger.Error("reset failed", "err", err, "lane", "unranked")
+		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgResetFailed})
+		return
+	}
 	n, err := h.store.Reset()
 	if err != nil {
 		h.logger.Error("reset failed", "err", err)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgResetFailed})
 		return
+	}
+	if h.unranked != nil {
+		h.logger.Info("unranked lane reset", "by", email, "cleared_solves", unrankedCleared)
 	}
 	h.logger.Info("scoreboard reset", "by", email, "cleared_solves", n)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "cleared_solves": n})
@@ -1354,6 +1376,14 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 	// verdict is the Grader's (SubmitEvade returns the same statuses). We peek
 	// the catalog for the pre-body guards, then hand the full decision to the
 	// Grader once we have user+flag.
+	//
+	// A cid outside the ranked scope may be one of the story's unranked lane (ADR-0057
+	// D4): submitUnranked takes it only when the lane is open for the body's user and
+	// the flag is the challenge's; in every other case it has written nothing and the
+	// answer below is the one of a cid outside the scope, byte for byte.
+	if !found && h.submitUnranked(w, r, cid) {
+		return
+	}
 	if !found {
 		metrics.SubmissionsTotal.WithLabelValues(label, "unknown_challenge").Inc()
 		auditLog("unknown_challenge")
@@ -1419,13 +1449,26 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "could not record solve"})
 		return
 	}
+	h.writeEvadeOutcome(w, cid, label, user, outcome, auditLog, true)
+}
+
+// writeEvadeOutcome writes the response to a graded evade submission, and its audit
+// line. ranked is the lane (ADR-0057 D4): the ranked lane counts the submission in
+// SubmissionsTotal and the solve in SolvesTotal; the unranked lane (submitUnranked)
+// counts no submission and its solve in UnrankedSolvesTotal only, so no ranked family
+// moves for it. The response is the same for both lanes.
+func (h *Handler) writeEvadeOutcome(w http.ResponseWriter, cid, label, user string, outcome scoring.EvadeOutcome, auditLog func(string, ...any), ranked bool) {
 	switch outcome.Status {
 	case scoring.EvadeWrongFlag:
-		metrics.SubmissionsTotal.WithLabelValues(label, "wrong_flag").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "wrong_flag").Inc()
+		}
 		auditLog("wrong_flag", "user", user)
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"correct": false, "reason": "flag mismatch"})
 	case scoring.EvadeForbiddenFired:
-		metrics.SubmissionsTotal.WithLabelValues(label, "not_evaded").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "not_evaded").Inc()
+		}
 		auditLog("not_evaded", "user", user, "offending_rules", outcome.Offending)
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"correct": true,
@@ -1454,7 +1497,9 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 		// between EvadeForbiddenFired and EvadeExfilRequired to mirror
 		// evaluateClean's gate order (dirty -> expectedRuleFire -> exfil ->
 		// solve).
-		metrics.SubmissionsTotal.WithLabelValues(label, "not_proven").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "not_proven").Inc()
+		}
 		auditLog("not_proven", "user", user)
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"correct": true,
@@ -1468,7 +1513,9 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 			),
 		})
 	case scoring.EvadeExfilRequired:
-		metrics.SubmissionsTotal.WithLabelValues(label, "not_exfiltrated").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "not_exfiltrated").Inc()
+		}
 		auditLog("not_exfiltrated", "user", user)
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"correct":     true,
@@ -1481,10 +1528,15 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 			),
 		})
 	case scoring.EvadeSolved:
-		if outcome.Newly {
+		switch {
+		case !ranked && outcome.Newly:
+			metrics.UnrankedSolvesTotal.WithLabelValues(label).Inc()
+		case ranked && outcome.Newly:
 			metrics.SolvesTotal.WithLabelValues(label, "evade").Inc()
 		}
-		metrics.SubmissionsTotal.WithLabelValues(label, "solved").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "solved").Inc()
+		}
 		auditLog("solved", "user", user, "newly", outcome.Newly, "display_name", h.store.DisplayName(user))
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"correct":      true,
@@ -1721,6 +1773,13 @@ func (h *Handler) exfilInternal(w http.ResponseWriter, r *http.Request) {
 	// Pre-body guards (unknown challenge / exfil not accepted) gate whether we
 	// read the body at all, matching the prior order. Their verdict is the
 	// Grader's — RecordExfil re-applies the same guards before recording.
+	//
+	// The unranked lane (ADR-0057 D4) is exfilUnranked's, on the same terms as
+	// submitUnranked: when it does not take the request it has written nothing, and the
+	// answer is the 404 of a cid outside the scope.
+	if !found && h.exfilUnranked(w, r, cid) {
+		return
+	}
 	if !found {
 		auditLog("unknown_challenge")
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": errMsgUnknownChallenge})
@@ -1770,14 +1829,19 @@ func (h *Handler) exfilInternal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditLog("received", "user", user)
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, exfilReceivedBody(user))
+}
+
+// exfilReceivedBody is the 200 body of a recorded collector receipt (both lanes).
+func exfilReceivedBody(user string) map[string]any {
+	return map[string]any{
 		"received": true,
 		"user":     user,
 		// App-H2: no time window anymore — "clean" means no forbidden rule has
 		// EVER fired for this pair since the last explicit reset.
 		"note": "collector received the data. Now submit the flag (the run must still be clean — " +
 			"no forbidden rule may have fired since your last reset).",
-	})
+	}
 }
 
 // refuseGraderUser answers a Grader entry that refused the body's user with
@@ -1872,11 +1936,14 @@ func (h *Handler) openHint(w http.ResponseWriter, r *http.Request) {
 	if !h.selfOrAdmin(w, r, user) {
 		return
 	}
-	if _, _, ok := h.challenge(cid); !ok {
+	// ADR-0057 D4: a challenge of the unranked lane is found only while the lane is open
+	// for {user}; closed, it is a cid outside the scope (the same 404).
+	_, _, unranked, ok := h.resolve(user, cid)
+	if !ok {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": errMsgUnknownChallenge})
 		return
 	}
-	j, ok := h.journeys[cid]
+	j, ok := h.journeyOf(unranked, cid)
 	if !ok || len(j.Hints) == 0 {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": "no hints for " + cid})
 		return
@@ -1890,7 +1957,7 @@ func (h *Handler) openHint(w http.ResponseWriter, r *http.Request) {
 	// Enforce in-order reveal: opening idx N requires N-1 already open.
 	if idx > 1 {
 		opened := make(map[int]struct{})
-		for _, o := range h.store.HintViews(user)[cid] {
+		for _, o := range h.hintViewsOf(unranked, user)[cid] {
 			opened[o] = struct{}{}
 		}
 		if _, prevOpen := opened[idx-1]; !prevOpen {
@@ -1902,7 +1969,7 @@ func (h *Handler) openHint(w http.ResponseWriter, r *http.Request) {
 	}
 
 	at := h.now().UTC().Format(time.RFC3339Nano)
-	newly, err := h.store.RecordHintView(user, cid, idx, at)
+	newly, err := h.recordHintView(unranked, user, cid, idx, at)
 	if err != nil {
 		h.logger.Error("record hint view", "err", err, "user", user, "cid", cid, "idx", idx)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "could not record hint view"})
@@ -1981,7 +2048,10 @@ func (h *Handler) resetDirty(w http.ResponseWriter, r *http.Request) {
 	if !h.selfOrAdmin(w, r, user) {
 		return
 	}
-	ch, _, ok := h.challenge(cid)
+	// ADR-0057 D4: an unranked challenge is found only while the lane is open for
+	// {user} (closed = the 404 of a cid outside the scope), and is reset in the lane's
+	// Store only.
+	ch, _, unranked, ok := h.resolve(user, cid)
 	if !ok {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": errMsgUnknownChallenge})
 		return
@@ -1991,7 +2061,7 @@ func (h *Handler) resetDirty(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.store.ResetDirty(user, cid); err != nil {
+	if err := h.resetDirtyOf(unranked, user, cid); err != nil {
 		h.logger.Error("reset dirty", "err", err, "user", user, "cid", cid)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "could not reset"})
 		return
