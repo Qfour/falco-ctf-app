@@ -97,6 +97,11 @@
   <a class="tab" id="tab-board" role="tab" aria-controls="pane-board" aria-selected="false" data-tab="board" href="#board">Board</a>
   </div>
   <span id="portal-identity">
+    <!-- S8a: light / dark theme button. Hidden until core-util.tmpl's script
+         wires it (without script it would do nothing); that script also
+         writes its label. The choice is a per-browser convenience in
+         localStorage; with none, the OS setting (prefers-color-scheme) rules. -->
+    <button type="button" id="portal-theme-toggle" class="theme-toggle" hidden>Theme</button>
     <span id="portal-username"></span>
   </span>
 </nav>

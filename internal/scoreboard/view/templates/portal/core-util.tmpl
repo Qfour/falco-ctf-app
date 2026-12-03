@@ -156,4 +156,46 @@ const avatarImg = (id, size) => {
   return '<img class="avatar' + esc(cls) + ' avatar-' + esc(p.color) + '" src="' + esc(src) + '" alt="" width="32" height="32">';
 };
 
+// ---- Theme: light / dark (portal rebuild S8a). After esc (TDZ note above), and
+// one IIFE, so it adds no global name and touches no pane's wiring.
+// All the colors are in tokens.css. With no data-theme on <html>, the OS setting
+// (prefers-color-scheme) decides; the #portal-theme-toggle button (portal.tmpl)
+// writes data-theme="light" | "dark" and keeps the choice in localStorage. That
+// is a per-browser convenience only: every access is in try/catch (private mode,
+// blocked storage), and without it the page follows the OS. It runs here, before
+// any pane is parsed, so a stored choice is applied before the first paint of a
+// pane. textContent only, no markup.
+(function () {
+  const KEY = 'falco-portal-theme';
+  const root = document.documentElement;
+  const btn = document.getElementById('portal-theme-toggle');
+  const stored = () => { try { const v = window.localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : ''; } catch (_) { return ''; } };
+  const store = (v) => { try { window.localStorage.setItem(KEY, v); } catch (_) { /* kept for this page view only */ } };
+  const osLight = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches); } catch (_) { return false; } };
+  const effective = () => (root.dataset.theme === 'light' || root.dataset.theme === 'dark') ? root.dataset.theme : (osLight() ? 'light' : 'dark');
+  // The label says the theme in use; a click switches to the other one.
+  const label = () => {
+    const now = effective();
+    btn.textContent = now === 'light' ? 'Theme: Light' : 'Theme: Dark';
+    btn.title = now === 'light' ? 'Switch to the dark theme' : 'Switch to the light theme';
+  };
+  const first = stored();
+  if (first) root.dataset.theme = first;
+  if (!btn) return;
+  label();
+  btn.hidden = false;
+  btn.addEventListener('click', () => {
+    const next = effective() === 'light' ? 'dark' : 'light';
+    root.dataset.theme = next;
+    store(next);
+    label();
+    announce(next === 'light' ? 'Light theme' : 'Dark theme');
+  });
+  // With no stored choice, the label follows a change of the OS setting.
+  try {
+    const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+    if (mq && mq.addEventListener) mq.addEventListener('change', label);
+  } catch (_) { /* the label just does not update live */ }
+})();
+
 </script>
