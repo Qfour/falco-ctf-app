@@ -16,10 +16,12 @@ import (
 // 05-silent-search is dirty (a forbidden rule fired for the user's current
 // mission). The case then
 //
-//  1. browses: polling for longer than the slowest poll (board, 5 s), three map
-//     nodes, "back to current", the current node, every tab, a reload — and the
-//     proxy must have seen no write at all (a double POST from a listener that
-//     piles up on each re-render, or a call from render(), would show);
+//  1. browses: polling for longer than the slowest poll (board, 5 s), three
+//     cards of the Story screen (each opens the detail screen; the case goes
+//     back to the Story tab before the next), "back to current", the current
+//     card, every tab, a reload — and the proxy must have seen no write at all
+//     (a double POST from a listener that piles up on each re-render, or a
+//     call from render(), would show);
 //  2. presses "やり直す" and cancels the dialog: still no write, still dirty;
 //  3. presses it again and accepts: exactly one POST .../reset-dirty, then clean.
 //
@@ -49,22 +51,29 @@ func TestE2E_E3_DirtyMissionBrowseWritesNothingAndResetAsksFirst(t *testing.T) {
 	b.Wait("the dirty mission 05 with its reset button", missionIs(current)+` && `+resetButton)
 	browseMark := p.Mark()
 
-	// Three map nodes, each a free-browse of another mission (a different
-	// detail, so wireDetail runs again), then back.
+	// Three cards of the Story screen, each a free-browse of another mission (a
+	// different detail, so wireDetail runs again), then back. A card opens the
+	// detail screen, so the case returns to the Story tab before the next one.
+	storyTab := `#portal-tabs .tab[data-tab="story"]`
 	for _, id := range []string{"06-web-rce-shell", "07-persist", "04-key-search"} {
+		b.Click(storyTab)
+		b.Wait("the Story screen", storyScreen)
 		b.Click(`#pj-map li[data-mission="` + id + `"]`)
-		b.Wait("the detail of "+id, missionIs(id))
+		b.Wait("the detail of "+id, missionIs(id)+` && `+detailScreen)
 	}
 	b.Click(`#pane-journey-back-current`)
 	b.Wait("the dirty mission 05 again, repainted", missionIs(current)+` && `+resetButton)
-	// Clicking the current mission's own node returns to auto-follow.
+	// Opening the current mission's own card returns to auto-follow.
+	b.Click(storyTab)
+	b.Wait("the Story screen", storyScreen)
 	m := p.Mark()
-	b.Click(`.kc-node[data-mission="` + current + `"]`)
+	b.Click(`#pj-map li[data-mission="` + current + `"]`)
 	b.WaitProxy("a journey poll that began after the click", func(log []harness.Entry) bool {
 		return harness.SettledAfter(log, m, 1, journey)
 	})
-	// Every tab, and back.
-	for _, tab := range []string{"me", "board", "terminal", "tutorial", "home", "story"} {
+	// Every tab, and back. (S8b: the terminal is a dock in the shell, not a
+	// tab; the ATT&CK table is a tab.)
+	for _, tab := range []string{"me", "board", "matrix", "tutorial", "home", "story"} {
 		b.Click(`#portal-tabs .tab[data-tab="` + tab + `"]`)
 		b.Wait("the "+tab+" tab", `document.getElementById('pane-`+tab+`').classList.contains('active')`)
 	}
@@ -88,6 +97,11 @@ func TestE2E_E3_DirtyMissionBrowseWritesNothingAndResetAsksFirst(t *testing.T) {
 		t.Errorf("browsing changed the server state: dirty %v -> %v, opened hints %d -> %d",
 			before["dirty"], afterBrowse["dirty"], len(openedBefore), len(openedAfter))
 	}
+	// The reset button is on the detail screen: the Story screen's "continue"
+	// link opens it (a move, not a write: the writes after `browseMark` were
+	// checked above, and the ones after the marks below are checked again).
+	b.Click(`#pj-continue`)
+	b.Wait("the detail screen of the dirty mission 05", missionIs(current)+` && `+detailScreen+` && `+resetButton)
 
 	// --- 2. press the reset button, cancel the dialog ---
 	cancelMark := p.Mark()

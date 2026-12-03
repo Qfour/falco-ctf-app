@@ -139,6 +139,16 @@ func (e *Env) Detail(mission string) map[string]any {
 // the one region a case reads copy from (ADR-0031 D3).
 const detailText = `(document.getElementById('pane-journey-detail') || {}).textContent || ''`
 
+// storyScreen / detailScreen are the DOM predicates "the Story pane shows its
+// Story screen (#story: the Chapters and their cards)" and "... its detail
+// screen (#s/<id>: one mission, beside the terminal dock)". The portal rebuild
+// (S8b) split the old one-page Story pane into these two views; a card on the
+// Story screen (#pj-map li[data-mission]) opens the detail screen.
+const (
+	storyScreen  = `document.getElementById('pane-journey-page').dataset.mode === 'overview'`
+	detailScreen = `document.getElementById('pane-journey-page').dataset.mode === 'work'`
+)
+
 // missionIs is the DOM predicate "the detail shows mission id".
 func missionIs(id string) string {
 	return `document.getElementById('pane-journey-detail').dataset.mission === ` + jsString(id)
