@@ -67,6 +67,9 @@ var evadePins = map[string]map[string][]string{
 	// to pin, and an evade challenge added to it would have no entry (and would also be
 	// refused by V39 if it came after the investigate challenge).
 	"ir-nimbus-desk": {},
+	// Two trigger challenges (06, 02) and then the two investigate challenges of
+	// ir-nimbus-desk: no evade challenge, nothing to pin.
+	"nimbus-desk-incident": {},
 	// onboarding (ADR-0055 D9) is 00-tutorial alone: a trigger and no evade challenge,
 	// so there is no entry to pin. The row is still required (there is no default).
 	"onboarding": {},

@@ -199,6 +199,11 @@ var shippedStories = map[string][]catalog.StoryAct{
 		{ID: "triage", Kind: catalog.ActMain},
 		{ID: "egress", Kind: catalog.ActExtra},
 	},
+	"nimbus-desk-incident": {
+		{ID: "reenact", Kind: catalog.ActMain},
+		{ID: "triage", Kind: catalog.ActMain, From: "ir-nimbus-desk/triage"},
+		{ID: "egress", Kind: catalog.ActExtra, From: "ir-nimbus-desk/egress"},
+	},
 	"nimbusbreach-full": {
 		{ID: "killchain", Kind: catalog.ActMain},
 	},
