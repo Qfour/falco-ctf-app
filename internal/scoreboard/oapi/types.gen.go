@@ -744,7 +744,8 @@ type Journey struct {
 
 	// Detail detail for `?mission=` when valid, else for `current`. **null** when
 	// there is no mission to show at all (everything solved and no valid
-	// override) — the key is always present.
+	// override) — the key is always present. A row of the unranked lane is
+	// a valid override only while the lane is open (see the route).
 	Detail      *MissionDetail `json:"detail"`
 	DisplayName string         `json:"display_name"`
 
@@ -918,7 +919,10 @@ type MessageStateResultState string
 // MissionDetail The selected mission's detail block (`Journey.detail`). Static content
 // (brief / steps / Falco rule excerpt) is returned for any status, and
 // so are `hints` and step tick state: those are a function of the store
-// alone, not of `status` (ADR-0027).
+// alone, not of `status` (ADR-0027). For a challenge of the story's
+// unranked lane (selectable only while the lane is open for the caller,
+// ADR-0057 S7c) "the store" is the lane's own Store, `status` is the
+// lane's and `hints.penalty` is 0.
 type MissionDetail struct {
 	Briefing string `json:"briefing"`
 
@@ -1586,8 +1590,10 @@ type BoardAdminListThreadsParamsSort string
 // GetUserJourneyParams defines parameters for GetUserJourney.
 type GetUserJourneyParams struct {
 	// Mission mission id whose `detail` to return instead of `current`. Any id of
-	// a ranked row of `missions[]` is valid; unknown/blank values, and the
-	// id of a row of the unranked lane, fall back to `current`.
+	// a ranked row of `missions[]` is valid, and so is the id of a row of
+	// the unranked lane while the lane is open for `{user}`;
+	// unknown/blank values, and the id of a row of the unranked lane
+	// while it is closed, fall back to `current`.
 	Mission *string `form:"mission,omitempty" json:"mission,omitempty"`
 }
 
