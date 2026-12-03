@@ -7,6 +7,7 @@ package catalog_test
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -108,6 +109,61 @@ func wantRefused(t *testing.T, chal, p, key string) {
 	if !errors.Is(err, catalog.ErrRequirementsDiffer) || !strings.Contains(err.Error(), key+" is ") || !strings.Contains(err.Error(), p) {
 		t.Fatalf("LoadScored = %v; want ErrRequirementsDiffer naming %s and the key %s", err, p, key)
 	}
+}
+
+// LoadScored compares the requirements with the seat's (ADR-0057 D3 / D4): with the
+// investigate challenge in the unranked lane, the block names it, the scored catalog and the
+// order stay the ranked lane's (the unranked lane is S7a's to score), and a block derived
+// from the ranked challenges alone is refused.
+func TestLoadScored_TheRequirementsAreTheSeats(t *testing.T) {
+	chal := reqTree(t)
+	cat, err := catalog.Load(chal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	derive := func(ids ...string) catalogtest.Requirements {
+		scope, err := cat.Restrict(ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return catalog.FixtureRequirements(catalog.DeriveRequirements(scope))
+	}
+	seatReq, rankedReq := derive("01-a", "14-ir-demo"), derive("01-a")
+	if len(seatReq.Answers) != 1 || len(rankedReq.Answers) != 0 {
+		t.Fatalf("the fixture: answers %v of the seat and %v of the ranked lane, want one and none", seatReq.Answers, rankedReq.Answers)
+	}
+	dir := filepath.Join(t.TempDir(), "sc")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := catalogtest.Def("sc", "01-a") + "unranked:\n  open: afterStory\n  challenges: [14-ir-demo]\n"
+	if err := os.WriteFile(filepath.Join(dir, catalog.StoryDefFile), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// genWith is the generated file of the story with the requirements req.
+	genWith := func(req catalogtest.Requirements) string {
+		const ranked, lanes = "unranked: []\nseat:\n  - 01-a\n", "unranked:\n  - 14-ir-demo\nseat:\n  - 01-a\n  - 14-ir-demo\n"
+		s := catalogtest.StoryWith("sc", req, "01-a")
+		if strings.Count(s, ranked) != 1 {
+			t.Fatalf("the fixture helper's story has no %q: update the test", ranked)
+		}
+		return strings.Replace(s, ranked, lanes, 1)
+	}
+	p := filepath.Join(dir, catalog.StoryFile)
+	if err := os.WriteFile(p, []byte(genWith(seatReq)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scored, err := catalog.LoadScored(chal, p, "")
+	if err != nil {
+		t.Fatalf("LoadScored: %v", err)
+	}
+	if len(scored.Order) != 1 || scored.Order[0] != "01-a" || len(scored.Catalog) != 1 {
+		t.Fatalf("Order %v, %d challenges scored: want the ranked lane only", scored.Order, len(scored.Catalog))
+	}
+	if err := os.WriteFile(p, []byte(genWith(rankedReq)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantRefused(t, chal, p, "answers")
 }
 
 // LoadScored with no story has no block to compare (the platform reads the challenges for

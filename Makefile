@@ -46,7 +46,7 @@ help:
 	@echo "  gen             — regenerate Go types from OpenAPI specs (docs/openapi-*.yaml)"
 	@echo "  gen-home-fragments — regenerate Portal Home tab HTML fragments (docs-site/home-fragments.yaml)"
 	@echo "  gen-tutorial-fragments — regenerate Portal Tutorial tab HTML fragments (docs-site/tutorial-chapters.yaml)"
-	@echo "  gen-stories     — regenerate stories/<id>/story.gen.yaml from its module.yaml / course.yaml (ADR-0055 D5; run before gen-values)"
+	@echo "  gen-stories     — regenerate stories/<id>/story.gen.yaml from its story.yaml (ADR-0055 D5, ADR-0057 D3; run before gen-values)"
 	@echo "  check-gen-stories — fail naming each stories/<id>/story.gen.yaml that differs from what its source generates (writes nothing)"
 	@echo "  gen-values      — regenerate challenge values.yaml / values-all.yaml / values-story-<name>.yaml from plant.sh + stories/"
 	@echo "  gen-attack      — regenerate ATT&CK Navigator layer + coverage table from falco-rule.yaml attack: blocks"
@@ -283,12 +283,12 @@ gen-home-fragments:
 gen-tutorial-fragments:
 	docker build -f Dockerfile.gen-tutorial-fragments --target export -o . .
 
-# ADR-0055 D5: stories/<id>/story.gen.yaml from that directory's module.yaml or
-# course.yaml, by cmd/gen-stories in Dockerfile.gen-stories (the export stage, as
+# ADR-0055 D5 / ADR-0057 D3: stories/<id>/story.gen.yaml from that directory's story.yaml,
+# by cmd/gen-stories in Dockerfile.gen-stories (the export stage, as
 # gen-home-fragments does; no Go on the host, no network in the generator's build or run).
 # Run it before gen-values, which reads the generated files. Commit the result.
 # check-gen-stories is the same run with --check. Both fail on a directory of stories/
-# with neither source (S2c: the scoreboard refuses its story.gen.yaml too) and on a tree with
+# with no story.yaml (S2c: the scoreboard refuses its story.gen.yaml too) and on a tree with
 # no source at all (a wrong root does not read as "nothing to generate"). `go test ./...`
 # runs the same --check on the committed tree (cmd/gen-stories/realtree_test.go), in the required test job.
 gen-stories:

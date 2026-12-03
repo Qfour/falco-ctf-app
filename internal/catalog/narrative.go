@@ -35,10 +35,33 @@ package catalog
 
 import (
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
+
+// NarrativeFile is the name of the overlay of a story directory.
+const NarrativeFile = "narrative.yaml"
+
+// CheckNarrativeScope is ADR-0055 C8 for the overlay (kept by ADR-0057 D3, overlay =
+// "Story > challenge"): every challengeId n overrides is a ranked challenge of s, the
+// composition of the story whose directory holds the overlay. The scoreboard refuses the
+// same at its start (ApplyNarrativeOverrides on the journeys of the scored catalog); the
+// generator checks it before a file is written, so a stale overlay is red in CI first.
+//
+// An act taken with from: brings its challenges only (ADR-0057 addendum 2): the overlay of
+// the story it is taken from is not read for the story that takes it, and an override for
+// one of those challenges is written in the overlay of the story that takes it.
+func CheckNarrativeScope(n Narrative, s Story) error {
+	for _, id := range slices.Sorted(maps.Keys(n.Overrides)) {
+		if !slices.Contains(s.Challenges, id) {
+			return fmt.Errorf("%s overrides %q, which is not a ranked challenge of the story %q (ADR-0055 C8)", NarrativeFile, id, s.ID)
+		}
+	}
+	return nil
+}
 
 // NarrativeOverride replaces a Journey's briefing/bridge pair. Both fields
 // are always applied together (no partial merge) — an override that omits

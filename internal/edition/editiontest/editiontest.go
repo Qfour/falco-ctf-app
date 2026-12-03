@@ -68,7 +68,7 @@ const (
 	// StoryID is the fixture's story: the name of its directory (ADR-0055 D2).
 	StoryID = "story"
 
-	// StoryRel is the story file (PutStory writes it and its module.yaml).
+	// StoryRel is the story file (PutStory writes it and its story.yaml).
 	StoryRel = StoryID + "/story.gen.yaml"
 
 	// FlagsRel is the flags file.
@@ -344,8 +344,8 @@ func (tr *Tree) Put(rel, content string) {
 }
 
 // PutStory writes the story id of the challenges, in that order, at the root of the tree
-// (id/story.gen.yaml and the module.yaml it is generated from: catalog.LoadStory takes
-// nothing else, ADR-0055 S2c) and returns the story file's path. Its requirements block is
+// (id/story.gen.yaml and the story.yaml it is generated from: catalog.LoadStory takes
+// nothing else, ADR-0055 S2c, ADR-0057 D3) and returns the story file's path. Its requirements block is
 // the one the tree's challenges derive (scopeRequirements), so the challenges it lists are
 // put in the tree first (a missing one fails the test).
 func (tr *Tree) PutStory(id string, challenges ...string) string {

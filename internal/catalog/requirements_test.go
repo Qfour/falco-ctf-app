@@ -83,26 +83,29 @@ func TestDeriveRequirements(t *testing.T) {
 	}
 }
 
-// Compose and ComposeSolo give the requirements of the scope (the flattened challenges), not
-// of the pool (the generator's side of the one derivation).
-func TestCompose_TheRequirementsAreTheScopes(t *testing.T) {
-	c, pool, cat := composeFixture()
+// Compose gives the requirements of the seat (the ranked challenges and then the unranked
+// ones, ADR-0057 D3 / D4), not of the pool (the generator's side of the one derivation): an
+// unranked investigate challenge is an answer, a detect challenge of the pool outside the
+// story is not detect.
+func TestCompose_TheRequirementsAreTheSeats(t *testing.T) {
+	d, pool, cat := composeFixture()
 	cat["03-c"] = Challenge{ID: "03-c", Type: TypeEvade, ExpectedFlag: "FALCO{x}", ForbiddenRules: []string{"q"}, RequireExfil: true}
-	cat["09-z"] = Challenge{ID: "09-z", Type: TypeDetect} // in the pool, not in the course
-	got, err := Compose(c, pool, cat)
+	cat["09-z"] = Challenge{ID: "09-z", Type: TypeDetect} // in the pool, not in the story
+	got, err := Compose(d, pool, cat)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := StoryRequirements{Answers: []string{}, Exfil: true, Rules: []string{"q", "r"}}
+	want := StoryRequirements{Answers: []string{"04-i"}, Exfil: true, Rules: []string{"p", "q", "r", "u"}}
 	if !reflect.DeepEqual(got.Requirements, want) {
-		t.Fatalf("Compose requirements = %#v, want %#v (the scope's, not the pool's)", got.Requirements, want)
+		t.Fatalf("Compose requirements = %#v, want %#v (the seat's, not the pool's)", got.Requirements, want)
 	}
-	solo, err := ComposeSolo(pool["mod-a"], cat)
+	d.Unranked = nil
+	got, err = Compose(d, pool, cat)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (StoryRequirements{Answers: []string{}, Rules: []string{"r"}}); !reflect.DeepEqual(solo.Requirements, want) {
-		t.Fatalf("ComposeSolo requirements = %#v, want %#v", solo.Requirements, want)
+	if want := (StoryRequirements{Answers: []string{}, Exfil: true, Rules: []string{"p", "q", "r"}}); !reflect.DeepEqual(got.Requirements, want) {
+		t.Fatalf("Compose requirements with no unranked lane = %#v, want %#v", got.Requirements, want)
 	}
 }
 
@@ -148,8 +151,8 @@ func TestDecodeStory_RequirementsOneDefectOneCase(t *testing.T) {
 		{"answers a mapping", edit(t, good, answers, "  answers: {a: b}\n"), "requirements.answers is not a list"},
 		{"rules a scalar", edit(t, good, rules, "  rules: r\n"), "requirements.rules is not a list"},
 		{"rules a mapping", edit(t, good, rules, "  rules: {a: b}\n"), "requirements.rules is not a list"},
-		{"an answer that is not a challenge id", edit(t, good, "    - 02-b\n", "    - b\n"), `"b" is not a challenge id`},
-		{"an answer that is not a challenge of the story", edit(t, good, "    - 02-b\n", "    - 03-c\n"), `"03-c" is not a challenge of the story`},
+		{"an answer that is not a challenge id", edit(t, good, answers, "  answers:\n    - b\n"), `"b" is not a challenge id`},
+		{"an answer that is not a challenge of the story", edit(t, good, answers, "  answers:\n    - 03-c\n"), `"03-c" is not a challenge of the story`},
 		{"answers not sorted", edit(t, two, "    - 01-a\n    - 02-b\n", "    - 02-b\n    - 01-a\n"), "requirements.answers is not sorted"},
 		{"an answer twice", edit(t, two, "    - 01-a\n    - 02-b\n", "    - 02-b\n    - 02-b\n"), `requirements.answers entry "02-b" is listed more than once`},
 		{"rules not sorted", edit(t, good, "    - Rule A\n    - rule b\n", "    - rule b\n    - Rule A\n"), "requirements.rules is not sorted"},
@@ -172,10 +175,11 @@ func TestDecodeStory_RequirementsOneDefectOneCase(t *testing.T) {
 	}
 	// The entries of answers and rules are strings: a number, a bool, a null, a list or a
 	// mapping in their place is refused (yaml.v3 would decode a number or a bool into a
-	// string).
-	for _, l := range []struct{ key, first string }{{"answers", "    - 02-b\n"}, {"rules", "    - Rule A\n"}} {
+	// string). The first entry of each list is replaced with its key line, as the same entry
+	// line is in source.acts too.
+	for _, l := range []struct{ key, first, head string }{{"answers", answers, "  answers:\n"}, {"rules", "  rules:\n    - Rule A\n", "  rules:\n"}} {
 		for _, v := range []string{"12", "1.5", "true", "~", "[02-b]", "{a: b}"} {
-			cases = append(cases, struct{ name, body, want string }{l.key + " entry " + v, edit(t, good, l.first, "    - "+v+"\n"),
+			cases = append(cases, struct{ name, body, want string }{l.key + " entry " + v, edit(t, good, l.first, l.head+"    - "+v+"\n"),
 				"requirements." + l.key + "[0] is not a string"})
 		}
 	}

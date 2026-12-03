@@ -2,7 +2,7 @@ package catalog_test
 
 // app#494: a story name (stories/<name>/, `story:<name>` in
 // charts/ctf-user/deploy-user.sh) is checked in Go only by catalog.ValidStoryName
-// (ADR-0055 S2a, the id of a module or a course; module_test.go runs this table through
+// (ADR-0055 S2a, ADR-0057 D3: the id of a story; storydef_test.go runs this table through
 // it). deploy-user.sh is the only code that takes one from an operator, and it checks it
 // with STORY_PATTERN
 // before any kubectl / helm call. This test holds that shell literal equal to the

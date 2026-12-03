@@ -209,7 +209,7 @@ func TestDiffEvadePins_NegativeCases(t *testing.T) {
 }
 
 // writeGuardStory writes <root>/<name>/ with the given ordered challenges of chalDir
-// (catalog.WriteStoryFor: a module.yaml and its story.gen.yaml, with the requirements the
+// (catalog.WriteStoryFor: a story.yaml and its story.gen.yaml, with the requirements the
 // scope derives, which LoadScored compares). Fixtures stay under t.TempDir(); the real
 // stories/ tree is never touched.
 func writeGuardStory(t *testing.T, chalDir, root, name string, challenges ...string) {
@@ -271,7 +271,7 @@ func TestEvadePins_EveryStoryInTheTreeIsChecked(t *testing.T) {
 // rule. A participant who leaves an investigate challenge unsolved keeps it current,
 // and while it is, a fire of a rule that a later evade challenge forbids taints nobody
 // (ingest/investigate_w2_test.go and scoreboard/investigate_inert_test.go fix that
-// behaviour). So a course puts every evade challenge before its first investigate
+// behaviour). So a story puts every evade challenge before its first investigate
 // challenge. catalog.LoadScored refuses the other order at start-up (checkPlacement);
 // the tests below check the real stories/ tree with an independent computation, the
 // production check on the same input, and each failure mode on a synthetic tree.

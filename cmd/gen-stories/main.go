@@ -1,8 +1,15 @@
-// Command gen-stories is the generator of ADR-0055 D5 (stages S2b and S2c). It writes each
-// stories/<id>/story.gen.yaml from that directory's module.yaml or course.yaml, read
-// by internal/catalog's strict parser and flattened by catalog.Compose / ComposeSolo
-// over the challenge pool challenges/ (catalog.Load): the code the runtime uses, not a
-// second copy.
+// Command gen-stories is the generator of ADR-0055 D5 (stages S2b and S2c) and ADR-0057 D3
+// (stage S5a). It writes each stories/<id>/story.gen.yaml from that directory's story.yaml,
+// read by internal/catalog's strict parser and composed by catalog.Compose over the story
+// pool (every story.yaml under stories/, which an act's from takes from) and the challenge
+// pool challenges/ (catalog.Load): the code the runtime uses, not a second copy. Before a
+// file is generated it also checks what the scoreboard does not read: each format's playbook
+// is a file of the story directory, and the story's narrative.yaml overrides its ranked
+// challenges only (catalog.CheckNarrativeScope, ADR-0055 C8).
+//
+// The checks of ADR-0057 D3 that read the cards (catalog.CheckCards: C2, C3 and the
+// prologue's) are not called here yet: the cards are stage S6a's, and the generator calls
+// them when the card loader is in the tree.
 //
 // Usage:
 //
@@ -18,18 +25,18 @@
 //	1  --check: a story.gen.yaml differs from what its source generates, is missing or is
 //	   not a regular file (each one is named on stderr)
 //	2  usage
-//	3  failed: a source is invalid, a directory of stories/ holds neither module.yaml
-//	   nor course.yaml (or both), the pool or a file cannot be read, there is no source at
-//	   all, or a file cannot be written
+//	3  failed: a source is invalid, a directory of stories/ holds no story.yaml, the pool
+//	   or a file cannot be read, there is no source at all, or a file cannot be written
 //
 // All of it is generated in memory first, so an invalid source writes no file. A write
 // failure stops at that file: the files written before it stay written.
 //
-// Every directory of stories/ is a module or a course (ADR-0055 D2, S2c): one with no
-// source, a hand-written story.gen.yaml or one whose source was removed, fails both modes,
-// as catalog.LoadStory refuses its story.gen.yaml at the scoreboard's start. No source at
-// all is an error too, since a wrong root must not read as "nothing to generate".
-// realtree_test.go runs --check on the real tree.
+// Every directory of stories/ holds a story.yaml (ADR-0055 D2, S2c; ADR-0057 D3): one with
+// no source, a hand-written story.gen.yaml or one whose source was removed, fails both
+// modes, as catalog.LoadStory refuses its story.gen.yaml at the scoreboard's start. No
+// source at all is an error too, since a wrong root must not read as "nothing to generate".
+// It writes nothing but stories/<id>/story.gen.yaml (ADR-0057 A3: composing a story changes
+// no file of challenges/). realtree_test.go runs --check on the real tree.
 package main
 
 import (
@@ -83,8 +90,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitFail
 	}
 	if len(files) == 0 {
-		fmt.Fprintf(stderr, "gen-stories: no %s or %s under %s (a wrong root is not \"nothing to generate\")\n",
-			catalog.ModuleFile, catalog.CourseFile, filepath.Join(root, "stories"))
+		fmt.Fprintf(stderr, "gen-stories: no %s under %s (a wrong root is not \"nothing to generate\")\n",
+			catalog.StoryDefFile, filepath.Join(root, "stories"))
 		return exitFail
 	}
 	if *check {
@@ -104,58 +111,69 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// generate composes every source under <root>/stories, in directory-name order. Every
-// directory must hold exactly one source (catalog.LoadSource): one with neither file is an
-// error, whatever else it holds.
+// generate composes every story.yaml under <root>/stories, in directory-name order. Every
+// directory must hold a story.yaml (catalog.LoadStoryDefDir): one without is an error,
+// whatever else it holds.
 func generate(root string) ([]genFile, error) {
 	cat, err := catalog.Load(filepath.Join(root, "challenges"))
 	if err != nil {
 		return nil, err
 	}
-	scen := filepath.Join(root, "stories")
-	entries, err := os.ReadDir(scen) // sorted by name
+	stories := filepath.Join(root, "stories")
+	entries, err := os.ReadDir(stories) // sorted by name
 	if err != nil {
-		return nil, fmt.Errorf("list %s: %w", scen, err)
+		return nil, fmt.Errorf("list %s: %w", stories, err)
 	}
-	var sources []catalog.Source
-	modules := make(map[string]catalog.Module)
+	type source struct {
+		dir string
+		def catalog.StoryDef
+	}
+	var sources []source
+	pool := make(map[string]catalog.StoryDef)
 	for _, e := range entries {
-		dir := filepath.Join(scen, e.Name())
+		dir := filepath.Join(stories, e.Name())
 		if e.Type()&fs.ModeSymlink != 0 {
 			return nil, fmt.Errorf("%s is a symlink: a story directory must be a directory", dir)
 		}
 		if !e.IsDir() {
 			continue // stories/README.md
 		}
-		src, err := catalog.LoadSource(dir)
+		def, err := catalog.LoadStoryDefDir(dir)
 		if err != nil {
 			return nil, err
 		}
-		if src.Module != nil {
-			modules[src.Module.ID] = *src.Module
-		}
-		sources = append(sources, src)
+		pool[def.ID] = def
+		sources = append(sources, source{dir: dir, def: def})
 	}
 	files := make([]genFile, 0, len(sources))
 	for _, src := range sources {
-		var c catalog.Story
-		from := catalog.CourseFile
-		if src.Module != nil {
-			from = catalog.ModuleFile
-			c, err = catalog.ComposeSolo(*src.Module, cat)
-		} else {
-			c, err = catalog.Compose(*src.Course, modules, cat)
+		c, err := catalog.Compose(src.def, pool, cat)
+		if err == nil {
+			err = src.def.CheckPlaybooks(src.dir)
+		}
+		if err == nil {
+			err = checkNarrative(src.dir, c)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", src.Dir, err)
+			return nil, fmt.Errorf("%s: %w", src.dir, err)
 		}
-		f := genFile{rel: path.Join("stories", c.ID, catalog.StoryFile), from: path.Join("stories", c.ID, from)}
+		f := genFile{rel: path.Join("stories", c.ID, catalog.StoryFile), from: path.Join("stories", c.ID, catalog.StoryDefFile)}
 		if f.data, err = render(c, f.from); err != nil {
 			return nil, fmt.Errorf("%s: %w", f.rel, err)
 		}
 		files = append(files, f)
 	}
 	return files, nil
+}
+
+// checkNarrative is catalog.CheckNarrativeScope on the overlay of dir, the directory of the
+// story c (none is nothing to check).
+func checkNarrative(dir string, c catalog.Story) error {
+	n, err := catalog.LoadNarrative(filepath.Join(dir, catalog.NarrativeFile))
+	if err != nil {
+		return err
+	}
+	return catalog.CheckNarrativeScope(n, c)
 }
 
 // checkFiles compares each generated file with the one in root, byte for byte.

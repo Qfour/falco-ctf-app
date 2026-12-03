@@ -1,11 +1,13 @@
 package catalog
 
 // requirements.go is ADR-0055 D6's `requirements` of a story (stage S3a): what the
-// environment must provide for the challenges of its scope. It is derived from the scope's
-// catalog and never declared, by one function (DeriveRequirements) that the generator
-// (Compose and ComposeSolo, so cmd/gen-stories and its --check) and the scoreboard's start
-// (LoadScored) both call. The platform reads the block from the generated file (the contract
-// table's row "Story の必要な機能"); the app refuses a file whose block is not the derived one.
+// environment must provide for the challenges of its seat (ADR-0057 D3 / D4: the ranked
+// challenges and then the unranked ones; a story with no unranked challenge has the seat
+// of its ranked challenges, as before). It is derived from the seat's catalog and never
+// declared, by one function (DeriveRequirements) that the generator (Compose, so
+// cmd/gen-stories and its --check) and the scoreboard's start (LoadScored) both call. The
+// platform reads the block from the generated file (the contract table's row "Story の必要な
+// 機能"); the app refuses a file whose block is not the derived one.
 
 import (
 	"errors"
@@ -81,7 +83,7 @@ func requirementsOf(cat Catalog, ids []string) (StoryRequirements, error) {
 
 // checkRequirements is an error wrapping ErrRequirementsDiffer, naming every key whose value
 // in s differs from DeriveRequirements(scope), when one does. scope is the catalog restricted
-// to s.Challenges.
+// to s.Seat.
 func (s Story) checkRequirements(scope Catalog) error {
 	got, want := s.Requirements, DeriveRequirements(scope)
 	var diff []string
@@ -170,15 +172,15 @@ func isNull(n *yaml.Node) bool {
 }
 
 // validate holds the block to the form DeriveRequirements gives, on its own and against the
-// story's challenges: answers are challenge ids of the story, rules are names written
-// on one line without blanks at either end, and each list is sorted with nothing twice.
-// Whether the values are the scope's is LoadScored's (it needs the catalog).
-func (r StoryRequirements) validate(challenges []string) error {
+// story's seat: answers are challenge ids of the seat, rules are names written on one line
+// without blanks at either end, and each list is sorted with nothing twice. Whether the
+// values are the seat's is LoadScored's (it needs the catalog).
+func (r StoryRequirements) validate(seat []string) error {
 	for _, id := range r.Answers {
 		if !challengeid.Valid(id) {
 			return fmt.Errorf("requirements.answers: %q is not a challenge id (%s)", id, challengeid.Pattern)
 		}
-		if !slices.Contains(challenges, id) {
+		if !slices.Contains(seat, id) {
 			return fmt.Errorf("requirements.answers: %q is not a challenge of the story", id)
 		}
 	}

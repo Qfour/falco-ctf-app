@@ -4,13 +4,13 @@
 # A story name is a directory under stories/ (stories/<name>/story.gen.yaml),
 # the middle of challenges/values-story-<name>.yaml, and, as `story-<name>`,
 # the value of the falco-ctf/challenge-id namespace label (deploy-user.sh), and the
-# id of a module or a course (ADR-0055 D2). The grammar is: 1 to 54 characters of
+# id of a story (ADR-0055 D2, ADR-0057 D3). The grammar is: 1 to 54 characters of
 # [a-z0-9-], the first and the last a letter or digit. 54 because a label value is at
 # most 63 characters and the prefix was 9 when the limit was set (ADR-0057 D5: the grammar is unchanged; `story-` is 6). The copies this table holds equal:
 #   - Go:    internal/catalog (story_name_test.go) reads this file, and checks
 #            that every real stories/<name>/ is accepted; catalog.ValidStoryName
-#            (module.go: dnsname.Label of at most 54 characters) runs every row
-#            (module_test.go).
+#            (storydef.go: dnsname.Label of at most 54 characters) runs every row
+#            (storydef_test.go).
 #   - shell: charts/ctf-user/deploy-user.sh (its STORY_PATTERN), run row by row
 #            as `story:<input>` by scripts/check-deploy-user-ids.sh
 #            (make check-flags; CI flag-guard).

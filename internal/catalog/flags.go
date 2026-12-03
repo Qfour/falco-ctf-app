@@ -104,11 +104,16 @@ func LoadScored(challengesDir, storyFile, flagsFile string) (Scored, error) {
 	if out.Catalog, err = full.scored(ids, flagsFile); err != nil {
 		return Scored{}, err
 	}
-	// ADR-0055 D6 (S3a): the story's requirements are the ones its scope derives, from the
-	// scope's catalog alone (out.Catalog; flags do not enter the derivation). The platform
-	// reads them from the same file, so a stale block must not start a scoreboard.
+	// ADR-0055 D6 (S3a): the story's requirements are the ones its seat derives (ADR-0057 D3:
+	// the ranked challenges and then the unranked ones), from the seat's catalog alone (flags
+	// do not enter the derivation). The platform reads them from the same file, so a stale
+	// block must not start a scoreboard. The scored catalog stays the ranked lane's (ids).
 	if storyFile != "" {
-		if err := sc.checkRequirements(out.Catalog); err != nil {
+		seat, err := full.Restrict(sc.Seat)
+		if err == nil {
+			err = sc.checkRequirements(seat)
+		}
+		if err != nil {
 			return Scored{}, fmt.Errorf("story %q: %w", storyFile, err)
 		}
 	}
@@ -117,7 +122,7 @@ func LoadScored(challengesDir, storyFile, flagsFile string) (Scored, error) {
 	} else {
 		out.Order = out.Catalog.IDs()
 	}
-	// The course placement rule (ADR-0056 A3b-5 / V39), on the order the scoreboard
+	// The story placement rule (ADR-0056 A3b-5 / V39), on the order the scoreboard
 	// walks, with or without a story: no evade challenge after an investigate one.
 	if err := checkPlacement(out.Catalog, out.Order); err != nil {
 		if storyFile != "" {
