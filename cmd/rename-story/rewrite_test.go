@@ -95,22 +95,65 @@ func TestRewrite_DisplayPath(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got, _ := rewriteIn([]byte(c.in), m.words, nil, true); string(got) != c.display {
-				t.Errorf("display path: rewrite(%q) = %q, want %q", c.in, got, c.display)
+			// None of these holds a backslash, so a Go display file reads them as a text one.
+			for _, k := range []displayKind{displayText, displayGo} {
+				if got, _ := rewriteIn([]byte(c.in), m.words, nil, k); string(got) != c.display {
+					t.Errorf("display path (kind %d): rewrite(%q) = %q, want %q", k, c.in, got, c.display)
+				}
 			}
-			if got, _ := rewriteIn([]byte(c.in), m.words, nil, false); string(got) != c.other {
+			if got, _ := rewriteIn([]byte(c.in), m.words, nil, notDisplay); string(got) != c.other {
 				t.Errorf("other path: rewrite(%q) = %q, want %q", c.in, got, c.other)
 			}
 		})
 	}
-	if r := residueIn([]byte("ok\nこの Scenario を\n<h2>Scenarios</h2>\n"), nil, true); len(r) != 0 {
+	if r := residueIn([]byte("ok\nこの Scenario を\n<h2>Scenarios</h2>\n"), nil, displayText); len(r) != 0 {
 		t.Fatalf("the display words counted as residue in a display path, on lines %v", r)
 	}
-	if r := residueIn([]byte("ok\nこの Scenario を\na scenario {{.Scenario}}\n"), nil, true); !reflect.DeepEqual(r, []int{3, 3}) {
+	if r := residueIn([]byte("ok\nこの Scenario を\na scenario {{.Scenario}}\n"), nil, displayText); !reflect.DeepEqual(r, []int{3, 3}) {
 		t.Fatalf("residue in a display path = %v, want [3 3]", r)
 	}
-	if r := residueIn([]byte("ok\nこの Scenario を\n"), nil, false); !reflect.DeepEqual(r, []int{2}) {
+	if r := residueIn([]byte("ok\nこの Scenario を\n"), nil, notDisplay); !reflect.DeepEqual(r, []int{2}) {
 		t.Fatalf("residue outside a display path = %v, want [2]", r)
+	}
+}
+
+// TestRewrite_GoEscapeBeforeTheDisplayWord: in a display path that is a Go file, the word
+// right after an unescaped `\n` / `\t` / `\r` of a string literal is a word of a sentence;
+// in a text display path those are two literal bytes and the word is part of a name. The
+// inputs are Go source bytes (raw strings: a backslash here is one backslash byte).
+func TestRewrite_GoEscapeBeforeTheDisplayWord(t *testing.T) {
+	m := realMap(t)
+	cases := []struct {
+		name, in, goFile, text string
+	}{
+		{"a line break", `"のような\nScenario 03 / 05"`, `"のような\nScenario 03 / 05"`, `"のような\nStory 03 / 05"`},
+		{"a tab before the plural", `"\tScenarios"`, `"\tScenarios"`, `"\tStories"`},
+		{"a carriage return", `"\rScenario, x"`, `"\rScenario, x"`, `"\rStory, x"`},
+		{"an escaped quote", `"\"Scenario\""`, `"\"Scenario\""`, `"\"Scenario\""`},
+		{"three backslashes: an escaped backslash, then a line break", `"\\\nScenario"`, `"\\\nScenario"`, `"\\\nStory"`},
+		{"an escaped backslash, then a literal n", `"\\nScenario"`, `"\\nStory"`, `"\\nStory"`},
+		{"an n with no backslash", `"nScenario"`, `"nStory"`, `"nStory"`},
+		{"a name", `mainScenario`, `mainStory`, `mainStory`},
+		{"an escape, then a name", `"\nScenarioFile"`, `"\nStoryFile"`, `"\nStoryFile"`},
+		{"an escape that is not a line break or a tab", `"\aScenario"`, `"\aStory"`, `"\aStory"`},
+		{"an escape, then the lowercase word", `"\nscenario"`, `"\nscenario"`, `"\nscenario"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got, _ := rewriteIn([]byte(c.in), m.words, nil, displayGo); string(got) != c.goFile {
+				t.Errorf("Go display file: rewrite(%s) = %s, want %s", c.in, got, c.goFile)
+			}
+			if got, _ := rewriteIn([]byte(c.in), m.words, nil, displayText); string(got) != c.text {
+				t.Errorf("text display file: rewrite(%s) = %s, want %s", c.in, got, c.text)
+			}
+		})
+	}
+	src := []byte("const s = \"x\\nScenario 03\\tScenarios\\\\nScenario\"\n")
+	if r := residueIn(src, nil, displayGo); !reflect.DeepEqual(r, []int{1}) {
+		t.Fatalf("residue in a Go display file = %v, want [1] (the word after the escaped backslash only)", r)
+	}
+	if r := residueIn(src, nil, displayText); !reflect.DeepEqual(r, []int{1, 1, 1}) {
+		t.Fatalf("residue in a text display file = %v, want [1 1 1]", r)
 	}
 }
 
@@ -258,6 +301,20 @@ func TestRealMap_Paths(t *testing.T) {
 		"stories/a/narrative.yaml", "stories/a/story.yaml", "stories/a/story.gen.yaml", "stories/a/debrief.md", "stories/a/playbook-2h.md", "stories/README.md"} {
 		if !m.isDisplay(p) {
 			t.Errorf("%s is not a display path", p)
+		}
+	}
+	// A literal Go row is a display path of kind displayGo (escapes read), a template is text.
+	for _, c := range []struct {
+		p    string
+		want displayKind
+	}{
+		{"internal/scoreboard/view/tutorialfragments_gen.go", displayGo},
+		{"cmd/gen-stories/realtree_test.go", displayGo},
+		{"internal/scoreboard/view/templates/portal/pane-story.tmpl", displayText},
+		{"internal/scoreboard/view/portal.go", notDisplay},
+	} {
+		if got := m.displayKindOf(c.p); got != c.want {
+			t.Errorf("displayKindOf(%s) = %d, want %d", c.p, got, c.want)
 		}
 	}
 	for _, p := range []string{"internal/scoreboard/view/portal.go", "internal/scoreboard/view/portal_story_test.go", "internal/scoreboard/view/home_test.go",

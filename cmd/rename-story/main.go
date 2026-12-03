@@ -218,7 +218,7 @@ func planRename(root string, m *renameMap, list []string) ([]fileResult, error) 
 			if isBinary(src) {
 				r.skip = "binary"
 			} else {
-				keeps, display := m.keepsFor(r.new), m.isDisplay(r.new)
+				keeps, display := m.keepsFor(r.new), m.displayKindOf(r.new)
 				out, changes := rewriteIn(src, m.words, keeps, display)
 				r.changes = changes
 				if len(changes) > 0 {
@@ -570,7 +570,7 @@ func runCheck(root string, m *renameMap, stdout, stderr io.Writer) int {
 	failures := 0
 	for _, rel := range scanned {
 		src := contents[rel]
-		keeps, display := m.keepsFor(rel), m.isDisplay(rel)
+		keeps, display := m.keepsFor(rel), m.displayKindOf(rel)
 		for _, l := range residueIn(src, keeps, display) {
 			fmt.Fprintf(stdout, "hit\t%s:%d\n", rel, l)
 			failures++

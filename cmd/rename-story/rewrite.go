@@ -20,12 +20,12 @@ type change struct {
 // rows are sorted longest first). Bytes inside an occurrence of a keep literal are copied as
 // they are. A replacement never adds or removes a line, so line numbers stay valid.
 func rewrite(src []byte, words []wordRule, keeps []string) ([]byte, []change) {
-	return rewriteIn(src, words, keeps, false)
+	return rewriteIn(src, words, keeps, notDisplay)
 }
 
-// rewriteIn is rewrite in a file that is a display path (display true: the display words
-// of displayword.go are copied as they are, too) or not.
-func rewriteIn(src []byte, words []wordRule, keeps []string, display bool) ([]byte, []change) {
+// rewriteIn is rewrite in a file of display kind display (in a display path the display
+// words of displayword.go are copied as they are, too).
+func rewriteIn(src []byte, words []wordRule, keeps []string, display displayKind) ([]byte, []change) {
 	protected := guard(src, keeps, display)
 	out := make([]byte, 0, len(src))
 	var changes []change
@@ -128,12 +128,12 @@ func protect(src []byte, keeps []string) []bool {
 // residue is each 1-based line of src where the old word is left (ASCII case folded),
 // outside the keep literals, once per occurrence.
 func residue(src []byte, keeps []string) []int {
-	return residueIn(src, keeps, false)
+	return residueIn(src, keeps, notDisplay)
 }
 
-// residueIn is residue in a file that is a display path (display true: the display words
-// are not residue) or not.
-func residueIn(src []byte, keeps []string, display bool) []int {
+// residueIn is residue in a file of display kind display (in a display path the display
+// words are not residue).
+func residueIn(src []byte, keeps []string, display displayKind) []int {
 	protected := guard(src, keeps, display)
 	lower := asciiLower(src) // byte for byte, so every offset stays the same
 	var lines []int
