@@ -512,6 +512,27 @@ func TestCheck_Display(t *testing.T) {
 			t.Fatalf("exit %d\n%s", code, out)
 		}
 	})
+	t.Run("a Go escape before the word passes in a Go display file only", func(t *testing.T) {
+		const gen = "internal/scoreboard/view/tutorialfragments_gen.go"
+		rows := rowTmpl + "display\t" + gen + "\t-\n"
+		ok := with(gen, "package view\n\nconst s = \"のような\\nScenario 03 / 05\\tScenarios\"\n")
+		if code, out := check(t, ok, rows); code != exitOK {
+			t.Fatalf("the escapes in the Go file: exit %d\n%s", code, out)
+		}
+		for _, bad := range []string{
+			"package view\n\nconst s = \"x\\\\nScenario\"\n",
+			"package view\n\nvar mainScenario = 1\n",
+		} {
+			code, out := check(t, with(gen, bad), rows)
+			if code != exitFailed || !strings.Contains(out, "hit\t"+gen+":3") {
+				t.Fatalf("%q: exit %d\n%s", bad, code, out)
+			}
+		}
+		code, out := check(t, with(tmpl, "<p>x\\nScenario</p>\n"), rowTmpl)
+		if code != exitFailed || !strings.Contains(out, "hit\t"+tmpl+":1") {
+			t.Fatalf("a backslash-n in a template: exit %d\n%s", code, out)
+		}
+	})
 	t.Run("a Go file named literally by a display row passes", func(t *testing.T) {
 		const gen = "internal/scoreboard/view/homefragments_gen.go"
 		files := with(gen, "package view\n\nconst home = \"<p>この Scenario を</p>\"\n")
