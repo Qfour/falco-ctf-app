@@ -5,7 +5,7 @@ summary: ネットワークの接続を標準入出力につないだシェル (
 minutes: 10
 level: 4
 requires:
-  challenges: [06-web-rce-shell]
+  challenges: []
   seatState: []
 attack:
   primary:

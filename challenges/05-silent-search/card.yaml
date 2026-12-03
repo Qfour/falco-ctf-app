@@ -5,7 +5,7 @@ summary: 秘密鍵の捜索を見張る検知を一度も鳴らさずに、鍵�
 minutes: 12
 level: 3
 requires:
-  challenges: [04-key-search]
+  challenges: []
   seatState: []
 attack:
   primary:

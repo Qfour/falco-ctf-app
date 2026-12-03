@@ -5,7 +5,7 @@ summary: 認証情報ファイルの読み取りを見張る検知を一度も�
 minutes: 10
 level: 2
 requires:
-  challenges: [02-credential-files]
+  challenges: []
   seatState: []
 attack:
   primary:

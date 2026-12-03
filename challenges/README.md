@@ -35,7 +35,7 @@ attack:
 - `title`: plain で key の行に書く (引用符・行末の comment を付けない。`scripts/gen-attack-layer.py` がこの行を読む)。手口が分かる短い名前 (Story の物語の名前や「Boss」のような Story の印は入れない)。`: ` (コロンと空白) は plain に書けないので `—` を使う。`summary`: 1 行の公開の文 = 何の手口を学ぶ Scenario か。解き方・答え・flag・ヒントの本文・検知を避ける具体の手、ほかの Scenario の番号や名前を書かない。
 - 名前・★ の写し (課題の `README.md` の H1 = docs のページの題、`PARTICIPANT-HANDBOOK.md`・`PRESENTATION.md`・`docs-site/docs/story.md` の表、`fixtures/welcome.txt` の ★) は card と一致させる。
 - `minutes`: 整数 >= 1、宣言した値 (Story の時間の検査 C2 の左辺)。`level`: 1..5 (★)。
-- `requires.challenges`: 先に解く課題の id (無ければ `[]`)。`requires.seatState`: 語彙はまだ無い (値は拒否される)。2 つの key は空でも書く。
+- `requires.challenges`: その課題が成り立つために、同じ Story の中で先に要る課題の id (無ければ `[]`)。Story の合成の検査 C3 が「Story に在り、先に在る」を強制するので、「先に解くと分かりやすい」(推奨) は書かない (書くと、その課題を推奨の課題の無い Story に入れられなくなる)。今の 16 課題はどれも単独で成り立つので、全部 `[]` (ADR-0057 追補 4 (7) の決定、S6b)。`requires.seatState`: 語彙はまだ無い (値は拒否される)。2 つの key は空でも書く。
 - `attack.primary`: `tactic` は ATT&CK v19 の Tactic の名前、`techniqueId` は Technique の id。`tactic:` と `techniqueId:` の行も plain で、行末に comment を付けない。`also`: 任意。札に関連として出すだけ (表の列には使わない)。
 - 前置きの課題 (今は `00-tutorial`) は `attack` を書かず、`prologue: true` を書く (ATT&CK の表に載らない)。
 

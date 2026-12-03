@@ -5,7 +5,7 @@ summary: 機密ファイルに hardlink を張って別の名前で確保する�
 minutes: 10
 level: 4
 requires:
-  challenges: [02-credential-files]
+  challenges: []
   seatState: []
 attack:
   primary:
