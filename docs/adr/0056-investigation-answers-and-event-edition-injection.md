@@ -828,7 +828,8 @@ D9・D11・D12・D16 の「A4e に送る」は、すべてここに集める。�
 - 違反は先頭の 20 件 (`maxViolations`) を出し、残りは件数だけを出す。
 
 **`edition clue-salt` と `edition clue-draw`** (追補 36 の道具 (4h)。核 = PR 4h-1 #720、I/O と CLI = PR 4h-2。内容の作者の道具で、platform の契約の外 = 契約表の CLI の行は散文で名前を挙げるだけ。exit code の意味は上と同じ)
-- `edition clue-salt --salt-file <file>`: crypto/rand の 32 byte (`minClueDrawSalt`) を、小文字 hex の 1 行と LF で、新しい file (0600) に書く。既にあれば exit 2 (上書きしない)。stdout は成功の 1 行だけで、salt を出さない。
+- `edition clue-salt --salt-file <file> --challenges <dir>`: crypto/rand の 32 byte (`minClueDrawSalt`) を、小文字 hex の 1 行と LF で、新しい file (0600) に書く。既にあれば exit 2 (上書きしない)。stdout は成功の 1 行だけで、salt を出さない。
+  - salt の置き場 (fix F-M1、2026-12-04): salt と公開の練習版の入力から対応表を作り直せる = salt は答えと同じ扱い。`--salt-file` が git の worktree の中・`--challenges` の木の中なら、`clue-salt` は書く前に、`clue-draw` は読む前に、どちらも exit 2 (`--out` と同じ guard `checkOutsideRepo`。error は path の役割を名指し、salt の byte は出さない)。そのため `clue-salt` も `--challenges` を必須で受ける。
 - `edition clue-draw --challenges <dir> --edition-root <dir> --cid <cid> --salt-file <file> --out <dir> [--also <cid>]...` (`--also` は 0 回以上、ほかは必須)。
   - salt は file だけで受ける (argv・環境変数・stdout・log に出さない)。reader は鍵と同じ形: `openRegular`、group と other の権限が無い、小文字 hex の偶数桁の 1 行と LF、32 byte 以上、4 KiB 以下。外れれば exit 2。
   - 入力: `--challenges` の catalog (cid と各 also は調査型の課題) と、`--edition-root` の、課題 id の名前の dir (`readEditionFiles`)。cid の版は E2 に当て、拒否が全部、引き直しで変わる拒否 (`clueDrawRefusals`) なら受ける。also の版は E2 を全部満たすこと (違えば exit 1)。

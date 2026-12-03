@@ -155,24 +155,38 @@ func checkRenderOut(out, challenges string) error {
 	if err := refuseExisting(out); err != nil {
 		return &InputError{Msg: "the output (--out)", Err: err}
 	}
-	abs, err := filepath.Abs(out)
+	return checkOutsideRepo("the output (--out)", out, challenges)
+}
+
+// checkOutsideRepo is the place half of checkRenderOut, for any path that holds an event's values
+// or what makes them (what names it in the messages): the output of a render or of a draw (--out,
+// after refuseExisting), and the salt of a draw (--salt-file: clue-salt before it writes it, and
+// clue-draw before it reads it; ADR-0056 D20, fix F-M1: the salt and the public practice inputs
+// make the map of a draw again, so the salt is kept as the answers are). The path need not exist;
+// its directory must. Neither a .git (a directory or a file) in that directory or in one above it,
+// once its links are resolved (filepath.Abs, and filepath.EvalSymlinks of the directory), nor the
+// challenges tree holds it. Every refusal is an *InputError that names the path's role, not a byte
+// of the file; a directory above it that cannot be looked at is one too (the guard is not passed
+// by what it could not see).
+func checkOutsideRepo(what, p, challenges string) error {
+	abs, err := filepath.Abs(p)
 	if err != nil {
-		return &InputError{Msg: "the output (--out) has no absolute path", Err: err}
+		return &InputError{Msg: what + " has no absolute path", Err: err}
 	}
 	dir, err := filepath.EvalSymlinks(filepath.Dir(abs))
 	if err != nil {
-		return &InputError{Msg: "the directory of the output (--out) does not exist or cannot be resolved", Err: err}
+		return &InputError{Msg: "the directory of " + what + " does not exist or cannot be resolved", Err: err}
 	}
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return inputErr("the directory of the output (--out) is not a directory")
+		return inputErr("the directory of " + what + " is not a directory")
 	}
 	for d := dir; ; d = filepath.Dir(d) {
 		_, err := os.Lstat(filepath.Join(d, gitEntryName))
 		switch {
 		case err == nil:
-			return inputErr("the output (--out) is inside a git worktree (a " + gitEntryName + " is in its directory or above it): a rendered event is not put where a repository can take it in")
+			return inputErr(what + " is inside a git worktree (a " + gitEntryName + " is in its directory or above it): an event's values, and what makes them, are not put where a repository can take them in")
 		case !errors.Is(err, fs.ErrNotExist):
-			return &InputError{Msg: "a directory above the output (--out) cannot be looked at for a " + gitEntryName, Err: err}
+			return &InputError{Msg: "a directory above " + what + " cannot be looked at for a " + gitEntryName, Err: err}
 		}
 		if filepath.Dir(d) == d {
 			break
@@ -186,7 +200,7 @@ func checkRenderOut(out, challenges string) error {
 		return &InputError{Msg: "the challenges tree (--challenges) cannot be resolved", Err: err}
 	}
 	if pathWithin(tree, filepath.Join(dir, filepath.Base(abs))) {
-		return inputErr("the output (--out) is inside the challenges tree (--challenges)")
+		return inputErr(what + " is inside the challenges tree (--challenges)")
 	}
 	return nil
 }

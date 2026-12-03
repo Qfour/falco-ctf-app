@@ -625,7 +625,7 @@ const (
 // required; --also (clue-draw's) takes one value and may be given again, or not at all. Neither
 // takes an argument without a value.
 var (
-	clueSaltFlags  = []string{"--salt-file"}
+	clueSaltFlags  = []string{"--salt-file", "--challenges"}
 	clueDrawFlags  = []string{"--challenges", "--edition-root", "--cid", "--salt-file", "--out"}
 	clueNoSwitches = []string{}
 )
@@ -644,15 +644,16 @@ func readClueArgs(args, valued []string, repeated string) (editionArgs, error) {
 	return w, nil
 }
 
-// runEditionClueSalt is `scoreboard edition clue-salt --salt-file <file>`: a new salt in a new file
-// (never over a path that exists) and one line of success that holds nothing of it.
+// runEditionClueSalt is `scoreboard edition clue-salt --salt-file <file> --challenges <dir>`: a new
+// salt in a new file (never over a path that exists, never in a git worktree or in the challenges
+// tree: fix F-M1) and one line of success that holds nothing of it.
 func runEditionClueSalt(args []string, stdout, stderr io.Writer) int {
 	w, err := readClueArgs(args, clueSaltFlags, "")
 	if err != nil {
 		fmt.Fprintln(stderr, "edition clue-salt: "+err.Error())
 		return exitUsage
 	}
-	left, err := edition.MakeClueSalt(w.values["--salt-file"])
+	left, err := edition.MakeClueSalt(w.values["--salt-file"], w.values["--challenges"])
 	if err != nil {
 		fmt.Fprintln(stderr, "edition clue-salt: no salt was written")
 		return finishRefusal(stderr, err)

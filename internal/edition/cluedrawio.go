@@ -7,7 +7,8 @@ package edition
 //
 //   - the salt is a file and only a file. MakeClueSalt writes clueSaltBytes of crypto/rand, as
 //     lower-case hex and a newline, to a new file (writeFileAtomic: 0600, never over a path that
-//     exists). readClueSalt reads it as readKeyFile reads a key (openRegular: no link; no
+//     exists). Both MakeClueSalt and DrawClues refuse a salt file in a git worktree or in the
+//     challenges tree (checkOutsideRepo, --out's guard; fix F-M1). readClueSalt reads it as readKeyFile reads a key (openRegular: no link; no
 //     permission for its group or others; one line of an even number of lower-case hex digits,
 //     minClueDrawSalt bytes at least; maxClueSaltFile bytes at most). The salt is in no argument,
 //     no report and no error, and its buffers are cleared before the functions return;
@@ -64,13 +65,25 @@ type ClueDrawReport struct {
 	Columns []ClueColumnReport
 }
 
+// clueSaltWhat names the salt file in the refusals of the place guard (checkOutsideRepo).
+const clueSaltWhat = "the salt file (--salt-file)"
+
 // MakeClueSalt writes a new salt at path (clueSaltBytes of crypto/rand as lower-case hex and a
-// newline; writeFileAtomic: 0600, never over a path that exists). left is, as writeFileAtomic's,
-// a temporary name that could not be removed after the commit point. The salt is not returned:
-// `edition clue-draw` reads it from the file.
-func MakeClueSalt(path string) (left []string, err error) {
+// newline; writeFileAtomic: 0600, never over a path that exists). The path is held to the guard
+// of --out first (checkOutsideRepo: not in a git worktree, not in the challenges tree, which is
+// why it takes challenges; fix F-M1): the salt and the public practice inputs make the map of a
+// draw again, so it is kept where the answers are. left is, as writeFileAtomic's, a temporary name
+// that could not be removed after the commit point. The salt is not returned: `edition
+// clue-draw` reads it from the file.
+func MakeClueSalt(path, challenges string) (left []string, err error) {
 	if path == "" {
 		return nil, inputErr("the salt file (--salt-file) is missing or empty")
+	}
+	if challenges == "" {
+		return nil, inputErr("the argument --challenges is missing or empty (the salt is not written in the challenges tree)")
+	}
+	if err := checkOutsideRepo(clueSaltWhat, path, challenges); err != nil {
+		return nil, err
 	}
 	salt := make([]byte, clueSaltBytes)
 	defer clear(salt)
@@ -129,7 +142,9 @@ func readClueSalt(path string) ([]byte, error) {
 }
 
 // validate holds the arguments to their form before anything is read: every one given but Also,
-// cid and each also a challenge id, each given once, and --out free (checkRenderOut).
+// cid and each also a challenge id, each given once, --out free (checkRenderOut), and the salt
+// file in no git worktree and not in the challenges tree (checkOutsideRepo, as clue-salt wrote it;
+// fix F-M1: a salt found there is refused before it is read).
 func (in ClueDrawInput) validate() error {
 	for _, a := range []struct{ name, val string }{
 		{"--challenges", in.Challenges}, {"--edition-root", in.EditionRoot}, {"--cid", in.CID}, {"--salt-file", in.SaltFile}, {"--out", in.Out},
@@ -143,6 +158,9 @@ func (in ClueDrawInput) validate() error {
 		if !challengeid.Valid(id) || slices.Contains(ids[:i], id) {
 			return inputErr("--cid and each --also are challenge ids (" + challengeid.Pattern + "), each given once")
 		}
+	}
+	if err := checkOutsideRepo(clueSaltWhat, in.SaltFile, in.Challenges); err != nil {
+		return err
 	}
 	return checkRenderOut(in.Out, in.Challenges)
 }

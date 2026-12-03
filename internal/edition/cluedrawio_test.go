@@ -26,7 +26,7 @@ func cioTree(t *testing.T, words []string, attempts int) (*editiontest.Tree, edi
 	t.Helper()
 	tr := editiontest.NewTree(t)
 	tr.PlaceClueEdition(editiontest.ClueCID, attempts, words, cdExtra(words))
-	if _, err := edition.MakeClueSalt(tr.Path("salt.hex")); err != nil {
+	if _, err := edition.MakeClueSalt(tr.Path("salt.hex"), tr.Path(editiontest.ChallengesRel)); err != nil {
 		t.Fatal(err)
 	}
 	return tr, edition.ClueDrawInput{
@@ -136,9 +136,10 @@ func TestDrawClues_RefusesBeforeADraw(t *testing.T) {
 // that exists (a file, a directory); two salts differ.
 func TestMakeClueSalt(t *testing.T) {
 	tr := editiontest.NewTree(t)
+	ch := cioChallenges(t, tr)
 	a, b := tr.Path("a.hex"), tr.Path("b.hex")
 	for _, p := range []string{a, b} {
-		if _, err := edition.MakeClueSalt(p); err != nil {
+		if _, err := edition.MakeClueSalt(p, ch); err != nil {
 			t.Fatal(err)
 		}
 		info, err := os.Stat(p)
@@ -156,11 +157,101 @@ func TestMakeClueSalt(t *testing.T) {
 	tr.Put("dir/x", "")
 	for _, p := range []string{a, tr.Path("dir"), ""} {
 		var ie *edition.InputError
-		if _, err := edition.MakeClueSalt(p); !errors.As(err, &ie) {
+		if _, err := edition.MakeClueSalt(p, ch); !errors.As(err, &ie) {
 			t.Errorf("MakeClueSalt over an existing or empty path = %v; want an input error", err)
 		}
 	}
 	if tr.Read("a.hex") != ta {
 		t.Error("a refused MakeClueSalt changed the salt file")
+	}
+}
+
+// cioChallenges makes the (empty) challenges tree of tr and returns its path.
+func cioChallenges(t *testing.T, tr *editiontest.Tree) string {
+	t.Helper()
+	ch := tr.Path(editiontest.ChallengesRel)
+	if err := os.MkdirAll(ch, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return ch
+}
+
+// cioRepoPlaces are the places a salt file must not be in (fix F-M1, --out's guard): the
+// challenges tree, a git worktree (a .git directory above the file) and a linked worktree (a .git
+// file above it). Each prepares tr and returns the salt file's path there.
+var cioRepoPlaces = []struct {
+	name  string
+	place func(tr *editiontest.Tree) string
+}{
+	{"in the challenges tree", func(tr *editiontest.Tree) string {
+		tr.Put(editiontest.ChallengesRel+"/keep/x", "")
+		return tr.Path(editiontest.ChallengesRel + "/keep/salt.hex")
+	}},
+	{"in a git worktree (a .git directory above it)", func(tr *editiontest.Tree) string {
+		tr.Put("repo/.git/HEAD", "ref: refs/heads/main\n")
+		tr.Put("repo/sub/x", "")
+		return tr.Path("repo/sub/salt.hex")
+	}},
+	{"in a linked worktree (a .git file above it)", func(tr *editiontest.Tree) string {
+		tr.Put("linked/.git", "gitdir: elsewhere\n")
+		return tr.Path("linked/salt.hex")
+	}},
+}
+
+// MakeClueSalt refuses a salt file in the challenges tree or a git worktree (an input error,
+// nothing written), and an empty --challenges; the same call elsewhere writes it (control).
+func TestMakeClueSalt_RefusesAPlaceInARepository(t *testing.T) {
+	for _, c := range cioRepoPlaces {
+		t.Run(c.name, func(t *testing.T) {
+			tr := editiontest.NewTree(t)
+			ch := cioChallenges(t, tr)
+			p := c.place(tr)
+			var ie *edition.InputError
+			if _, err := edition.MakeClueSalt(p, ch); !errors.As(err, &ie) {
+				t.Fatalf("MakeClueSalt %s = %v; want an input error", c.name, err)
+			}
+			if _, err := os.Lstat(p); err == nil {
+				t.Error("a refused MakeClueSalt wrote the salt file")
+			}
+			if _, err := edition.MakeClueSalt(tr.Path("elsewhere.hex"), ch); err != nil {
+				t.Errorf("the control (a salt file outside the repository and the challenges tree) = %v", err)
+			}
+		})
+	}
+	tr := editiontest.NewTree(t)
+	var ie *edition.InputError
+	if _, err := edition.MakeClueSalt(tr.Path("salt.hex"), ""); !errors.As(err, &ie) {
+		t.Errorf("MakeClueSalt with no challenges tree = %v; want an input error", err)
+	}
+	if _, err := os.Lstat(tr.Path("salt.hex")); err == nil {
+		t.Error("MakeClueSalt with no challenges tree wrote the salt file")
+	}
+}
+
+// DrawClues refuses a salt file (of the right form) that is in the challenges tree or a git
+// worktree, before it is read: an input error that names the salt file's role and no byte of it,
+// nothing at --out. The same salt outside them draws (TestDrawClues_TheOutputIsTheCoresForTheSaltFile).
+func TestDrawClues_RefusesASaltInARepository(t *testing.T) {
+	for _, c := range cioRepoPlaces {
+		t.Run(c.name, func(t *testing.T) {
+			tr, in := cioTree(t, cdHex, 1)
+			text := tr.Read("salt.hex")
+			p := c.place(tr)
+			if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			in.SaltFile = p
+			_, err := edition.DrawClues(in)
+			var ie *edition.InputError
+			if !errors.As(err, &ie) {
+				t.Fatalf("DrawClues with a salt file %s = %v; want an input error", c.name, err)
+			}
+			if !strings.Contains(err.Error(), "--salt-file") || strings.Contains(err.Error(), strings.TrimSpace(text)) {
+				t.Errorf("the refusal does not name --salt-file, or holds the salt: %q", err.Error())
+			}
+			if _, err := os.Lstat(in.Out); err == nil {
+				t.Error("a refusal put something at --out")
+			}
+		})
 	}
 }

@@ -46,8 +46,9 @@ func TestEditionClueCommands_SaltDrawAndWhatIsPrinted(t *testing.T) {
 	tr := editiontest.NewTree(t)
 	tr.PlaceClueEdition(editiontest.ClueCID, 1, clueWords, []string{"parent " + clueWords[0]})
 	salt := tr.Path("salt.hex")
+	ch := tr.Path(editiontest.ChallengesRel)
 
-	printed := clueRun(t, exitAccepted, "clue-salt", "--salt-file", salt)
+	printed := clueRun(t, exitAccepted, "clue-salt", "--salt-file", salt, "--challenges", ch)
 	text := tr.Read("salt.hex")
 	if len(text) != 65 || !strings.HasSuffix(text, "\n") || strings.Trim(text[:64], "0123456789abcdef") != "" {
 		t.Fatalf("the salt file is not 64 lower-case hex digits and a newline (%d bytes)", len(text))
@@ -55,7 +56,7 @@ func TestEditionClueCommands_SaltDrawAndWhatIsPrinted(t *testing.T) {
 	if m := clueMode(t, salt); m != 0o600 {
 		t.Errorf("the salt file has mode %#o, want 0600", m)
 	}
-	printed += clueRun(t, exitUsage, "clue-salt", "--salt-file", salt)
+	printed += clueRun(t, exitUsage, "clue-salt", "--salt-file", salt, "--challenges", ch)
 	if tr.Read("salt.hex") != text {
 		t.Fatal("a second clue-salt changed the salt file")
 	}
@@ -101,7 +102,7 @@ func TestEditionClueDraw_RefusedPutsNothingAndNamesNoWord(t *testing.T) {
 	words := []string{"10.0.1.5", "10.0.1.77", "10.0.1.200", "10.0.2.9", "10.0.2.66", "10.0.2.180", "10.0.3.14", "10.0.3.99", "10.0.3.250"}
 	tr.PlaceClueEdition(editiontest.ClueCID, 2, words, nil)
 	salt := tr.Path("salt.hex")
-	clueRun(t, exitAccepted, "clue-salt", "--salt-file", salt)
+	clueRun(t, exitAccepted, "clue-salt", "--salt-file", salt, "--challenges", tr.Path(editiontest.ChallengesRel))
 	printed := clueRun(t, exitRefused, "clue-draw", "--challenges", tr.Path(editiontest.ChallengesRel), "--edition-root", tr.Path(editiontest.EditionRootRel),
 		"--cid", editiontest.ClueCID, "--salt-file", salt, "--out", tr.Path("out/draw"))
 	if _, err := os.Lstat(tr.Path("out/draw")); err == nil {
@@ -133,12 +134,18 @@ func TestEditionClueCommands_UsageErrors(t *testing.T) {
 		}
 		return append([]string{"clue-draw"}, out...)
 	}
+	ch := tr.Path(editiontest.ChallengesRel)
 	cases := [][]string{
 		{"clue-salt"},
 		{"clue-salt", "--salt-file"},
-		{"clue-salt", "--salt-file", salt, "--salt", "not-a-salt"},
-		{"clue-salt", "--salt-file", salt, "extra"},
-		{"clue-salt", "--salt-file", salt, "--salt-file", salt},
+		{"clue-salt", "--salt-file", salt},
+		{"clue-salt", "--challenges", ch},
+		{"clue-salt", "--salt-file", salt, "--challenges"},
+		{"clue-salt", "--salt-file", salt, "--challenges", ch, "--salt", "not-a-salt"},
+		{"clue-salt", "--salt-file", salt, "--challenges", ch, "extra"},
+		{"clue-salt", "--salt-file", salt, "--challenges", ch, "--salt-file", salt},
+		// fix F-M1: a salt file in the challenges tree is refused before it is written
+		{"clue-salt", "--salt-file", tr.Path(editiontest.ChallengesRel + "/salt.hex"), "--challenges", ch},
 		append(append([]string{"clue-draw"}, full...), "--salt", "not-a-salt"),
 		append(append([]string{"clue-draw"}, full...), "--also"),
 		append(append([]string{"clue-draw"}, full...), "--cid", editiontest.ClueCID),
@@ -151,6 +158,9 @@ func TestEditionClueCommands_UsageErrors(t *testing.T) {
 	}
 	if _, err := os.Lstat(salt); err == nil {
 		t.Fatal("a usage error of clue-salt wrote the salt file")
+	}
+	if _, err := os.Lstat(tr.Path(editiontest.ChallengesRel + "/salt.hex")); err == nil {
+		t.Fatal("clue-salt wrote a salt file in the challenges tree")
 	}
 	// A salt file of the wrong form: 31 bytes, a mode others can read, upper-case digits.
 	for i, c := range []struct {
@@ -176,6 +186,15 @@ func TestEditionClueCommands_UsageErrors(t *testing.T) {
 		}
 	}
 	// The same call with a salt file of the form draws (the cases above are refused for their salt).
-	clueRun(t, exitAccepted, "clue-salt", "--salt-file", salt)
+	clueRun(t, exitAccepted, "clue-salt", "--salt-file", salt, "--challenges", ch)
+	// fix F-M1: the same salt, copied into the challenges tree, is refused before it is read.
+	inTree := tr.Path(editiontest.ChallengesRel + "/salt-copy.hex")
+	if err := os.WriteFile(inTree, []byte(tr.Read("salt.hex")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clueRun(t, exitUsage, append(without("--salt-file"), "--salt-file", inTree)...)
+	if _, err := os.Lstat(tr.Path("out/draw")); err == nil {
+		t.Fatal("a salt file in the challenges tree drew")
+	}
 	clueRun(t, exitAccepted, append([]string{"clue-draw"}, full...)...)
 }
