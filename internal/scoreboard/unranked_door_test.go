@@ -79,15 +79,24 @@ var laneFieldFuncs = map[string][]string{
 }
 
 // apiLaneFuncs are the api functions that name a lane field: the routing helpers of
-// unranked.go and the write routes that use the lane directly.
+// unranked.go, the write routes that use the lane directly, and laneRows (S7b: the
+// journey's rows of the lane).
 var apiLaneFuncs = []string{
 	"WithUnranked", "resolve", "journeyOf", "hintViewsOf", "recordHintView", "resetDirtyOf",
 	"resetUnranked", "unrankedEvade", "claimedUnranked", "submitUnranked", "exfilUnranked",
-	"submitAnswer", "reset",
+	"submitAnswer", "reset", "laneRows",
 }
 
-// rankedReaders are the api functions that answer the ranking, state and progress.
-var rankedReaders = []string{"state", "buildState", "computeLeaderboard", "userMe", "journey", "missionDetail", "missionQuestions"}
+// rankedReaders are the api functions that answer the ranking, state and progress, and
+// GET /api/story's (the same body for every caller: it never holds a seat's lane).
+// rankedJourney is the journey's ranked projection (S7b).
+var rankedReaders = []string{"state", "buildState", "computeLeaderboard", "userMe", "journey", "rankedJourney", "missionDetail", "missionQuestions", "getStory"}
+
+// readerLaneExits: a ranked reader that may reach the lane through the named functions only
+// (they are not walked from it). journey (the route) adds the lane's rows, laneRows, to the
+// ranked projection, rankedJourney, which is a reader of its own with no exit, so the lane
+// cannot reach the ranked values through it.
+var readerLaneExits = map[string][]string{"journey": {"laneRows"}}
 
 // leakTypes are result types an exported method of the lane must not return.
 var leakTypes = []string{"store.Store", "Grader", "UnrankedStore", "ScoreStore", "AnswerStore", "store.Snapshot"}
@@ -370,6 +379,9 @@ func udScan(t *testing.T, files map[string]string) []string {
 				v = append(v, udAPIDir+": the ranked reader's closure "+strings.Join(path, " -> ")+" names the lane (V-C9-5)")
 			}
 			for _, c := range fn.callees {
+				if slices.Contains(readerLaneExits[reader], c) {
+					continue
+				}
 				walk(c, path)
 			}
 		}
@@ -449,6 +461,18 @@ func TestUnrankedLane_SingleEntry(t *testing.T) {
 		{"a reader reaches the lane through a call", mutate(api,
 			"func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, openedHints []int) (map[string]any, error) {",
 			"func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, openedHints []int) (map[string]any, error) {\n\t_, _, _, _ = h.resolve(user, cid)")},
+		{"the journey's ranked projection names the lane", mutate(api,
+			"func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]any, missions []any, failed string, err error) {",
+			"func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]any, missions []any, failed string, err error) {\n\t_ = h.unranked")},
+		{"the journey reaches the lane other than through laneRows", mutate(api,
+			"\tbody[\"missions\"] = append(missions, h.laneRows(user)...)",
+			"\tbody[\"missions\"] = append(missions, h.laneRows(user)...)\n\t_, _, _, _ = h.resolve(user, \"x\")")},
+		{"the journey's ranked projection reaches laneRows", mutate(api,
+			"\t\trow := h.story.rowOf(id)",
+			"\t\trow := h.story.rowOf(id)\n\t\t_ = h.laneRows(user)")},
+		{"GET /api/story names the lane", mutate(udAPIDir+"story.go",
+			"\tif h.story == nil {",
+			"\t_ = h.unranked\n\tif h.story == nil {")},
 		{"the ingest handler names the lane outside laneFor", mutate("internal/scoreboard/ingest/ingest.go",
 			"lane := h.laneFor(user)", "lane := h.laneFor(user)\n\t_ = h.unranked")},
 		{"another package opens the lane's store", add("internal/scoreboard/view/x.go",

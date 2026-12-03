@@ -204,30 +204,38 @@ func (src StorySource) validate(challenges []string) error {
 // generated. Nor does it compare the requirements with the seat (it has no catalog):
 // LoadScored does.
 func LoadStory(path string) (Story, error) {
+	s, _, err := loadStoryAndDef(path)
+	return s, err
+}
+
+// loadStoryAndDef is LoadStory, and it also returns the directory's story.yaml it checked
+// the file against (LoadScored keeps it for the display of the story: the acts' text, the
+// epilogue and the time frame, ADR-0057 D7).
+func loadStoryAndDef(path string) (Story, StoryDef, error) {
 	data, err := readRegular(path)
 	if err != nil {
-		return Story{}, fmt.Errorf("story: %w", err)
+		return Story{}, StoryDef{}, fmt.Errorf("story: %w", err)
 	}
 	if base := filepath.Base(path); base != StoryFile {
-		return Story{}, fmt.Errorf("story %q: the file is named %q, not %s (ADR-0055 D5)", path, base, StoryFile)
+		return Story{}, StoryDef{}, fmt.Errorf("story %q: the file is named %q, not %s (ADR-0055 D5)", path, base, StoryFile)
 	}
 	s, err := DecodeStory(data)
 	if err == nil {
 		err = idIsDir(s.ID, path)
 	}
 	if err != nil {
-		return Story{}, fmt.Errorf("story %q: %w", path, err)
+		return Story{}, StoryDef{}, fmt.Errorf("story %q: %w", path, err)
 	}
 	def, err := LoadStoryDefDir(filepath.Dir(path))
 	if err != nil {
-		return Story{}, fmt.Errorf("story %q: %w (a story.gen.yaml is generated from its directory's %s, ADR-0055 D5)", path, err, StoryDefFile)
+		return Story{}, StoryDef{}, fmt.Errorf("story %q: %w (a story.gen.yaml is generated from its directory's %s, ADR-0055 D5)", path, err, StoryDefFile)
 	}
 	if !slices.EqualFunc(def.Acts, s.Source.Acts, func(a Act, b StoryAct) bool {
 		return a.ID == b.ID && a.Kind == b.Kind && a.From == b.From
 	}) {
-		return Story{}, fmt.Errorf("story %q: source.acts is not the acts of its directory's %s (ADR-0055 D5): run make gen-stories", path, StoryDefFile)
+		return Story{}, StoryDef{}, fmt.Errorf("story %q: source.acts is not the acts of its directory's %s (ADR-0055 D5): run make gen-stories", path, StoryDefFile)
 	}
-	return s, nil
+	return s, def, nil
 }
 
 // LoadStories reads every <root>/<name>/story.gen.yaml (root is the stories/ directory)

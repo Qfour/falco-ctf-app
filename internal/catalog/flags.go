@@ -12,6 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/Qfour/falco-ctf-app/internal/attack"
 	"github.com/Qfour/falco-ctf-app/internal/catalog/challengeid"
 )
 
@@ -84,6 +85,8 @@ type Scored struct {
 	// that the scope (Catalog) and the tree the practice answers come from are one
 	// value and cannot be two different trees. NOTHING THAT SCORES may read it: the
 	// scoreboard scores Catalog only (a challenge outside the story is not scored).
+	// The one other reader is Table (below, in this file): the cards of the ATT&CK table
+	// are the whole tree's (ADR-0057 D7), and it scores nothing.
 	// Every challenge of Catalog is in FullCatalog with the same Type and Dir; only
 	// ExpectedFlag differs when a flags file was given (Catalog's is the event's value,
 	// FullCatalog's the repository default). edition.Load refuses a Scored where that
@@ -94,6 +97,37 @@ type Scored struct {
 	// ChallengesDir is the directory FullCatalog was read from (the challengesDir
 	// LoadScored was given).
 	ChallengesDir string
+	// Story is the pinned story's story.gen.yaml and StoryDef the story.yaml of its
+	// directory, as LoadStory read and checked them against each other (the acts, in
+	// order); both nil when no story is pinned. They are for the display of the story
+	// (ADR-0057 D7: GET /api/story and the journey's act and chapter): its title,
+	// summary, acts, epilogue, time frame and which act shows which ranked challenge.
+	// Nothing that scores reads them (it reads Catalog and Order, which LoadScored
+	// derived from the same file).
+	Story    *Story
+	StoryDef *StoryDef
+}
+
+// Table is the ATT&CK table of s (ADR-0057 D2 / D7, S7b): the card of every challenge of
+// the tree (LoadCards over FullCatalog: the table shows the cards outside the story too, and
+// a card's requires may name one), and the matrix built from them (BuildMatrix), whose
+// columns are covered by the cards of the seat (Seat: the ranked and the unranked
+// challenges; every challenge when no story is pinned). It is display only (GET /api/story,
+// the journey's cards); it reads FullCatalog for the cards and scores nothing. A Scored
+// that LoadScored did not make (no FullCatalog) is refused.
+func (s Scored) Table(tbl *attack.Table) (Cards, Matrix, error) {
+	if s.FullCatalog == nil || s.ChallengesDir == "" {
+		return nil, Matrix{}, errors.New("table: not a Scored that LoadScored made (no FullCatalog or ChallengesDir)")
+	}
+	cards, err := LoadCards(s.ChallengesDir, s.FullCatalog, tbl)
+	if err != nil {
+		return nil, Matrix{}, fmt.Errorf("table: %w", err)
+	}
+	m, err := BuildMatrix(tbl, s.FullCatalog, cards, s.Seat)
+	if err != nil {
+		return nil, Matrix{}, fmt.Errorf("table: %w", err)
+	}
+	return cards, m, nil
 }
 
 // LoadScored builds the catalog the scoreboard scores, in one step: load
@@ -121,11 +155,13 @@ func LoadScored(challengesDir, storyFile, flagsFile string) (Scored, error) {
 	var ids, seatIDs []string // nil = every challenge
 	var sc Story
 	if storyFile != "" {
-		if sc, err = LoadStory(storyFile); err != nil {
+		var def StoryDef
+		if sc, def, err = loadStoryAndDef(storyFile); err != nil {
 			return Scored{}, fmt.Errorf("story load %q: %w", storyFile, err)
 		}
 		ids, seatIDs = sc.Challenges, sc.Seat
 		out.StoryID = sc.ID
+		out.Story, out.StoryDef = &sc, &def
 	}
 	if out.SeatCatalog, err = full.scored(seatIDs, flagsFile); err != nil {
 		return Scored{}, err

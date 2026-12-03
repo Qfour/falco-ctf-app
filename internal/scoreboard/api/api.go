@@ -7,6 +7,7 @@
 //	POST /internal/exfil/{cid}   (collector-only sink; see exfilInternal)
 //	GET  /api/users/{user}/me
 //	GET  /api/users/{user}/journey
+//	GET  /api/story                                                  (story.go)
 //	POST /api/users/{user}/challenges/{cid}/steps/{idx}/check
 //	POST /api/users/{user}/challenges/{cid}/hints/{idx}
 //	POST /api/users/{user}/challenges/{cid}/reset-dirty
@@ -324,6 +325,11 @@ type Handler struct {
 	// journey, the leaderboard) never do (internal/scoreboard/unranked_door_test.go).
 	unranked         *scoring.Unranked
 	unrankedJourneys catalog.Journeys
+
+	// story is GET /api/story's body and the journey rows' card, act and chapter (ADR-0057
+	// D7, S7b; WithStory, story.go), built once at start-up and the same for every caller.
+	// nil = a handler assembled without it (a test's fixture).
+	story *StoryView
 
 	// detect challenge grading (nil when no runner is configured — then
 	// /submit-detect returns 503). detectInflight is a buffered channel used as a
@@ -667,6 +673,19 @@ func (h *Handler) Routes() []apispec.Route {
 			Audience: apispec.AudienceParticipant, Authz: apispec.AuthzSelfOrAdmin,
 			OriginGuarded: false, CollectorForward: false, RateLimit: "none",
 			Handler: http.HandlerFunc(h.journey),
+		},
+		{
+			// ADR-0057 D7 (S7b): the story, its chapters and the ATT&CK table (story.go).
+			// The SAME body for every caller: nothing in it is a seat's state (the
+			// caller's own state, including whether the unranked lane is open, is the
+			// journey's, self-or-admin above), so there is no {user} to self-match and
+			// the gate is authenticated (any proven identity; no header -> 403), like
+			// the board's reads. A read: no origin guard, no rate limit, never in the
+			// collector's forward allowlist.
+			Method: "GET", Pattern: "/api/story",
+			Audience: apispec.AudienceParticipant, Authz: apispec.AuthzAuthenticated,
+			OriginGuarded: false, CollectorForward: false, RateLimit: "none",
+			Handler: http.HandlerFunc(h.getStory),
 		},
 		{
 			// The most destructive route in this service — the origin guard's
@@ -2228,6 +2247,12 @@ func (h *Handler) userMe(w http.ResponseWriter, r *http.Request) {
 // An invalid/unknown `?mission=` value is ignored (falls back to `current`)
 // rather than erroring — this is a display convenience, not an API contract
 // participants depend on for scoring.
+//
+// The story's unranked lane (ADR-0057 D4 / D7, S7b): the response is the ranked
+// projection (rankedJourney, which never reads the lane) with the lane's rows
+// (laneRows, unranked.go) after the ranked rows of `missions`. This function is
+// the only place the two meet, and it reaches the lane through laneRows alone
+// (internal/scoreboard/unranked_door_test.go holds both).
 func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 	user := strings.TrimSpace(r.PathValue("user"))
 	if !identity.ValidSeat(user) {
@@ -2237,8 +2262,53 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 	if !h.selfOrAdmin(w, r, user) {
 		return
 	}
-	selectedMission := strings.TrimSpace(r.URL.Query().Get("mission"))
+	body, missions, failed, err := h.rankedJourney(user, strings.TrimSpace(r.URL.Query().Get("mission")))
+	if err != nil {
+		// Only an investigate mission can get here (its questions are the one read of
+		// the store that can fail, ADR-0056 D4). The body is fixed text, because err
+		// can name a table; the Error line is the operator's. A wrong `remaining` is
+		// never shown instead: the response is a refusal, not a guess. failed is a
+		// catalog id, so it is safe as a log field.
+		h.logger.Error("journey: could not read the mission's questions", "err", err, "cid", failed, "remote_addr", r.RemoteAddr)
+		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgJourneyFailed})
+		return
+	}
+	body["missions"] = append(missions, h.laneRows(user)...)
+	httpx.WriteJSON(w, http.StatusOK, body)
+}
 
+// missionView is one row of the journey's mission map (MissionSummary). The first
+// eight fields are the row as it was before ADR-0057, in the same order, so their
+// bytes are unchanged; the six after them are S7b's (D7). A row of the unranked
+// lane while the lane is closed is closedRow (unranked.go), not this.
+type missionView struct {
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	Tagline    string `json:"tagline"`
+	Type       string `json:"type"`
+	Status     string `json:"status"` // solved | current | locked
+	HasJourney bool   `json:"hasJourney"`
+	// Bridge is the mission's narrative teaser toward the next one (#47).
+	// The UI shows it in the CLEARED overlay when this mission flips to
+	// solved. Empty for missions without a bridge (fail-soft, display-only).
+	Bridge  string `json:"bridge"`
+	DocsURL string `json:"docsUrl"`
+	// Card is the challenge's card (null only without a story view); Act and
+	// Chapter the act that shows it ("" / null in no act); Lane, Ranked and
+	// Locked where the row is (Locked is false on this shape).
+	Card    *oapi.Card    `json:"card"`
+	Act     string        `json:"act"`
+	Chapter *oapi.Chapter `json:"chapter"`
+	Lane    string        `json:"lane"`
+	Ranked  bool          `json:"ranked"`
+	Locked  bool          `json:"locked"`
+}
+
+// rankedJourney is the journey's ranked projection for user: every key of the
+// response, with `missions` (the ranked rows) returned apart for journey to add
+// the lane's rows to. It never reads the unranked lane (V-C9-5). On an error (an
+// investigate mission's questions could not be read) failed is the mission.
+func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]any, missions []any, failed string, err error) {
 	snap := h.store.Snapshot()
 	stepChecks := h.store.StepChecks(user)
 	hintViews := h.store.HintViews(user)
@@ -2272,20 +2342,7 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 		return done
 	})
 
-	type missionView struct {
-		ID         string `json:"id"`
-		Title      string `json:"title"`
-		Tagline    string `json:"tagline"`
-		Type       string `json:"type"`
-		Status     string `json:"status"` // solved | current | locked
-		HasJourney bool   `json:"hasJourney"`
-		// Bridge is the mission's narrative teaser toward the next one (#47).
-		// The UI shows it in the CLEARED overlay when this mission flips to
-		// solved. Empty for missions without a bridge (fail-soft, display-only).
-		Bridge  string `json:"bridge"`
-		DocsURL string `json:"docsUrl"`
-	}
-	missions := make([]missionView, 0, len(order))
+	missions = make([]any, 0, len(order))
 	// statusOf mirrors the missionView.Status computation below, keyed by id —
 	// needed again after the loop to resolve the free-browsing `?mission=`
 	// selection's own status (reported as detail.status) without re-deriving
@@ -2309,6 +2366,7 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 			status = "locked"
 		}
 		statusOf[id] = status
+		row := h.story.rowOf(id)
 		missions = append(missions, missionView{
 			ID:         id,
 			Title:      title,
@@ -2318,6 +2376,11 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 			HasJourney: hasJourney,
 			Bridge:     j.Bridge,
 			DocsURL:    h.docsURL(j.DocsURL),
+			Card:       row.card,
+			Act:        row.act,
+			Chapter:    row.chapter,
+			Lane:       laneRanked,
+			Ranked:     true,
 		})
 	}
 
@@ -2352,16 +2415,10 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 	// to show at all — every mission solved AND no valid ?mission= override).
 	var detail any
 	if viewMission != "" {
-		d, err := h.missionDetail(user, viewMission, statusOf[viewMission], leadIn, stepChecks[viewMission], hintViews[viewMission])
-		if err != nil {
-			// Only an investigate mission can get here (its questions are the one read of
-			// the store that can fail, ADR-0056 D4). The body is fixed text, because err
-			// can name a table; the Error line is the operator's. A wrong `remaining` is
-			// never shown instead: the response is a refusal, not a guess. viewMission is
-			// a catalog id, so it is safe as a log field.
-			h.logger.Error("journey: could not read the mission's questions", "err", err, "cid", viewMission, "remote_addr", r.RemoteAddr)
-			httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgJourneyFailed})
-			return
+		d, derr := h.missionDetail(user, viewMission, statusOf[viewMission], leadIn, stepChecks[viewMission], hintViews[viewMission])
+		if derr != nil {
+			// journey answers 500 with fixed text (see there).
+			return nil, nil, viewMission, derr
 		}
 		detail = d
 	}
@@ -2378,7 +2435,7 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 	// Score (#40): the Grader's arithmetic; the handler only projects it. Uses
 	// the catalog-filtered solved count so score and solved_count agree.
 	score := h.grader.UserScore(user, len(solvedSet))
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"user":         user,
 		"display_name": displayName,
 		"avatar":       avatar.Resolve(snap.Avatars[user], user),
@@ -2394,7 +2451,7 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 		// actually renders.
 		"hint_penalty": h.grader.HintPenaltyFor(1),
 		"now":          h.now().UTC().Format(time.RFC3339Nano),
-	})
+	}, missions, "", nil
 }
 
 // docsURL absolutises a mission's relative docsUrl (e.g. "/missions/01-x/")

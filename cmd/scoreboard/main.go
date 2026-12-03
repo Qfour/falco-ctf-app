@@ -242,6 +242,17 @@ func main() {
 	}
 	logger.Info("catalog loaded", "dir", challengesDir, "challenges", cat.IDs(), "journeys", len(journeys), "falco_rule_excerpts", len(falcoRules), "docs_base_url", docsBaseURL, "portal_ttyd_suffix", portalTtydSuffix, "flag_overrides", flagsFile != "", "story", storyID, "webhook_secret_mode", string(webhookSecretMode), "webhook_secret_set", webhookSharedSecret != "")
 
+	// ADR-0057 D7 (S7b): GET /api/story's body and the journey rows' card, act and
+	// chapter, built once from the story and every challenge's card (story.go). A card
+	// or the ATT&CK table that cannot be read refuses the start. The record is
+	// app-internal (platform does not read it).
+	storyView, err := loadStoryView(scored)
+	if err != nil {
+		logger.Error("story view failed", "err", err)
+		os.Exit(1)
+	}
+	logger.Info("story view loaded", "story", storyID)
+
 	// ADR-0056 (D8, D9, D16): the event edition's answers table of the investigate
 	// challenges. startEdition (edition.go) logs the refusal, which platform
 	// scripts/verify.sh reads (contract-table row "scoreboard の起動ログ"), and this
@@ -354,6 +365,7 @@ func main() {
 		scoreboard.WithEditionJudge(editionJudge),
 		scoreboard.WithEditionRunID(editionRunID),
 		scoreboard.WithUnranked(unranked.lane, unranked.journeys),
+		scoreboard.WithStoryView(storyView),
 	)
 
 	// Auto-solve sweeper (P16): re-derives exfil-delivered-but-unsolved evade

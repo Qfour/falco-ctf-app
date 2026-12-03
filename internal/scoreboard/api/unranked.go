@@ -20,8 +20,14 @@ package api
 //     naming someone else (the same residual as the ranked submit: whoever has the flag
 //     learns what the Grader says about the named participant).
 //
-// No response gains a key (the lane's fields are S7b's). An unranked solve is counted in
-// scoreboard_unranked_solves_total only; no ranked metric family moves for the lane.
+// An unranked solve is counted in scoreboard_unranked_solves_total only; no ranked metric
+// family moves for the lane.
+//
+// The journey (S7b, ADR-0057 D7): laneRows are the lane's rows of `missions`, after the
+// ranked ones. While the lane is closed for the participant, a row is closedRow: the card
+// and the lane, nothing of the challenge's journey and no state (D4 boundary 6). Open, it is
+// a ranked row's shape (missionView) with the lane's own status (Unranked.Progress). The
+// detail of a lane's challenge (?mission=) and the lane's step check are not served yet.
 
 import (
 	"encoding/json"
@@ -64,6 +70,65 @@ func (h *Handler) resolve(user, cid string) (ch catalog.Challenge, label string,
 		return catalog.Challenge{}, unknownCIDLabel, false, false
 	}
 	return c, cid, true, true
+}
+
+// closedRow is the journey row of a challenge of the unranked lane while the lane is closed
+// for the caller (ADR-0057 D4 boundary 6, V-C9-4): its card and where it is, nothing else.
+type closedRow struct {
+	ID     string     `json:"id"`
+	Card   *oapi.Card `json:"card"`
+	Lane   string     `json:"lane"`
+	Ranked bool       `json:"ranked"`
+	Locked bool       `json:"locked"`
+}
+
+// laneRows are user's journey rows of the unranked lane, in the lane's order (nil without a
+// lane). Closed for user: a closedRow each (Locked true). Open: a missionView each, with the
+// challenge's own journey (the lane's journeys: a story's narrative overlay names ranked
+// challenges only) and the lane's status from its Store (solved; current = the first
+// unsolved of the lane's order; locked = after it, a guidance label as on a ranked row).
+// It is the one function of the journey that names the lane (journey calls it after the
+// ranked projection, rankedJourney, which does not).
+func (h *Handler) laneRows(user string) []any {
+	if h.unranked == nil {
+		return nil
+	}
+	ids := h.unranked.IDs()
+	rows := make([]any, 0, len(ids))
+	if !h.unranked.IsOpen(user) {
+		for _, id := range ids {
+			rows = append(rows, closedRow{ID: id, Card: h.story.rowOf(id).card, Lane: laneUnranked, Locked: true})
+		}
+		return rows
+	}
+	p := h.unranked.Progress(user)
+	for _, id := range ids {
+		ch, _ := h.unranked.Challenge(id)
+		j, hasJourney := h.unrankedJourneys[id]
+		title := id
+		if hasJourney && j.Title != "" {
+			title = j.Title
+		}
+		status := "locked"
+		if _, solved := p.Solved[id]; solved {
+			status = "solved"
+		} else if id == p.Current {
+			status = "current"
+		}
+		rows = append(rows, missionView{
+			ID:         id,
+			Title:      title,
+			Tagline:    j.Tagline,
+			Type:       ch.Type,
+			Status:     status,
+			HasJourney: hasJourney,
+			Bridge:     j.Bridge,
+			DocsURL:    h.docsURL(j.DocsURL),
+			Card:       h.story.rowOf(id).card,
+			Lane:       laneUnranked,
+		})
+	}
+	return rows
 }
 
 // journeyOf is the journey of cid in its lane.

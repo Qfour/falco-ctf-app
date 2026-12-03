@@ -100,6 +100,11 @@ spec:
         #                      this entry's /api/board/ prefix, so it is
         #                      structurally unreachable through this Ingress
         #                      regardless.
+        #   /api/story      — ADR-0057 D7 (S7b): the story, its chapters and the
+        #                      ATT&CK table, one body for every caller (no
+        #                      seat's state in it); server-side
+        #                      authz=authenticated (any proven identity).
+        #                      Exact: one fixed path, like /portal.
         #   /api/challenges/ — the evade flag-submit form the Journey pane posts
         #                      to (plain-evade missions submit manually here);
         #                      the Grader enforces flag+window+exfil, and a
@@ -177,6 +182,13 @@ spec:
                   number: 80
           - path: /api/board/
             pathType: Prefix
+            backend:
+              service:
+                name: scoreboard
+                port:
+                  number: 80
+          - path: /api/story
+            pathType: Exact
             backend:
               service:
                 name: scoreboard

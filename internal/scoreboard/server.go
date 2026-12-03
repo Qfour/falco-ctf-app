@@ -95,6 +95,9 @@ type Handler struct {
 	unranked         *scoring.Unranked
 	unrankedJourneys catalog.Journeys
 	unrankedSweeper  *scoring.Sweeper
+	// storyView is GET /api/story's body and the journey rows' story fields (ADR-0057
+	// D7) — see WithStoryView. A WIRING-TIME TRANSFER to the api handler.
+	storyView *api.StoryView
 	// routes is the FULL, flattened route table this binary registers —
 	// this package's own /healthz + /metrics rows, plus ingest's, api's and
 	// view's Routes() (ADR-0005 V2). Stored so Routes() can return it to the
@@ -256,6 +259,14 @@ func WithUnranked(lane *scoring.Unranked, journeys catalog.Journeys) Option {
 	return func(h *Handler) { h.unranked, h.unrankedJourneys = lane, journeys }
 }
 
+// WithStoryView hands the handler GET /api/story's body and the journey rows' card, act and
+// chapter (ADR-0057 D7, S7b): built by cmd/scoreboard at start-up (api.NewStoryView, from
+// catalog.Scored and the cards), the same for every caller, and read-only. Unset or nil (a
+// test's fixture) = GET /api/story answers 503 and a row's card is null.
+func WithStoryView(v *api.StoryView) Option {
+	return func(h *Handler) { h.storyView = v }
+}
+
 // editionLoadedLabel is the run_id of scoreboard_edition_loaded_info (ADR-0056 A4f):
 // the run id when a Judge is wired and the run id has the form of one (32 lower-case
 // hex digits; the practice edition's is 32 zeros), else metrics.EditionNone. So the
@@ -346,7 +357,8 @@ func NewHandler(cat catalog.Catalog, s *store.Store, logger *slog.Logger, opts .
 		Order:       h.order,
 		DocsBaseURL: h.docsBaseURL,
 	}, h.detect, api.BoardConfig{Store: h.boardStore}, api.IdentityConfig{ExpectedEmailDomain: h.emailDomain}).
-		WithUnranked(lane, h.unrankedJourneys)
+		WithUnranked(lane, h.unrankedJourneys).
+		WithStory(h.storyView)
 	// The operator index page (GET /) is admin-gated in the app layer too
 	// (P18-1 defense-in-depth) using the same ADMIN_EMAILS rule the api handler
 	// enforces. The participant journey/me pages are served ungated as static
