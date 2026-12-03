@@ -142,7 +142,10 @@
 # then becomes the scope for every check below, instead of every
 # challenges/*/plant.sh ("all") or just the one named id (single-mission).
 # <stories-dir> is REQUIRED (and must contain <name>/story.gen.yaml) when
-# challenge-id is `story:<name>`; ignored otherwise.
+# challenge-id is `story:<name>`; ignored otherwise. A single mission id must be in
+# the challenge id grammar (deploy-user.sh's CHALLENGE_ID_PATTERN, read from that
+# file beside this one) and name a directory of <challenges-dir>; any other
+# string is exit 2 before any kubectl call (fix A-M2).
 #
 # This determines how many `FALCO{` lines /etc/shadow is expected to carry,
 # whether /root/.ssh/id_rsa is expected to exist at all (3-5 / 3-6, computed
@@ -275,6 +278,34 @@ fi
 # (single-mission).
 STORY_MODE=no
 STORY_NAME=""
+
+# read_challenge_id_pattern -> sets CHALLENGE_ID_PATTERN, the challenge id grammar, from
+# deploy-user.sh beside this script: its ONE line `CHALLENGE_ID_PATTERN='...'`, the shell copy of
+# challengeid.Pattern (internal/catalog/challengeid/shell_cases_test.go holds the text equal).
+# Read with builtins (this file's rule), not copied (fix A-M2). rc 1 when the file is not there
+# or the line is not there exactly once.
+read_challenge_id_pattern() {
+  local self="${BASH_SOURCE[0]}" dir src line n=0
+  case "${self}" in
+    */*) dir="${self%/*}" ;;
+    *) dir=. ;;
+  esac
+  src="${dir}/deploy-user.sh"
+  CHALLENGE_ID_PATTERN=""
+  [ -f "${src}" ] || return 1
+  while IFS= read -r line || [ -n "${line}" ]
+  do
+    case "${line}" in
+      "CHALLENGE_ID_PATTERN='"*"'")
+        n=$((n + 1))
+        CHALLENGE_ID_PATTERN="${line#"CHALLENGE_ID_PATTERN='"}"
+        CHALLENGE_ID_PATTERN="${CHALLENGE_ID_PATTERN%"'"}"
+        ;;
+    esac
+  done < "${src}"
+  [ "${n}" -eq 1 ] && [ -n "${CHALLENGE_ID_PATTERN}" ]
+}
+
 case "${CHALLENGE_ID}" in
   scenario:*)
     # ADR-0057 D1: the mode's old name is a usage error, never a single challenge id.
@@ -284,6 +315,29 @@ case "${CHALLENGE_ID}" in
   story:*)
     STORY_MODE=yes
     STORY_NAME="${CHALLENGE_ID#story:}"
+    ;;
+  all)
+    ;;
+  *)
+    # A single challenge (fix A-M2): the argument must be in the challenge id grammar and name a
+    # challenge directory of <challenges-dir>. Anything else read as a single challenge would
+    # set the expectations (3-5 / 3-6 / 3-9..3-11) from a challenge that does not exist. Exit 2
+    # before any kubectl call; the value is not printed when it is outside the grammar.
+    if ! read_challenge_id_pattern
+    then
+      printf 'assert-flag-isolation.sh: could not read CHALLENGE_ID_PATTERN (exactly one line) from deploy-user.sh beside this script, the challenge id grammar — refusing\n' >&2
+      exit 2
+    fi
+    if ! (export LC_ALL=C; [[ "${CHALLENGE_ID}" =~ ${CHALLENGE_ID_PATTERN} ]])
+    then
+      printf 'assert-flag-isolation.sh: the challenge-id argument is not all, story:<name> or a challenge id (%s) — refusing, nothing was probed\n' "${CHALLENGE_ID_PATTERN}" >&2
+      exit 2
+    fi
+    if [ ! -d "${CHALLENGES_DIR}/${CHALLENGE_ID}" ]
+    then
+      printf 'assert-flag-isolation.sh: challenge-id %s: no such challenge directory in %s — refusing, nothing was probed\n' "${CHALLENGE_ID}" "${CHALLENGES_DIR}" >&2
+      exit 2
+    fi
     ;;
 esac
 

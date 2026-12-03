@@ -46,7 +46,11 @@
 #                           ADR-0057 D4; read by story-seat.sh, which refuses a
 #                           file whose seat is missing, empty or not the two
 #                           lanes: exit 2)
-#       <NN-slug>        -> that challenge, if it is an evade challenge
+#       <NN-slug>        -> that challenge, if it is an evade challenge. The argument
+#                           must be in the challenge id grammar (deploy-user.sh's
+#                           CHALLENGE_ID_PATTERN, read from that file) and name a
+#                           directory of <challenges-dir>; anything else is exit 2
+#                           (fix A-M2: read as a challenge it would require nothing)
 #     (the same scoping templates/ctf-flags-secret.yaml uses to decide which
 #     flags reach the `plant` initContainer). Entries for evade challenges
 #     outside the scope are validated too, so one event file works for every
@@ -59,13 +63,14 @@
 # that passed the id check — never a flag value, and never the text of a line
 # that was not understood.
 #
-# Exit status: 0 valid / 1 the file was rejected / 2 usage or unreadable input.
+# Exit status: 0 valid / 1 the file was rejected / 2 usage or unreadable input (an empty
+# <challenge-id>, or one that is not `all`, `story:<name>` or an existing challenge id, too).
 set -euo pipefail
 
 USAGE='usage: validate-flags-file.sh <flags-file> <challenges-dir> <challenge-id> [<stories-dir>]'
 FLAGS_FILE="${1:?${USAGE}}"
 CHALLENGES_DIR="${2:?${USAGE}}"
-CHALLENGE_ID="${3:?${USAGE}}"
+CHALLENGE_ID="${3:-}"
 STORIES_DIR="${4:-}"
 CHART_DIR_SELF="$(cd "$(dirname "$0")" && pwd)"
 CHART_VALUES="${CHART_DIR_SELF}/values.yaml"
@@ -73,6 +78,31 @@ CHART_VALUES="${CHART_DIR_SELF}/values.yaml"
 die() { # $1=exit-status $2=message
   printf 'validate-flags-file.sh: %s\n' "$2" >&2
   exit "$1"
+}
+
+# An empty <challenge-id> is the usage error (exit 2), never a scope.
+[[ -n "${CHALLENGE_ID}" ]] || die 2 "the challenge-id argument is empty (${USAGE})"
+
+# read_challenge_id_pattern -> sets CHALLENGE_ID_PATTERN, the challenge id grammar, from
+# deploy-user.sh beside this script: its ONE line `CHALLENGE_ID_PATTERN='...'`, the shell copy of
+# challengeid.Pattern (internal/catalog/challengeid/shell_cases_test.go holds the text equal;
+# scripts/check-deploy-user-ids.sh runs the shared case table through it). Read, not copied, so
+# there is no second shell copy to drift (fix A-M2). rc 1 when the file is not there or the line
+# is not there exactly once.
+read_challenge_id_pattern() {
+  local src="${CHART_DIR_SELF}/deploy-user.sh" line n=0
+  CHALLENGE_ID_PATTERN=""
+  [[ -f "${src}" ]] || return 1
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    case "${line}" in
+      "CHALLENGE_ID_PATTERN='"*"'")
+        n=$((n + 1))
+        CHALLENGE_ID_PATTERN="${line#"CHALLENGE_ID_PATTERN='"}"
+        CHALLENGE_ID_PATTERN="${CHALLENGE_ID_PATTERN%"'"}"
+        ;;
+    esac
+  done < "${src}"
+  [[ "${n}" -eq 1 && -n "${CHALLENGE_ID_PATTERN}" ]]
 }
 
 # The one shell reader of a story's seat (ADR-0057 D4): no reader, no check (exit 2).
@@ -191,6 +221,17 @@ case "${CHALLENGE_ID}" in
     [[ "${story_count}" -gt 0 ]] || die 2 "${story_file} has an empty seat"
     ;;
   *)
+    # A single challenge (fix A-M2): the argument must be in the challenge id grammar and name
+    # a challenge directory of <challenges-dir>. Anything else (a variant of a mode, a typo, a
+    # path) read as a single challenge would be a scope with no evade challenge, and such a
+    # scope requires no entry: any flags file would pass. Exit 2 before the file is read. The
+    # value is not printed when it is outside the grammar (it may hold any byte).
+    read_challenge_id_pattern || die 2 "could not read CHALLENGE_ID_PATTERN (exactly one line) from ${CHART_DIR_SELF}/deploy-user.sh, the challenge id grammar"
+    if ! (export LC_ALL=C; [[ "${CHALLENGE_ID}" =~ ${CHALLENGE_ID_PATTERN} ]]); then
+      die 2 "the challenge-id argument is not all, story:<name> or a challenge id (${CHALLENGE_ID_PATTERN}); nothing was checked"
+    fi
+    [[ -d "${CHALLENGES_DIR}/${CHALLENGE_ID}" ]] || die 2 "challenge-id ${CHALLENGE_ID}: no such challenge directory in ${CHALLENGES_DIR}; nothing was checked"
+    # An existing challenge that is not an evade one requires no entry (it has no flag).
     if index_of "${CHALLENGE_ID}" ${EVADE_IDS[@]+"${EVADE_IDS[@]}"} >/dev/null; then
       REQUIRED_IDS=("${CHALLENGE_ID}")
     fi

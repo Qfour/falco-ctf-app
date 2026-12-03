@@ -261,7 +261,10 @@ fi
 # challenges dir. Checked here, before any kubectl / helm call, like the seat.
 #
 # CHALLENGE_ID_PATTERN is a copy of challengeid.Pattern (Go, ADR-0041); a test
-# holds the text equal (internal/catalog/challengeid/shell_cases_test.go).
+# holds the text equal (internal/catalog/challengeid/shell_cases_test.go). It is the
+# ONE shell copy: validate-flags-file.sh and assert-flag-isolation.sh read this line
+# (exactly one line `CHALLENGE_ID_PATTERN='...'`, or they exit 2) instead of copying
+# it (fix A-M2).
 # STORY_PATTERN has no Go definition: a story name is a directory under
 # stories/ and, as `story-<name>`, the value of the falco-ctf/challenge-id
 # namespace label, so 1 to 54 characters of [a-z0-9-], the first and the last a

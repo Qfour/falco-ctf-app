@@ -9,6 +9,10 @@
 #                                                            refusal it is an empty scope, and
 #                                                            an empty scope accepts the file)
 #   assert-flag-isolation.sh ... <old mode><name> ...     -> exit 2 `ADR-0057 D1`, no kubectl call
+#   assert-flag-isolation.sh ... <not all, story:<name> or an existing challenge id> ...
+#                                                         -> exit 2, no kubectl call (fix A-M2;
+#                                                            validate-flags-file.sh's cases are in
+#                                                            scripts/check-flags-file-validation.sh)
 #
 # Each case has a control with the new name that gets further, so a refusal is not an artefact
 # of a broken stub, and a self-test: a copy of the script whose refusal is taken out must turn
@@ -113,6 +117,33 @@ assert_old_mode_control() {
     return 1
   fi
 }
+# fix A-M2: in the assert, a challenge-id that is not all, story:<name> or an existing
+# challenge id is exit 2 before any kubectl call (read as a single challenge it would set the
+# expectations from a challenge that does not exist). validate-flags-file.sh's cases are in
+# scripts/check-flags-file-validation.sh.
+NOT_AN_ID='is not all, story:<name> or a challenge id'
+assert_not_an_id() {
+  local a
+  scratch
+  for a in ALL Story:nimbusbreach-full 01-INITIAL-RECON ../challenges/01-initial-recon '01-initial-recon,x=y'; do
+    ct_run "$1/assert-flag-isolation.sh" ctf-user1 "${REPO_ROOT}/challenges" "${a}" "${SDIR}" -
+    ct_check_reject "assert-flag-isolation.sh ... ${a}" x "${NOT_AN_ID}" || return 1
+  done
+  ct_run "$1/assert-flag-isolation.sh" ctf-user1 "${REPO_ROOT}/challenges" 99-no-such-challenge "${SDIR}" -
+  ct_check_reject "assert-flag-isolation.sh ... 99-no-such-challenge" x "no such challenge directory"
+}
+assert_single_control() {
+  scratch
+  ct_run "$1/assert-flag-isolation.sh" ctf-user1 "${REPO_ROOT}/challenges" 01-initial-recon "${SDIR}" -
+  if grep -qF -e "${NOT_AN_ID}" -e 'no such challenge directory' "${CT_RUN_ERR}"; then
+    echo "    assert-flag-isolation.sh refused an existing challenge id" >&2
+    return 1
+  fi
+  if [[ ! -s "${CT_CALLS}" ]]; then
+    echo "    assert-flag-isolation.sh with an existing challenge id made no kubectl call (exit ${RUN_STATUS}): $(tr '\n' ' ' < "${CT_RUN_ERR}" | cut -c1-200)" >&2
+    return 1
+  fi
+}
 
 # mutant <label> <file of the chart> <line prefix> <replacement line> -> MUTANT_DIR, a copy of
 # the chart's scripts and values.yaml where the ONE line of <file> starting with <prefix> is
@@ -161,11 +192,15 @@ expect "validate-flags-file.sh refuses the mode ${OLD_MODE}<name> (exit 2, nothi
 expect "validate-flags-file.sh does not refuse story:<name> as an old name (control)" validate_old_mode_control
 expect "assert-flag-isolation.sh refuses the mode ${OLD_MODE}<name> before kubectl" assert_old_mode
 expect "assert-flag-isolation.sh does not refuse story:<name> as an old name (control)" assert_old_mode_control
+expect "assert-flag-isolation.sh refuses a challenge-id that is not all, story:<name> or an existing id (fix A-M2)" assert_not_an_id
+expect "assert-flag-isolation.sh takes an existing challenge id as a single challenge (control)" assert_single_control
 
 echo "==> self-test: each refusal, taken out of a copy, turns its case red"
 expect_red old-flag-taken-as-new deploy_old_flag deploy-user.sh '    --stories-dir)' "    --stories-dir|${OLD_DIR_FLAG})"
 expect_red old-mode-taken-as-an-id deploy_old_mode deploy-user.sh "CHALLENGE_ID_PATTERN='" "CHALLENGE_ID_PATTERN='^.*\$'"
 expect_red validate-refusal-removed validate_old_mode validate-flags-file.sh "  ${OLD_MODE}*)" '  never-a-mode:*)'
 expect_red assert-refusal-removed assert_old_mode assert-flag-isolation.sh "  ${OLD_MODE}*)" '  never-a-mode:*)'
+expect_red assert-grammar-removed assert_not_an_id assert-flag-isolation.sh '    if ! (export LC_ALL=C; [[ "${CHALLENGE_ID}" =~' '    if false'
+expect_red assert-directory-removed assert_not_an_id assert-flag-isolation.sh '    if [ ! -d "${CHALLENGES_DIR}/${CHALLENGE_ID}" ]' '    if false'
 
 ct_finish "retired names check"

@@ -11,7 +11,9 @@
 #      entries are emitted. A story's scope is its seat (ADR-0057 D4,
 #      V-C9-3 (i)): an evade challenge in the unranked lane only must have its
 #      flag, and a story file with no readable seat is exit 2 (here and in
-#      deploy-user.sh, part B).
+#      deploy-user.sh, part B). A <challenge-id> that is not `all`, `story:<name>`
+#      or an existing challenge id (a variant, a path, an id with no directory,
+#      the empty string) is exit 2 (fix A-M2), with a self-test.
 #   P. the shared cases in internal/catalog/testdata/flags-parity (also run
 #      by internal/catalog/flags_test.go against the scoreboard's reader):
 #      this side must match the `shell` column of cases.tsv, every accepted
@@ -249,6 +251,86 @@ set +e
 status=$?
 set -e
 if [[ "${status}" -eq 2 ]]; then pass "unknown story: exit 2"; else fail "unknown story: expected exit 2, got ${status}"; fi
+
+# fix A-M2: a <challenge-id> that is not `all`, `story:<name>` or an existing challenge id is
+# exit 2 with nothing on stdout. Read as a single challenge it would be a scope with no evade
+# challenge, which requires no entry: ONLY05 (no flag of 03-stealth-read) would pass. The
+# controls are above: an existing evade challenge (03-stealth-read) and an existing trigger
+# challenge (01-initial-recon) as a single challenge.
+# expect_usage <label> <stderr-must-contain> <validator> <validator args...>
+expect_usage() {
+  local label="$1" needle="$2" status
+  shift 2
+  CASES=$((CASES + 1))
+  set +e
+  "$@" >"${WORK}/out" 2>"${WORK}/err"
+  status=$?
+  set -e
+  if [[ "${status}" -eq 2 && ! -s "${WORK}/out" ]] && grep -qF -- "${needle}" "${WORK}/err"; then
+    pass "${label}: exit 2, nothing on stdout"
+  else
+    fail "${label}: expected exit 2 with '${needle}', got ${status}: $(tr '\n' ' ' < "${WORK}/err")"
+  fi
+}
+NOT_AN_ID='is not all, story:<name> or a challenge id'
+expect_usage "single: an upper-case variant of an evade challenge id" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" 03-STEALTH-READ
+expect_usage "single: an upper-case variant of all" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" ALL
+expect_usage "single: an upper-case variant of story:<name>" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" Story:tutorial-intro "${STORIES}"
+expect_usage "single: a path that reaches a real challenge directory" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" ../challenges/03-stealth-read
+expect_usage "single: an id with helm's , and =" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" '03-stealth-read,x=y'
+expect_usage "single: in the grammar, but no such challenge" 'no such challenge directory' "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" 99-no-such-challenge
+expect_usage "an empty challenge-id" 'the challenge-id argument is empty' "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" ''
+# The grammar is read from deploy-user.sh beside the script (no copy): without it, exit 2,
+# never a check without the grammar.
+LONELY="${WORK}/lonely-chart"
+mkdir -p "${LONELY}"
+cp -p "${REPO_ROOT}/charts/ctf-user/validate-flags-file.sh" "${REPO_ROOT}/charts/ctf-user/story-seat.sh" "${REPO_ROOT}/charts/ctf-user/values.yaml" "${LONELY}/"
+expect_usage "single: no deploy-user.sh beside the script (the grammar cannot be read)" 'could not read CHALLENGE_ID_PATTERN' "${LONELY}/validate-flags-file.sh" "${ONLY03}" "${CHALLENGES}" 03-stealth-read
+
+# Self-test: a copy without the grammar check, or without the directory check, lets the case
+# about it through (exit 0), so those cases are what stop such a change.
+# validate_mutant <label> <line prefix> <replacement line> -> MUT_VALIDATE, a copy of the chart's
+# scripts and values.yaml where the ONE line of validate-flags-file.sh starting with <prefix> is
+# <replacement>; rc 1 (after a fail) when the prefix does not start exactly one line.
+validate_mutant() {
+  local dir="${WORK}/mut-$1" l n=0
+  mkdir -p "${dir}"
+  cp -p "${REPO_ROOT}/charts/ctf-user/"*.sh "${REPO_ROOT}/charts/ctf-user/values.yaml" "${dir}/"
+  while IFS= read -r l || [[ -n "${l}" ]]; do
+    case "${l}" in
+      "$2"*) printf '%s\n' "$3"; n=$((n + 1)) ;;
+      *) printf '%s\n' "${l}" ;;
+    esac
+  done < "${dir}/validate-flags-file.sh" > "${dir}/validate-flags-file.sh.new"
+  mv "${dir}/validate-flags-file.sh.new" "${dir}/validate-flags-file.sh"
+  chmod +x "${dir}/validate-flags-file.sh"
+  MUT_VALIDATE="${dir}/validate-flags-file.sh"
+  if [[ "${n}" -ne 1 ]]; then
+    fail "self-test $1: '$2' starts ${n} line(s) of validate-flags-file.sh, want 1 (the script changed: fix the mutant)"
+    return 1
+  fi
+}
+# expect_mutant_passes <label> <validator args...>: the mutant accepts (exit 0)
+expect_mutant_passes() {
+  local label="$1" status
+  shift
+  CASES=$((CASES + 1))
+  set +e
+  "${MUT_VALIDATE}" "$@" >/dev/null 2>"${WORK}/err"
+  status=$?
+  set -e
+  if [[ "${status}" -eq 0 ]]; then
+    pass "self-test ${label}: the mutant accepts the file (exit 0), so the case above is what stops it"
+  else
+    fail "self-test ${label}: the mutant still exits ${status}, so the case above does not tell it apart: $(tr '\n' ' ' < "${WORK}/err")"
+  fi
+}
+if validate_mutant no-grammar '    if ! (export LC_ALL=C; [[ "${CHALLENGE_ID}" =~ ${CHALLENGE_ID_PATTERN} ]]); then' '    if false; then'; then
+  expect_mutant_passes no-grammar "${ONLY05}" "${CHALLENGES}" ../challenges/03-stealth-read
+fi
+if validate_mutant no-directory '    [[ -d "${CHALLENGES_DIR}/${CHALLENGE_ID}" ]] || die 2' '    :'; then
+  expect_mutant_passes no-directory "${ONLY05}" "${CHALLENGES}" 99-no-such-challenge
+fi
 
 # The chart-default rule on its own: a fixture challenges dir whose repository
 # default differs from charts/ctf-user/values.yaml, so only the chart-default
