@@ -7,8 +7,8 @@ A **challenge** (`challenges/<NN>-slug>/`) is a reusable unit. `nimbusbreach-ful
 (challenges 01→10, recon → cred access → evade → harvest → … → exfil boss) is
 the original flagship story — a single strong narrative every event has run
 so far. As of P27 (REFACTORING.md), `stories/` is a **general mechanism**: a
-story is any subset/order of challenges (declared in its `module.yaml` or
-`course.yaml`, flattened into the generated `story.gen.yaml`), and
+story is any subset/order of challenges (declared in the acts of its
+`story.yaml`, composed into the generated `story.gen.yaml`), and
 new stories can mix challenges freely (see `tutorial-intro` for a working
 example: `00,01,03` — not an ascending run through all 10). `nimbusbreach-full`
 staying ascending-only is that story's own narrative choice, not a
@@ -22,48 +22,78 @@ fixes this with an optional `narrative.yaml` override (see below); a new
 story should add one whenever it excludes a mission an included challenge's
 briefing references by number.
 
-Within `nimbusbreach-full`, what differs between events is the **edition** —
-the time budget and how much is hands-on vs walked through (解説). An edition
+Within `nimbusbreach-full`, what differs between events is the **format** —
+the time budget and how much is hands-on vs walked through (解説). A format
 never changes that story's challenges or order; it just decides which
 missions participants solve themselves and which the facilitator demonstrates,
 always completing the full 01→10 arc.
 
-## Modules and courses: `story.gen.yaml` is GENERATED (ADR-0055)
+## `story.yaml`: the source, and `story.gen.yaml` is GENERATED (ADR-0057 D3)
 
-Each `stories/<id>/` holds exactly one source file:
+Each `stories/<id>/` holds one source file, `story.yaml` (ADR-0057 D3, stage S5;
+it replaced the two source files of ADR-0055 D3 / D4). Its keys, decoded strictly
+(an unknown key, a repeated key, an anchor or a second document fails):
 
-- `module.yaml` — a module: a self-contained unit of learning (title, summary,
-  outcomes, version, level, duration, optional editions, ordered `missions:`
-  from `challenges/`). Its directory is also the course of that module alone.
-  Today: `nimbusbreach-full`, `tutorial-intro`, `onboarding` (00 alone).
-- `course.yaml` — a course: modules in order (`modules:`), a `timebox:`, and
-  `shared:` for a challenge two of its modules hold. Today:
-  `nimbusbreach-with-tutorial` = `onboarding` then `nimbusbreach-full`.
+- `id` (the directory's name), `title`, `summary`, `outcomes` (3 to 5).
+- `acts:` — the chapters, in order, one or more. Each has an `id` (unique in the
+  story), a `title`, a `kind` and optionally an `intro` and a `bridge`, and either
+  lists its `challenges:` (challenge ids of `challenges/`) or takes those of an
+  act of another story with `from: <story>/<act>` — one step only: the act taken
+  lists its own challenges, so a chain or a cycle fails. `from:` brings the
+  challenge ids only; the title, intro, bridge and `narrative.yaml` stay the
+  story's own (addendum 2).
+- `kind` is `prologue` (the first act only, at most one: the 0問目; a prologue
+  takes `from:` a prologue only), `main`, or `extra` (a chapter for the fast
+  participants, after a main act; ranked like a main act).
+- `epilogue:` — optional `{title, text}`, the closing text.
+- `timebox: {minutes, introMinutes, closingMinutes}`; `formats:` — optional
+  `<name>: {handsOnMinutes, debriefMinutes, playbook}` (a playbook file of the
+  directory; a format changes the time and the run of show, never the challenges).
+- `shared:` — a challenge two acts hold is shown once, at its first place, only
+  when listed here.
+- `weights:` — optional, `<challenge id>: 1`; v1 refuses any other weight (no
+  path carries one to the scoring yet).
+- `unranked: {open: afterStory, challenges: [...]}` — optional: the challenges a
+  participant may play after every ranked one is solved, without rank (ADR-0057
+  D4). Left out, the lane is closed. No shipped story has one.
+
+There is no `flags:`, `hints:`, `requires:` or `requirements:` key: flags are the
+event's, a challenge's prerequisites are its card's, and the requirements are
+derived.
+
+Today: `nimbusbreach-full` (one main act, 01→10, the 9/3 story),
+`nimbusbreach-with-tutorial` (the prologue `from: onboarding/tutorial` and the main
+act `from: nimbusbreach-full/killchain`), `onboarding` (the 0問目 alone, as a
+prologue), `tutorial-intro` (the 0問目 and two examples) and `ir-nimbus-desk` (a
+main act, 50, and an extra act, 51).
 
 **`story.gen.yaml` is generated from that file — do not edit it.** Edit
-`module.yaml` / `course.yaml`, then run `make gen-stories` **before**
+`story.yaml`, then run `make gen-stories` **before**
 `make gen-values` (gen-values reads the generated `story.gen.yaml`), then
 `make gen-attack`, and commit the results. `go test ./...` (the required
 `test` job) fails when a committed `story.gen.yaml` is not what its source
 generates (`cmd/gen-stories/realtree_test.go`). The generated file keeps the
-shape every consumer reads (`id`, `title`, a block list `challenges:`) and adds
-a `source:` block and a `requirements:` block (ADR-0055 D6: derived from the
-challenges, read by the platform); it has no `tactics:`. That migration kept the
-names and paths every consumer used; ADR-0057 D1 (stage S4) then renamed the
-composition side to *story* (`stories/<name>/story.gen.yaml`, `STORY_FILE`,
-`story:<name>`, `--stories-dir`, `scoreboardStory`), and the scoreboard, the charts
-and the deploy scripts refuse the names it retired.
+shape every consumer reads (`id`, `title`, a block list `challenges:` = the ranked
+challenges, in order) and adds a `source:` block (the acts: id, kind, `from` and
+the challenges each act shows), a `requirements:` block (ADR-0055 D6: derived from
+the challenges of the seat, read by the platform), `unranked:` (the unranked lane,
+`[]` when closed) and `seat:` (the ranked challenges and then the unranked ones:
+what the seat holds); it has no `tactics:`. The names (ADR-0057 D1, stage S4:
+`stories/<name>/story.gen.yaml`, `STORY_FILE`, `story:<name>`, `--stories-dir`,
+`scoreboardStory`) are refused in their retired form by the scoreboard, the charts
+and the deploy scripts.
 
 ```
 stories/<story>/
-├── module.yaml | course.yaml   # the source (exactly one of the two, ADR-0055 D2)
+├── story.yaml        # the source (ADR-0057 D3)
 ├── story.gen.yaml    # GENERATED by make gen-stories: id, title, ordered
-│                     # challenge ids (machine-read), source, requirements
+│                     # challenge ids (machine-read), source, requirements,
+│                     # unranked, seat
 ├── narrative.yaml    # optional (ADR-0014): per-challengeId briefing/bridge
 │                     # override, replaces the challenge-local journey.yaml
 │                     # text wholesale where it would otherwise reference a
 │                     # mission this story doesn't include
-├── playbook-<edition>.md   # facilitator run-of-show for a time budget
+├── playbook-<format>.md   # facilitator run-of-show for a time budget
 ├── debrief.md        # post-event walkthrough (all missions, reusable)
 └── attack-coverage.md  # GENERATED (P27-3) — do not hand-edit, see below
 ```
@@ -99,7 +129,8 @@ narrative.
 ## Placement rule: no evade challenge after an investigate challenge (ADR-0056 V39)
 
 In a story's `challenges:` order, an `investigate` challenge must not come before
-an `evade` challenge: put every `evade` challenge first. The evade clean gate taints
+an `evade` challenge: put every `evade` challenge first. The unranked lane is held to
+the same rule on its own (`make gen-stories` refuses either lane; ADR-0057 D4). The evade clean gate taints
 only the participant's *current* mission, and an investigate challenge has no
 forbidden rule, so while one is left unsolved and current, a fire of a rule that a
 later evade challenge forbids taints nobody (ADR-0003 W2). The scoreboard refuses to
@@ -142,19 +173,19 @@ fixtures/README visible under `/opt/ctf/missions/` in the participant's shell;
 challenges outside the list are unreachable regardless of what `all` mode
 would have planted (`challenges/gen-values.sh` generates a
 `challenges/values-story-<name>.yaml` per story; after editing a
-`module.yaml` / `course.yaml`, run `make gen-stories` and then `make gen-values`). Before P27-1, the workspace had no
+`story.yaml`, run `make gen-stories` and then `make gen-values`). Before P27-1, the workspace had no
 such scoping — every deploy planted/exposed every challenge, so scoring could
 be restricted to a story while the workspace still leaked every other
 challenge's content. `charts/ctf-user/assert-flag-isolation.sh` verifies this
 boundary at deploy time (checks 3-1..3-8; 3-8 also runs in `all` / single-challenge mode since ADR-0026 V4).
 
-## Story + editions
+## Story + formats
 
 | | challenges | notes |
 |---|---|---|
 | story `nimbusbreach-full` | all 10, ascending (trigger + evade + boss) | the one unified storyline; scoreboard shows all 10 |
-| edition `playbook-2h.md` | hands-on 01,02,03,04,06,08 · 解説 05,07,09,10 | **本番リハーサル** (30m intro / 60m hands-on / 30m 解説); completes the full arc in 2h |
+| format `2h` (`playbook-2h.md`) | hands-on 01,02,03,04,06,08 · 解説 05,07,09,10 | **本番リハーサル** (30m intro / 60m hands-on / 30m 解説); completes the full arc in 2h |
 
-Longer editions (本番) just move 解説 missions into hands-on — same story,
-same order, more time. Add a new edition = add a `playbook-<edition>.md`; never
-delete challenges or reorder.
+Longer formats (本番) just move 解説 missions into hands-on — same story,
+same order, more time. Add a new format = add a `playbook-<format>.md` and its
+entry under `formats:` in `story.yaml`; never delete challenges or reorder.

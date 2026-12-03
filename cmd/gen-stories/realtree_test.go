@@ -12,10 +12,15 @@ package main
 //     title and the scope catalog.LoadScored read from their hand-written story.gen.yaml
 //     (main 88159c3);
 //   - the requirements golden (S3a): each shipped story's requirements block is pinned by
-//     hand, and the start derives the same.
+//     hand, and the start derives the same;
+//   - ADR-0057 V8 (S5b): the set of shipped stories, the acts of the story that takes its
+//     acts from two others, and no shipped story with an unranked lane;
+//   - ADR-0057 A8: every challenge of the pool, as a story of its own, is generated and
+//     loaded by the scoreboard's start.
 
 import (
 	"bytes"
+	"os"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -24,6 +29,7 @@ import (
 	"testing"
 
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
+	"github.com/Qfour/falco-ctf-app/internal/catalog/catalogtest"
 	"github.com/Qfour/falco-ctf-app/internal/edition"
 )
 
@@ -36,11 +42,11 @@ func TestRealTree_StoryYAMLIsGenerated(t *testing.T) {
 		t.Fatalf("generate %s: %v", realRoot, err)
 	}
 	if len(files) == 0 {
-		t.Fatal("no module.yaml or course.yaml under stories/: the root is wrong or the tree moved")
+		t.Fatal("no story.yaml under stories/: the root is wrong or the tree moved")
 	}
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"--check", realRoot}, &stdout, &stderr); code != exitOK {
-		t.Fatalf("gen-stories --check: exit %d\n%s\nedit the module.yaml / course.yaml, run make gen-stories and commit the result", code, stderr.String())
+		t.Fatalf("gen-stories --check: exit %d\n%s\nedit the story.yaml, run make gen-stories and commit the result", code, stderr.String())
 	}
 	for _, f := range files {
 		id := strings.Split(f.rel, "/")[1]
@@ -171,6 +177,123 @@ func TestRealTree_RequirementsArePinned(t *testing.T) {
 			}
 			if _, err := catalog.LoadScored(challenges, file, ""); err != nil {
 				t.Errorf("LoadScored(%s): %v", file, err)
+			}
+		})
+	}
+}
+
+// shippedStories is ADR-0057 V8 (S5b): the stories of the tree, by id, and the acts each one
+// has (id, kind, and the act it takes its challenges from). The challenges of each are the
+// migration golden's and the requirements golden's; here the act structure the move to
+// story.yaml gave them is pinned, and that none has an unranked lane (ADR-0057 D4: closed
+// unless a story writes one; S10 adds the first). A row is never edited to make the test
+// pass: a new or changed story is a reviewed change of this table.
+var shippedStories = map[string][]catalog.StoryAct{
+	"ir-nimbus-desk": {
+		{ID: "triage", Kind: catalog.ActMain},
+		{ID: "egress", Kind: catalog.ActExtra},
+	},
+	"nimbusbreach-full": {
+		{ID: "killchain", Kind: catalog.ActMain},
+	},
+	"nimbusbreach-with-tutorial": {
+		{ID: "tutorial", Kind: catalog.ActPrologue, From: "onboarding/tutorial"},
+		{ID: "killchain", Kind: catalog.ActMain, From: "nimbusbreach-full/killchain"},
+	},
+	"onboarding": {
+		{ID: "tutorial", Kind: catalog.ActPrologue},
+	},
+	"tutorial-intro": {
+		{ID: "tutorial", Kind: catalog.ActPrologue},
+		{ID: "examples", Kind: catalog.ActMain},
+	},
+}
+
+func TestRealTree_TheShippedStories(t *testing.T) {
+	stories, err := catalog.LoadStories(filepath.Join(realRoot, "stories"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range stories {
+		got = append(got, s.ID)
+		want, ok := shippedStories[s.ID]
+		if !ok {
+			continue // named below
+		}
+		acts := make([]catalog.StoryAct, len(s.Source.Acts))
+		for i, a := range s.Source.Acts {
+			acts[i] = catalog.StoryAct{ID: a.ID, Kind: a.Kind, From: a.From}
+		}
+		if !reflect.DeepEqual(acts, want) {
+			t.Errorf("%s: acts %+v, want %+v", s.ID, acts, want)
+		}
+		if len(s.Unranked) != 0 || !slices.Equal(s.Seat, s.Challenges) {
+			t.Errorf("%s: unranked %v, seat %v: a shipped story has no unranked lane", s.ID, s.Unranked, s.Seat)
+		}
+	}
+	want := make([]string, 0, len(shippedStories))
+	for id := range shippedStories {
+		want = append(want, id)
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("the stories of the tree are %v, want %v", got, want)
+	}
+}
+
+// ADR-0057 A8: a challenge can be played alone. Every challenge of the pool, as the one act of
+// a story of its own (catalogtest.Def), is composed, rendered, and loaded by the scoreboard's
+// start (catalog.LoadScored: the scope, the requirements and the placement rule), under
+// t.TempDir(). The flag isolation of such a story is the shell's check (check-flag-isolation,
+// in chart-lint), not this test's. The act's kind is main: a prologue card (00) alone is a
+// prologue act once the cards are read (CheckCards, S6a).
+func TestRealTree_EveryChallengeAloneStarts(t *testing.T) {
+	challenges := filepath.Join(realRoot, "challenges")
+	cat, err := catalog.Load(challenges)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := cat.IDs()
+	if len(ids) < 10 {
+		t.Fatalf("%d challenges in the pool: the root is wrong or the tree moved", len(ids))
+	}
+	root := t.TempDir()
+	for _, id := range ids {
+		t.Run(id, func(t *testing.T) {
+			name := "solo-" + id
+			if !catalog.ValidStoryName(name) {
+				t.Fatalf("%q is not a story name", name)
+			}
+			dir := filepath.Join(root, name)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, catalog.StoryDefFile), []byte(catalogtest.Def(name, id)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			d, err := catalog.LoadStoryDefDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := catalog.Compose(d, map[string]catalog.StoryDef{name: d}, cat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := render(s, path.Join("stories", name, catalog.StoryDefFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(dir, catalog.StoryFile)
+			if err := os.WriteFile(file, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			scored, err := catalog.LoadScored(challenges, file, "")
+			if err != nil {
+				t.Fatalf("LoadScored: %v", err)
+			}
+			if !slices.Equal(scored.Order, []string{id}) || len(scored.Catalog) != 1 {
+				t.Fatalf("Order %v, %d challenges scored: want %s alone", scored.Order, len(scored.Catalog), id)
 			}
 		})
 	}
