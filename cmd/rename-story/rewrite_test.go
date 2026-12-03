@@ -67,6 +67,53 @@ func TestRewrite_RealMap(t *testing.T) {
 	}
 }
 
+// TestRewrite_DisplayPath is ADR-0057 追補 5 on the rewrite: in a display path the display
+// word of a sentence stays, every other form is rewritten as anywhere else; outside a display
+// path the display word is rewritten too.
+func TestRewrite_DisplayPath(t *testing.T) {
+	m := realMap(t)
+	cases := []struct {
+		name, in, display, other string
+	}{
+		{"a word of a sentence", "この Scenario を選ぶ", "この Scenario を選ぶ", "この Story を選ぶ"},
+		{"the plural between tags", "<h2>Scenarios</h2>", "<h2>Scenarios</h2>", "<h2>Stories</h2>"},
+		{"two words", "Scenario Scenarios", "Scenario Scenarios", "Story Stories"},
+		{"next to Japanese", "このScenarioを", "このScenarioを", "このStoryを"},
+		{"the whole file", "Scenario", "Scenario", "Story"},
+		{"quotes and punctuation", `"Scenario" (Scenarios, x)`, `"Scenario" (Scenarios, x)`, `"Story" (Stories, x)`},
+		{"lowercase", "a scenario", "a story", "a story"},
+		{"capitals", "SCENARIO SCENARIOS", "STORY STORIES", "STORY STORIES"},
+		{"a template field", "{{.Scenario}}", "{{.Story}}", "{{.Story}}"},
+		{"an attribute", "data-scenario data-Scenario", "data-story data-Story", "data-story data-Story"},
+		{"camelCase", "scenarioFile StoryScenario ScenarioFile", "storyFile StoryStory StoryFile", "storyFile StoryStory StoryFile"},
+		{"a key", "Scenario: x", "Story: x", "Story: x"},
+		{"a path", "Scenarios/a", "Stories/a", "Stories/a"},
+		{"a flag", "--scenario", "--story", "--story"},
+		{"an underscore", "Scenario_x", "Story_x", "Story_x"},
+		{"a dollar", "$Scenario", "$Story", "$Story"},
+		{"a digit after", "Scenarios2", "Stories2", "Stories2"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got, _ := rewriteIn([]byte(c.in), m.words, nil, true); string(got) != c.display {
+				t.Errorf("display path: rewrite(%q) = %q, want %q", c.in, got, c.display)
+			}
+			if got, _ := rewriteIn([]byte(c.in), m.words, nil, false); string(got) != c.other {
+				t.Errorf("other path: rewrite(%q) = %q, want %q", c.in, got, c.other)
+			}
+		})
+	}
+	if r := residueIn([]byte("ok\nこの Scenario を\n<h2>Scenarios</h2>\n"), nil, true); len(r) != 0 {
+		t.Fatalf("the display words counted as residue in a display path, on lines %v", r)
+	}
+	if r := residueIn([]byte("ok\nこの Scenario を\na scenario {{.Scenario}}\n"), nil, true); !reflect.DeepEqual(r, []int{3, 3}) {
+		t.Fatalf("residue in a display path = %v, want [3 3]", r)
+	}
+	if r := residueIn([]byte("ok\nこの Scenario を\n"), nil, false); !reflect.DeepEqual(r, []int{2}) {
+		t.Fatalf("residue outside a display path = %v, want [2]", r)
+	}
+}
+
 func TestRewrite_LineNumbersAndCounts(t *testing.T) {
 	m := realMap(t)
 	src := "a\nscenario scenarios\n\nSCENARIO_FILE\n"
@@ -135,6 +182,11 @@ func TestParseMap_Refuses(t *testing.T) {
 		{"half a double star", base + "exclude\tdocs/a**\t-\n"},
 		{"generated policy", base + "generated\ta/*.yaml\tregen\n"},
 		{"scope with a trailing /", base + "scope\tcmd/\t-\n"},
+		{"display without -", base + "display\tstories/**\tx\n"},
+		{"display of Go sources by a pattern", base + "display\tinternal/scoreboard/view/*.go\t-\n"},
+		{"display of Go tests by a pattern", base + "display\tinternal/**/*_test.go\t-\n"},
+		{"display of generated Go by a pattern", base + "display\tinternal/scoreboard/view/*_gen.go\t-\n"},
+		{"display of a directory by one star", base + "display\tinternal/scoreboard/view/*\t-\n"},
 	}
 	for _, c := range cases {
 		t.Run(c[0], func(t *testing.T) {
@@ -145,6 +197,9 @@ func TestParseMap_Refuses(t *testing.T) {
 	}
 	if _, err := parseMap([]byte(base + "path-file\tscenarios/*/scenario.yaml\tstories/*/story.gen.yaml\npath-dir\tscenarios/\tstories/\n")); err != nil {
 		t.Fatalf("the file row before its dir row is the right order: %v", err)
+	}
+	if _, err := parseMap([]byte(base + "display\tinternal/scoreboard/view/homefragments_gen.go\t-\ndisplay\tinternal/scoreboard/view/templates/**\t-\n")); err != nil {
+		t.Fatalf("a Go file named literally and a ** row are display rows: %v", err)
 	}
 }
 
@@ -195,6 +250,21 @@ func TestRealMap_Paths(t *testing.T) {
 	for _, p := range []string{"cmd/rename-story/rename-map.tsv", "docs/adr/0057-a.md", "challenges/01-a/journey.yaml", "docs-site/gen-pages.py", "CHANGELOG.md"} {
 		if m.inScope(p) {
 			t.Errorf("%s is in the check's scope", p)
+		}
+	}
+	// The display paths (ADR-0057 追補 5): the text the participant reads, and no other file.
+	for _, p := range []string{"internal/scoreboard/view/templates/portal/pane-story.tmpl", "internal/scoreboard/view/templates/index.html",
+		"internal/scoreboard/view/homefragments_gen.go", "internal/scoreboard/view/tutorialfragments_gen.go",
+		"stories/a/narrative.yaml", "stories/a/story.yaml", "stories/a/story.gen.yaml", "stories/a/debrief.md", "stories/a/playbook-2h.md", "stories/README.md"} {
+		if !m.isDisplay(p) {
+			t.Errorf("%s is not a display path", p)
+		}
+	}
+	for _, p := range []string{"internal/scoreboard/view/portal.go", "internal/scoreboard/view/portal_story_test.go", "internal/scoreboard/view/home_test.go",
+		"internal/scoreboard/view/view.go", "internal/catalog/story.go", "cmd/scoreboard/main.go", "cmd/gen-stories/main.go", "stories/a/b/c.md",
+		"challenges/01-a/journey.yaml", "charts/scoreboard/values.yaml", "scripts/check-retired-names.sh", "Makefile"} {
+		if m.isDisplay(p) {
+			t.Errorf("%s is a display path", p)
 		}
 	}
 }

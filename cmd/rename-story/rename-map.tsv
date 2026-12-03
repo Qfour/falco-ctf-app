@@ -12,6 +12,11 @@
 #                                             the one old word --mode check allows there
 #   scope       <glob>         -              the code paths --mode check holds to zero
 #   scope-skip  <glob>         -              not read by --mode check
+#   display     <glob>         -              text the participant reads: the display word
+#                                             `Scenario` / `Scenarios` of a sentence stays as it
+#                                             is (plan / apply do not rewrite it, check allows it;
+#                                             displayword.go). A row that matches no file fails
+#                                             check. A Go file only by a literal row.
 #
 # Paths: the FIRST matching path row wins, so a file row goes before the dir row that holds it
 # (the tool refuses the other order). Words: at each position the LONGEST matching old word
@@ -88,6 +93,21 @@ scope	docker-compose.yml	-
 scope	.dockerignore	-
 scope	challenges/**/*.sh	-	the challenges' scripts (gen-values.sh, plant.sh)
 scope-skip	cmd/rename-story/**	-	the tool and this map
+
+# --- display: the text the participant reads (ADR-0057 追補 5, CEO 2026-12-02 C7) -------------
+# The screen calls a single challenge "Scenario". In these paths only, that word of a sentence
+# (capital S, neither neighbour [A-Za-z0-9_$] nor - . / :) is allowed; scenario, SCENARIO and
+# every identifier form ({{.Scenario}}, data-scenario, scenarioFile, Scenario:) still fail.
+# No *_test.go here: a view test reads its expected text from the template, or gets a literal
+# row of its own with the reason.
+display	internal/scoreboard/view/templates/**	-	the portal templates
+display	internal/scoreboard/view/homefragments_gen.go	-	generated from docs-site/docs/*.md and challenges/*/rule-explain.md (make gen-home-fragments)
+display	internal/scoreboard/view/tutorialfragments_gen.go	-	generated from docs-site/docs and docs-site/tutorial per docs-site/tutorial-chapters.yaml (make gen-tutorial-fragments)
+display	stories/*/narrative.yaml	-	the briefing and bridge overlay
+display	stories/*/story.yaml	-	title, summary, outcomes, the acts' title / intro / bridge, epilogue
+display	stories/*/story.gen.yaml	-	the title copied from story.yaml by gen-stories
+display	stories/*/*.md	-	debrief, playbooks, attack-coverage.md
+display	stories/README.md	-
 
 # --- keep: the old names the stop mechanisms of S4f name on purpose (added with S4f) ----------
 keep	cmd/scoreboard/retired.go	"SCENARIO_FILE"
