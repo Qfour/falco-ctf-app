@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -195,6 +196,41 @@ func (s Scored) SeatView() Scored {
 	v := s
 	v.Catalog, v.Order = s.SeatCatalog, s.Seat
 	return v
+}
+
+// UnrankedLane is the unranked lane of s (ADR-0057 D4, S7a): ids is the part of Seat after
+// Order (the story's unranked list, in the story's order) and cat holds the challenges of
+// SeatCatalog that ids names, with the per-event flags applied. Both are empty, not nil, when
+// s has no unranked challenge: no story, a story with none, or a Scored that LoadScored did
+// not make (no SeatCatalog). It is the input of the unranked lane's Grader
+// (scoring.NewUnranked) and of nothing that ranks: the ranked lane reads Catalog and Order.
+//
+// It is fail-closed: a Seat that does not begin with Order, an id of the lane that is in
+// Order or is there twice, and an id that SeatCatalog does not hold are errors (LoadScored
+// makes none of them).
+func (s Scored) UnrankedLane() (cat Catalog, ids []string, err error) {
+	if s.SeatCatalog == nil {
+		return Catalog{}, []string{}, nil
+	}
+	if len(s.Seat) < len(s.Order) || !slices.Equal(s.Seat[:len(s.Order)], s.Order) {
+		return nil, nil, errors.New("unranked lane: the seat does not begin with the ranked order (ADR-0057 D3)")
+	}
+	ids = append([]string{}, s.Seat[len(s.Order):]...)
+	cat = make(Catalog, len(ids))
+	for _, id := range ids {
+		if slices.Contains(s.Order, id) {
+			return nil, nil, fmt.Errorf("unranked lane: %q is a ranked challenge too (ADR-0057 D4)", id)
+		}
+		if _, twice := cat[id]; twice {
+			return nil, nil, fmt.Errorf("unranked lane: %q is listed twice", id)
+		}
+		ch, ok := s.SeatCatalog[id]
+		if !ok {
+			return nil, nil, fmt.Errorf("unranked lane: %q is not in the seat's catalog", id)
+		}
+		cat[id] = ch
+	}
+	return cat, ids, nil
 }
 
 // scored returns a NEW catalog holding the challenges named by ids (nil =

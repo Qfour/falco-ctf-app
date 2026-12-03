@@ -280,6 +280,11 @@ type Grader struct {
 	answers   AnswerStore
 	judge     AnswerJudge
 	answerLog *slog.Logger
+	// sweepAdmits, when set, is asked for each stored receipt's user before Sweep
+	// evaluates it: a receipt of a user it refuses is skipped. Only the unranked lane
+	// sets it (unranked.go: the lane must be open for the user, ADR-0057 D4); nil, the
+	// ranked Grader's, admits every user, so the ranked Sweep is as it was.
+	sweepAdmits func(user string) bool
 }
 
 // New builds a Grader. `now` is injected (WithNow pattern) so tests drive a
@@ -439,6 +444,15 @@ func (g *Grader) currentMission(user string) string {
 	return CurrentMission(order, g.cat, func(id string) bool {
 		return g.store.IsSolved(user, id)
 	})
+}
+
+// Finished reports whether user has solved every challenge of g's order: the
+// participant's current mission is "" (CurrentMission, the one definition, over the
+// order the taint gate walks). It is the open condition of the unranked lane (ADR-0057
+// D4): asked of the ranked Grader, it is true exactly when the ranked lane can no
+// longer move. It reads the store; it writes nothing.
+func (g *Grader) Finished(user string) bool {
+	return g.currentMission(user) == ""
 }
 
 // UserScore computes `user`'s current score: the base award per solved
@@ -1049,6 +1063,9 @@ func (g *Grader) Sweep() ([]SweepResult, error) {
 			// (fail-closed); counted once at boot (CountNonSlugStoredUsers),
 			// not on every tick.
 			continue
+		}
+		if g.sweepAdmits != nil && !g.sweepAdmits(r.User) {
+			continue // the unranked lane is closed for this user (ADR-0057 D4)
 		}
 		ch, ok := g.cat[r.Challenge]
 		if !ok {
