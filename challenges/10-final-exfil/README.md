@@ -16,7 +16,7 @@ CLEARED の条件になっている (05 と同じく、発火させないと成�
    (`POST /api/challenges/10-final-exfil/exfil`、`requireExfil: true`)
 2. この attempt (この Scenario が現在の課題になって以降) に `forbiddenRules`
    (7 つ) が 1 つも発火していない (時間では解除されない。発火した場合は
-   Journey 画面の「このミッションをやり直す」ボタンでやり直す —
+   Journey 画面の「この Scenario をやり直す」ボタンでやり直す —
    その際 exfil 済みの証跡も無効化されるので、やり直した後は再度 exfil が必要)
 3. 読む段の positive-proof ルール `Nimbus Vault Master Key Read` が発火済み
    (`expectedRules` + `requireExpectedRuleFire`、ADR-0032 D9(a))。05 の

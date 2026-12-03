@@ -15,7 +15,7 @@ scoreboard は**全 10 課題を表示** (`scoreboardStory` 未指定 or `nimbus
 
 ## ハンズオン / 解説 の振り分け
 
-| Mission | ★ | type | この枠 | 実案件 |
+| Scenario | ★ | type | この枠 | 実案件 |
 |---|---|---|---|---|
 | 01 initial-recon | ★1 | trigger | ハンズオン | TeamTNT の K8s API 偵察 |
 | 02 credential-files | ★1 | trigger | ハンズオン | 資格情報窃取 (T1003) |
@@ -39,7 +39,7 @@ scoreboard は**全 10 課題を表示** (`scoreboardStory` 未指定 or `nimbus
 3. trigger = 発火させる / evade = 発火させず目的達成。
 4. ワークスペース操作・Story タブ (説明と段階ヒント)・各 welcome.txt (目的と提出方法)・submit 方法。
 
-**ガイド付き初回発火 (全員で Mission 01)**: `curl -sk https://kubernetes.default.svc/api`
+**ガイド付き初回発火 (全員で Scenario 01)**: `curl -sk https://kubernetes.default.svc/api`
 → scoreboard に発火が出るのを投影。
 
 ## ② CTF ハンズオン (0:30–1:30)

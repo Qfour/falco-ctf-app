@@ -276,7 +276,9 @@ title: 潜入
 //     than contradictory. This is what keeps nimbusbreach-full's narrative
 //     from losing punch to the neutralization (ADR-0014 Consequences).
 func TestNimbusbreachFullNarrative_RestoresMission02Callback(t *testing.T) {
-	const mission02Ref = "Mission 02"
+	// The callback to 02 as the overlay writes it, without the display word for a
+	// challenge (that word may change; the reference to 02 is what is pinned).
+	const mission02Ref = "02 で正面から"
 
 	loadStoryJourneys := func(storyPath string) catalog.Journeys {
 		t.Helper()

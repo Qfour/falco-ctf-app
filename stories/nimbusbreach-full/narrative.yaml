@@ -34,7 +34,7 @@
 overrides:
   02-credential-files:
     briefing: >-
-      Mission 01 で「書き込めば即バレる」と分かった。次は王道の credential 窃取だ。
+      Scenario 01 で「書き込めば即バレる」と分かった。次は王道の credential 窃取だ。
       Linux でパスワードハッシュが眠る場所と言えば古典中の古典、/etc/shadow。
       Falco はコンテナ内であっても host kernel の syscall を観測しているので、
       境界の中で読んでも逃れられない。Read sensitive file untrusted を発火させれば CLEARED。
@@ -45,7 +45,7 @@ overrides:
       ファイルを、Falco に気づかれず静かに取り直す番だ。
   03-stealth-read:
     briefing: >-
-      Mission 02 で正面から /etc/shadow を読んだら盛大に検知された。CTF Company の SOC は
+      Scenario 02 で正面から /etc/shadow を読んだら盛大に検知された。CTF Company の SOC は
       もうアラートを見ている可能性が高い。同じ Read sensitive file untrusted は
       /etc/shadow 専用ではなく、資格情報退避用の vault ファイルにも効いている — だが
       同じ情報を Falco に気づかれず取り直せれば、SOC は単発の false positive と

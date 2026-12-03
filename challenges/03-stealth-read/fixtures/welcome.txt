@@ -30,7 +30,7 @@
   {"correct":false,"reason":"flag mismatch"}                       ← flag 違い
 
 `evaded:false` が出たら、この attempt は検知済み。**待っても解除されない**。
-Story タブの「このミッションをやり直す」ボタンでやり直してから、もう一度
+Story タブの「この Scenario をやり直す」ボタンでやり直してから、もう一度
 `submit` すること。
 
 # 環境にあるもの

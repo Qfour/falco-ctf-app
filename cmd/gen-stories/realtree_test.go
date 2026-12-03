@@ -114,7 +114,7 @@ var migrationGolden = []struct {
 	},
 	{
 		id:     "tutorial-intro",
-		title:  "遊び方チュートリアル — 導入コース (0問目 + 例題)",
+		title:  "遊び方チュートリアル — 導入の Story (0問目 + 例題)",
 		order:  []string{"00-tutorial", "01-initial-recon", "03-stealth-read"},
 		digest: "b330f742e89f03c73c1eeca2f0a222dd433b95c1d5329d57766ed5373c2edc6a",
 	},

@@ -1,6 +1,6 @@
 ### ルールの読み方
 
-これは **回避 (evade) ミッション**。Mission 04 で発火させた
+これは **回避 (evade) の Scenario**。Scenario 04 で発火させた
 `Search Private Keys or Passwords` を、今度は**鳴らさずに**目的を果たす。
 まず、このルールが「何を根拠に」判定しているかを押さえる。
 
@@ -10,7 +10,7 @@
 | `grep_commands and private_key_or_password` | `grep` 系で、かつ引数に鍵/パスワードのパターンを含む |
 | `proc.name = "find" and proc.args contains "id_rsa"` (等) | `find` で、引数に鍵ファイル名を含む |
 
-Mission 04 と同じく、判定材料は **`proc.args` / `proc.cmdline` = exec 時の
+Scenario 04 と同じく、判定材料は **`proc.args` / `proc.cmdline` = exec 時の
 コマンドライン文字列**だ。`output` の `command=%proc.cmdline` にも、その起動時の
 引数がそのまま残る。ルールは**「特徴語を含むコマンドラインで起動されたこと」**を
 見ており、その後にプロセスが何を読んだかまでは追っていない。
@@ -25,7 +25,7 @@ Mission 04 と同じく、判定材料は **`proc.args` / `proc.cmdline` = exec 
 これも「検知を破壊した」のではなく「**コマンドラインシグネチャの死角に入った**」
 だけだ。リスクが低いと言えるのは、(1) 攻撃者に引数を隠すという追加の工夫を要求でき、
 (2) 実際のファイル読み出しは下記の別ルールで捕捉余地が残るから。**コマンドライン
-文字列だけに依存した検知は回避されやすい**、という点がこのミッションの学びだ。
+文字列だけに依存した検知は回避されやすい**、という点がこの Scenario の学びだ。
 
 ### Sysdig のマネージドルールでのカバー
 
