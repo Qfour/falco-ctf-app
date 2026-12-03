@@ -359,6 +359,7 @@ check-flags:
 	./scripts/check-evidence-digest.sh
 	./scripts/check-deploy-user-evidence.sh
 	./scripts/check-missions-allowlist-assert.sh
+	./scripts/check-story-seat-readers.sh
 	./scripts/test-check-image-hygiene.sh --type-rule-only
 	./scripts/check-emails.sh
 	./scripts/check-emails-selftest.sh

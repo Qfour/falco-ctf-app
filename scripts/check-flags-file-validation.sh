@@ -8,7 +8,10 @@
 #      and stories/ (plus one fixture challenges dir), for every deploy
 #      mode: complete file accepted; missing / default-valued / reused /
 #      unknown / malformed / duplicate entries rejected; only in-scope
-#      entries are emitted.
+#      entries are emitted. A story's scope is its seat (ADR-0057 D4,
+#      V-C9-3 (i)): an evade challenge in the unranked lane only must have its
+#      flag, and a story file with no readable seat is exit 2 (here and in
+#      deploy-user.sh, part B).
 #   P. the shared cases in internal/catalog/testdata/flags-parity (also run
 #      by internal/catalog/flags_test.go against the scoreboard's reader):
 #      this side must match the `shell` column of cases.tsv, every accepted
@@ -90,29 +93,23 @@ investigate_among() {
     fi
   done
 }
-# story_challenges <name>: the `challenges:` list of stories/<name>/story.gen.yaml (the
-# same reading as validate-flags-file.sh and gen-values.sh's story_challenge_ids)
-story_challenges() {
-  awk '
-    /^challenges:/ { inblock=1; next }
-    inblock && /^[^[:space:]]/ { inblock=0 }
-    inblock && /^[[:space:]]*-[[:space:]]*/ {
-      line=$0
-      sub(/^[[:space:]]*-[[:space:]]*/, "", line)
-      sub(/[[:space:]]*#.*$/, "", line)
-      gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
-      if (line != "") print line
-    }' "${STORIES}/$1/story.gen.yaml"
-}
+# The seat of stories/<name>/story.gen.yaml (ADR-0057 D4): the reading validate-flags-file.sh,
+# deploy-user.sh and gen-values.sh share, story_seat_ids.
+# shellcheck source=../charts/ctf-user/story-seat.sh
+source "${REPO_ROOT}/charts/ctf-user/story-seat.sh"
 ALL_IDS=()
 for d in "${CHALLENGES}"/*/; do
   d="${d%/}"
   ALL_IDS+=("${d##*/}")
 done
 IR_IDS=()
+if ! IR_SEAT="$(story_seat_ids "${STORIES}/${IR_STORY}/story.gen.yaml")"; then
+  echo "FAIL: stories/${IR_STORY}/story.gen.yaml has no seat to read" >&2
+  exit 1
+fi
 while IFS= read -r id; do
   if [[ -n "${id}" ]]; then IR_IDS+=("${id}"); fi
-done < <(story_challenges "${IR_STORY}")
+done <<< "${IR_SEAT}"
 ALL_INVESTIGATE="$(investigate_among "${ALL_IDS[@]}")"
 IR_INVESTIGATE="$(investigate_among ${IR_IDS[@]+"${IR_IDS[@]}"})"
 if [[ -z "${ALL_INVESTIGATE}" || -z "${IR_INVESTIGATE}" ]]; then
@@ -295,6 +292,37 @@ expect_stdout "story onboarding, full event file: stdout is empty" "" \
   "${FULL}" "${CHALLENGES}" story:onboarding "${STORIES}"
 expect_stdout "story ${IR_STORY}, full event file: stdout is empty" "" \
   "${FULL}" "${CHALLENGES}" "story:${IR_STORY}" "${STORIES}"
+
+# ADR-0057 V-C9-3 (i) (D4, S5c): the scope of a story is its SEAT. An evade challenge in the
+# unranked lane only is planted on the seat from the deploy on, so its flag must come from the
+# file; a file without it is refused. And a story file without a readable seat is exit 2
+# (never "nothing in scope"). The stories here are synthetic (a dir of this run's own), over
+# the real challenges/.
+SEATSC="${WORK}/seat-stories"
+seat_story() { # <name> <body>
+  mkdir -p "${SEATSC}/$1"
+  printf '%s' "$2" > "${SEATSC}/$1/story.gen.yaml"
+}
+seat_story uv $'id: uv\ntitle: uv\nchallenges:\n  - 01-initial-recon\nunranked:\n  - 03-stealth-read\nseat:\n  - 01-initial-recon\n  - 03-stealth-read\n'
+seat_story noseat $'id: noseat\ntitle: n\nchallenges:\n  - 01-initial-recon\nunranked:\n  - 03-stealth-read\n'
+seat_story rankedseat $'id: rankedseat\ntitle: r\nchallenges:\n  - 01-initial-recon\nunranked:\n  - 03-stealth-read\nseat:\n  - 01-initial-recon\n'
+expect_validate accept "story uv (03 unranked): its unranked evade flag supplied" '' "${ONLY03}" "${CHALLENGES}" story:uv "${SEATSC}"
+expect_validate reject "story uv (03 unranked): the unranked evade flag missing (V-C9-3 (i))" '03-stealth-read: no flag supplied' "${NO03}" "${CHALLENGES}" story:uv "${SEATSC}"
+expect_stdout "story uv, full event file: stdout is the unranked evade challenge's pair" \
+  "$(printf '03-stealth-read\t%s' "${V03}")" \
+  "${FULL}" "${CHALLENGES}" story:uv "${SEATSC}"
+for bad in noseat rankedseat; do
+  CASES=$((CASES + 1))
+  set +e
+  "${VALIDATE}" "${FULL}" "${CHALLENGES}" "story:${bad}" "${SEATSC}" >"${WORK}/out" 2>"${WORK}/err"
+  status=$?
+  set -e
+  if [[ "${status}" -eq 2 && ! -s "${WORK}/out" ]] && grep -qF 'what a seat holds is read from seat:' "${WORK}/err"; then
+    pass "story ${bad}: no readable seat -> exit 2, nothing on stdout"
+  else
+    fail "story ${bad}: expected exit 2 with the seat refusal, got ${status}: $(tr '\n' ' ' < "${WORK}/err")"
+  fi
+done
 
 echo "==> P. shared parity cases (internal/catalog/testdata/flags-parity)"
 PARITY="${REPO_ROOT}/internal/catalog/testdata/flags-parity"
@@ -566,6 +594,10 @@ expect_deploy_reaches_helm "single trigger challenge, full event file: no flag r
 # holds that path. Only the absence of a flag override is held here.)
 expect_deploy_reaches_helm "no --flags-file (local dev): unchanged, no override" "" user1 all
 expect_deploy_reaches_helm "no --flags-file, story mode: unchanged, no override" "" user1 story:nimbusbreach-full
+# ADR-0057 D4 (S5c): a story file without a readable seat stops deploy-user.sh itself (exit 2,
+# before any helm / kubectl call), with or without --flags-file
+expect_deploy_rejected_exit 2 "story with no seat: no --flags-file" 'has no seat to read' --stories-dir "${SEATSC}" user1 story:noseat
+expect_deploy_rejected_exit 2 "story whose seat is the ranked lane only: with --flags-file" 'has no seat to read' --stories-dir "${SEATSC}" --flags-file "${FULL}" user1 story:rankedseat
 
 echo "==> ${CASES} case(s) run"
 # A run that executed no cases proves nothing.

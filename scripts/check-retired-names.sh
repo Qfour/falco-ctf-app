@@ -52,7 +52,7 @@ scratch() {
   mkdir -p "${CDIR}" "${SDIR}/${STORY_NAME}"
   : > "${CDIR}/values-all.yaml"
   : > "${CDIR}/values-story-${STORY_NAME}.yaml"
-  printf 'id: %s\ntitle: t\nchallenges:\n  - 01-initial-recon\n' "${STORY_NAME}" > "${SDIR}/${STORY_NAME}/story.gen.yaml"
+  printf 'id: %s\ntitle: t\nchallenges:\n  - 01-initial-recon\nunranked: []\nseat:\n  - 01-initial-recon\n' "${STORY_NAME}" > "${SDIR}/${STORY_NAME}/story.gen.yaml"
   printf 'flags:\n' > "${WORK}/flags.yaml"
 }
 

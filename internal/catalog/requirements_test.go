@@ -29,6 +29,22 @@ func WriteStoryFor(t testing.TB, root, challengesDir, id string, challenges ...s
 	return catalogtest.WriteStoryWith(t, root, id, FixtureRequirements(req), challenges...)
 }
 
+// WriteStoryLanesFor is WriteStoryFor for a story with an unranked lane (ADR-0057 D4):
+// catalogtest.WriteStoryLanesWith with the requirements DeriveRequirements gives for the
+// seat, the ranked challenges and then the unranked ones.
+func WriteStoryLanesFor(t testing.TB, root, challengesDir, id string, ranked, unranked []string) string {
+	t.Helper()
+	cat, err := Load(challengesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := requirementsOf(cat, append(append([]string(nil), ranked...), unranked...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return catalogtest.WriteStoryLanesWith(t, root, id, FixtureRequirements(req), ranked, unranked)
+}
+
 // FixtureRequirements is r as catalogtest's plain values.
 func FixtureRequirements(r StoryRequirements) catalogtest.Requirements {
 	return catalogtest.Requirements{Answers: r.Answers, Detect: r.Detect, Exfil: r.Exfil, Rules: r.Rules}

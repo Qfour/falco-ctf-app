@@ -11,7 +11,8 @@ package catalog_test
 //
 //   - all:               challenges/values-all.yaml = every investigate challenge;
 //   - story:<name>:   challenges/values-story-<name>.yaml = the investigate challenges
-//     that stories/<name>/story.gen.yaml lists;
+//     of the seat of stories/<name>/story.gen.yaml (its seat: list, the ranked challenges and
+//     then the unranked ones, ADR-0057 D4);
 //   - one challenge:     challenges/<id>/values.yaml = that challenge's own mount if it is an
 //     investigate challenge (the file must exist then), nothing otherwise.
 //
@@ -185,7 +186,8 @@ func evidenceMountParity(challengesDir, storiesDir string) (parityRead, error) {
 		}
 		name := filepath.Base(filepath.Dir(p))
 		want := map[string]string{}
-		for _, id := range s.Challenges {
+		// ADR-0057 D4 (S5c): what the seat holds, the ranked challenges and then the unranked ones
+		for _, id := range s.Seat {
 			if dir, ok := all[id]; ok {
 				want[id] = dir
 			}
@@ -249,6 +251,10 @@ func v53Tree(t *testing.T) (string, string) {
 	v53Write(t, filepath.Join(ch, "values-story-one.yaml"), v53Values([2]string{"/opt/fx/ev-a", "14-ir-demo"}))
 	catalogtest.WriteStory(t, sc, "none", "01-a")
 	v53Write(t, filepath.Join(ch, "values-story-none.yaml"), v53Values())
+	// ADR-0057 D4 (S5c): an investigate challenge in the unranked lane only is on the seat, so
+	// its evidence mount is in the story's values
+	catalogtest.WriteStoryLanesWith(t, sc, "unr", catalogtest.Requirements{}, []string{"01-a"}, []string{"15-ir-more"})
+	v53Write(t, filepath.Join(ch, "values-story-unr.yaml"), v53Values([2]string{"/opt/fx/ev-b", "15-ir-more"}))
 	return ch, sc
 }
 
@@ -294,9 +300,9 @@ func TestEvidenceMounts_ParityFailsOnOneSideChanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the synthetic tree must pass, or the negative cases below prove nothing: %v", err)
 	}
-	// values-all, two stories, two investigate challenges' own files
-	if read.files != 5 {
-		t.Fatalf("read %d values files of the synthetic tree, want 5", read.files)
+	// values-all, three stories, two investigate challenges' own files
+	if read.files != 6 {
+		t.Fatalf("read %d values files of the synthetic tree, want 6", read.files)
 	}
 
 	cases := map[string]func(t *testing.T, ch, sc string){
@@ -345,6 +351,12 @@ func TestEvidenceMounts_ParityFailsOnOneSideChanged(t *testing.T) {
 		},
 		"story: now lists the second investigate challenge": func(t *testing.T, _, sc string) {
 			catalogtest.WriteStory(t, sc, "one", "01-a", "14-ir-demo", "15-ir-more")
+		},
+		"story values: the unranked investigate challenge's evidence mount removed (ADR-0057 D4)": func(t *testing.T, ch, _ string) {
+			v53Write(t, filepath.Join(ch, "values-story-unr.yaml"), v53Values())
+		},
+		"story: the unranked lane gets a second investigate challenge (ADR-0057 D4)": func(t *testing.T, _, sc string) {
+			catalogtest.WriteStoryLanesWith(t, sc, "unr", catalogtest.Requirements{}, []string{"01-a"}, []string{"14-ir-demo", "15-ir-more"})
 		},
 		"one challenge: an investigate challenge's values missing": func(t *testing.T, ch, _ string) {
 			if err := os.Remove(filepath.Join(ch, "15-ir-more", "values.yaml")); err != nil {

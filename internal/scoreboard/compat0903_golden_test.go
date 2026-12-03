@@ -892,8 +892,10 @@ func TestCompat0903Golden(t *testing.T) {
 			sort.Strings(users)
 
 			got := g93Golden{
-				Order:       append([]string(nil), scored.Order...),
-				ScopeDigest: edition.ScopeDigest(scored.Order),
+				Order: append([]string(nil), scored.Order...),
+				// The edition commands digest the seat (ADR-0057 D4, S5c); the 9/3 stories
+				// have no unranked challenge, so it is the order and the pinned digest holds.
+				ScopeDigest: edition.ScopeDigest(scored.SeatView().Order),
 				GenValues:   g93ReadGenValues(t, files),
 			}
 			for i, o := range stream {

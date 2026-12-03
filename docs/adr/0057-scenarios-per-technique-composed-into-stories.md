@@ -520,3 +520,37 @@ D2 が「S6a の PR が決める」とした 2 点と、S6a で決めたこと�
 **理由**: V2 の目的は、同じ語が逆の意味 (組み合わせ) の識別子として repo に戻ることを防ぐことで、その検査 (識別子の形・小文字・code の file) は保つ。画面の語は CEO 決定 (C7) に従う。表示の形 (S だけ大文字、前後が識別子の文字でない) と表示の path の両方を条件にすれば、template の field (`{{.Scenario}}`)・属性 (`data-scenario`)・YAML の key (`scenario:`)・path は今までどおり赤のまま。残る穴: 表示の path の中で、空白に挟まれた識別子 (template の関数名、JS の変数名 `const Scenario`) は表示の語と区別できない。表示の path を template と文の file と生成された断片に限ることで狭める (Go の source を pattern で入れない理由も同じ)。
 
 **V2 の修正**: Verification の V2 と D1 の検査の文に、この例外を書き足した。
+### 追補 6 (段 S5c、2026-12-03): 端末に何を載せるかの読み手を `seat:` に、ranked を読むものの表
+
+D3 の「shell の読み手は `seat:` の 1 つの key だけを読む」と D4 (d) の「seat の範囲で計算する」を実装した。最後にまとめて行う review (R1) で受ける。
+
+**(1) 読み手の表** (どちらを読むかの正。足す読み手はこの表に行を足す)
+
+| 読み手 | 読む列 | 何のために |
+|---|---|---|
+| `challenges/gen-values.sh` (`values-story-<id>.yaml` の plant・mounts・`story.missions`) | `seat:` | 端末に載せる材料 (fixtures・plant・evidence の mount) |
+| `charts/ctf-user/deploy-user.sh` | `seat:` (読めなければ kubectl / helm の前に exit 2) | 払い出しの scope (values の file はこの列から生成される) |
+| `charts/ctf-user/validate-flags-file.sh` | `seat:` | flags file の完全性 (仕込み側。unranked の evade の flag も必須) |
+| `charts/ctf-user/assert-flag-isolation.sh` | `seat:` (builtin の自前の読み手 `collect_story_seat`) | 3-8 の期待の id、3-10 の Secret の閉じた集合 (values の evidence の項が seat の外なら止まる) |
+| `scripts/check-flag-isolation.sh`・`check-missions-allowlist-assert.sh`・`check-flags-file-validation.sh` | `seat:` | 上の読み手の自己検査 |
+| `catalog.LoadScored` の flags の検査 (`Scored.SeatCatalog`) | seat | flags file の完全性 (採点側)。event の値は seat の全部に当てる |
+| `catalog.LoadScored` の requirements の比較 | seat | ADR-0055 D6 (S5a のまま) |
+| `edition.Load` (起動時の Judge)、`edition render` / `check` (`CheckEvent`・`RenderEvent`) | seat (`Scored.SeatView()`) | 答え表・痕跡束・版の検査の scope、ScopeDigest (B12) |
+| `internal/catalog` の V53 の test (`evidence_mount_parity_test.go`) | seat | values の evidence の mount と catalog の突き合わせ |
+| `catalog.LoadScored` の `Catalog`・`Order`、scoreboard の Grader・journey・順位・`/api/state` | `challenges:` (ranked) | 採点 (unranked の lane の Grader は S7a) |
+| `catalog.LoadScored` の V39 (`checkPlacement`) | ranked の列と unranked の列を別々に | 配置の規則は lane ごと (S5c で unranked の列にも起動時に当てた) |
+| `internal/hintleak` の scope `story/<id>` | 検査するヒント・無料の journey = ranked、unranked の hints・steps = 検査の対象 (targets) | D4 の境界 2・3 (下の (3)) |
+| `scripts/gen-attack-layer.py` (Story ごとの `attack-coverage.md`) | `challenges:` (ranked) | Story の表の範囲。表の scope を ranked にするか seat にするかは S7b (追補 4 (3)) |
+
+**(2) shell の読み方は 1 つ**: `charts/ctf-user/story-seat.sh` (sourced) の `story_gen_list` が `story.gen.yaml` の列を読む 1 つの awk で、`story_seat_ids` が `challenges:`・`unranked:`・`seat:` を読み、`seat:` が無い・空・`[]`・key の行が `<key>:` / `<key>: []` 以外 (flow の列・値・comment) ・2 回・`challenges:` の後に `unranked:` を並べた列と違う、を rc 2 で拒否する (読み手は exit 2)。assert は builtin だけなので同じ形の自前の読み手を持ち、`scripts/check-missions-allowlist-assert.sh` が 14 行の case 表で 2 つの読み手の判定を突き合わせる。V9 は `scripts/check-story-seat-readers.sh` (make check-flags・CI flag-guard): shell の file が列を自分で parse しない (`^challenges:` などの regex、`'seat:'*` の case pattern)、`story_gen_list` は lib だけ、`collect_story_list` は assert だけ、7 つの読み手がそれぞれの seat の読み手を呼ぶ。故意の違反 8 つ (awk で `challenges:` を読む、呼び出しを消す、ほか) で赤。assert については `challenges:` を読む mutant が unranked の材料の欠けを通すことも確かめる。
+
+**(3) hintleak の scope (境界 2・3)**: 無料の側 = ranked の journey (briefing・steps・設問の prompt)・rule の表示部分 + **全課題の card の field の値** (`title`・`summary`・`attack.primary` / `attack.also` の Tactic と Technique の id)。card の file の bytes (comment) は無料でない。表示する Technique の名前 (v19 の表の値で card の field ではない) は入れない (追補 4 (6) より狭い側: `scope.Assemble` に表を渡さない)。検査するヒント = ranked のヒント。fixtures は全部 target (今のまま)。**境界 3 の機械の検査**: unranked の hints と steps (label・detail) を target に足す (`scope.Assemble` の `unranked`)。ranked のヒントの 10-rune の n-gram を逐語で含めば赤 (無料の文に在る n-gram を除く)。**書けない部分 = R1 の文面の査定**: 言い換えたヒント、unranked の briefing・設問が ranked の解き方を示すこと、card の文が解き方を示すこと (card の値は無料の側に入るので、card に解き方を書くと検査を弱める)。`edition check` の B5 は seat の全課題を ranked と同じに扱い (ヒントを検査し journey を無料)、card は入れない (B5 の無料の範囲を変えるのは ADR-0056 の決定)。
+
+**(4) 受ける範囲が変わった点**
+- 狭く (fail-closed): unranked の evade の flag を必須にした (shell と Go)。unranked の調査型の課題に event の版を求める (event のモードで答え表が無ければ起動しない、練習のモードでは練習版の Judge)。`seat:` の読めない `story.gen.yaml` を shell の全部の読み手が拒否する (`deploy-user.sh` は flags file の無い呼び出しでも)。assert は values の evidence の項が seat の外なら止まる。起動時に unranked の列にも V39 を当てる。key の行の形を `<key>:` / `<key>: []` に絞った (S5c の前の shell の読み手は `challenges:` で始まる行を何でも開いた)。
+- 広く: hintleak の無料の側に card の field の値を足した (境界 2 の決定どおり。その値と同じ n-gram はヒントの漏えいとして数えない)。
+- 変わらない: 出荷する 5 つの Story (unranked は空) の生成物 (`values-story-*.yaml`・`story.gen.yaml`)、ScopeDigest の入力の bytes と label (v1)、9/3 の golden、採点。
+
+**(5) S7a・S9 への申し送り**
+- S7a: unranked の Grader は `Scored.SeatCatalog` (flags を当てた seat) の unranked の課題と、`edition.Load` が seat で作った Judge を使える。ranked の Grader・journey・順位は `Scored.Catalog`・`Order` だけを読む (`SeatView` を渡さない。V-C9-5 の source の検査で固定する)。閉じている間の採点の扱い (D4) は S7a。
+- S9: platform が端末の範囲を決めるときは `seat:` を読む (今 platform は `challenges:` を読む読み手を持つか、S9 で確かめる)。`validate-flags-file.sh`・`assert-flag-isolation.sh` の引数・exit code は変えていない (seat の読めない story の file は exit 2 = 使い方の誤り・読めない入力の類)。`edition render` / `check` の scope digest は seat の列 (unranked の無い Story では今と同じ)。

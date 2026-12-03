@@ -36,10 +36,12 @@ import (
 // scored is what catalog.LoadScored returned, and the ONLY input about the catalog
 // and the tree (ADR-0056 D19 A4a-3; there is no separate challenges directory
 // argument, so the scope and the tree the practice answers come from cannot be two
-// different trees, review #628 R4#2). scored.Catalog is the catalog the scoreboard
-// scores: its investigate challenges are the scope the table must answer, and its
-// evade challenges' ExpectedFlag are the flag values of this event (T7: they were
-// already read, by catalog.LoadScored; this function does not read the flags file).
+// different trees, review #628 R4#2). scored.SeatView().Catalog is what the seat holds
+// (ADR-0057 D4: the catalog the scoreboard scores and then the unranked lane; the same
+// challenges when the story has no unranked one): its investigate challenges are the
+// scope the table must answer, and its evade challenges' ExpectedFlag are the flag
+// values of this event (T7: they were already read, by catalog.LoadScored; this
+// function does not read the flags file).
 // scored.FullCatalog and scored.ChallengesDir are the whole tree: the practice
 // answers of EVERY challenge under it (not only the scope's) are read, because the
 // event table must differ from whatever the image publishes (T6), and because the
@@ -67,6 +69,11 @@ import (
 // is nil; loadPractice returns the empty set (not nil) when the image has no
 // practice edition: "there are none", not "not supplied".
 func Load(scored catalog.Scored, answersFile string, eventMode bool) (*Judge, string, error) {
+	// ADR-0057 D4 (S5c): the scope of the answers table is what the seat holds, the ranked
+	// challenges and then the unranked ones (an unranked investigate challenge needs the
+	// event's edition as a ranked one does; its rows are in the table `edition render` wrote
+	// for the seat). The ranked lane's Grader asks the Judge about its own challenges only.
+	scored = scored.SeatView()
 	cat := scored.Catalog
 	scope := ScopeOf(cat)
 	if err := ModeCheck(eventMode, scope.HasInvestigate(), answersFile != ""); err != nil {

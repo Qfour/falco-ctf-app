@@ -276,11 +276,14 @@ func CheckEvent(in CheckInput) (*CheckedEvent, CheckReport, error) {
 		}
 	}
 
-	// 1. The catalog, and a scope that has something to check.
-	scored, err := catalog.LoadScored(in.Challenges, in.StoryFile, in.FlagsFile)
+	// 1. The catalog, and a scope that has something to check. The scope is what the seat
+	// holds (ADR-0057 D4, S5c: the ranked challenges and then the unranked ones), and so is
+	// the order its digest is of (B12); with no unranked challenge it is the ranked lane.
+	loaded, err := catalog.LoadScored(in.Challenges, in.StoryFile, in.FlagsFile)
 	if err != nil {
 		return nil, report, &InputError{Msg: "the challenges, the story or the flags file cannot be loaded", Err: err}
 	}
+	scored := loaded.SeatView()
 	scope := ScopeOf(scored.Catalog)
 	if !scope.HasInvestigate() {
 		return nil, report, inputErr("the story has no investigate challenge, so there is no edition to check (B4 is not called)")
@@ -425,7 +428,11 @@ func hintInputs(storyFile string, scored catalog.Scored) (hints, free []hintleak
 	if err != nil {
 		return nil, nil, err
 	}
-	built, wantPrompts := hlscope.Assemble(scored.Order, scopeCat, shown.Journeys, shown.Excerpts, nil)
+	// scored is CheckEvent's seat view (ADR-0057 D4): every challenge of the seat is checked
+	// like a ranked one here (its hints are B5's Hints, its journey Free; no unranked targets),
+	// and no card text is free (B5 keeps the strict side: a change of what B5 counts free is
+	// ADR-0056's).
+	built, wantPrompts := hlscope.Assemble(scored.Order, nil, scopeCat, shown.Journeys, shown.Excerpts, nil, nil)
 	if err := hlscope.PromptCountProblem("event", built.Free, wantPrompts); err != nil {
 		return nil, nil, newViolation(RuleBundleHint, "the question prompts of the scope are not all among the texts shown without paying, so B5 cannot run", 0, cell{}, err)
 	}

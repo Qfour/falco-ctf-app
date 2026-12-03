@@ -104,7 +104,9 @@ run_deploy() {
       all) : > "${cdir}/values-all.yaml" ;;
       story:*)
         name="${arg#story:}"
-        mkdir -p "${sdir}/${name}"; : > "${sdir}/${name}/story.gen.yaml"
+        # a seat deploy-user.sh can read (ADR-0057 D4: it refuses a story file without one)
+        mkdir -p "${sdir}/${name}"
+        printf 'id: x\ntitle: t\nchallenges:\n  - 01-a\nunranked: []\nseat:\n  - 01-a\n' > "${sdir}/${name}/story.gen.yaml"
         : > "${cdir}/values-story-${name}.yaml" ;;
       *) mkdir -p "${cdir}/${arg}" ;;
     esac

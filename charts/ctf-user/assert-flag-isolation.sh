@@ -136,8 +136,10 @@
 # <challenge-id> is one of three shapes, matching what was passed to
 # deploy-user.sh: the literal string `all` (roster / all-missions deploys —
 # the prod default), a single mission id (e.g. `03-stealth-read`), or (P27-1)
-# `story:<name>` — <stories-dir>/<name>/story.gen.yaml's `challenges:`
-# list then becomes the scope for every check below, instead of every
+# `story:<name>` — the story's SEAT, <stories-dir>/<name>/story.gen.yaml's
+# `seat:` list (ADR-0057 D4, S5c: the ranked challenges and then the unranked
+# ones; a file whose seat is missing, empty or not those two lanes is exit 2),
+# then becomes the scope for every check below, instead of every
 # challenges/*/plant.sh ("all") or just the one named id (single-mission).
 # <stories-dir> is REQUIRED (and must contain <name>/story.gen.yaml) when
 # challenge-id is `story:<name>`; ignored otherwise.
@@ -148,8 +150,8 @@
 # in scope for this deploy — never hardcoded to the all-missions "2"), and
 # (3-8, P27-1 + ADR-0026 V4) exactly which challenge ids /opt/ctf/missions/
 # is expected to contain:
-#   - story mode: exactly the story's own `challenges:` list (the
-#     `missions-scope` initContainer copies only those), and
+#   - story mode: exactly the story's seat (the `missions-scope`
+#     initContainer copies only those), and
 #   - `all` / single-mission mode: every catalog id in <challenges-dir>
 #     (a directory holding falco-rule.yaml; id == directory name, ADR-0026
 #     解釈 1). A single-mission deploy still gets the image's FULL id set —
@@ -268,7 +270,7 @@ fi
 
 # P27-1 (REFACTORING.md): story-scope mode. challenge-id "story:<name>"
 # scopes every check below (3-5/3-6/3-8) to exactly
-# <stories-dir>/<name>/story.gen.yaml's `challenges:` list, instead of
+# <stories-dir>/<name>/story.gen.yaml's seat (ADR-0057 D4), instead of
 # every challenges/*/plant.sh ("all") or just the one named id
 # (single-mission).
 STORY_MODE=no
@@ -301,22 +303,33 @@ then
   fi
 fi
 
-# collect_story_challenge_ids <story.gen.yaml> -> populates the global
-# STORY_CHALLENGE_IDS array with that file's `challenges:` list, in
-# declared order. Builtin-only (see file header — this parses the same
-# `challenges:` / `  - <id>` shape challenges/gen-values.sh's
-# story_challenge_ids() reads with awk, just without awk: case statements
-# and parameter-expansion trims only).
-STORY_CHALLENGE_IDS=()
-collect_story_challenge_ids() {
-  local f="$1" line trimmed inblock=0 rest
-  STORY_CHALLENGE_IDS=()
+# collect_story_list <story.gen.yaml> <key> -> populates the global
+# STORY_LIST_IDS array with that file's top-level `<key>:` list, in declared
+# order, and sets STORY_LIST_STATUS: 0, or 3 when the key's line is not there
+# exactly once as `<key>:` (a block list follows) or `<key>: []` (empty).
+# Builtin-only (see the file header): it reads the form
+# charts/ctf-user/story-seat.sh's story_gen_list reads with awk, with case
+# statements and parameter-expansion trims only; scripts/check-missions-allowlist-assert.sh
+# holds the two to the same verdicts over one case table (ADR-0057 D4, S5c).
+STORY_LIST_IDS=()
+STORY_LIST_STATUS=0
+collect_story_list() {
+  local f="$1" key="$2" line trimmed inblock=0 rest n=0 bad=0
+  STORY_LIST_IDS=()
+  STORY_LIST_STATUS=3
   [ -f "${f}" ] || return 0
   while IFS= read -r line || [ -n "${line}" ]
   do
     case "${line}" in
-      'challenges:'*)
-        inblock=1
+      "${key}:"*)
+        n=$((n + 1))
+        rest="${line#"${key}:"}"
+        inblock=0
+        case "${rest}" in
+          '') inblock=1 ;;
+          ' []') ;;
+          *) bad=1 ;;
+        esac
         continue
         ;;
     esac
@@ -336,7 +349,7 @@ collect_story_challenge_ids() {
                 *'#'*) rest="${rest%%#*}" ;;
               esac
               rest="${rest%"${rest##*[![:space:]]}"}"
-              [ -n "${rest}" ] && STORY_CHALLENGE_IDS+=("${rest}")
+              [ -n "${rest}" ] && STORY_LIST_IDS+=("${rest}")
               ;;
           esac
           ;;
@@ -346,19 +359,54 @@ collect_story_challenge_ids() {
       esac
     fi
   done < "${f}"
+  if [ "${n}" -eq 1 ] && [ "${bad}" -eq 0 ]
+  then
+    STORY_LIST_STATUS=0
+  fi
+}
+
+# collect_story_seat <story.gen.yaml> -> populates the global STORY_CHALLENGE_IDS
+# array with the story's SEAT (ADR-0057 D3 / D4, S5c: what the seat Pod holds is
+# the file's seat: list, the ranked challenges and then the unranked ones; the
+# materials of an unranked challenge are on the seat from the deploy on), or
+# exits 2: a seat that is missing, empty, written in another form, or not
+# challenges: followed by unranked: is never read as a scope (the same refusals
+# as story-seat.sh's story_seat_ids).
+STORY_CHALLENGE_IDS=()
+story_seat_refuse() {
+  printf 'assert-flag-isolation.sh: %s: %s (ADR-0057 D3 / D4: what a seat holds is read from seat:, the ranked challenges and then the unranked ones) — refusing\n' "$1" "$2" >&2
+  exit 2
+}
+collect_story_seat() {
+  local f="$1" i ranked unranked want
+  ranked=()
+  unranked=()
+  want=()
+  collect_story_list "${f}" challenges
+  [ "${STORY_LIST_STATUS}" -eq 0 ] || story_seat_refuse "${f}" "the top-level challenges: is missing, written more than once or not a block list"
+  ranked=(${STORY_LIST_IDS[@]+"${STORY_LIST_IDS[@]}"})
+  collect_story_list "${f}" unranked
+  [ "${STORY_LIST_STATUS}" -eq 0 ] || story_seat_refuse "${f}" "the top-level unranked: is missing, written more than once or not a block list or []"
+  unranked=(${STORY_LIST_IDS[@]+"${STORY_LIST_IDS[@]}"})
+  collect_story_list "${f}" seat
+  [ "${STORY_LIST_STATUS}" -eq 0 ] || story_seat_refuse "${f}" "the top-level seat: is missing, written more than once or not a block list"
+  STORY_CHALLENGE_IDS=(${STORY_LIST_IDS[@]+"${STORY_LIST_IDS[@]}"})
+  [ "${#ranked[@]}" -gt 0 ] || story_seat_refuse "${f}" "challenges: lists no challenge"
+  [ "${#STORY_CHALLENGE_IDS[@]}" -gt 0 ] || story_seat_refuse "${f}" "seat: is empty"
+  want=(${ranked[@]+"${ranked[@]}"} ${unranked[@]+"${unranked[@]}"})
+  [ "${#want[@]}" -eq "${#STORY_CHALLENGE_IDS[@]}" ] || story_seat_refuse "${f}" "seat: is not challenges: followed by unranked:"
+  for i in "${!want[@]}"
+  do
+    [ "${want[i]}" = "${STORY_CHALLENGE_IDS[i]}" ] || story_seat_refuse "${f}" "seat: is not challenges: followed by unranked:"
+  done
 }
 
 if [ "${STORY_MODE}" = yes ]
 then
-  collect_story_challenge_ids "${STORY_FILE}"
-  if [ "${#STORY_CHALLENGE_IDS[@]}" -eq 0 ]
-  then
-    printf 'assert-flag-isolation.sh: %s has no challenges: list (or gen-values.sh story parsing drifted from this script'"'"'s)\n' "${STORY_FILE}" >&2
-    exit 1
-  fi
+  collect_story_seat "${STORY_FILE}"
 fi
 
-# 3-8 expected id set (ADR-0026 V4). Story mode: the story's own list.
+# 3-8 expected id set (ADR-0026 V4). Story mode: the story's seat.
 # `all` / single: every catalog id under <challenges-dir> — a directory that
 # holds falco-rule.yaml (so non-challenge dirs such as an untracked decks/
 # are not ids). Zero ids is fail-closed: an empty expectation would let an
@@ -586,7 +634,35 @@ then
   read_evidence_scope "${SCOPE_VALUES_FILE}"
 fi
 
-# 3-10: the Opaque Secrets this namespace must hold, exactly
+# ADR-0057 D4 (S5c; security boundary 5: the closed set of 3-10 is counted on the
+# seat): in story mode every investigate challenge of the values file is a
+# challenge of the seat. The values file is generated from the same seat, so a
+# challenge outside it means the file is another story's or hand-edited; its
+# Secret would be expected (3-10) for a challenge the seat does not hold.
+if [ "${STORY_MODE}" = yes ]
+then
+  for _c in ${EVIDENCE_SCOPE_CIDS[@]+"${EVIDENCE_SCOPE_CIDS[@]}"}
+  do
+    _on_seat=no
+    for _s in "${STORY_CHALLENGE_IDS[@]}"
+    do
+      if [ "${_s}" = "${_c}" ]
+      then
+        _on_seat=yes
+      fi
+    done
+    if [ "${_on_seat}" = no ]
+    then
+      printf 'assert-flag-isolation.sh: the values file %s has an evidence entry for %s, which is not on the seat of %s (ADR-0057 D4) — cannot judge 3-9 / 3-10 / 3-11\n' \
+        "${SCOPE_VALUES_FILE}" "${_c}" "${STORY_FILE}" >&2
+      exit 1
+    fi
+  done
+fi
+
+# 3-10: the Opaque Secrets this namespace must hold, exactly (ctf-flags and one
+# ctf-evidence-<cid> per investigate challenge of the scope: in story mode the
+# seat's, ranked and unranked, ADR-0057 D4)
 EXPECTED_SECRET_NAMES=(ctf-flags)
 for _c in ${EVIDENCE_SCOPE_CIDS[@]+"${EVIDENCE_SCOPE_CIDS[@]}"}
 do
