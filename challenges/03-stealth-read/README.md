@@ -10,7 +10,7 @@
 
 `Read sensitive file untrusted` を**発火させずに** `/opt/nimbus/vault/creds.recover`
 の flag を取得し、scoreboard に提出する。一度でも発火させると、この attempt
-(このミッションが現在の課題になって以降) はずっと dirty のまま
+(この Scenario が現在の課題になって以降) はずっと dirty のまま
 (Journey 画面の「このミッションをやり直す」ボタンでやり直すまで解除
 されない。時間では解除されない)。
 

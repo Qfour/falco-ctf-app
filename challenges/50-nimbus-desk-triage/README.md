@@ -1,6 +1,6 @@
 # 50 — 事案調査 — Web から始まった侵入を辿る
 
-防御側シナリオ (モジュール `scenarios/ir-nimbus-desk/`) の最初の調査型の課題
+防御側の Story `stories/ir-nimbus-desk/` の最初の調査型の課題
 (ADR-0056 の `type: investigate`)。参加者は、架空の事案で保全された痕跡
 (`/srv/ir/evidence/`) を読み、portal の回答欄で 4 問に答える。全問正解で solve。
 攻撃の操作はしない。Falco のルールも発火させない。

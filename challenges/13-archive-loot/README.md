@@ -72,10 +72,10 @@ mkdir -p /tmp/other && tar czf /tmp/x.tar.gz /tmp/other
 - **type: trigger**。`expectedRules: [Archive Collected Data]` のみ。
   発火 = solve (提出操作は不要)。flag/plant.sh/values.yaml は一切不要
   (trigger 型は attempt スコープ外で無条件 solve — ADR-0017 Decision (2))。
-- **本課題は特定シナリオに編入しない (独立ボーナス課題)** — `scenarios/
-  nimbusbreach-full/scenario.yaml` にも `scenarios/tutorial-intro/
-  scenario.yaml` にも追加しない (11-cloud-cred-hunt / 12-cover-tracks と
-  同型)。既存 10 課題の並び順・killchain の物語性は不変。`SCENARIO_FILE`
+- **本課題は特定の Story に編入しない (独立ボーナス課題)** — `stories/
+  nimbusbreach-full/story.yaml` にも `stories/tutorial-intro/
+  story.yaml` にも追加しない (11-cloud-cred-hunt / 12-cover-tracks と
+  同型)。既存 10 課題の並び順・killchain の物語性は不変。`STORY_FILE`
   未指定 = 全課題モードでは 13 も出る。
 - evade ではないので ADR-0001 の flag isolation を緩める対象がそもそも
   存在しない。
@@ -102,7 +102,7 @@ condition に基づいて再マッピングした precedent と同じ規律)。
 
 ## 本番ではどう守るか (Sysdig)
 
-このミッションが検知するのは「アーカイブツールが staged ディレクトリ配下の
+この Scenario が検知するのは「アーカイブツールが staged ディレクトリ配下の
 ファイルを読み取った」という単発の syscall イベント。本番の防御はここで
 終わらない — Sysdig Secure はこのイベントを Falco (runtime) の 1 点としてだけ
 でなく、同じホスト/コンテナで直前に何が起きたか (不審な探索コマンド・

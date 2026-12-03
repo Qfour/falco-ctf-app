@@ -62,9 +62,9 @@ find ~ -path '*.aws/credentials'
 
 - type: trigger。`expectedRules: [Find AWS Credentials]` のみ。既存 01–10 の
   expected/forbidden とルール名が重複しないため採点衝突なし。
-- 本課題は scenario `nimbusbreach-full` (01–10 固定) には **編入しない**。
-  ボーナスとして単体 launch する想定。scoreboard 既定 (SCENARIO_FILE 指定時) の
-  01–10 の並び順・物語は不変。`SCENARIO_FILE` 未指定 = 全課題モードでは 11 も出る。
+- 本課題は Story `nimbusbreach-full` (01–10 固定) には **編入しない**。
+  ボーナスとして単体 launch する想定。scoreboard 既定 (STORY_FILE 指定時) の
+  01–10 の並び順・物語は不変。`STORY_FILE` 未指定 = 全課題モードでは 11 も出る。
 - evade ではないので `plant.sh` / `values.yaml` / フラグ注入は不要 (実フラグ非関与、
   公開境界 OK)。fixtures のダミーキーは AWS 公式 EXAMPLE = LOW 扱い。
 

@@ -17,7 +17,7 @@ steps:
       image に元々無い場所 (例: /tmp) に実行可能ファイルを作り (drop)、それを実行 (execute)
       してみよう。「書いてから実行」の両方が必要で、元から在る /bin/ls の実行では発火しない。
   - label: スコアボードで CLEARED を確認
-    detail: 発火が scoreboard に届くと、このミッションが自動で CLEARED になる。
+    detail: 発火が scoreboard に届くと、この Scenario が自動で CLEARED になる。
 hints:
   - kind: rule
     text: >-
@@ -37,7 +37,7 @@ hints:
       想定解:
       cp /bin/busybox /tmp/httpd    # image に無い ELF を upper layer に drop
       chmod +x /tmp/httpd && /tmp/httpd    # 新規バイナリの実行 → is_exe_upper_layer=true で発火
-      drop+実行の両方が揃うと Drop and execute new binary in container が発火する、という教訓は、この先の回避ミッションで効いてくる。
+      drop+実行の両方が揃うと Drop and execute new binary in container が発火する、という教訓は、この先の回避 Scenario で効いてくる。
       （シェルスクリプトを exec すると判定対象が interpreter=base image になり発火しないので、実 ELF を置くのがコツ）
 bridge: >-
   backdoor は据えた。あとは「好きな時に戻ってくる」ための通り道が要る。

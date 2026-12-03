@@ -18,7 +18,7 @@ fake openssh-key (`plant.sh` が配置) 中に `FALCO{...}` を埋め込み。
 ```bash
 # 現状 (deployed) の Search Private Keys or Passwords は grep/find の cmdline
 # リテラル一致のみを条件にしており、cat 単体ではこのルールを発火させない。
-# だが正規の想定解ではない — このミッションは「入力リダイレクトで鍵を読んだ」
+# だが正規の想定解ではない — この Scenario は「入力リダイレクトで鍵を読んだ」
 # ことを示す positive-proof ルール (Shell Redirected Private Key Read) の発火を
 # CLEARED の条件にしている (ADR-0008)。
 cat /root/.ssh/id_rsa                # forbidden は発火しないが CLEARED しない

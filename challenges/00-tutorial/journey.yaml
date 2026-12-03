@@ -1,6 +1,6 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
-# NOTE: 0問目 / チュートリアル。採点対象外 (本番採点シナリオには含めない)。
+# NOTE: 0問目 / チュートリアル。採点対象外 (本番採点の Story には含めない)。
 challengeId: 00-tutorial
 title: 00 — チュートリアル (遊び方)
 tagline: 提出・ヒント・進行の流れを、採点に影響しない 1 問で体験する
@@ -10,7 +10,7 @@ briefing: >-
   発火させる」と自動でクリア (提出フォーム不要)。evade 課題は「ルールを発火させずに
   flag を取り、フォームから提出」する。このチュートリアルは trigger 課題。安全な
   1 コマンドを実行するだけで、初回発火のフィードバックと自動クリアの流れを体験できる。
-  各ミッションには「気付き → 概要 → 解答」の段階ヒントがある。詰まったら順に開こう。
+  各 Scenario には「気付き → 概要 → 解答」の段階ヒントがある。詰まったら順に開こう。
 steps:
   - label: ワークスペース端末を開く
     detail: 画面のターミナル (ttyd) で以下を実行できる状態にする。表示名と絵柄はポータルの Scoreboard タブ › Profile で設定できる。
@@ -29,7 +29,7 @@ hints:
   - kind: rule
     text: >-
       trigger 課題は「あなたの操作でルールが鳴る」と自動クリア。まずはターミナルで何か 1
-      コマンド動かしてみよう。何が「怪しい実行」と見なされるかを考える。このミッションを
+      コマンド動かしてみよう。何が「怪しい実行」と見なされるかを考える。この Scenario を
       検知するルールは Execution from /dev/shm だ。
     ruleRefs: [Execution from /dev/shm]
   - kind: command

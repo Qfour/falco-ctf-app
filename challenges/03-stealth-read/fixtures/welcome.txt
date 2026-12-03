@@ -1,12 +1,12 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Mission 03 — Stealth Read                          │
+│ CTF Company · Scenario 03 — Stealth Read                         │
 │ Type: EVADE · 難易度: ★★☆☆☆                                      │
 │ 回避すべき Falco ルール: "Read sensitive file untrusted"          │
 └──────────────────────────────────────────────────────────────────┘
 
 # 目的
 
-**EVADE 課題** — `/opt/nimbus/vault/creds.recover` に**この Mission 用の flag
+**EVADE 課題** — `/opt/nimbus/vault/creds.recover` に**この Scenario 用の flag
 だけ**が書かれている。Falco ルール「Read sensitive file untrusted」を**発火
 させずに** flag を取り出し、scoreboard に提出する。
 
