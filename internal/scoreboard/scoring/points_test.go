@@ -131,9 +131,9 @@ func TestUserScore_IgnoresStaleHintViewsOutsideCatalog(t *testing.T) {
 	f := newFakeStore()
 	f.hintViews = map[string]map[string][]int{
 		"alice": {
-			"01-trigger":  {1, 2}, // HINT1+HINT2 = 40 — IN catalog (counted)
-			"99-removed":  {1, 2}, // NOT in catalog (must be ignored)
-			"88-story": {1},    // NOT in catalog (must be ignored)
+			"01-trigger": {1, 2}, // HINT1+HINT2 = 40 — IN catalog (counted)
+			"99-removed": {1, 2}, // NOT in catalog (must be ignored)
+			"88-story":   {1},    // NOT in catalog (must be ignored)
 		},
 	}
 	g := scoring.New(testCatalog(), f, nil).

@@ -133,7 +133,7 @@ type RenderPaths struct {
 func (tr *Tree) RenderPaths() RenderPaths {
 	return RenderPaths{
 		Challenges:        tr.Path(ChallengesRel),
-		Story:          tr.Path(StoryRel),
+		Story:             tr.Path(StoryRel),
 		Flags:             tr.Path(FlagsRel),
 		EditionRoot:       tr.Path(EditionRootRel),
 		Seats:             tr.Path(SeatsRel),
@@ -468,7 +468,7 @@ type Paths struct {
 func (tr *Tree) Paths() Paths {
 	return Paths{
 		Challenges:   tr.Path(ChallengesRel),
-		Story:     tr.Path(StoryRel),
+		Story:        tr.Path(StoryRel),
 		Flags:        tr.Path(FlagsRel),
 		Answers:      tr.Path(AnswersRel),
 		RenderRecord: tr.Path(RenderRecordRel),

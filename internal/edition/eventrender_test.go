@@ -37,14 +37,14 @@ func newRfFix(t *testing.T) *rfFix {
 	tree.PlaceKey(editiontest.KeyRel, editiontest.KeyText(), 0o600)
 	p := tree.RenderPaths()
 	return &rfFix{t: t, tree: tree, in: edition.RenderEventInput{
-		Challenges:   p.Challenges,
-		StoryFile: p.Story,
-		FlagsFile:    p.Flags,
-		EditionRoot:  p.EditionRoot,
-		SeatsFile:    p.Seats,
-		NoPrevious:   true,
-		KeyFile:      p.Key,
-		Out:          p.Out,
+		Challenges:  p.Challenges,
+		StoryFile:   p.Story,
+		FlagsFile:   p.Flags,
+		EditionRoot: p.EditionRoot,
+		SeatsFile:   p.Seats,
+		NoPrevious:  true,
+		KeyFile:     p.Key,
+		Out:         p.Out,
 	}}
 }
 
@@ -75,7 +75,7 @@ func (f *rfFix) checkInput() edition.CheckInput {
 	p := f.tree.Paths()
 	return edition.CheckInput{
 		Challenges:       p.Challenges,
-		StoryFile:     p.Story,
+		StoryFile:        p.Story,
 		FlagsFile:        p.Flags,
 		AnswersFile:      f.outFile(edition.EventAnswersFileName),
 		RenderRecordFile: f.outFile(edition.EventRenderRecordFileName),

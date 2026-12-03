@@ -460,7 +460,7 @@ func TestScopeB12_AnInvestigateChallengeLeftOut(t *testing.T) {
 
 	in := edition.CheckInput{
 		Challenges:       p.Challenges,
-		StoryFile:     tree.PutStory("without-second", editiontest.Evade, editiontest.CID),
+		StoryFile:        tree.PutStory("without-second", editiontest.Evade, editiontest.CID),
 		FlagsFile:        p.Flags,
 		AnswersFile:      p.Answers,
 		RenderRecordFile: p.RenderRecord,

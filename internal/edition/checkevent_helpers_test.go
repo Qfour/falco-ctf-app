@@ -156,7 +156,7 @@ func newCevFix(t *testing.T, o cevOpts) *cevFix {
 
 	f.in = edition.CheckInput{
 		Challenges:       p.Challenges,
-		StoryFile:     p.Story,
+		StoryFile:        p.Story,
 		FlagsFile:        p.Flags,
 		AnswersFile:      p.Answers,
 		RenderRecordFile: p.RenderRecord,

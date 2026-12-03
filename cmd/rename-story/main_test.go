@@ -314,15 +314,23 @@ func TestListJA(t *testing.T) {
 	}
 }
 
-// checkMap is the real map with extra rows (keep rows, for the check's tests).
+// checkMap is the real map without its keep rows, with extra rows (keep rows, for the check's tests).
 func checkMap(t *testing.T, extra string) string {
 	t.Helper()
 	raw, err := os.ReadFile("rename-map.tsv")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The real map's own keep rows name files of the repository: in a synthetic tree they hit
+	// nothing, and a keep row that hits nothing is a failure of the check. Leave them out.
+	var rows []string
+	for _, l := range strings.SplitAfter(string(raw), "\n") {
+		if !strings.HasPrefix(l, "keep\t") {
+			rows = append(rows, l)
+		}
+	}
 	p := filepath.Join(t.TempDir(), "rename-map.tsv")
-	if err := os.WriteFile(p, append(raw, []byte(extra)...), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(strings.Join(rows, "")+extra), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return p

@@ -82,9 +82,9 @@ const (
 type RenderEventInput struct {
 	// Challenges (`--challenges`), StoryFile and FlagsFile are catalog.LoadScored's inputs.
 	// The flags are this event's (T7 and B3 of the self check).
-	Challenges   string
-	StoryFile string
-	FlagsFile    string
+	Challenges string
+	StoryFile  string
+	FlagsFile  string
 	// AllChallenges says the scope is every challenge of the tree (`--all-challenges`, ADR-0056
 	// amendment 18, A4e-5), as CheckInput.AllChallenges: one of it and StoryFile, not both.
 	AllChallenges bool

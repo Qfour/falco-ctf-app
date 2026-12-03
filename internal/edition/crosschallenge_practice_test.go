@@ -31,9 +31,9 @@ import (
 
 const (
 	crossStoriesDir = "../../stories"
-	crossIRStory   = "ir-nimbus-desk"
-	crossIRA          = "50-nimbus-desk-triage"
-	crossIRB          = "51-nimbus-desk-egress"
+	crossIRStory    = "ir-nimbus-desk"
+	crossIRA        = "50-nimbus-desk-triage"
+	crossIRB        = "51-nimbus-desk-egress"
 )
 
 // crossRules are the four rules, in order.

@@ -3,7 +3,7 @@
 
 # ATT&CK カバレッジ — 事案調査 — nimbus-desk (防御側) (`ir-nimbus-desk`)
 
-このシナリオが含む 2 課題の Tactic / Technique 対応表 (story.gen.yaml の `challenges:` 順)。全課題のグローバルカバレッジは `challenges/ATTACK-COVERAGE.md` を参照。
+この Story が含む 2 課題の Tactic / Technique 対応表 (story.gen.yaml の `challenges:` 順)。全課題のグローバルカバレッジは `challenges/ATTACK-COVERAGE.md` を参照。
 
 ## カバーする Tactic / Technique
 

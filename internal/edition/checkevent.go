@@ -135,9 +135,9 @@ type CheckInput struct {
 	// Challenges (`--challenges`), StoryFile and FlagsFile are catalog.LoadScored's inputs,
 	// and nothing else uses the challenges path: after LoadScored the tree is the one the
 	// catalog.Scored carries. The flags are this event's (T7, B3).
-	Challenges   string
-	StoryFile string
-	FlagsFile    string
+	Challenges string
+	StoryFile  string
+	FlagsFile  string
 	// AllChallenges says the scope is every challenge of the tree (`--all-challenges`, ADR-0056
 	// amendment 18, A4e-5): catalog.LoadScored with no story, the scope of a scoreboard whose
 	// STORY_FILE is empty. It and StoryFile are one of the two and not both, so that an

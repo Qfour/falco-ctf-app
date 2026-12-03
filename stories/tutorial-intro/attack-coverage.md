@@ -3,7 +3,7 @@
 
 # ATT&CK カバレッジ — 遊び方チュートリアル — 導入コース (0問目 + 例題) (`tutorial-intro`)
 
-このシナリオが含む 3 課題の Tactic / Technique 対応表 (story.gen.yaml の `challenges:` 順)。全課題のグローバルカバレッジは `challenges/ATTACK-COVERAGE.md` を参照。
+この Story が含む 3 課題の Tactic / Technique 対応表 (story.gen.yaml の `challenges:` 順)。全課題のグローバルカバレッジは `challenges/ATTACK-COVERAGE.md` を参照。
 
 ## カバーする Tactic / Technique
 

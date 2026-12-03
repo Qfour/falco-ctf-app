@@ -3,7 +3,7 @@
 
 # ATT&CK カバレッジ — CTF Company — Full Story + Tutorial (11 missions) (`nimbusbreach-with-tutorial`)
 
-このシナリオが含む 11 課題の Tactic / Technique 対応表 (story.gen.yaml の `challenges:` 順)。全課題のグローバルカバレッジは `challenges/ATTACK-COVERAGE.md` を参照。
+この Story が含む 11 課題の Tactic / Technique 対応表 (story.gen.yaml の `challenges:` 順)。全課題のグローバルカバレッジは `challenges/ATTACK-COVERAGE.md` を参照。
 
 ## カバーする Tactic / Technique
 

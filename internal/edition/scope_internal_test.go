@@ -11,10 +11,10 @@ import (
 
 func TestScopeArgs_ExactlyOneOfStoryAndAllChallenges(t *testing.T) {
 	for _, c := range []struct {
-		name     string
+		name  string
 		story string
-		all      bool
-		ok       bool
+		all   bool
+		ok    bool
 	}{
 		{"a story alone", "story.gen.yaml", false, true},
 		{"every challenge alone", "", true, true},
