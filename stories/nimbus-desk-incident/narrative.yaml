@@ -1,0 +1,43 @@
+# ADR-0014 narrative overlay for story `nimbus-desk-incident`
+# (docs/adr/0014-journey-narrative-*.md; the file keeps its pre-ADR-0057 name).
+#
+# The act reenact runs 06 then 02 as the re-enactment of a fictional incident, seen by the
+# defender: the challenge-local briefing and bridge speak as the attacker of the 9/3 story,
+# so both are replaced here, wholesale (ADR-0014: never a field-by-field merge). The steps
+# and hints stay the challenges' own: an overlay never changes them, so a hint reads and
+# costs the same in every story.
+#
+# What this text keeps and avoids (internal/hintleak, scope story/nimbus-desk-incident):
+#   - It keeps the phrases the replaced briefings shared with the challenges' hints (the rule
+#     names, the parent-process field, the credential file the challenge names), so no n-gram
+#     that was free before becomes hint-only text.
+#   - It adds no phrase that is only in a hint of 06, 02, 50 or 51, and no value, clue or
+#     record line that answers a question of 50 or 51: the incident's alerts are named by
+#     their rule only (50's steps list the same names), and which file the intruder read is
+#     left to the evidence.
+# 50 and 51 keep their own briefing (already the incident's) and have no bridge to replace.
+overrides:
+  06-web-rce-shell:
+    briefing: >-
+      事案の再現。保全の前に出ていた Falco のアラートの 1 つは Run shell untrusted だった。
+      Web サーバが shell を起こしたときに鳴る rule だ。侵入者がどうやって shell を
+      得たのかは、まだ分からない。まず、同じ形の操作を自分の terminal で行い、それが Falco に
+      どう映るかを確かめる。Falco はシェルの親プロセス (proc.pname) を見ていて、親が httpd や
+      nginx のような Web サーバの名前なら異常と判断する。Web サーバを名乗る process から shell を
+      起こし、Run shell untrusted を発火させれば CLEARED。
+    bridge: >-
+      Falco が見ていたのは、shell そのものではなく、誰が shell を起こしたかという親子の関係だった。
+      事案の夜にこの rule が鳴ったのも、同じ関係が観測されたからだ。次は、もう 1 つのアラートを
+      同じように確かめる。
+  02-credential-files:
+    briefing: >-
+      事案の再現の続き。アラートには Read sensitive file untrusted も含まれていた。資格情報の
+      ファイルが読まれたときに鳴る rule だ。侵入者がどの file を読んだかは、次の Chapter で
+      保全された記録から確かめる。ここでは、同じ rule が鳴る操作を自分で行う。Linux で
+      パスワードハッシュが眠る古典的な場所、/etc/shadow を開いてみよう。Falco はコンテナの中で
+      あっても host kernel の syscall を観測しているので、境界の中で読んでも見えている。
+      Read sensitive file untrusted を発火させれば CLEARED。
+    bridge: >-
+      読み取りのアラートは、開かれた file の path を記録していた。ただし、
+      アラートが出たのは事案の流れの一部だけだ。ここからは事案の夜の記録に戻り、アラートの外の
+      記録と突き合わせて、流れの全体を組み立てる。

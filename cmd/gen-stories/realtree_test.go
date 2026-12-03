@@ -101,7 +101,7 @@ var migrationGolden = []struct {
 }{
 	{
 		id:    "nimbusbreach-full",
-		title: "CTF Company — Full Story (10 missions)",
+		title: "CTF Company — Full Story (10 Scenarios)",
 		order: []string{
 			"01-initial-recon", "02-credential-files", "03-stealth-read", "04-key-search", "05-silent-search",
 			"06-web-rce-shell", "07-persist", "08-c2-beacon", "09-hidden-cache", "10-final-exfil",
@@ -110,7 +110,7 @@ var migrationGolden = []struct {
 	},
 	{
 		id:    "nimbusbreach-with-tutorial",
-		title: "CTF Company — Full Story + Tutorial (11 missions)",
+		title: "CTF Company — Full Story + Tutorial (11 Scenarios)",
 		order: []string{
 			"00-tutorial",
 			"01-initial-recon", "02-credential-files", "03-stealth-read", "04-key-search", "05-silent-search",
@@ -120,7 +120,7 @@ var migrationGolden = []struct {
 	},
 	{
 		id:     "tutorial-intro",
-		title:  "遊び方チュートリアル — 導入コース (0問目 + 例題)",
+		title:  "遊び方チュートリアル — 導入の Story (0問目 + 例題)",
 		order:  []string{"00-tutorial", "01-initial-recon", "03-stealth-read"},
 		digest: "b330f742e89f03c73c1eeca2f0a222dd433b95c1d5329d57766ed5373c2edc6a",
 	},
@@ -198,6 +198,11 @@ var shippedStories = map[string][]catalog.StoryAct{
 	"ir-nimbus-desk": {
 		{ID: "triage", Kind: catalog.ActMain},
 		{ID: "egress", Kind: catalog.ActExtra},
+	},
+	"nimbus-desk-incident": {
+		{ID: "reenact", Kind: catalog.ActMain},
+		{ID: "triage", Kind: catalog.ActMain, From: "ir-nimbus-desk/triage"},
+		{ID: "egress", Kind: catalog.ActExtra, From: "ir-nimbus-desk/egress"},
 	},
 	"nimbusbreach-full": {
 		{ID: "killchain", Kind: catalog.ActMain},

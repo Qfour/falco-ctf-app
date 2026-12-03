@@ -193,7 +193,7 @@
       <div class="killchain" id="pj-killchain"></div>
       <div class="layout">
         <section class="panel">
-          <div class="panel-header"><h2>Mission map</h2></div>
+          <div class="panel-header"><h2>Story map</h2></div>
           <ul class="map" id="pj-map"></ul>
         </section>
         <section id="pane-journey-detail" data-mission=""></section>
@@ -286,7 +286,7 @@
         <span class="ico">${ico}</span>
         <span style="min-width:0">
           <span class="mtitle">${esc(m.title || m.id)}</span><br>
-          <span class="num">MISSION ${esc(num)} · ${esc(m.status.toUpperCase())}</span>
+          <span class="num">Scenario ${esc(num)} · ${esc(m.status.toUpperCase())}</span>
         </span>
       </li>`;
     }).join('');
@@ -301,14 +301,14 @@
     // when only progress/killchain/map actually changed.
     document.getElementById('pj-progress').innerHTML = `
       <div class="prog-head">
-        <span class="label">Mission progress</span>
+        <span class="label">Story progress</span>
         <span class="count">${solvedCount}<span class="total">/${total}</span> · ${pct}% · <span class="score">SCORE ${score}</span></span>
       </div>
       <div class="bar"><div class="fill" style="width:${pct}%"></div></div>`;
     document.getElementById('pj-killchain').innerHTML =
-      killchainHTML || '<div class="empty"><span class="icon">∅</span>ミッション未ロード</div>';
+      killchainHTML || '<div class="empty"><span class="icon">∅</span>Scenario 未ロード</div>';
     document.getElementById('pj-map').innerHTML =
-      mapHTML || '<div class="empty"><span class="icon">∅</span>ミッション未ロード</div>';
+      mapHTML || '<div class="empty"><span class="icon">∅</span>Scenario 未ロード</div>';
 
     // Free-browsing click wiring (P23 Story-as-docs): delegate from both the
     // kill-chain strip and the mission map — a click anywhere on a
@@ -388,7 +388,7 @@
     // journey; final standings are announced by the operators.
     return `<div class="mission"><div class="empty">
       <span class="icon">🏁</span>
-      全 ${total} ミッション攻略完了 — お見事。<br>
+      全 ${total} Scenario 攻略完了 — お見事。<br>
       <span class="mono" style="opacity:.7">最終順位は運営が発表します。</span>
     </div></div>`;
   }
@@ -403,9 +403,9 @@
   // it does NOT mean read-restricted (hints open there too, with the usual
   // deduction), so the label must not read as a look-only preview.
   function kickerFor(det) {
-    if (det.status === 'solved') return 'MISSION CLEARED';
-    if (det.status === 'locked') return 'UPCOMING MISSION';
-    return 'CURRENT MISSION';
+    if (det.status === 'solved') return 'Scenario cleared';
+    if (det.status === 'locked') return 'Upcoming Scenario';
+    return 'Current Scenario';
   }
 
   // backToCurrentHTML (C1 fixup) is the explicit "戻る" affordance shown in
@@ -415,7 +415,7 @@
   // one-click way back, even before the next auto-solve clears it for them.
   function backToCurrentHTML(det) {
     if (det.status === 'current') return '';
-    return `<button type="button" class="btn back-to-current" id="pane-journey-back-current">← 現在のミッションへ戻る</button>`;
+    return `<button type="button" class="btn back-to-current" id="pane-journey-back-current">← 現在の Scenario へ戻る</button>`;
   }
 
   // hintJumpsHTML (統一ヒント Phase 3, MVP) builds the "→ 検知ルールを見る" /
@@ -459,7 +459,7 @@
         </div>
         <div class="mission-body">
           <div class="empty"><span class="icon">📡</span>ブリーフィング準備中<br>
-          このミッションの作戦資料はまだ用意されていません。</div>
+          この Scenario の作戦資料はまだ用意されていません。</div>
           ${det.type === 'trigger' ? triggerSection(det) : ''}
           ${det.type === 'evade' ? evadeSection(det) : ''}
           ${renderFalcoRule(det)}
@@ -602,7 +602,7 @@
       </details>`).join('')}
     </div>` : '';
 
-    return `<div class="sec-title">Falco Rule（このミッションの検知ルール）</div>
+    return `<div class="sec-title">Falco Rule（この Scenario の検知ルール）</div>
       <div class="falco-rule" id="falco-rule-section">${listsHTML}${macrosHTML}${rulesHTML}</div>`;
   }
 
@@ -628,7 +628,7 @@
     if (!expected.length) {
       return `<div class="sec-title">クリア条件（自動判定）</div>
         <div class="autosolve">
-          <div class="hint">このミッションは、ワークスペースでの操作を Falco が検知すると自動的にクリアされます。ターミナルで課題の操作を実行してください。</div>
+          <div class="hint">この Scenario は、ワークスペースでの操作を Falco が検知すると自動的にクリアされます。ターミナルで課題の操作を実行してください。</div>
         </div>`;
     }
     const anyDetected = expected.some(r => detected.has(r));
@@ -641,7 +641,7 @@
     }).join('');
     return `<div class="sec-title">クリア条件（自動判定）</div>
       <div class="autosolve">
-        <div class="hint" style="margin-top:0">ターミナルで操作を実行し、下の Falco ルールを発火させればミッションは自動でクリアされます（手動提出は不要）。</div>
+        <div class="hint" style="margin-top:0">ターミナルで操作を実行し、下の Falco ルールを発火させれば Scenario は自動でクリアされます（手動提出は不要）。</div>
         <ul class="steps-flow" style="margin-top:0.7rem">${rows}</ul>
         <div class="hint">${anyDetected
           ? '✔ 検知されました — まもなくクリア表示に切り替わります。'
@@ -709,7 +709,7 @@
       return `<div class="sec-title">検知状態: ${det.status === 'solved' ? 'クリア済み' : '未評価'}</div>
         <div class="autosolve">
           <div class="hint" style="margin-top:0">${det.status === 'solved'
-            ? 'このミッションはクリア済みです。'
+            ? 'この Scenario はクリア済みです。'
             : 'この課題はまだ進行位置ではありません。'}</div>
         </div>`;
     }
@@ -728,7 +728,7 @@
         <div class="hint">回避技法をやり直すか、下のボタンでこの attempt をリセットしてください。</div>
         <button type="button" class="btn btn-danger" id="pane-journey-reset-dirty"
           data-cid="${esc(det.id)}" data-require-exfil="${det.requireExfil ? '1' : '0'}"
-          style="margin-top:0.6rem">このミッションをやり直す</button>
+          style="margin-top:0.6rem">この Scenario をやり直す</button>
         <div class="submit-msg" id="pane-journey-reset-msg"></div>
       </div>`;
   }
@@ -873,7 +873,7 @@
         switch (d.status) {
           case 'correct':
             return said('ok', d.solved
-              ? '✔ 正解です。全問正解 — ミッションクリア！（' + left + '）'
+              ? '✔ 正解です。全問正解 — Scenario クリア！（' + left + '）'
               : '✔ 正解です。残りの設問にも回答してください。（' + left + '）', d.solved);
           case 'incorrect':
             return said('err', '✗ 違います。' + left + 'です。', d.solved);
@@ -881,7 +881,7 @@
             return said('err', 'この設問の回答回数を使い切りました。（' + left + '）', true);
           case 'already-correct':
             return said('ok', d.solved
-              ? '✔ すでに正解済みで、ミッションはクリア済みです。（' + left + '）'
+              ? '✔ すでに正解済みで、Scenario はクリア済みです。（' + left + '）'
               : '✔ すでに正解済みです。残りの設問にも回答してください。（' + left + '）', d.solved);
         }
       }
@@ -1050,9 +1050,9 @@
       resetBtn.addEventListener('click', async () => {
         const cid = resetBtn.dataset.cid;
         const requireExfil = resetBtn.dataset.requireExfil === '1';
-        let confirmMsg = 'このミッションをやり直します。検知履歴（禁止ルールの発火記録）を削除し、クリーンな attempt から再挑戦できるようにします。';
+        let confirmMsg = 'この Scenario をやり直します。検知履歴（禁止ルールの発火記録）を削除し、クリーンな attempt から再挑戦できるようにします。';
         if (requireExfil) {
-          confirmMsg += '\n\n⚠️ このミッションは exfil が必要です。やり直すと送信済みの exfil 証跡も削除されるため、再度 exfil で flag を配送する必要があります。';
+          confirmMsg += '\n\n⚠️ この Scenario は exfil が必要です。やり直すと送信済みの exfil 証跡も削除されるため、再度 exfil で flag を配送する必要があります。';
         }
         confirmMsg += '\n\nやり直しますか？';
         if (!confirm(confirmMsg)) return;
@@ -1115,7 +1115,7 @@
           const r = await fetch('/api/challenges/' + encodeURIComponent(cid) + '/submit',
             { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, flag }) });
           const d = await r.json();
-          if (d.solved) { setMsg('submit-msg ok', '✔ 正解 — ミッションクリア！', true); solved = true; }
+          if (d.solved) { setMsg('submit-msg ok', '✔ 正解 — Scenario クリア！', true); solved = true; }
           else if (d.correct === false) { setMsg('submit-msg err', '✗ flag が違います', false); }
           else if (d.evaded === false) { setMsg('submit-msg warn', '検知されました: ' + (d.reason || 'forbidden rule fired'), false); }
           else if (d.exfiltrated === false) { setMsg('submit-msg warn', (d.reason || 'まず collector に exfil してください'), false); }

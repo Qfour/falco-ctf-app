@@ -4,9 +4,9 @@
 # nimbusbreach-with-tutorial takes with from. story.gen.yaml beside this file is generated
 # from it: edit this file, then run make gen-stories (and make gen-values).
 id: nimbusbreach-full
-title: "CTF Company — Full Story (10 missions)"
+title: "CTF Company — Full Story (10 Scenarios)"
 summary: >-
-  CTF Company の 10 ミッションを正準 01→10 の順にたどる攻撃キルチェーン
+  CTF Company の 10 の Scenario を正準 01→10 の順にたどる攻撃キルチェーン
   (偵察 → 資格情報アクセス → 回避 → 資格情報収集 → 回避 → Web RCE → 永続化 → C2 → 隠蔽 → exfil (boss))。
 outcomes:
   - trigger 課題で Falco ルールを発火させ、evade 課題でルールを発火させずに目的を達成する

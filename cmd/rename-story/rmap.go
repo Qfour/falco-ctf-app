@@ -291,6 +291,20 @@ func (m *renameMap) isDisplay(p string) bool {
 	return firstGlob(m.displays, p) != nil
 }
 
+// displayKindOf is what p is to the display word: not a display path, a display path of
+// text, or a display path that is a Go file (where a Go escape before the word is a
+// boundary, displayword.go).
+func (m *renameMap) displayKindOf(p string) displayKind {
+	switch {
+	case !m.isDisplay(p):
+		return notDisplay
+	case strings.HasSuffix(p, ".go"):
+		return displayGo
+	default:
+		return displayText
+	}
+}
+
 // checkDisplayGlob refuses a display row that names Go sources by a pattern: in Go code the
 // display word's form (a word between spaces) is also an identifier (`type Scenario struct`),
 // so a Go file is a display path only when a row names it literally (a generated fragment).

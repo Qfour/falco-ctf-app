@@ -445,7 +445,7 @@ func TestPortalAnswer_OutcomesComeFromTheStatusAndTheFourFields(t *testing.T) {
 		has     string
 	}
 	for name, w := range map[string]want{
-		"correctSolved": {"ok", true, true, "ミッションクリア"},
+		"correctSolved": {"ok", true, true, "全問正解"},
 		"correctOpen":   {"ok", false, true, "残りの設問"},
 		"incorrect2":    {"err", false, true, "残り 2 回"},
 		"incorrect4":    {"err", false, true, "残り 4 回"}, // the response's number, not "the last one minus one"

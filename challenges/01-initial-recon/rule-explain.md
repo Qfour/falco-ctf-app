@@ -19,7 +19,7 @@ Falco の output の役割で、SOC はこれを見て一次トリアージす�
 
 ### なぜ発火するのか
 
-このミッションのコンテナは ServiceAccount を持たない。API Server へ `connect` を
+この Scenario のコンテナは ServiceAccount を持たない。API Server へ `connect` を
 開いた時点で `not k8s_containers` を通過し、上の条件がすべて真になって発火する。
 認証が 401 で弾かれても **接続イベント自体**が検知対象なので、応答内容は無関係だ。
 

@@ -64,8 +64,42 @@ derived.
 Today: `nimbusbreach-full` (one main act, 01→10, the 9/3 story),
 `nimbusbreach-with-tutorial` (the prologue `from: onboarding/tutorial` and the main
 act `from: nimbusbreach-full/killchain`), `onboarding` (the 0問目 alone, as a
-prologue), `tutorial-intro` (the 0問目 and two examples) and `ir-nimbus-desk` (a
-main act, 50, and an extra act, 51).
+prologue), `tutorial-intro` (the 0問目 and two examples), `ir-nimbus-desk` (a
+main act, 50, and an extra act, 51) and `nimbus-desk-incident` (the next event, the
+defender's side: a main act 06 → 02, then the two acts of `ir-nimbus-desk` taken with
+`from:`; see below).
+
+## `nimbus-desk-incident`: the third chapter, and why its unranked lane is closed
+
+The product brief gives this story three chapters: re-enact (06 → 02), investigate
+(50, then 51 as an extra act) and write the detection (D1, then D2 as an extra). The
+detect challenges D1 and D2 do not exist yet, and an act needs one challenge or more
+(`internal/catalog/storydef.go`), so the third chapter is **not an act** for now. It is
+run as the facilitator's demonstration and a show-and-tell inside the closing:
+`timebox.closingMinutes` is 50 (that chapter's 35 and the debrief's 15), the `epilogue`
+says so, and `playbook-2h.md` and `debrief.md` hold the run of show. The rule the
+facilitator writes is kept in private notes, never here (it would be D1's answer).
+**When D1 and D2 exist**: add them as acts (D1 `main`, D2 `extra`; whether the extra
+acts go last is that change's call), set `closingMinutes` back to 15, and turn the
+playbook's demonstration into hands-on time. A choice question among prepared
+conditions (an investigate challenge, the brief's other fallback) is a new challenge,
+not part of this story yet.
+
+The unranked lane (ADR-0057 D4) is left closed. The candidates were the 9/3 story's
+challenges this story does not hold: 01, 03, 04, 05, 07, 08, 09 and 10.
+
+- The material of an unranked challenge is on the seat from the start, and its hints and
+  steps are checked against this story's ranked hints (hintleak, scope
+  `story/nimbus-desk-incident`, ADR-0057 addendum 6 (3)). Every candidate but 10 shares
+  10-rune runs with the hints of 06 or 02 (the closing line of the first hint before the
+  rule name, and the cheat sheet pointers of sections 2 and 3), so the check would be red
+  until those hints are reworded (the hints are the challenges', S6b).
+- 01 stays out also after a review of its participant text against 50 and 51 by hand
+  (a question the check cannot answer: whether a text makes a question easier).
+- 03, 05 and 10 are evade challenges: each adds a required event flag, and 10 also needs
+  the exfil receiver, is the 9/3 boss (24 minutes) and its text builds on 01 to 09.
+- Once the hints are reworded, 08 and 09 (trigger; their rules are already in the 9/3
+  story's requirements; no flag, no edition) are the first ones to open.
 
 **`story.gen.yaml` is generated from that file — do not edit it.** Edit
 `story.yaml`, then run `make gen-stories` **before**

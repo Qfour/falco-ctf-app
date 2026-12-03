@@ -7,9 +7,9 @@
 # this file is generated from it: edit this file, then run make gen-stories (and make
 # gen-values).
 id: nimbusbreach-with-tutorial
-title: "CTF Company — Full Story + Tutorial (11 missions)"
+title: "CTF Company — Full Story + Tutorial (11 Scenarios)"
 summary: >-
-  0問目 (遊び方) で提出・ヒント・進行の流れを確かめてから、CTF Company の 10 ミッションを
+  0問目 (遊び方) で提出・ヒント・進行の流れを確かめてから、CTF Company の 10 の Scenario を
   正準 01→10 の順にたどる攻撃キルチェーン。
 outcomes:
   - trigger 課題が Falco ルールの発火で自動クリアになる流れと、段階ヒントの見方を確かめる
