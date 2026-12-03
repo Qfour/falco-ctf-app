@@ -274,6 +274,11 @@ fi
 STORY_MODE=no
 STORY_NAME=""
 case "${CHALLENGE_ID}" in
+  scenario:*)
+    # ADR-0057 D1: the mode's old name is a usage error, never a single challenge id.
+    printf 'assert-flag-isolation.sh: challenge-id %s: scenario:<name> was renamed to story:<name> (ADR-0057 D1)\n' "${CHALLENGE_ID}" >&2
+    exit 2
+    ;;
   story:*)
     STORY_MODE=yes
     STORY_NAME="${CHALLENGE_ID#story:}"

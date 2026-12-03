@@ -18,7 +18,7 @@ SYSDIG_URL   ?= https://app.au1.sysdig.com
 # host repo are not shared into the VM.
 GO_IMAGE ?= golang:1.26-alpine
 
-.PHONY: help dev dev-down build push load-colima deploy-local helm-dep-build lint check-seccomp check-chartparse check-flag-isolation check-namespace-ownership check-answers-secret check-answers-secret-selftest check-image-hygiene check-image-hygiene-selftest check-image-type-rule test e2e e2e-serve check-e2e-verdict tidy gen gen-home-fragments gen-tutorial-fragments gen-stories check-gen-stories gen-values gen-attack check-flags check-template-hex check-portal-render check-rules check-freshness check-adr check-dockerignore check-build-context check-go-base-digest check-apk-pins check-apk-pins-selftest clean scan check-apk-pins-lint fmt-check edition-practice
+.PHONY: help dev dev-down build push load-colima deploy-local helm-dep-build lint check-seccomp check-chartparse check-flag-isolation check-namespace-ownership check-answers-secret check-answers-secret-selftest check-image-hygiene check-image-hygiene-selftest check-image-type-rule test e2e e2e-serve check-e2e-verdict tidy gen gen-home-fragments gen-tutorial-fragments gen-stories check-gen-stories gen-values gen-attack check-flags check-template-hex check-portal-render check-rules check-freshness check-adr check-dockerignore check-build-context check-go-base-digest check-apk-pins check-apk-pins-selftest clean scan check-apk-pins-lint fmt-check edition-practice check-retired-chart-values
 
 help:
 	@echo "Targets:"
@@ -29,7 +29,7 @@ help:
 	@echo "  load-colima     — load images into colima k3s containerd (local only)"
 	@echo "  deploy-local    — helm upgrade --install scoreboard + auth-policy charts (local)"
 	@echo "  helm-dep-build      — helm dependency build for every chart that declares one (P21 item 5: falco-ctf-common)"
-	@echo "  lint                — helm-dep-build + helm lint all charts/ + check-seccomp + check-chartparse + check-flag-isolation + check-namespace-ownership + check-answers-secret"
+	@echo "  lint                — helm-dep-build + helm lint all charts/ + check-seccomp + check-chartparse + check-flag-isolation + check-namespace-ownership + check-answers-secret + check-retired-chart-values (the charts refuse the values the S4 rename retired, ADR-0057 D1)"
 	@echo "  check-seccomp       — fail if any rendered chart container's effective seccompProfile != RuntimeDefault"
 	@echo "  check-chartparse    — self-test of scripts/lib/chartparse.py, the shared rendered-chart reader check-seccomp.py imports (cases + real ctf-user render + mutants)"
 	@echo "  check-flag-isolation — fail if the ctf-user chart lets a flag reach the challenge container (ADR-0001 Verification 1)"
@@ -51,7 +51,7 @@ help:
 	@echo "  gen-values      — regenerate challenge values.yaml / values-all.yaml / values-story-<name>.yaml from plant.sh + stories/"
 	@echo "  gen-attack      — regenerate ATT&CK Navigator layer + coverage table from falco-rule.yaml attack: blocks"
 	@echo "  edition-practice — CID=<cid>: re-render challenges/<cid>/edition/practice/ from its edition.yaml + template/ with scoreboard edition render --practice in Dockerfile.edition-practice (no Go on the host; ADR-0056 D20); commits nothing"
-	@echo "  check-flags     — fail if real flags leak into tracked files or values are stale; + deploy-user.sh --flags-file validation tests + deploy-time missions allowlist (ADR-0026 V4, 3-8) selftest; + self-tests of the shared shell case-table reader scripts/lib/casetable.sh and the deploy-user.sh stub harness scripts/lib/deploy-user-harness.sh (app#509); + deploy-user.sh seat-grammar check against the shared case table (app#480); + deploy-user.sh challenge-id / story-name grammar check against their shared case tables (app#494); + the shell evidence-bundle digest against the shared case table and deploy-user.sh --evidence-dir / --evidence-digests with stub kubectl / helm (ADR-0056 V16 / V17 / V49 / V50); + fail on any tracked email outside the reserved domains (ADR-0034 V17); + fail on a tracked file with the header of an event's render output (scripts/check-edition-headers.sh + its self-test, ADR-0056 V84); + fail on a tracked path with the layout of an event's evidence bundle, evidence/<seat>/<cid>/<file> at any depth (same script and self-test, ADR-0056 V93)"
+	@echo "  check-flags     — fail if real flags leak into tracked files or values are stale; + deploy-user.sh --flags-file validation tests + deploy-time missions allowlist (ADR-0026 V4, 3-8) selftest; + self-tests of the shared shell case-table reader scripts/lib/casetable.sh and the deploy-user.sh stub harness scripts/lib/deploy-user-harness.sh (app#509); + deploy-user.sh seat-grammar check against the shared case table (app#480); + deploy-user.sh challenge-id / story-name grammar check against their shared case tables (app#494); + the shell evidence-bundle digest against the shared case table and deploy-user.sh --evidence-dir / --evidence-digests with stub kubectl / helm (ADR-0056 V16 / V17 / V49 / V50); + fail on any tracked email outside the reserved domains (ADR-0034 V17); + fail on a tracked file with the header of an event's render output (scripts/check-edition-headers.sh + its self-test, ADR-0056 V84); + fail on a tracked path with the layout of an event's evidence bundle, evidence/<seat>/<cid>/<file> at any depth (same script and self-test, ADR-0056 V93); + deploy-user.sh, validate-flags-file.sh and assert-flag-isolation.sh refuse the names the S4 rename retired (scripts/check-retired-names.sh + its self-test, ADR-0057 D1)"
 	@echo "  check-template-hex — fail if a raw hex color literal appears under view/templates/ (recursive: index.html + portal/*.tmpl; app#116 — single design-token source is static/tokens.css)"
 	@echo "  check-portal-render — (macOS, optional; not in CI) run the portal evade-card render functions under jsc and assert ADR-0027 D6 (no clean claim for a non-current evade; dirty always shown; escaping)"
 	@echo "  check-rules     — fail if a challenge references a non-existent Falco rule"
@@ -134,7 +134,7 @@ helm-dep-build:
 	  fi \
 	done
 
-lint: helm-dep-build check-seccomp check-chartparse check-flag-isolation check-namespace-ownership check-answers-secret
+lint: helm-dep-build check-seccomp check-chartparse check-flag-isolation check-namespace-ownership check-answers-secret check-retired-chart-values
 	@for c in charts/*; do echo "== $$c =="; helm lint "$$c"; done
 
 # Hard Invariant guard (see .claude/rules/falco-ctf-app-conventions.md
@@ -179,6 +179,12 @@ check-answers-secret: helm-dep-build check-answers-secret-selftest
 # mounts the volume, no readOnly, ...): each must be refused. No helm needed.
 check-answers-secret-selftest:
 	python3 -I scripts/check-answers-secret.py --selftest
+
+# ADR-0057 D1 / V1: the charts refuse at render time the values the S4 rename retired
+# (templates/retired-values.yaml of charts/scoreboard and charts/ctf-user). Needs the
+# vendored dependency (helm-dep-build).
+check-retired-chart-values: helm-dep-build
+	./scripts/check-retired-chart-values.sh
 
 # ADR-0001 Verification 2-8 / DoD 15: re-verify the challenge image's
 # /opt/ctf/plant-seed/ build-time snapshot at every build (fail-closed —
@@ -347,6 +353,7 @@ check-flags:
 	./scripts/test-deploy-user-harness.sh
 	./scripts/check-seat-grammar.sh
 	./scripts/check-deploy-user-ids.sh
+	./scripts/check-retired-names.sh
 	./scripts/check-evidence-digest.sh
 	./scripts/check-deploy-user-evidence.sh
 	./scripts/check-missions-allowlist-assert.sh

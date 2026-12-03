@@ -35,6 +35,13 @@ func main() {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
+	// ADR-0057 D1: an environment variable under the name the rename retired refuses to start
+	// (an empty value too), before anything else of the environment is read (retired.go).
+	if err := retiredEnvError(os.LookupEnv); err != nil {
+		logger.Error("refusing to start", "err", err)
+		os.Exit(1)
+	}
+
 	dbPath := serverutil.Env("SCOREBOARD_DB", "/var/lib/scoreboard/scoreboard.db")
 	addr := serverutil.Env("LISTEN_ADDR", ":8000")
 	// ADMIN_EMAILS is the operator allowlist verified against the

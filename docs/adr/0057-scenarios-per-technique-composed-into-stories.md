@@ -343,6 +343,7 @@
 - 段の間は review-5x・R1 を回さない。全部の段の後に、統合の branch の段ごとの範囲から PR を開き、review する。WIP の stacked の深さ 2 を守るため、PR は 2 本ずつ順に開く。
 - R1 が必要な段: S5c (端末の読み手・hintleak の scope)、S6b (参加者に見える文・hints)、S7a (unranked の lane)、S4 の Dockerfile の行、S2 (`internal/edition`・課題 51 の fixtures)。
 - **CEO の手が要るもの** (S4 の merge より前): workspace の `ORGANIZATION.md` の content-engineer の path、`.github/CODEOWNERS` の `/scenarios/`、workspace の `CLAUDE.md` の R1 の一覧の path (`scenarios` を含む行が在れば)。CoS は draft を出すだけ。
+- **merge の条件: `cmd/rename-story/rename-map.tsv` に `# pending-ceo:` の comment を持つ keep の行が 0 行**。CEO の手を待つ間だけ、その古い literal を期限つきの keep の行で許し (後の段の検証を止めないため)、CEO の手が入ったらその行を消す。行が残る間は、統合の branch を main に merge しない。
 
 ## supersede と amend
 

@@ -86,6 +86,8 @@ jobs:
         run: python3 -I scripts/check-answers-secret.py --selftest
       - name: answers Secret reach (ADR-0056 V2 / D13, fail-closed)
         run: ./scripts/check-answers-secret.sh
+      - name: the charts refuse the values the S4 rename retired (ADR-0057 D1 / V1; self-test included)
+        run: ./scripts/check-retired-chart-values.sh
 
   # ------------------------------------------------------------------
   # namespace ownership guard NEGATIVE test (5x R3 follow-up to
@@ -195,6 +197,8 @@ jobs:
         run: ./scripts/check-seat-grammar.sh
       - name: deploy-user.sh checks the challenge id and the story name against their shared case tables before any kubectl/helm call (app#494; self-test included)
         run: ./scripts/check-deploy-user-ids.sh
+      - name: deploy-user.sh, validate-flags-file.sh and assert-flag-isolation.sh refuse the names the S4 rename retired, before any kubectl/helm call (ADR-0057 D1 / V1; self-test included)
+        run: ./scripts/check-retired-names.sh
       - name: the shell digest of an evidence bundle equals the shared case table (ADR-0056 V16; self-test included)
         run: ./scripts/check-evidence-digest.sh
       - name: deploy-user.sh --evidence-dir / --evidence-digests is fail-closed before any kubectl/helm call and makes the Secrets by name (ADR-0056 V17 / V48 / V49 / V50; self-test included)

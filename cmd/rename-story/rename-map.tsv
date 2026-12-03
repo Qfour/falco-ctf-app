@@ -90,3 +90,22 @@ scope	challenges/**/*.sh	-	the challenges' scripts (gen-values.sh, plant.sh)
 scope-skip	cmd/rename-story/**	-	the tool and this map
 
 # --- keep: the old names the stop mechanisms of S4f name on purpose (added with S4f) ----------
+keep	cmd/scoreboard/retired.go	"SCENARIO_FILE"
+keep	cmd/scoreboard/retired_test.go	"--scenario"
+keep	charts/scoreboard/templates/retired-values.yaml	"scenarioFile"
+keep	charts/scoreboard/templates/retired-values.yaml	"scoreboardScenario"
+keep	charts/ctf-user/templates/retired-values.yaml	"scenario:"
+keep	charts/ctf-user/templates/retired-values.yaml	"scenario"
+keep	charts/ctf-user/validate-flags-file.sh	scenario:*)
+keep	charts/ctf-user/validate-flags-file.sh	scenario:<name> was renamed to story:<name>
+keep	charts/ctf-user/assert-flag-isolation.sh	scenario:*)
+keep	charts/ctf-user/assert-flag-isolation.sh	scenario:<name> was renamed to story:<name>
+keep	scripts/check-retired-names.sh	'--scenarios-dir'
+keep	scripts/check-retired-names.sh	'scenario:'
+keep	scripts/check-retired-chart-values.sh	'scenarioFile'
+keep	scripts/check-retired-chart-values.sh	'scoreboardScenario'
+keep	scripts/check-retired-chart-values.sh	'scenario'
+keep	scripts/check-retired-chart-values.sh	'scenario:'
+
+# pending-ceo: CODEOWNERS is edited by the CEO only (ORGANIZATION.md §4). Remove this line when /scenarios/ becomes /stories/ there; the rebuild is not merged while this line exists (ADR-0057 D9).
+keep	.github/CODEOWNERS	/scenarios/

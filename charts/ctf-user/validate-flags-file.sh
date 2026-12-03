@@ -148,6 +148,11 @@ fi
 # --- evade challenges in scope for this deploy ------------------------------
 REQUIRED_IDS=()
 case "${CHALLENGE_ID}" in
+  scenario:*)
+    # ADR-0057 D1: the mode's old name is a usage error. Read as a challenge id it would be
+    # an empty scope, and an empty scope accepts any flags file.
+    die 2 "challenge-id ${CHALLENGE_ID}: scenario:<name> was renamed to story:<name> (ADR-0057 D1)"
+    ;;
   all)
     REQUIRED_IDS=(${EVADE_IDS[@]+"${EVADE_IDS[@]}"})
     ;;
