@@ -11,7 +11,7 @@ func validEnv() []string {
 		"SCOREBOARD_DB=/tmp/x/scoreboard.db",
 		"ALLOWED_ORIGINS=http://127.0.0.1:18001",
 		"CHALLENGES_DIR=/src/challenges",
-		"SCENARIO_FILE=/src/scenarios/nimbusbreach-full/scenario.yaml",
+		"STORY_FILE=/src/stories/nimbusbreach-full/story.gen.yaml",
 		"PORTAL_TTYD_SUFFIX=e2e.test",
 		"QUEST_ENABLED=true",
 		"EXPECTED_EMAIL_DOMAIN=e2e.test",
@@ -88,7 +88,7 @@ func TestScoreboardConfigEnv_ComesFromTheAllowlistAlone(t *testing.T) {
 	t.Setenv("ADMIN_EMAILS", "root@ops.invalid")
 	env, err := ScoreboardConfig{
 		Binary: "/x", WorkDir: "/tmp/w", ChallengesDir: "/src/challenges",
-		ScenarioFile: "/src/s.yaml", AllowedOrigin: "http://127.0.0.1:1", TtydSuffix: "e2e.test",
+		StoryFile: "/src/s.yaml", AllowedOrigin: "http://127.0.0.1:1", TtydSuffix: "e2e.test",
 	}.Env()
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestScoreboardConfigEnv_RefusesAnEmptyOrRelativeWorkDir(t *testing.T) {
 	for _, wd := range []string{"", "work", "./w"} {
 		_, err := ScoreboardConfig{
 			Binary: "/x", WorkDir: wd, ChallengesDir: "/src/challenges",
-			ScenarioFile: "/src/s.yaml", AllowedOrigin: "http://127.0.0.1:1", TtydSuffix: "e2e.test",
+			StoryFile: "/src/s.yaml", AllowedOrigin: "http://127.0.0.1:1", TtydSuffix: "e2e.test",
 		}.Env()
 		if err == nil || !strings.Contains(err.Error(), "WorkDir") {
 			t.Errorf("WorkDir %q: Env() = %v, want it refused", wd, err)

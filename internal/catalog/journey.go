@@ -191,14 +191,14 @@ type Journeys map[string]Journey
 //     does not equal its directory name. The directory IS the challenge; a
 //     mismatching id is a content mistake that would silently drop the mission
 //     from the /journey UI. This is an ERROR regardless of whether `cat` is the
-//     full or a scenario-restricted catalog. An empty challengeId defaults to
+//     full or a story-restricted catalog. An empty challengeId defaults to
 //     the directory name (mirroring catalog.Load) and is not a typo.
 //
 //   - RESTRICT-OUT (silent skip): the directory name is not present in `cat`.
-//     `cat` may be a scenario-restricted catalog, so a challenge outside the
-//     active scenario is simply not part of this run and its journey is skipped.
+//     `cat` may be a story-restricted catalog, so a challenge outside the
+//     active story is simply not part of this run and its journey is skipped.
 //     Journeys "graceful degrade when absent"; they degrade equally gracefully
-//     when the challenge is restricted out of the scenario.
+//     when the challenge is restricted out of the story.
 //
 // A missing journey.yaml is not an error (graceful degrade). A malformed one
 // (parse error, or empty title) IS an error so a content typo is loud rather
@@ -207,7 +207,7 @@ type Journeys map[string]Journey
 // Note on the skip predicate: skip keys off the DIRECTORY name (e.Name()), not
 // the declared challengeId. A declared id that disagrees with the directory is
 // caught as a typo above; the directory name is the authoritative identity used
-// to decide scenario membership. This is why a full catalog and a subset both
+// to decide story membership. This is why a full catalog and a subset both
 // surface typos as errors while only genuinely restricted-out challenges skip.
 func LoadJourneys(dir string, cat Catalog) (Journeys, error) {
 	out := make(Journeys)
@@ -249,7 +249,7 @@ func LoadJourneys(dir string, cat Catalog) (Journeys, error) {
 				path, j.ChallengeID, e.Name())
 		}
 		// RESTRICT-OUT: the directory (= this challenge) is not in the active,
-		// possibly scenario-restricted catalog. Skip it, not part of this run.
+		// possibly story-restricted catalog. Skip it, not part of this run.
 		ch, ok := cat[e.Name()]
 		if !ok {
 			continue

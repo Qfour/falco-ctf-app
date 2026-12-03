@@ -6,10 +6,10 @@ import "github.com/Qfour/falco-ctf-app/internal/catalog"
 type catalogEnv struct {
 	// challengesDir is CHALLENGES_DIR.
 	challengesDir string
-	// scenarioFile is SCENARIO_FILE: restricts scoring + /api/state to one
+	// storyFile is STORY_FILE: restricts scoring + /api/state to one
 	// event composition (e.g. the 2-hour killchain subset). Empty = all
 	// challenges.
-	scenarioFile string
+	storyFile string
 	// flagsFile is FLAGS_FILE: real per-event flags over the FALCO{dev-...}
 	// placeholders baked into the public image. Empty = use placeholders.
 	flagsFile string
@@ -23,7 +23,7 @@ type catalogEnv struct {
 // scoredFromEnv reads the catalog configuration through getenv (key,
 // fallback — serverutil.Env in production) and returns the catalog this
 // instance scores. It is the single place the scoreboard's catalog is
-// built: main() calls it once and uses the result as-is, so the scenario
+// built: main() calls it once and uses the result as-is, so the story
 // restriction and the FLAGS_FILE override cannot be dropped or applied to a
 // different catalog value by the wiring in main().
 //
@@ -31,10 +31,10 @@ type catalogEnv struct {
 func scoredFromEnv(getenv func(key, fallback string) string) (catalogEnv, catalog.Scored, error) {
 	cfg := catalogEnv{
 		challengesDir: getenv("CHALLENGES_DIR", "/app/challenges"),
-		scenarioFile:  getenv("SCENARIO_FILE", ""),
+		storyFile:  getenv("STORY_FILE", ""),
 		flagsFile:     getenv("FLAGS_FILE", ""),
 		answersFile:   getenv("ANSWERS_FILE", ""),
 	}
-	scored, err := catalog.LoadScored(cfg.challengesDir, cfg.scenarioFile, cfg.flagsFile)
+	scored, err := catalog.LoadScored(cfg.challengesDir, cfg.storyFile, cfg.flagsFile)
 	return cfg, scored, err
 }

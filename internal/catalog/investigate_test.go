@@ -274,7 +274,7 @@ func TestLoad_UnknownTypeMessageNamesTheInvestigateType(t *testing.T) {
 // ADR-0056 V21, reversed by A3b-3: the scoreboard now has a grader for the type
 // (Grader.SubmitAnswer behind the answer route), so LoadScored (the only door
 // cmd/scoreboard uses) accepts an investigate challenge in scope, whole catalog or a
-// scenario that lists it, with or without the event's flags file. The answers table
+// story that lists it, with or without the event's flags file. The answers table
 // the event mode needs is edition.Load's check (D8), not the catalog's.
 func TestLoadScored_AcceptsAnInvestigateChallengeInScope(t *testing.T) {
 	dir := t.TempDir()
@@ -285,7 +285,7 @@ func TestLoadScored_AcceptsAnInvestigateChallengeInScope(t *testing.T) {
 		t.Fatalf("Load itself must accept the type: %v", err)
 	}
 
-	// no scenario: the whole catalog, ordered by id
+	// no story: the whole catalog, ordered by id
 	scored, err := catalog.LoadScored(dir, "", "")
 	if err != nil {
 		t.Fatalf("LoadScored must accept an investigate challenge in scope: %v", err)
@@ -297,14 +297,14 @@ func TestLoadScored_AcceptsAnInvestigateChallengeInScope(t *testing.T) {
 		t.Fatalf("Order = %s, want 01-a,02-b,14-ir-demo", got)
 	}
 
-	// a scenario that lists it
-	sc := catalog.WriteScenarioFor(t, t.TempDir(), dir, "ir", "01-a", "14-ir-demo")
+	// a story that lists it
+	sc := catalog.WriteStoryFor(t, t.TempDir(), dir, "ir", "01-a", "14-ir-demo")
 	scored, err = catalog.LoadScored(dir, sc, "")
 	if err != nil {
-		t.Fatalf("a scenario with the investigate challenge must load: %v", err)
+		t.Fatalf("a story with the investigate challenge must load: %v", err)
 	}
 	if got := strings.Join(scored.Order, ","); got != "01-a,14-ir-demo" || scored.Catalog["14-ir-demo"].Type != catalog.TypeInvestigate {
-		t.Fatalf("scenario order = %s, catalog = %v", got, scored.Catalog.IDs())
+		t.Fatalf("story order = %s, catalog = %v", got, scored.Catalog.IDs())
 	}
 
 	// the event mode (a flags file): the evade challenge outside the scope is
@@ -321,11 +321,11 @@ func TestLoadScored_AcceptsAnInvestigateChallengeInScope(t *testing.T) {
 		t.Fatalf("the investigate challenge was given a flag: %q", ch.ExpectedFlag)
 	}
 
-	// out of scope: a scenario that does not list it is fine, as before
-	sc = catalog.WriteScenarioFor(t, t.TempDir(), dir, "only-a", "01-a")
+	// out of scope: a story that does not list it is fine, as before
+	sc = catalog.WriteStoryFor(t, t.TempDir(), dir, "only-a", "01-a")
 	scored, err = catalog.LoadScored(dir, sc, "")
 	if err != nil {
-		t.Fatalf("a scenario without the investigate challenge must load: %v", err)
+		t.Fatalf("a story without the investigate challenge must load: %v", err)
 	}
 	if _, ok := scored.Catalog["14-ir-demo"]; ok {
 		t.Fatal("restricted catalog still holds the investigate challenge")
@@ -335,7 +335,7 @@ func TestLoadScored_AcceptsAnInvestigateChallengeInScope(t *testing.T) {
 // a7Challenge is the first investigate challenge of the real tree (ADR-0056 A7).
 const a7Challenge = "50-nimbus-desk-triage"
 
-// Regression: the real challenges and every real scenario load. V27: the number of
+// Regression: the real challenges and every real story load. V27: the number of
 // real challenges is not pinned (adding a mission must not turn this red); only "not
 // empty" is, and, since A7, "contains the A7 challenge as an investigate challenge"
 // (it was "no investigate challenge" before A7). The investigate block is only on
@@ -360,11 +360,11 @@ func TestRealTree_LoadsUnchangedByTheNewType(t *testing.T) {
 			t.Errorf("%s: type %q and investigate block present = %v disagree", id, ch.Type, ch.Investigate != nil)
 		}
 	}
-	scenarios, err := filepath.Glob("../../scenarios/*/scenario.yaml")
-	if err != nil || len(scenarios) < 3 {
-		t.Fatalf("scenario glob: %v %v", scenarios, err)
+	stories, err := filepath.Glob("../../stories/*/story.gen.yaml")
+	if err != nil || len(stories) < 3 {
+		t.Fatalf("story glob: %v %v", stories, err)
 	}
-	for _, sc := range scenarios {
+	for _, sc := range stories {
 		scored, err := catalog.LoadScored("../../challenges", sc, "")
 		if err != nil {
 			t.Errorf("LoadScored(%s): %v", sc, err)

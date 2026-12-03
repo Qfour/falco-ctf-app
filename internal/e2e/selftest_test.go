@@ -14,7 +14,7 @@ import (
 )
 
 // selfTestSite serves internal/e2e/testdata/selftest: small pages, each with one
-// planted defect, behind the same Proxy and browser the scenarios use. /api/*
+// planted defect, behind the same Proxy and browser the stories use. /api/*
 // answers 200 to any method so a page's POST has somewhere to go; a page that
 // needs a response header (a CSP) gets it from headers.
 func selfTestSite(t *testing.T, headers map[string]string) *harness.Site {

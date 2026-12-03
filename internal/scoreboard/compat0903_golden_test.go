@@ -89,9 +89,9 @@ type g93Files struct {
 // only this function).
 func g93FilesOf(id string) g93Files {
 	return g93Files{
-		composition: filepath.Join(g93RepoRoot, "scenarios", id, "scenario.yaml"),
-		genValues:   filepath.Join(g93RepoRoot, "challenges", "values-scenario-"+id+".yaml"),
-		valuesKey:   "scenario",
+		composition: filepath.Join(g93RepoRoot, "stories", id, "story.gen.yaml"),
+		genValues:   filepath.Join(g93RepoRoot, "challenges", "values-story-"+id+".yaml"),
+		valuesKey:   "story",
 	}
 }
 

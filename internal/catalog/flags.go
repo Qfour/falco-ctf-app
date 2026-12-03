@@ -43,27 +43,27 @@ func foldASCIIUpper(r rune) rune {
 }
 
 // ErrFlagOverrides wraps every rejection of a flags file, so the caller can
-// tell "the flags file is unusable" apart from a catalog/scenario load error.
+// tell "the flags file is unusable" apart from a catalog/story load error.
 var ErrFlagOverrides = errors.New("flag overrides rejected")
 
-// Scored is the catalog a scoreboard instance scores, plus the scenario it
+// Scored is the catalog a scoreboard instance scores, plus the story it
 // was scoped to.
 type Scored struct {
 	// Catalog holds only the challenges in scope, with per-event flags
 	// applied when a flags file was given.
 	Catalog Catalog
-	// ScenarioID is the pinned scenario's id, "" when none is pinned.
-	ScenarioID string
-	// Order is the mission sequence: the scenario's explicit order, or the
-	// catalog's sorted ids when no scenario is pinned.
+	// StoryID is the pinned story's id, "" when none is pinned.
+	StoryID string
+	// Order is the mission sequence: the story's explicit order, or the
+	// catalog's sorted ids when no story is pinned.
 	Order []string
-	// FullCatalog is every challenge under ChallengesDir, before the scenario
+	// FullCatalog is every challenge under ChallengesDir, before the story
 	// restriction, with the repository defaults (no flags file applied): what
 	// catalog.Load returned. It exists for edition.Load, which reads the practice
 	// answers of every challenge of the tree (ADR-0056 D8 (iii), D10 T6, A4a-3), so
 	// that the scope (Catalog) and the tree the practice answers come from are one
 	// value and cannot be two different trees. NOTHING THAT SCORES may read it: the
-	// scoreboard scores Catalog only (a challenge outside the scenario is not scored).
+	// scoreboard scores Catalog only (a challenge outside the story is not scored).
 	// Every challenge of Catalog is in FullCatalog with the same Type and Dir; only
 	// ExpectedFlag differs when a flags file was given (Catalog's is the event's value,
 	// FullCatalog's the repository default). edition.Load refuses a Scored where that
@@ -77,39 +77,39 @@ type Scored struct {
 }
 
 // LoadScored builds the catalog the scoreboard scores, in one step: load
-// challengesDir, restrict to scenarioFile's challenges (when set), then apply
+// challengesDir, restrict to storyFile's challenges (when set), then apply
 // flagsFile (when set). It is the only entry point for per-event flags, so
-// the scenario restriction and the flag override cannot be wired in the wrong
+// the story restriction and the flag override cannot be wired in the wrong
 // order or against the wrong catalog by a caller.
 //
 // A flags-file rejection is wrapped in ErrFlagOverrides; a placement rejection
 // (an evade challenge after an investigate challenge in the order, A3b-5 / V39) in
-// ErrEvadeAfterInvestigate; a scenario whose requirements are not the ones its scope
+// ErrEvadeAfterInvestigate; a story whose requirements are not the ones its scope
 // derives (ADR-0055 D6) in ErrRequirementsDiffer.
-func LoadScored(challengesDir, scenarioFile, flagsFile string) (Scored, error) {
+func LoadScored(challengesDir, storyFile, flagsFile string) (Scored, error) {
 	full, err := Load(challengesDir)
 	if err != nil {
 		return Scored{}, fmt.Errorf("catalog load %q: %w", challengesDir, err)
 	}
 	out := Scored{FullCatalog: full, ChallengesDir: challengesDir}
 	var ids []string // nil = every challenge
-	var sc Scenario
-	if scenarioFile != "" {
-		if sc, err = LoadScenario(scenarioFile); err != nil {
-			return Scored{}, fmt.Errorf("scenario load %q: %w", scenarioFile, err)
+	var sc Story
+	if storyFile != "" {
+		if sc, err = LoadStory(storyFile); err != nil {
+			return Scored{}, fmt.Errorf("story load %q: %w", storyFile, err)
 		}
 		ids = sc.Challenges
-		out.ScenarioID = sc.ID
+		out.StoryID = sc.ID
 	}
 	if out.Catalog, err = full.scored(ids, flagsFile); err != nil {
 		return Scored{}, err
 	}
-	// ADR-0055 D6 (S3a): the scenario's requirements are the ones its scope derives, from the
+	// ADR-0055 D6 (S3a): the story's requirements are the ones its scope derives, from the
 	// scope's catalog alone (out.Catalog; flags do not enter the derivation). The platform
 	// reads them from the same file, so a stale block must not start a scoreboard.
-	if scenarioFile != "" {
+	if storyFile != "" {
 		if err := sc.checkRequirements(out.Catalog); err != nil {
-			return Scored{}, fmt.Errorf("scenario %q: %w", scenarioFile, err)
+			return Scored{}, fmt.Errorf("story %q: %w", storyFile, err)
 		}
 	}
 	if ids != nil {
@@ -118,12 +118,12 @@ func LoadScored(challengesDir, scenarioFile, flagsFile string) (Scored, error) {
 		out.Order = out.Catalog.IDs()
 	}
 	// The course placement rule (ADR-0056 A3b-5 / V39), on the order the scoreboard
-	// walks, with or without a scenario: no evade challenge after an investigate one.
+	// walks, with or without a story: no evade challenge after an investigate one.
 	if err := checkPlacement(out.Catalog, out.Order); err != nil {
-		if scenarioFile != "" {
-			return Scored{}, fmt.Errorf("scenario %q: %w", scenarioFile, err)
+		if storyFile != "" {
+			return Scored{}, fmt.Errorf("story %q: %w", storyFile, err)
 		}
-		return Scored{}, fmt.Errorf("challenges %q (no scenario: the order is the sorted ids): %w", challengesDir, err)
+		return Scored{}, fmt.Errorf("challenges %q (no story: the order is the sorted ids): %w", challengesDir, err)
 	}
 	return out, nil
 }
@@ -156,7 +156,7 @@ func LoadScored(challengesDir, scenarioFile, flagsFile string) (Scored, error) {
 //   - an evade challenge in scope has no entry (it would otherwise keep
 //     being scored against the repository default)
 //
-// One event file serves every scenario: an entry for an evade challenge
+// One event file serves every story: an entry for an evade challenge
 // outside ids is validated but not applied.
 //
 // Error messages name challenge ids and line numbers only, never a flag

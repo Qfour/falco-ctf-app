@@ -2,7 +2,7 @@ package edition
 
 // scopedigest.go is the ONE definition of the digest of a scope (ADR-0056 D10 B12, amendment 19,
 // A4e-6). The scope is the ordered list of the ids of the challenges that catalog.LoadScored
-// returned for `--scenario <file>` or `--all-challenges` (Scored.Order). `edition render` writes
+// returned for `--story <file>` or `--all-challenges` (Scored.Order). `edition render` writes
 // its digest in the render record (WriteRenderRecord, the scope line), and `edition check`
 // computes it of its own scope and refuses a record whose digest is another (CheckEvent, step 1b,
 // B12). Both call ScopeDigest and nothing else computes it (scopedigest_test.go reads the sources).

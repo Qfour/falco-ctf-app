@@ -17,9 +17,9 @@
 # the closed placeholder set {LF} {U+202E} {U+00FC} {U+00EF}; line 1 is the
 # canonical `# pattern: ` literal. The table stays ASCII.
 #
-# `all` and `scenario:<name>` are deploy-user.sh's other two modes, not challenge
+# `all` and `story:<name>` are deploy-user.sh's other two modes, not challenge
 # ids: they are not rows here (challengeid.Valid("all") is false), and
-# scenario:<name> has its own table (internal/catalog/testdata/scenario-name-cases.tsv).
+# story:<name> has its own table (internal/catalog/testdata/story-name-cases.tsv).
 # An empty input is the usage error of deploy-user.sh (exit 1), not a grammar verdict
 # the script prints.
 

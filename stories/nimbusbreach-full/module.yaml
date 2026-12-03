@@ -1,9 +1,9 @@
 # The module nimbusbreach-full (ADR-0055 D3): the CTF Company killchain, all 10 missions in
-# the canonical 01→10 order. Never reorder the missions (scenarios/README.md "Ordering
-# principle"). scenario.yaml beside this file is generated from it: edit this file, then
-# run make gen-scenarios (and make gen-values).
+# the canonical 01→10 order. Never reorder the missions (stories/README.md "Ordering
+# principle"). story.gen.yaml beside this file is generated from it: edit this file, then
+# run make gen-stories (and make gen-values).
 id: nimbusbreach-full
-title: "CTF Company — Full Scenario (10 missions)"
+title: "CTF Company — Full Story (10 missions)"
 summary: >-
   CTF Company の 10 ミッションを正準 01→10 の順にたどる攻撃キルチェーン
   (偵察 → 資格情報アクセス → 回避 → 資格情報収集 → 回避 → Web RCE → 永続化 → C2 → 隠蔽 → exfil (boss))。

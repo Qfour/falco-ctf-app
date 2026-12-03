@@ -3,8 +3,8 @@ package edition_test
 // ADR-0056 V107 to V110 (A7-x PR 3): B13 to B16 on the REAL tree, by the one function `edition
 // check` calls (CheckCrossChallenge), given the practice editions the image publishes: each
 // challenge's edition.yaml and template/, and its practice/ (the answers of seat * and the bundle
-// of seat *). The scopes are every scenario of scenarios/ and the whole catalog; a scope with fewer
-// than two investigate challenges has no pair. The scope of scenarios/ir-nimbus-desk must be among
+// of seat *). The scopes are every story of stories/ and the whole catalog; a scope with fewer
+// than two investigate challenges has no pair. The scope of stories/ir-nimbus-desk must be among
 // them and hold 50-nimbus-desk-triage and 51-nimbus-desk-egress (a comparison of nothing is not a
 // pass), and every rule must have compared something in it. B14's shingle rule may have known
 // violations on the real tree (crossKnownB14, empty now): its violations must be exactly those.
@@ -30,8 +30,8 @@ import (
 )
 
 const (
-	crossScenariosDir = "../../scenarios"
-	crossIRScenario   = "ir-nimbus-desk"
+	crossStoriesDir = "../../stories"
+	crossIRStory   = "ir-nimbus-desk"
 	crossIRA          = "50-nimbus-desk-triage"
 	crossIRB          = "51-nimbus-desk-egress"
 )
@@ -66,8 +66,8 @@ func crossPracticeScope(t *testing.T, cat catalog.Catalog) map[string]*edition.C
 	return out
 }
 
-// crossRealScopes is every scope of the real tree, by name: each scenario's challenges
-// (catalog.LoadScenario, restricted from the whole catalog) and the whole catalog ("all").
+// crossRealScopes is every scope of the real tree, by name: each story's challenges
+// (catalog.LoadStory, restricted from the whole catalog) and the whole catalog ("all").
 func crossRealScopes(t *testing.T) map[string]catalog.Catalog {
 	t.Helper()
 	full, err := catalog.Load(goldenRealDir)
@@ -75,12 +75,12 @@ func crossRealScopes(t *testing.T) map[string]catalog.Catalog {
 		t.Fatalf("catalog.Load(%s): %v", goldenRealDir, err)
 	}
 	out := map[string]catalog.Catalog{"all": full}
-	files, err := filepath.Glob(filepath.Join(crossScenariosDir, "*", "scenario.yaml"))
+	files, err := filepath.Glob(filepath.Join(crossStoriesDir, "*", "story.gen.yaml"))
 	if err != nil || len(files) == 0 {
-		t.Fatalf("no scenario under %s (%v): the path is wrong", crossScenariosDir, err)
+		t.Fatalf("no story under %s (%v): the path is wrong", crossStoriesDir, err)
 	}
 	for _, f := range files {
-		sc, err := catalog.LoadScenario(f)
+		sc, err := catalog.LoadStory(f)
 		if err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}
@@ -194,15 +194,15 @@ func crossKnownProblems(t *testing.T, err error) []string {
 // those), rule by rule; the scope of ir-nimbus-desk is one of them and compared something of each.
 func TestCrossChallenge_TheRealTreeMeetsB13ToB16(t *testing.T) {
 	scopes := crossRealScopes(t)
-	ir, ok := scopes[crossIRScenario]
+	ir, ok := scopes[crossIRStory]
 	if !ok {
-		t.Fatalf("there is no scenario %s: V107 to V110 pin that its two challenges are compared", crossIRScenario)
+		t.Fatalf("there is no story %s: V107 to V110 pin that its two challenges are compared", crossIRStory)
 	}
 	if _, a := ir[crossIRA]; !a {
-		t.Fatalf("the scope of %s does not hold %s", crossIRScenario, crossIRA)
+		t.Fatalf("the scope of %s does not hold %s", crossIRStory, crossIRA)
 	}
 	if _, b := ir[crossIRB]; !b {
-		t.Fatalf("the scope of %s does not hold %s", crossIRScenario, crossIRB)
+		t.Fatalf("the scope of %s does not hold %s", crossIRStory, crossIRB)
 	}
 	compared := 0
 	for _, name := range slices.Sorted(maps.Keys(scopes)) {
@@ -225,7 +225,7 @@ func TestCrossChallenge_TheRealTreeMeetsB13ToB16(t *testing.T) {
 				}
 			})
 		}
-		if name == crossIRScenario {
+		if name == crossIRStory {
 			// The two ordered pairs of seat *, the declared file, the declared timeline, and the
 			// answer windows: none of them may be a comparison of nothing.
 			if rep.AnswerPairs < 2 || rep.Shared < 1 || rep.FilePairs < 1 || rep.Timelines < 1 || rep.Windows < 1 {
@@ -322,10 +322,10 @@ func crossWindow(t *testing.T, spec *edition.Spec) (time.Time, int64, int64) {
 // V107 to V110 (the copies): on the inputs of the scope of ir-nimbus-desk, each change below makes
 // its rule name a violation that the unbroken inputs do not have.
 func TestCrossChallenge_TheRealTreeCopiesAreRed(t *testing.T) {
-	ir := crossRealScopes(t)[crossIRScenario]
+	ir := crossRealScopes(t)[crossIRStory]
 	base := crossPracticeScope(t, ir)
 	if base[crossIRA] == nil || base[crossIRB] == nil {
-		t.Fatalf("the scope of %s does not hold %s and %s", crossIRScenario, crossIRA, crossIRB)
+		t.Fatalf("the scope of %s does not hold %s and %s", crossIRStory, crossIRA, crossIRB)
 	}
 	_, baseErr := edition.CheckCrossChallenge(base)
 	shared := crossSharedName(t, base, crossIRA, crossIRB)

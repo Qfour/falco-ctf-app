@@ -1,7 +1,7 @@
 package catalog
 
 // ADR-0055 S2a, V4: the strict parser of module.yaml / course.yaml. Fixtures are written
-// under t.TempDir(), never in the real scenarios/ tree.
+// under t.TempDir(), never in the real stories/ tree.
 
 import (
 	"os"
@@ -100,7 +100,7 @@ func TestLoadModule_OneDefectOneCase(t *testing.T) {
 			"an anchor, an alias or a merge key"},
 		{"edition name outside the grammar", "  2h: {", "  2H: {", "  3h: {", `edition name "2H" is not valid`},
 		{"second document", "  - 02-b\n", "  - 02-b\n---\nid: mod-a\n", "  - 02-b\n", "more than one document"},
-		{"id outside the grammar", "id: mod-a\n", "id: Mod-A\n", "id: mod-a\n", "not a scenario name"},
+		{"id outside the grammar", "id: mod-a\n", "id: Mod-A\n", "id: mod-a\n", "not a story name"},
 		{"id is not the directory", "id: mod-a\n", "id: mod-b\n", "id: mod-a\n", `id "mod-b" is not the name of its directory "mod-a"`},
 		{"version 0", "version: 1\n", "version: 0\n", "version: 1\n", "version must be at least 1"},
 		{"level above 5", "level: 2\n", "level: 6\n", "level: 5\n", "level must be 1..5"},
@@ -178,7 +178,7 @@ func TestLoadModuleAndCourse_RefuseASymlink(t *testing.T) {
 	}
 }
 
-// C6 / V4: the keys are exactly D3's and D4's at every depth, and the composed scenario's
+// C6 / V4: the keys are exactly D3's and D4's at every depth, and the composed story's
 // are D5's, which has no tactics (D5, D6), with D6's four requirements (no plantMountDirs). A
 // flags, challenges, hints or tactics field added to any of these types would make the strict
 // decode accept it, or the generator write it.
@@ -194,10 +194,10 @@ func TestSourceSchemas_AreTheADRKeys(t *testing.T) {
 		{reflect.TypeOf(Edition{}), []string{",inline", "playbook"}},
 		{reflect.TypeOf(Requires{}), []string{"modules"}},
 		{reflect.TypeOf(Timebox{}), []string{"minutes", "introMinutes", "closingMinutes"}},
-		{reflect.TypeOf(Scenario{}), []string{"id", "title", "challenges", "source", "requirements"}},
-		{reflect.TypeOf(ScenarioSource{}), []string{"kind", "modules"}},
-		{reflect.TypeOf(ScenarioModule{}), []string{"id", "version", "edition"}},
-		{reflect.TypeOf(ScenarioRequirements{}), []string{"answers", "detect", "exfil", "rules"}},
+		{reflect.TypeOf(Story{}), []string{"id", "title", "challenges", "source", "requirements"}},
+		{reflect.TypeOf(StorySource{}), []string{"kind", "modules"}},
+		{reflect.TypeOf(StoryModule{}), []string{"id", "version", "edition"}},
+		{reflect.TypeOf(StoryRequirements{}), []string{"answers", "detect", "exfil", "rules"}},
 	} {
 		var got []string
 		for i := range c.typ.NumField() {
@@ -209,20 +209,20 @@ func TestSourceSchemas_AreTheADRKeys(t *testing.T) {
 	}
 }
 
-// The id grammar is the scenario name's: every row of the shared case table goes through
-// ValidScenarioName, so dnsname.Label bounded by MaxScenarioNameLen cannot drift from
-// deploy-user.sh's SCENARIO_PATTERN (scenario_name_test.go holds that one to the table).
-func TestValidScenarioName_SharedCaseTable(t *testing.T) {
-	rows, err := casetable.Read(filepath.Join("testdata", "scenario-name-cases.tsv"))
+// The id grammar is the story name's: every row of the shared case table goes through
+// ValidStoryName, so dnsname.Label bounded by MaxStoryNameLen cannot drift from
+// deploy-user.sh's STORY_PATTERN (story_name_test.go holds that one to the table).
+func TestValidStoryName_SharedCaseTable(t *testing.T) {
+	rows, err := casetable.Read(filepath.Join("testdata", "story-name-cases.tsv"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rows) < 40 {
-		t.Fatalf("scenario-name-cases.tsv has %d rows, want at least 40: the table was truncated or misread", len(rows))
+		t.Fatalf("story-name-cases.tsv has %d rows, want at least 40: the table was truncated or misread", len(rows))
 	}
 	for _, r := range rows {
-		if got := ValidScenarioName(r.Input); got != r.Accept {
-			t.Errorf("scenario-name-cases.tsv:%d: ValidScenarioName(%q) = %v, want %v", r.Line, r.Input, got, r.Accept)
+		if got := ValidStoryName(r.Input); got != r.Accept {
+			t.Errorf("story-name-cases.tsv:%d: ValidStoryName(%q) = %v, want %v", r.Line, r.Input, got, r.Accept)
 		}
 	}
 }

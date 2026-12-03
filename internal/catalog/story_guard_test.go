@@ -1,15 +1,15 @@
 package catalog_test
 
 // The V39 half of this file (ADR-0056 A3b-5) is at the bottom: the placement rule
-// "no evade challenge after an investigate challenge", checked on every scenario
-// under scenarios/ and on the no-scenario order, with its negative cases.
+// "no evade challenge after an investigate challenge", checked on every story
+// under stories/ and on the no-story order, with its negative cases.
 //
-// Scenario composition guard, I11 half (ADR-0055 (drafting) S1). The pair
+// Story composition guard, I11 half (ADR-0055 (drafting) S1). The pair
 // "an evade challenge's forbiddenRules intersect an EARLIER trigger's
 // expectedRules" is what makes ADR-0003's attempt scope load-bearing, and it
-// depends on the ORDER a scenario puts the challenges in. So the pin table below
-// is per scenario, and TestEvadeForbiddenRules_IntersectPriorTriggerExpectedRules
-// (catalog_test.go) walks every scenarios/*/scenario.yaml against it. The
+// depends on the ORDER a story puts the challenges in. So the pin table below
+// is per story, and TestEvadeForbiddenRules_IntersectPriorTriggerExpectedRules
+// (catalog_test.go) walks every stories/*/story.gen.yaml against it. The
 // functions here hold the computation and the comparison, so the negative tests
 // at the bottom can feed them synthetic input and show each failure mode is red.
 
@@ -44,16 +44,16 @@ var nimbusbreachArcPins = map[string][]string{
 	},
 }
 
-// evadePins pins, per scenario id and per evade challenge in it, the exact set
-// forbiddenRules ∩ (expectedRules of every trigger EARLIER in that scenario's
+// evadePins pins, per story id and per evade challenge in it, the exact set
+// forbiddenRules ∩ (expectedRules of every trigger EARLIER in that story's
 // order). A nil value is an explicit "no shared fire". There is no default: a
-// scenario with no row, an evade challenge with no entry, and an entry for a
-// challenge that is not an evade challenge of the scenario all fail, so a new
-// scenario or a reordering cannot take a shared fire past review silently.
+// story with no row, an evade challenge with no entry, and an entry for a
+// challenge that is not an evade challenge of the story all fail, so a new
+// story or a reordering cannot take a shared fire past review silently.
 //
-// A pair that crosses scenarios (a challenge pinned in one scenario because
-// ANOTHER scenario's order changes what comes before it) is not special: each
-// scenario is its own row, because the order is the scenario's. Adding a row
+// A pair that crosses stories (a challenge pinned in one story because
+// ANOTHER story's order changes what comes before it) is not special: each
+// story is its own row, because the order is the story's. Adding a row
 // is the deliberate act; ADR-0003 section A1 (attempt scope still exempts the
 // shared required fire) is what the author confirms when doing it.
 var evadePins = map[string]map[string][]string{
@@ -75,14 +75,14 @@ var evadePins = map[string]map[string][]string{
 // evadeIntersections returns, for every evade challenge named in order, the
 // sorted, de-duplicated set forbiddenRules ∩ (expectedRules of every trigger
 // challenge earlier in order). A challenge in order that is not in cat is an
-// error (Restrict refuses it at startup, so the scenario is already broken).
+// error (Restrict refuses it at startup, so the story is already broken).
 func evadeIntersections(cat catalog.Catalog, order []string) (map[string][]string, error) {
 	out := make(map[string][]string)
 	priorExpected := make(map[string]struct{})
 	for _, cid := range order {
 		ch, ok := cat[cid]
 		if !ok {
-			return nil, fmt.Errorf("scenario names challenge %q, which is not in the catalog", cid)
+			return nil, fmt.Errorf("story names challenge %q, which is not in the catalog", cid)
 		}
 		switch ch.Type {
 		case "evade":
@@ -103,18 +103,18 @@ func evadeIntersections(cat catalog.Catalog, order []string) (map[string][]strin
 	return out, nil
 }
 
-// diffEvadePins compares one scenario's computed intersections with pins and
-// returns one line per problem; empty means the scenario matches its pins.
-func diffEvadePins(scenarioID string, got map[string][]string, pins map[string]map[string][]string) []string {
-	want, ok := pins[scenarioID]
+// diffEvadePins compares one story's computed intersections with pins and
+// returns one line per problem; empty means the story matches its pins.
+func diffEvadePins(storyID string, got map[string][]string, pins map[string]map[string][]string) []string {
+	want, ok := pins[storyID]
 	if !ok {
-		return []string{fmt.Sprintf("scenario %q has no row in evadePins: add one (a nil entry per evade challenge means no shared fire)", scenarioID)}
+		return []string{fmt.Sprintf("story %q has no row in evadePins: add one (a nil entry per evade challenge means no shared fire)", storyID)}
 	}
 	var problems []string
 	for _, cid := range slices.Sorted(maps.Keys(got)) {
 		w, pinned := want[cid]
 		if !pinned {
-			problems = append(problems, fmt.Sprintf("%s/%s: evade challenge has no entry in evadePins (computed %v)", scenarioID, cid, got[cid]))
+			problems = append(problems, fmt.Sprintf("%s/%s: evade challenge has no entry in evadePins (computed %v)", storyID, cid, got[cid]))
 			continue
 		}
 		w = slices.Clone(w)
@@ -122,12 +122,12 @@ func diffEvadePins(scenarioID string, got map[string][]string, pins map[string]m
 		if !equalStrings(got[cid], w) {
 			problems = append(problems, fmt.Sprintf("%s/%s: forbiddenRules ∩ prior expectedRules = %v, pinned %v "+
 				"(ADR-0003 attempt scope must keep this pair exempt: update the pin only after confirming it still exempts the shared required fire)",
-				scenarioID, cid, got[cid], w))
+				storyID, cid, got[cid], w))
 		}
 	}
 	for _, cid := range slices.Sorted(maps.Keys(want)) {
 		if _, present := got[cid]; !present {
-			problems = append(problems, fmt.Sprintf("%s/%s: pinned, but the scenario has no such evade challenge (stale pin, or a reorder/removal dropped it)", scenarioID, cid))
+			problems = append(problems, fmt.Sprintf("%s/%s: pinned, but the story has no such evade challenge (stale pin, or a reorder/removal dropped it)", storyID, cid))
 		}
 	}
 	return problems
@@ -169,7 +169,7 @@ func TestEvadeIntersections_DependsOnOrder(t *testing.T) {
 		})
 	}
 	if _, err := evadeIntersections(cat, []string{"01-recon", "99-missing"}); err == nil {
-		t.Fatal("expected an error for a scenario naming a challenge that is not in the catalog")
+		t.Fatal("expected an error for a story naming a challenge that is not in the catalog")
 	}
 }
 
@@ -185,9 +185,9 @@ func TestDiffEvadePins_NegativeCases(t *testing.T) {
 		{"control: pinned exactly", map[string]map[string][]string{"demo": {"02-evade": {"r1"}}}, ""},
 		{"intersection not pinned (nil pin, computed r1)", map[string]map[string][]string{"demo": {"02-evade": nil}}, "pinned []"},
 		{"pin names a rule that is not shared", map[string]map[string][]string{"demo": {"02-evade": {"r1", "r2"}}}, "pinned [r1 r2]"},
-		{"scenario has no row", map[string]map[string][]string{"other": {"02-evade": {"r1"}}}, `has no row in evadePins`},
+		{"story has no row", map[string]map[string][]string{"other": {"02-evade": {"r1"}}}, `has no row in evadePins`},
 		{"evade challenge has no entry", map[string]map[string][]string{"demo": {}}, "has no entry in evadePins"},
-		{"stale pin for a challenge the scenario lacks", map[string]map[string][]string{"demo": {"02-evade": {"r1"}, "09-gone": nil}}, "stale pin"},
+		{"stale pin for a challenge the story lacks", map[string]map[string][]string{"demo": {"02-evade": {"r1"}, "09-gone": nil}}, "stale pin"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -208,42 +208,42 @@ func TestDiffEvadePins_NegativeCases(t *testing.T) {
 	}
 }
 
-// writeGuardScenario writes <root>/<name>/ with the given ordered challenges of chalDir
-// (catalog.WriteScenarioFor: a module.yaml and its scenario.yaml, with the requirements the
+// writeGuardStory writes <root>/<name>/ with the given ordered challenges of chalDir
+// (catalog.WriteStoryFor: a module.yaml and its story.gen.yaml, with the requirements the
 // scope derives, which LoadScored compares). Fixtures stay under t.TempDir(); the real
-// scenarios/ tree is never touched.
-func writeGuardScenario(t *testing.T, chalDir, root, name string, challenges ...string) {
+// stories/ tree is never touched.
+func writeGuardStory(t *testing.T, chalDir, root, name string, challenges ...string) {
 	t.Helper()
-	catalog.WriteScenarioFor(t, root, chalDir, name, challenges...)
+	catalog.WriteStoryFor(t, root, chalDir, name, challenges...)
 }
 
 // End to end on a synthetic tree, through the same calls the real test makes
-// (catalog.Load, catalog.LoadScenarios, evadeIntersections, diffEvadePins): a
-// second scenario whose intersection is not pinned is red even though the first
-// scenario matches its pins, and pinning it turns the tree green.
-func TestEvadePins_EveryScenarioInTheTreeIsChecked(t *testing.T) {
+// (catalog.Load, catalog.LoadStories, evadeIntersections, diffEvadePins): a
+// second story whose intersection is not pinned is red even though the first
+// story matches its pins, and pinning it turns the tree green.
+func TestEvadePins_EveryStoryInTheTreeIsChecked(t *testing.T) {
 	dir := t.TempDir()
 	chalDir := filepath.Join(dir, "challenges")
 	writeChallenge(t, chalDir, "01-recon", "challengeId: \"01-recon\"\ntype: trigger\nexpectedRules:\n  - \"r1\"\n")
 	writeChallenge(t, chalDir, "02-evade", "challengeId: \"02-evade\"\ntype: evade\nforbiddenRules:\n  - \"r1\"\nexpectedFlag: \"FALCO{dev-02}\"\n")
-	scnDir := filepath.Join(dir, "scenarios")
-	writeGuardScenario(t, chalDir, scnDir, "alpha", "02-evade", "01-recon") // evade first: no shared fire
-	writeGuardScenario(t, chalDir, scnDir, "beta", "01-recon", "02-evade")  // trigger first: shares r1
+	scnDir := filepath.Join(dir, "stories")
+	writeGuardStory(t, chalDir, scnDir, "alpha", "02-evade", "01-recon") // evade first: no shared fire
+	writeGuardStory(t, chalDir, scnDir, "beta", "01-recon", "02-evade")  // trigger first: shares r1
 
 	cat, err := catalog.Load(chalDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	scenarios, err := catalog.LoadScenarios(scnDir)
+	stories, err := catalog.LoadStories(scnDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(scenarios) != 2 {
-		t.Fatalf("loaded %d scenarios, want 2", len(scenarios))
+	if len(stories) != 2 {
+		t.Fatalf("loaded %d stories, want 2", len(stories))
 	}
 	check := func(pins map[string]map[string][]string) []string {
 		var all []string
-		for _, sc := range scenarios {
+		for _, sc := range stories {
 			got, err := evadeIntersections(cat, sc.Challenges)
 			if err != nil {
 				t.Fatalf("%s: %v", sc.ID, err)
@@ -273,7 +273,7 @@ func TestEvadePins_EveryScenarioInTheTreeIsChecked(t *testing.T) {
 // (ingest/investigate_w2_test.go and scoreboard/investigate_inert_test.go fix that
 // behaviour). So a course puts every evade challenge before its first investigate
 // challenge. catalog.LoadScored refuses the other order at start-up (checkPlacement);
-// the tests below check the real scenarios/ tree with an independent computation, the
+// the tests below check the real stories/ tree with an independent computation, the
 // production check on the same input, and each failure mode on a synthetic tree.
 //
 // There is no investigate challenge under challenges/ yet (A7), so on the real tree
@@ -307,30 +307,30 @@ func TestV39_RealTree_NoEvadeChallengeAfterAnInvestigateChallenge(t *testing.T) 
 	if err != nil {
 		t.Fatalf("load catalog: %v", err)
 	}
-	scenarios, err := catalog.LoadScenarios("../../scenarios")
+	stories, err := catalog.LoadStories("../../stories")
 	if err != nil {
-		t.Fatalf("load scenarios: %v", err)
+		t.Fatalf("load stories: %v", err)
 	}
-	if len(scenarios) < 3 {
-		t.Fatalf("loaded %d scenarios, want at least 3: the root is wrong or the tree moved", len(scenarios))
+	if len(stories) < 3 {
+		t.Fatalf("loaded %d stories, want at least 3: the root is wrong or the tree moved", len(stories))
 	}
-	manifests, err := filepath.Glob("../../scenarios/*/scenario.yaml")
-	if err != nil || len(manifests) != len(scenarios) {
-		t.Fatalf("scenario manifests %v (err %v), want %d, one per loaded scenario", manifests, err, len(scenarios))
+	manifests, err := filepath.Glob("../../stories/*/story.gen.yaml")
+	if err != nil || len(manifests) != len(stories) {
+		t.Fatalf("story manifests %v (err %v), want %d, one per loaded story", manifests, err, len(stories))
 	}
 	examined := 0
-	for _, sc := range scenarios {
+	for _, sc := range stories {
 		late, err := evadesAfterInvestigate(cat, sc.Challenges)
 		if err != nil {
 			t.Fatalf("%s: %v", sc.ID, err)
 		}
 		if len(late) != 0 {
-			t.Errorf("scenario %s places evade challenge(s) %v after an investigate challenge (ADR-0003 W2 / ADR-0056 V39)", sc.ID, late)
+			t.Errorf("story %s places evade challenge(s) %v after an investigate challenge (ADR-0003 W2 / ADR-0056 V39)", sc.ID, late)
 		}
 		examined += len(sc.Challenges)
 	}
 	if examined == 0 {
-		t.Fatal("no challenge of any scenario was examined")
+		t.Fatal("no challenge of any story was examined")
 	}
 	// the production check, through the door the scoreboard uses, on the same input
 	for _, p := range manifests {
@@ -338,17 +338,17 @@ func TestV39_RealTree_NoEvadeChallengeAfterAnInvestigateChallenge(t *testing.T) 
 			t.Errorf("LoadScored(%s): %v", p, err)
 		}
 	}
-	// and with no scenario: the order is the sorted ids of the whole catalog
+	// and with no story: the order is the sorted ids of the whole catalog
 	if late, err := evadesAfterInvestigate(cat, cat.IDs()); err != nil || len(late) != 0 {
-		t.Errorf("the no-scenario order (sorted ids) places evade challenge(s) %v after an investigate challenge (err %v)", late, err)
+		t.Errorf("the no-story order (sorted ids) places evade challenge(s) %v after an investigate challenge (err %v)", late, err)
 	}
 	if _, err := catalog.LoadScored("../../challenges", "", ""); err != nil {
-		t.Errorf("LoadScored with no scenario: %v", err)
+		t.Errorf("LoadScored with no story: %v", err)
 	}
 }
 
 // v39Tree writes a synthetic challenges/ tree: one trigger, two evade, two
-// investigate challenges. The order of a scenario is the scenario's own.
+// investigate challenges. The order of a story is the story's own.
 func v39Tree(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "challenges")
@@ -366,7 +366,7 @@ func TestV39_PlacementRule_EachFailureModeIsRedAndEachControlIsGreen(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	scnDir := filepath.Join(t.TempDir(), "scenarios")
+	scnDir := filepath.Join(t.TempDir(), "stories")
 	cases := []struct {
 		name  string
 		order []string
@@ -383,7 +383,7 @@ func TestV39_PlacementRule_EachFailureModeIsRedAndEachControlIsGreen(t *testing.
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			name := fmt.Sprintf("case-%d", i)
-			writeGuardScenario(t, chalDir, scnDir, name, tc.order...)
+			writeGuardStory(t, chalDir, scnDir, name, tc.order...)
 			late, err := evadesAfterInvestigate(cat, tc.order)
 			if err != nil {
 				t.Fatal(err)
@@ -391,13 +391,13 @@ func TestV39_PlacementRule_EachFailureModeIsRedAndEachControlIsGreen(t *testing.
 			if !equalStrings(late, tc.late) {
 				t.Fatalf("the test's own computation = %v, want %v (the case is mis-written)", late, tc.late)
 			}
-			scored, err := catalog.LoadScored(chalDir, filepath.Join(scnDir, name, "scenario.yaml"), "")
+			scored, err := catalog.LoadScored(chalDir, filepath.Join(scnDir, name, "story.gen.yaml"), "")
 			if len(tc.late) == 0 {
 				if err != nil {
 					t.Fatalf("an allowed order was refused: %v", err)
 				}
 				if !equalStrings(scored.Order, tc.order) {
-					t.Fatalf("Order = %v, want the scenario's %v", scored.Order, tc.order)
+					t.Fatalf("Order = %v, want the story's %v", scored.Order, tc.order)
 				}
 				return
 			}
@@ -413,10 +413,10 @@ func TestV39_PlacementRule_EachFailureModeIsRedAndEachControlIsGreen(t *testing.
 	}
 }
 
-// With no scenario the order is the sorted ids, and the same rule applies to it: the
+// With no story the order is the sorted ids, and the same rule applies to it: the
 // scoreboard's "current" is defined on that order too (cmd/scoreboard hands
 // Scored.Order to both the Grader and the Journey).
-func TestV39_PlacementRule_AlsoAppliesToTheNoScenarioOrder(t *testing.T) {
+func TestV39_PlacementRule_AlsoAppliesToTheNoStoryOrder(t *testing.T) {
 	t.Run("evade sorts after the investigate challenge: refused", func(t *testing.T) {
 		dir := t.TempDir()
 		writeChallenge(t, dir, "01-ir", inv("", evMount(invMount), invHexQ))

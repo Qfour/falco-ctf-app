@@ -113,7 +113,7 @@ func TestEditionRenderPractice_IsTheGoldenAndReplacesWhatIsThere(t *testing.T) {
 
 // V81: the practice edition takes --challenges and --cid only. Each argument of the event's
 // render beside --practice (a key, the seats, the previous seats or --no-previous, --out, the
-// event edition, the scenario, the flags), a missing or repeated argument, an unknown one and
+// event edition, the story, the flags), a missing or repeated argument, an unknown one and
 // --practice with a value are exit 2, print nothing on stdout and leave edition/ as it was.
 func TestEditionRenderPractice_UsageErrorsAreExit2(t *testing.T) {
 	f := newEpFix(t)
@@ -130,7 +130,7 @@ func TestEditionRenderPractice_UsageErrorsAreExit2(t *testing.T) {
 		{"--no-previous"},
 		{"--out", f.tree.Path(editiontest.RenderOutRel)},
 		{"--edition-root", f.tree.Path(editiontest.EditionRootRel)},
-		{"--scenario", f.tree.Path(editiontest.ScenarioRel)},
+		{"--story", f.tree.Path(editiontest.StoryRel)},
 		{"--flags-file", f.tree.Path(editiontest.FlagsRel)},
 	} {
 		cases = append(cases, tc{"with " + a[0], "an argument of the event's render", append(slices.Clone(good), a...)})

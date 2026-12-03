@@ -39,20 +39,20 @@ with the other chart checks (its docstring lists what it does and does not
 support). Anything it cannot confidently parse raises YamlSubsetError, which
 is always treated as a FAIL — never a silent skip.
 
-EXTRA RENDERS (scenario.missions)
+EXTRA RENDERS (story.missions)
 ----------------------------------
 `charts/ctf-user` renders a `missions-scope` initContainer only when
-`scenario.missions` is non-empty, so a render with default values never contains
+`story.missions` is non-empty, so a render with default values never contains
 it. After the default-values pass over every chart, ctf-user is therefore
-rendered again (a) with a synthetic `scenario.missions=["01-a"]` and (b) once
-per `challenges/values-scenario-*.yaml` (passed with `-f`, plus the practice
+rendered again (a) with a synthetic `story.missions=["01-a"]` and (b) once
+per `challenges/values-story-*.yaml` (passed with `-f`, plus the practice
 evidence names of a scope with investigate challenges, below: challengeId and
 username do not change the container set or any securityContext, so they are not
 passed; the source of the list of renders is currently that glob), and
 `check_pod_spec` is applied to those Pods too. Each extra render must contain `initContainers[missions-scope]`: a render
 that lacks it (the template stopped emitting it, or a values file lost
-`scenario.missions`) is a FAIL, not an empty pass, and so is a `helm template`
-failure or an empty `values-scenario-*.yaml` glob. Other charts are rendered
+`story.missions`) is a FAIL, not an empty pass, and so is a `helm template`
+failure or an empty `values-story-*.yaml` glob. Other charts are rendered
 with default values only. The lines of the default-values pass are unchanged;
 the extra renders follow them.
 
@@ -60,7 +60,7 @@ INVESTIGATE CHALLENGES (ADR-0056 D11 / A5d)
 --------------------------------------------
 A values file that marks an investigate challenge (`plant.mounts[evidence: true]`)
 renders only together with `evidence.challenges.<cid>.names` (the chart `fail`s
-otherwise; deploy-user.sh passes the names). Each values-scenario-*.yaml is
+otherwise; deploy-user.sh passes the names). Each values-story-*.yaml is
 therefore rendered with the names of its investigate challenges' public practice
 bundles, which are NOT derived here: they are asked of
 `scripts/check-flag-isolation.sh --practice-evidence-args` (its
@@ -108,10 +108,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CHARTS_DIR = REPO_ROOT / "charts"
 CHALLENGES_DIR = REPO_ROOT / "challenges"
 
-# The renders of charts/ctf-user that carry scenario.missions (see the docstring).
-# `scenario.missions` renders a `missions-scope` initContainer; every extra render
+# The renders of charts/ctf-user that carry story.missions (see the docstring).
+# `story.missions` renders a `missions-scope` initContainer; every extra render
 # must contain it, so an extraction that lost it is an error and not a pass.
-SYNTHETIC_MISSIONS = ["--set-json", 'scenario.missions=["01-a"]']
+SYNTHETIC_MISSIONS = ["--set-json", 'story.missions=["01-a"]']
 EXTRA_REQUIRED = (("initContainers", "missions-scope"),)
 
 # The practice evidence names of a real scope (see the docstring): asked, not derived.
@@ -297,16 +297,16 @@ def check_render(chart, chart_dir, errors, extra_args=(), desc=None, require=())
 
 def extra_render_specs(challenges_dir=CHALLENGES_DIR):
     """([(description, helm args)], [problem]) for the extra ctf-user renders:
-    the synthetic scenario.missions, then one per challenges/values-scenario-*.yaml
+    the synthetic story.missions, then one per challenges/values-story-*.yaml
     (with its practice evidence names, see the docstring). An empty glob is a
     problem (a check over zero files would pass silently), and so is a values file
     whose names could not be had (it is then not rendered: a render without them
     is not what deploy-user.sh would give helm)."""
-    specs = [('scenario.missions=["01-a"]', list(SYNTHETIC_MISSIONS))]
+    specs = [('story.missions=["01-a"]', list(SYNTHETIC_MISSIONS))]
     problems = []
-    files = sorted(Path(challenges_dir).glob("values-scenario-*.yaml"))
+    files = sorted(Path(challenges_dir).glob("values-story-*.yaml"))
     if not files:
-        problems.append(f"no values-scenario-*.yaml found under {challenges_dir}")
+        problems.append(f"no values-story-*.yaml found under {challenges_dir}")
     for f in files:
         ev, problem = practice_evidence_args(f, challenges_dir)
         if problem is not None:
@@ -317,7 +317,7 @@ def extra_render_specs(challenges_dir=CHALLENGES_DIR):
 
 
 def check_extra_renders(errors, challenges_dir=CHALLENGES_DIR):
-    """Render charts/ctf-user with scenario.missions set and judge those Pods
+    """Render charts/ctf-user with story.missions set and judge those Pods
     (the `missions-scope` initContainer exists only in these renders)."""
     chart_dir = CHARTS_DIR / "ctf-user"
     specs, problems = extra_render_specs(challenges_dir)

@@ -1348,11 +1348,11 @@ func TestSubmitDetect_MarkSolvedError(t *testing.T) {
 	}
 }
 
-// --- ADR-0003 Verification (a): real catalog + real scenario order ----------
+// --- ADR-0003 Verification (a): real catalog + real story order ----------
 
 // TestOnRuleFire_RealCatalog_AttemptScope_TwinMissionsStayClean is ADR-0003
 // Verification (a)'s scoring-side half. It reads the REAL challenges/ tree
-// and the REAL nimbusbreach-full scenario order (not testCatalog()'s
+// and the REAL nimbusbreach-full story order (not testCatalog()'s
 // synthetic fixture) and walks a full, legitimate 01→10 progression:
 //   - every trigger mission is cleared by firing its own required rule(s);
 //   - every evade mission is checked for cleanliness BEFORE being submitted
@@ -1369,13 +1369,13 @@ func TestOnRuleFire_RealCatalog_AttemptScope_TwinMissionsStayClean(t *testing.T)
 	if err != nil {
 		t.Fatalf("load real challenges: %v", err)
 	}
-	sc, err := catalog.LoadScenario("../../../scenarios/nimbusbreach-full/scenario.yaml")
+	sc, err := catalog.LoadStory("../../../stories/nimbusbreach-full/story.gen.yaml")
 	if err != nil {
-		t.Fatalf("load scenario: %v", err)
+		t.Fatalf("load story: %v", err)
 	}
 	scored, err := cat.Restrict(sc.Challenges)
 	if err != nil {
-		t.Fatalf("restrict to scored scenario: %v", err)
+		t.Fatalf("restrict to scored story: %v", err)
 	}
 
 	fs := newFakeStore()
@@ -1436,7 +1436,7 @@ func TestOnRuleFire_RealCatalog_AttemptScope_TwinMissionsStayClean(t *testing.T)
 				t.Fatalf("%s: must solve on a clean, exfil-satisfied submit, got %+v", cid, out)
 			}
 		default:
-			t.Fatalf("unexpected challenge type %q for %s in the scored scenario", ch.Type, cid)
+			t.Fatalf("unexpected challenge type %q for %s in the scored story", ch.Type, cid)
 		}
 	}
 }

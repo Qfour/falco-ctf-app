@@ -261,7 +261,7 @@ type JourneyConfig struct {
 	// risk. (Hints are not status-gated either since ADR-0027: they are a
 	// function of what the participant has opened; see missionDetail.)
 	FalcoRules catalog.FalcoRuleExcerpts
-	Order      []string // mission sequence (scenario order or catalog ids)
+	Order      []string // mission sequence (story order or catalog ids)
 	// DocsBaseURL is the participant docs-site origin (e.g. https://docs.<suffix>).
 	// When non-empty, each mission's relative docsUrl is rewritten to an absolute
 	// URL under this origin. Empty = keep the relative path.
@@ -2133,7 +2133,7 @@ func (h *Handler) userMe(w http.ResponseWriter, r *http.Request) {
 // the ordered mission map (solved / current / locked), the current mission's
 // briefing + steps (with per-step self-check state) + progressive hints
 // (opened text vs locked count), and the docs link. Progression order comes
-// from the scenario (or catalog ids); "current" is the first unsolved mission
+// from the story (or catalog ids); "current" is the first unsolved mission
 // and later missions render as locked (guided progression is the only mode).
 // This is display-only — solves are never blocked here (trigger challenges
 // still auto-solve via Falco).
@@ -2173,7 +2173,7 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 	stepChecks := h.store.StepChecks(user)
 	hintViews := h.store.HintViews(user)
 
-	// Order filtered to catalog membership (a scenario id could reference a
+	// Order filtered to catalog membership (a story id could reference a
 	// challenge that isn't loaded; skip rather than emit a phantom mission).
 	order := make([]string, 0, len(h.order))
 	for _, id := range h.order {

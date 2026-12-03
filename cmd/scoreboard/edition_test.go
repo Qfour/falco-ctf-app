@@ -24,7 +24,7 @@ const (
 	edRunID    = "0123456789abcdef0123456789abcdef"
 	edCID      = "01-demo"
 	edSentinel = "SENTINEL-zzzz"
-	edTutorial = "../../scenarios/tutorial-intro/scenario.yaml" // evade in scope: 03 only
+	edTutorial = "../../stories/tutorial-intro/story.gen.yaml" // evade in scope: 03 only
 	edFlag03   = "FALCO{test-edition-03}"
 )
 
@@ -50,7 +50,7 @@ var edGoodRows = []string{
 var edValues = []string{edSentinel, "aaaaaaaaaaaa", "bbbbbbbbbbbb"}
 
 // edInvestigateCatalog is the scored value of a tree with one investigate challenge
-// and no practice edition: the scope is the whole tree, as with no scenario (what
+// and no practice edition: the scope is the whole tree, as with no story (what
 // catalog.LoadScored returns, built by catalog.Load here so that no flags file is
 // needed). Its FullCatalog and ChallengesDir are that tree's.
 func edInvestigateCatalog(t *testing.T) catalog.Scored {
@@ -122,8 +122,8 @@ func noValueInLog(t *testing.T, what, text string) {
 func TestStartEdition_NoInvestigateNoTable_ChangesNothing(t *testing.T) {
 	flags := writeFlagsFile(t, "03-stealth-read", edFlag03)
 	for name, env := range map[string]map[string]string{
-		"not the event mode": {"CHALLENGES_DIR": "../../challenges", "SCENARIO_FILE": edTutorial},
-		"the event mode":     {"CHALLENGES_DIR": "../../challenges", "SCENARIO_FILE": edTutorial, "FLAGS_FILE": flags},
+		"not the event mode": {"CHALLENGES_DIR": "../../challenges", "STORY_FILE": edTutorial},
+		"the event mode":     {"CHALLENGES_DIR": "../../challenges", "STORY_FILE": edTutorial, "FLAGS_FILE": flags},
 	} {
 		cfg, scored, err := scoredFromEnv(fakeEnv(env))
 		if err != nil {
@@ -142,7 +142,7 @@ func TestStartEdition_RefusesAnAnswersFileThroughScoredFromEnv(t *testing.T) {
 	flags := writeFlagsFile(t, "03-stealth-read", edFlag03)
 	table := edAnswersFile(t, edRunID, edGoodRows)
 
-	env := map[string]string{"CHALLENGES_DIR": "../../challenges", "SCENARIO_FILE": edTutorial, "FLAGS_FILE": flags, "ANSWERS_FILE": table}
+	env := map[string]string{"CHALLENGES_DIR": "../../challenges", "STORY_FILE": edTutorial, "FLAGS_FILE": flags, "ANSWERS_FILE": table}
 	cfg, scored, err := scoredFromEnv(fakeEnv(env))
 	if err != nil {
 		t.Fatalf("scoredFromEnv: %v", err)

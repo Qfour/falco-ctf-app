@@ -467,11 +467,11 @@ func TestCheckEvent_B17IsWired(t *testing.T) {
 }
 
 // V89 (A4e-2c): B5 holds the bundles to what the server shows, and the server shows the
-// scenario's narrative overrides (catalog.LoadHintInputs is the one reader of both). A narrative
+// story's narrative overrides (catalog.LoadHintInputs is the one reader of both). A narrative
 // override can only replace a briefing and a bridge; the briefing is free text and the bridge is
 // shown to no hint check (hlscope.Assemble), so an override can take a free copy of a hint away.
 // The fixture: the journey's own briefing repeats the hint, so a bundle that holds words of the
-// hint is accepted (they are shown without paying). With a narrative.yaml beside the scenario
+// hint is accepted (they are shown without paying). With a narrative.yaml beside the story
 // that replaces the briefing with other words, the participant is no longer shown them for
 // free, and the same bundle is refused by B5. A CheckEvent that read the journeys without the
 // override would accept it, and this test would be red. The bundle's words of the hint replace
@@ -494,7 +494,7 @@ func TestCheckEvent_B5HoldsTheBundlesToTheNarrativeOverride(t *testing.T) {
 			return strings.Replace(s, local, "briefing: \""+hint+"\"\n", 1)
 		})
 		if override {
-			f.put("scenario/narrative.yaml", "overrides:\n  "+demoCID+":\n    briefing: plain placeholder briefing of the scenario\n")
+			f.put("story/narrative.yaml", "overrides:\n  "+demoCID+":\n    briefing: plain placeholder briefing of the story\n")
 		}
 		f.rewrite("evidence/seat-a/"+demoCID+"/"+cevTemplateName, func(s string) string {
 			if !strings.HasPrefix(s, firstLine) {
@@ -609,7 +609,7 @@ func TestCheckEvent_UsageErrorsAndUnreadableInputs(t *testing.T) {
 		brk  func(f *cevFix)
 	}{
 		{"challenges is empty", func(f *cevFix) { f.in.Challenges = "" }},
-		{"scenario is empty", func(f *cevFix) { f.in.ScenarioFile = "" }},
+		{"story is empty", func(f *cevFix) { f.in.StoryFile = "" }},
 		{"flags-file is empty", func(f *cevFix) { f.in.FlagsFile = "" }},
 		{"answers is empty", func(f *cevFix) { f.in.AnswersFile = "" }},
 		{"render-record is empty", func(f *cevFix) { f.in.RenderRecordFile = "" }},
@@ -632,9 +632,9 @@ func TestCheckEvent_UsageErrorsAndUnreadableInputs(t *testing.T) {
 		{"the seats file has no header", func(f *cevFix) { f.put("seats.txt", "seat-a\nseat-b\n") }},
 		{"the seats file has CRLF line ends", func(f *cevFix) { f.put("seats.txt", "# falco-ctf seats v1\r\nseat-a\r\n") }},
 		{"the seats file has no final newline", func(f *cevFix) { f.put("seats.txt", "# falco-ctf seats v1\nseat-a") }},
-		{"the scenario does not exist", func(f *cevFix) { f.in.ScenarioFile = f.path("no-such-scenario.yaml") }},
-		{"the scenario has no investigate challenge", func(f *cevFix) {
-			f.in.ScenarioFile = f.tree.PutScenario("evade-only", cevEvade)
+		{"the story does not exist", func(f *cevFix) { f.in.StoryFile = f.path("no-such-story.gen.yaml") }},
+		{"the story has no investigate challenge", func(f *cevFix) {
+			f.in.StoryFile = f.tree.PutStory("evade-only", cevEvade)
 		}},
 		{"the answers file does not exist", func(f *cevFix) { f.in.AnswersFile = f.path("no-such-answers.tsv") }},
 		{"the render record does not exist", func(f *cevFix) { f.in.RenderRecordFile = f.path("no-such-record.tsv") }},

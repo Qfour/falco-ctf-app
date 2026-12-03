@@ -553,7 +553,7 @@ func TestCompareResponse_OneOf_MatchingBranchIsClean(t *testing.T) {
 
 // TestCompareResponse_OneOf_NoBranchMatches_IsReported is V(B)-2's negative
 // case: an actual that fits NEITHER documented branch (the exact fail-open
-// scenario ADR-0009's Context C3 reproduced against the real spec) must be
+// story ADR-0009's Context C3 reproduced against the real spec) must be
 // reported as a mismatch.
 func TestCompareResponse_OneOf_NoBranchMatches_IsReported(t *testing.T) {
 	s := oneOfFixtureSpec()

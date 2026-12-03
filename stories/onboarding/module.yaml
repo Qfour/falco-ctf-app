@@ -1,8 +1,8 @@
 # The module onboarding (ADR-0055 D3, D9): the 0問目 alone, a trigger to learn how submitting,
 # hints and progress work (whether its solve counts towards a score is the course's, not the
 # module's, to say). The course
-# nimbusbreach-with-tutorial puts it before nimbusbreach-full. scenario.yaml beside this
-# file is generated from it: edit this file, then run make gen-scenarios (and make gen-values).
+# nimbusbreach-with-tutorial puts it before nimbusbreach-full. story.gen.yaml beside this
+# file is generated from it: edit this file, then run make gen-stories (and make gen-values).
 id: onboarding
 title: "チュートリアル (遊び方 / 0問目)"
 summary: >-

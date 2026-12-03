@@ -1,7 +1,7 @@
 # The module tutorial-intro (ADR-0055 D3): the 「遊び方」 introduction, 0問目 (00) and two
 # example missions, a trigger (01) and an evade (03), in the order 00→01→03. It is a separate
-# module from the scored nimbusbreach-full. scenario.yaml beside this file is generated from
-# it: edit this file, then run make gen-scenarios (and make gen-values).
+# module from the scored nimbusbreach-full. story.gen.yaml beside this file is generated from
+# it: edit this file, then run make gen-stories (and make gen-values).
 id: tutorial-intro
 title: "遊び方チュートリアル — 導入コース (0問目 + 例題)"
 summary: >-

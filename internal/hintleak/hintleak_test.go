@@ -386,7 +386,7 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 		t.Logf("detected: %d violation(s), e.g. %q from %v", len(vs), vs[0].Gram, vs[0].HintSources)
 	})
 
-	t.Run("replica: a sentence free in the full catalog but not in one scenario is RED only there", func(t *testing.T) {
+	t.Run("replica: a sentence free in the full catalog but not in one story is RED only there", func(t *testing.T) {
 		const marker, hintHost, freeHost = "scope-marker-7f3a-sentence-alpha-beta", "01-initial-recon", "04-key-search"
 		root := copyRepo(t)
 		editJourney(t, root, hintHost, func(j *catalog.Journey) { addHint(j, "追加ヒント: "+marker) })
@@ -408,9 +408,9 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 		})
 		addFixture(t, root, "13-archive-loot/fixtures/MUTATION.txt", marker)
 		r := loadRepo(t, root)
-		// Base briefing carries the marker (free) — unless a scenario's narrative replaces it.
+		// Base briefing carries the marker (free) — unless a story's narrative replaces it.
 		wantRed(t, r, redSet(t, r), func(s scopeData) bool { return s.has(id) && s.overrides[id] },
-			"02 in scope and its briefing replaced by the scenario narrative", true)
+			"02 in scope and its briefing replaced by the story narrative", true)
 	})
 
 	for _, field := range []string{"title", "tagline", "bridge"} {

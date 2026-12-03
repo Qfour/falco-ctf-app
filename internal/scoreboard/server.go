@@ -142,7 +142,7 @@ func WithFalcoRules(r catalog.FalcoRuleExcerpts) Option {
 	return func(h *Handler) { h.falcoRules = r }
 }
 
-// WithOrder sets the mission progression order (scenario order when pinned,
+// WithOrder sets the mission progression order (story order when pinned,
 // else catalog sorted ids). Drives sequential unlock in the Journey UI.
 func WithOrder(order []string) Option { return func(h *Handler) { h.order = order } }
 

@@ -76,17 +76,17 @@ const (
 )
 
 // RenderEventInput is what `edition render` (the event's) is given: the paths of its arguments
-// (D20). Every one is required, except that exactly one of ScenarioFile and AllChallenges, and
+// (D20). Every one is required, except that exactly one of StoryFile and AllChallenges, and
 // exactly one of PreviousSeatsFile and NoPrevious, is given. The files are opened by this
 // package's readers (safeopen.go), never by the caller.
 type RenderEventInput struct {
-	// Challenges (`--challenges`), ScenarioFile and FlagsFile are catalog.LoadScored's inputs.
+	// Challenges (`--challenges`), StoryFile and FlagsFile are catalog.LoadScored's inputs.
 	// The flags are this event's (T7 and B3 of the self check).
 	Challenges   string
-	ScenarioFile string
+	StoryFile string
 	FlagsFile    string
 	// AllChallenges says the scope is every challenge of the tree (`--all-challenges`, ADR-0056
-	// amendment 18, A4e-5), as CheckInput.AllChallenges: one of it and ScenarioFile, not both.
+	// amendment 18, A4e-5), as CheckInput.AllChallenges: one of it and StoryFile, not both.
 	AllChallenges bool
 	// EditionRoot is the tree <cid>/{edition.yaml, template/<file>} of the event edition
 	// (`--edition-root`), SeatsFile the ordered list of the seats (`--seats`).
@@ -108,7 +108,7 @@ type RenderEventInput struct {
 
 // validate is step (0): the usage errors that need no file but the guard of the output path.
 func (in RenderEventInput) validate() error {
-	if err := scopeArgsErr(in.ScenarioFile, in.AllChallenges); err != nil {
+	if err := scopeArgsErr(in.StoryFile, in.AllChallenges); err != nil {
 		return err
 	}
 	for _, a := range []struct{ name, val string }{
@@ -326,13 +326,13 @@ func RenderEvent(in RenderEventInput) (*RenderedEvent, error) {
 	if err != nil {
 		return nil, err
 	}
-	scored, err := catalog.LoadScored(in.Challenges, in.ScenarioFile, in.FlagsFile)
+	scored, err := catalog.LoadScored(in.Challenges, in.StoryFile, in.FlagsFile)
 	if err != nil {
-		return nil, &InputError{Msg: "the challenges, the scenario or the flags file cannot be loaded", Err: err}
+		return nil, &InputError{Msg: "the challenges, the story or the flags file cannot be loaded", Err: err}
 	}
 	scope := ScopeOf(scored.Catalog)
 	if !scope.HasInvestigate() {
-		return nil, inputErr("the scenario has no investigate challenge, so there is no edition to render")
+		return nil, inputErr("the story has no investigate challenge, so there is no edition to render")
 	}
 	editions, err := readEditions(in.EditionRoot, scope)
 	if err != nil {

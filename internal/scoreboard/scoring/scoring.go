@@ -386,7 +386,7 @@ func (g *Grader) Points() PointsPolicy { return g.points.normalise() }
 func (g *Grader) HintPenaltyFor(idx int) int { return g.points.normalise().penaltyFor(idx) }
 
 // WithOrder sets the mission progression order (ADR-0003 A1: attempt scope) —
-// the SAME order the Journey UI walks (scenario order when SCENARIO_FILE is
+// the SAME order the Journey UI walks (story order when STORY_FILE is
 // pinned, else sorted catalog ids; see cmd/scoreboard/main.go and
 // api.JourneyConfig.Order). Returns the same *Grader for chaining at wiring
 // time, matching WithPoints.
@@ -452,7 +452,7 @@ func (g *Grader) currentMission(user string) string {
 // Revealed hint indices are collected ONLY over challenges that are still in
 // the active catalog (g.cat), symmetric with how the caller filters
 // solvedCount. Without this filter a stale hint_views row for a
-// since-removed challenge (e.g. a scenario reshuffle) would keep deducting the
+// since-removed challenge (e.g. a story reshuffle) would keep deducting the
 // penalty forever, over-penalising a user for a challenge they can no longer
 // even see — an unfair asymmetry with the catalog-filtered solve side. Each
 // hint is counted once (RecordHintView is idempotent per (user, challenge,

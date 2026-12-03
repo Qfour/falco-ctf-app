@@ -141,7 +141,7 @@ INVESTIGATE_IDS=()
 # key set could not say which mountDir a file belongs to when a scope has two
 # investigate challenges. So the source of a copy is
 # ${EVIDENCE_SRC_ROOT}/<cid>/<name>, <cid> being a challenge id (CHALLENGE_ID_RE,
-# defined with the scenario checks below, the one existing grammar here) and
+# defined with the story checks below, the one existing grammar here) and
 # <name> matching EVIDENCE_NAME_RE: ADR-0056 B2's file-name grammar (lower-case,
 # at most 63 characters, never starting with `.` or `-`), the same as the chart's
 # `fail` in charts/ctf-user/templates/_helpers.tpl (ctf-user.evidence.check). The Go
@@ -263,45 +263,45 @@ if [ -n "${HEADER_ERRORS}" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Scenario-scope mode (P27-1, REFACTORING.md): scenarios/<name>/scenario.yaml
-# (same shape as internal/catalog.Scenario — `id`, `title`, an ordered
+# Story-scope mode (P27-1, REFACTORING.md): stories/<name>/story.gen.yaml
+# (same shape as internal/catalog.Story — `id`, `title`, an ordered
 # `challenges:` list — parsed independently here since this script has no Go
 # runtime) selects an ordered subset of challenge ids for one event
-# composition. Until now that file only scoped scoring/display (SCENARIO_FILE
+# composition. Until now that file only scoped scoring/display (STORY_FILE
 # env, catalog.Restrict()) — the participant WORKSPACE still got every
 # challenge's fixtures/README/flag regardless (P27-1's gap). This section
-# renders, per scenario, values-scenario-<name>.yaml with:
-#   - plant.seedScript/plant.mounts restricted to the scenario's own evade
+# renders, per story, values-story-<name>.yaml with:
+#   - plant.seedScript/plant.mounts restricted to the story's own evade
 #     missions (render_plant_block() below, same function values-all.yaml /
 #     per-challenge values.yaml use, just given a filtered id list) — a
-#     mission NOT in the scenario never has its flag planted here, regardless
-#     of what "all"-mode or another scenario plants.
-#   - scenario.missions: the scenario's full ordered challenge-id list
+#     mission NOT in the story never has its flag planted here, regardless
+#     of what "all"-mode or another story plants.
+#   - story.missions: the story's full ordered challenge-id list
 #     (including trigger-only ids with no plant.sh) — consumed by
 #     charts/ctf-user/templates/pod.yaml's `missions-scope` initContainer to
 #     restrict the participant-visible /opt/ctf/missions/ tree to exactly
 #     this list (fixtures/README isolation, not just flags).
-# Fail-closed (same discipline as catalog.Restrict(), Go side): a scenario
+# Fail-closed (same discipline as catalog.Restrict(), Go side): a story
 # manifest referencing an id with no matching challenges/ directory is a
-# hard error, not a silently-dropped mission. So is a scenario whose `id:` is
-# not the name of its directory, and a challenge id listed twice in one scenario
-# (ADR-0055 V1; scripts/test-gen-values-scenarios.sh runs each refusal on a
+# hard error, not a silently-dropped mission. So is a story whose `id:` is
+# not the name of its directory, and a challenge id listed twice in one story
+# (ADR-0055 V1; scripts/test-gen-values-stories.sh runs each refusal on a
 # synthetic tree).
 # ---------------------------------------------------------------------------
 
-SCENARIOS_DIR='../scenarios'   # this script cd'd into challenges/ above
+STORIES_DIR='../stories'   # this script cd'd into challenges/ above
 
-scenario_dirs() { # -> one scenario directory per line, sorted
-  [ -d "${SCENARIOS_DIR}" ] || return 0
-  find "${SCENARIOS_DIR}" -mindepth 1 -maxdepth 1 -type d | sort
+story_dirs() { # -> one story directory per line, sorted
+  [ -d "${STORIES_DIR}" ] || return 0
+  find "${STORIES_DIR}" -mindepth 1 -maxdepth 1 -type d | sort
 }
 
-# scenario_challenge_ids <scenario.yaml> -> one challenge id per line, in
-# declared order (mirrors internal/catalog.Scenario.Challenges' yaml shape:
+# story_challenge_ids <story.gen.yaml> -> one challenge id per line, in
+# declared order (mirrors internal/catalog.Story.Challenges' yaml shape:
 # a top-level `challenges:` key, then `  - <id>` list items — same
 # restrained awk style already used above for FLAGS_FILE / sensitive_paths()
 # rather than a second hardcoded copy of the Go struct's field names).
-scenario_challenge_ids() {
+story_challenge_ids() {
   awk '
     /^challenges:/ { inblock=1; next }
     inblock && /^[^[:space:]]/ { inblock=0 }
@@ -317,12 +317,12 @@ scenario_challenge_ids() {
 
 # app#207 (P27-1 review-5x R1 finding, MEDIUM): charts/ctf-user/templates/
 # pod.yaml's `missions-scope` initContainer interpolates each
-# .Values.scenario.missions element straight into a `sh -c` script
+# .Values.story.missions element straight into a `sh -c` script
 # (`mkdir -p "/missions-seed/{{ . }}"` / `cp -a "/opt/ctf/missions/{{ . }}/."
-# ...`) with no escaping. scenario.missions is exactly the ordered id list
-# scenario_challenge_ids() below extracts from scenario.yaml's `challenges:`,
+# ...`) with no escaping. story.missions is exactly the ordered id list
+# story_challenge_ids() below extracts from story.gen.yaml's `challenges:`,
 # so a challenge id containing a `"` (or other shell metacharacter) reaching
-# that far would let an entry in a content-editor-authored scenario.yaml
+# that far would let an entry in a content-editor-authored story.gen.yaml
 # break out of the generated script's quoting. The existing check below only
 # verifies "is this an id with a matching challenges/<id> directory" — it
 # does not constrain the id's character set. Reject anything outside the
@@ -337,12 +337,12 @@ scenario_challenge_ids() {
 # `helm template`/`helm upgrade` directly, bypassing this script).
 CHALLENGE_ID_RE='^[0-9]{2}-[a-z0-9-]{1,60}$'
 
-# ADR-0055 V1 / D2: a scenario's `id:` is the name of the directory that holds it
-# (internal/catalog LoadScenarios holds the same rule: idIsDir). scenario_id prints
+# ADR-0055 V1 / D2: a story's `id:` is the name of the directory that holds it
+# (internal/catalog LoadStories holds the same rule: idIsDir). story_id prints
 # the top-level `id:` value (a quoted value unquoted, a trailing comment dropped),
 # or nothing when there is none. The two quote characters are passed in, so that no
 # quote has to be written inside the awk program.
-scenario_id() { # <scenario.yaml> -> the declared id, or nothing
+story_id() { # <story.gen.yaml> -> the declared id, or nothing
   awk -v q1='"' -v q2="'" '
     /^id:/ {
       line=$0
@@ -360,30 +360,30 @@ scenario_id() { # <scenario.yaml> -> the declared id, or nothing
   ' "$1"
 }
 
-# SCENARIO_ERRORS is printed with `printf %b` below, which reads backslash escapes
+# STORY_ERRORS is printed with `printf %b` below, which reads backslash escapes
 # in the text it prints, so a declared id is echoed only when it is plain.
-SCENARIO_ID_ECHO_RE='^[A-Za-z0-9._-]{1,64}$'
+STORY_ID_ECHO_RE='^[A-Za-z0-9._-]{1,64}$'
 NL=$'\n'
 
-SCENARIO_ERRORS=""
+STORY_ERRORS=""
 while IFS= read -r sdir; do
   [ -z "${sdir}" ] && continue
   sid="$(basename "${sdir}")"
-  sfile="${sdir}/scenario.yaml"
+  sfile="${sdir}/story.gen.yaml"
   if [ ! -f "${sfile}" ]; then
-    SCENARIO_ERRORS="${SCENARIO_ERRORS}scenario '${sid}' has no scenario.yaml at ${sfile}\n"
+    STORY_ERRORS="${STORY_ERRORS}story '${sid}' has no story.gen.yaml at ${sfile}\n"
     continue
   fi
-  sdecl="$(scenario_id "${sfile}")"
+  sdecl="$(story_id "${sfile}")"
   if [ -z "${sdecl}" ]; then
-    SCENARIO_ERRORS="${SCENARIO_ERRORS}ADR-0055 V1 VIOLATION: scenario '${sid}': ${sfile} has no top-level 'id:' (it must be '${sid}', the name of its directory)\n"
+    STORY_ERRORS="${STORY_ERRORS}ADR-0055 V1 VIOLATION: story '${sid}': ${sfile} has no top-level 'id:' (it must be '${sid}', the name of its directory)\n"
   elif [ "${sdecl}" != "${sid}" ]; then
-    if [[ "${sdecl}" =~ ${SCENARIO_ID_ECHO_RE} ]]; then
+    if [[ "${sdecl}" =~ ${STORY_ID_ECHO_RE} ]]; then
       sshown="'${sdecl}'"
     else
-      sshown="(a value outside ${SCENARIO_ID_ECHO_RE}, not echoed)"
+      sshown="(a value outside ${STORY_ID_ECHO_RE}, not echoed)"
     fi
-    SCENARIO_ERRORS="${SCENARIO_ERRORS}ADR-0055 V1 VIOLATION: scenario directory '${sid}' declares id ${sshown} in ${sfile}, want '${sid}' (the id is the name of its directory, ADR-0055 D2)\n"
+    STORY_ERRORS="${STORY_ERRORS}ADR-0055 V1 VIOLATION: story directory '${sid}' declares id ${sshown} in ${sfile}, want '${sid}' (the id is the name of its directory, ADR-0055 D2)\n"
   fi
   scount=0
   sseen="${NL}"
@@ -391,28 +391,28 @@ while IFS= read -r sdir; do
     [ -z "${cid}" ] && continue
     scount=$((scount + 1))
     if ! [[ "${cid}" =~ ${CHALLENGE_ID_RE} ]]; then
-      SCENARIO_ERRORS="${SCENARIO_ERRORS}scenario '${sid}': challenge #${scount} is not a valid challenge id (${CHALLENGE_ID_RE}; the value is not echoed — app#207 shell-metacharacter guard, app#437 grammar)\n"
+      STORY_ERRORS="${STORY_ERRORS}story '${sid}': challenge #${scount} is not a valid challenge id (${CHALLENGE_ID_RE}; the value is not echoed — app#207 shell-metacharacter guard, app#437 grammar)\n"
       continue
     fi
     # ADR-0055 V1: a challenge listed twice would be walked twice in the order while
-    # the restricted catalog holds it once (internal/catalog LoadScenario refuses it
+    # the restricted catalog holds it once (internal/catalog LoadStory refuses it
     # too). Only an id that passed the grammar above is compared and echoed.
     case "${sseen}" in
       *"${NL}${cid}${NL}"*)
-        SCENARIO_ERRORS="${SCENARIO_ERRORS}ADR-0055 V1 VIOLATION: scenario '${sid}': challenge '${cid}' is listed more than once in ${sfile}\n"
+        STORY_ERRORS="${STORY_ERRORS}ADR-0055 V1 VIOLATION: story '${sid}': challenge '${cid}' is listed more than once in ${sfile}\n"
         ;;
     esac
     sseen="${sseen}${cid}${NL}"
     if [ ! -d "${cid}" ]; then
-      SCENARIO_ERRORS="${SCENARIO_ERRORS}scenario '${sid}' references unknown challenge '${cid}' (no such directory under challenges/)\n"
+      STORY_ERRORS="${STORY_ERRORS}story '${sid}' references unknown challenge '${cid}' (no such directory under challenges/)\n"
     fi
-  done < <(scenario_challenge_ids "${sfile}")
+  done < <(story_challenge_ids "${sfile}")
   if [ "${scount}" -eq 0 ]; then
-    SCENARIO_ERRORS="${SCENARIO_ERRORS}scenario '${sid}': no challenges listed in ${sfile}\n"
+    STORY_ERRORS="${STORY_ERRORS}story '${sid}': no challenges listed in ${sfile}\n"
   fi
-done < <(scenario_dirs)
-if [ -n "${SCENARIO_ERRORS}" ]; then
-  printf '%b' "${SCENARIO_ERRORS}" >&2
+done < <(story_dirs)
+if [ -n "${STORY_ERRORS}" ]; then
+  printf '%b' "${STORY_ERRORS}" >&2
   exit 1
 fi
 
@@ -695,22 +695,22 @@ HEADER
   render_plant_block "${PLANT_IDS[@]}"
 }
 
-# scenario_all_ids <scenario dir> -> that scenario's full ordered
-# challenge-id list (scenario.yaml already validated above).
-scenario_all_ids() { scenario_challenge_ids "$1/scenario.yaml"; }
+# story_all_ids <story dir> -> that story's full ordered
+# challenge-id list (story.gen.yaml already validated above).
+story_all_ids() { story_challenge_ids "$1/story.gen.yaml"; }
 
-# scenario_plant_ids <scenario dir> -> the subset of PLANT_IDS (global,
+# story_plant_ids <story dir> -> the subset of PLANT_IDS (global,
 # sorted — same "always sort order" discipline as render_all()/
-# render_one(), 2-4) that this scenario's challenges: list also names. A
-# scenario listing ids out of PLANT_IDS order still renders a deterministic
+# render_one(), 2-4) that this story's challenges: list also names. A
+# story listing ids out of PLANT_IDS order still renders a deterministic
 # seed script; an id with no plant.sh (trigger-only) simply never matches
 # and plants nothing, same as it would in "all" mode.
-scenario_plant_ids() {
+story_plant_ids() {
   local dir="$1" m x found ids=()
   while IFS= read -r x; do
     [ -z "${x}" ] && continue
     ids+=("${x}")
-  done < <(scenario_all_ids "${dir}")
+  done < <(story_all_ids "${dir}")
   for m in "${PLANT_IDS[@]}"; do
     found=0
     for x in "${ids[@]}"; do
@@ -720,36 +720,36 @@ scenario_plant_ids() {
   done
 }
 
-render_scenario() { # $1 = scenario dir (e.g. ../scenarios/tutorial-intro)
+render_story() { # $1 = story dir (e.g. ../stories/tutorial-intro)
   local dir="$1" id m
   id="$(basename "${dir}")"
   local plant_ids=()
   while IFS= read -r m; do
     [ -z "${m}" ] && continue
     plant_ids+=("${m}")
-  done < <(scenario_plant_ids "${dir}")
+  done < <(story_plant_ids "${dir}")
 
   cat <<HEADER
-# GENERATED by gen-values.sh from scenarios/${id}/scenario.yaml — DO NOT EDIT.
+# GENERATED by gen-values.sh from stories/${id}/story.gen.yaml — DO NOT EDIT.
 # Run \`make gen-values\`.
 #
-# Scenario-scope mode (deploy-user.sh <user> scenario:${id}, P27-1 /
+# Story-scope mode (deploy-user.sh <user> story:${id}, P27-1 /
 # REFACTORING.md): the \`plant\` initContainer below runs ONLY this
-# scenario's own evade missions' plant.sh — a challenge id outside
-# scenarios/${id}/scenario.yaml's \`challenges:\` list never has its flag
+# story's own evade missions' plant.sh — a challenge id outside
+# stories/${id}/story.gen.yaml's \`challenges:\` list never has its flag
 # planted or its mount directory bound here, regardless of what "all" mode
-# or another scenario plants. \`scenario.missions\` additionally scopes
+# or another story plants. \`story.missions\` additionally scopes
 # charts/ctf-user's \`missions-scope\` initContainer, which restricts the
 # participant-visible /opt/ctf/missions/ tree to exactly this list
 # (fixtures/README isolation, not just flags).
 HEADER
   render_plant_block ${plant_ids:+"${plant_ids[@]}"}
-  echo 'scenario:'
+  echo 'story:'
   echo '  missions:'
   while IFS= read -r m; do
     [ -z "${m}" ] && continue
     printf '    - %s\n' "${m}"
-  done < <(scenario_all_ids "${dir}")
+  done < <(story_all_ids "${dir}")
 }
 
 # ---------------------------------------------------------------------------
@@ -1103,7 +1103,7 @@ run_2_7_all_scopes() {
   for id in "${PLANT_IDS[@]}"; do
     check_2_7 "$(render_seed_body "${id}")" "${id}" "$(evidence_map_for "${id}")" || rc=1
   done
-  # P27-1: scenario-scoped seed scripts get the exact same ADR-0001
+  # P27-1: story-scoped seed scripts get the exact same ADR-0001
   # Verification 2-7 treatment as values-all / per-mission — a filtered
   # mission-id list must still pass every allowlist/sensitive-path check.
   while IFS= read -r sdir; do
@@ -1113,9 +1113,9 @@ run_2_7_all_scopes() {
     while IFS= read -r m; do
       [ -z "${m}" ] && continue
       plant_ids+=("${m}")
-    done < <(scenario_plant_ids "${sdir}")
-    check_2_7 "$(render_seed_body ${plant_ids:+"${plant_ids[@]}"})" "scenario:${sid}" "$(evidence_map_for ${plant_ids:+"${plant_ids[@]}"})" || rc=1
-  done < <(scenario_dirs)
+    done < <(story_plant_ids "${sdir}")
+    check_2_7 "$(render_seed_body ${plant_ids:+"${plant_ids[@]}"})" "story:${sid}" "$(evidence_map_for ${plant_ids:+"${plant_ids[@]}"})" || rc=1
+  done < <(story_dirs)
   return "${rc}"
 }
 
@@ -1182,7 +1182,7 @@ check_mount_granularity() { # $1=values file $2=label $3=allow_empty(0/1, defaul
   n="$(printf '%s\n' "${mounts}" | grep -c . || true)"
   if [ "${n}" -eq 0 ]; then
     if [ "${allow_empty}" -eq 1 ]; then
-      echo "  ok: [${label}] 0 plant.mounts entries (scenario has no evade missions in scope)"
+      echo "  ok: [${label}] 0 plant.mounts entries (story has no evade missions in scope)"
       return 0
     fi
     echo "ADR-0007 V1 VIOLATION [${label}]: extracted 0 plant.mounts entries from ${file} (extraction is broken, or this scope genuinely plants nothing — the all-missions/per-mission scopes checked below must always have >=1)" >&2
@@ -1213,8 +1213,8 @@ run_verification_1_all_scopes() {
   for id in "${PLANT_IDS[@]}"; do
     check_mount_granularity <(render_one "${id}") "${id} (generated)" || rc=1
   done
-  # P27-1: scenario-scoped plant.mounts get the same directory-granularity
-  # assert. allow_empty=1 only when this scenario has zero evade missions in
+  # P27-1: story-scoped plant.mounts get the same directory-granularity
+  # assert. allow_empty=1 only when this story has zero evade missions in
   # scope (a legitimately empty plant.mounts, not a broken extraction).
   while IFS= read -r sdir; do
     [ -z "${sdir}" ] && continue
@@ -1223,11 +1223,11 @@ run_verification_1_all_scopes() {
     while IFS= read -r m; do
       [ -z "${m}" ] && continue
       plant_ids+=("${m}")
-    done < <(scenario_plant_ids "${sdir}")
+    done < <(story_plant_ids "${sdir}")
     allow_empty=0
     [ "${#plant_ids[@]}" -eq 0 ] && allow_empty=1
-    check_mount_granularity <(render_scenario "${sdir}") "scenario:${sid} (generated)" "${allow_empty}" || rc=1
-  done < <(scenario_dirs)
+    check_mount_granularity <(render_story "${sdir}") "story:${sid} (generated)" "${allow_empty}" || rc=1
+  done < <(story_dirs)
   return "${rc}"
 }
 
@@ -1388,7 +1388,7 @@ is_investigate_file() { # <falco-rule.yaml> -> rc 0 iff its top-level type is IN
 }
 
 # <falco-rule.yaml> -> investigate.evidence.mountDir (nothing if it cannot be
-# read). Same restrained awk style as scenario_challenge_ids(): the block form
+# read). Same restrained awk style as story_challenge_ids(): the block form
 # (`  evidence:` then `    mountDir: X`) and the flow form that the catalog
 # tests use (`  evidence: {mountDir: X}`). Anything else extracts nothing,
 # which check_claims() turns into a violation.
@@ -1896,8 +1896,8 @@ verify_plant_derivation_tests() {
       rc=1
       ;;
   esac
-  # the per-id values (render_one: its investigate branch) and the scenario
-  # scope (scenario_plant_ids over PLANT_IDS): the investigate mount is there when
+  # the per-id values (render_one: its investigate branch) and the story
+  # scope (story_plant_ids over PLANT_IDS): the investigate mount is there when
   # the challenge is in scope, and only then
   one="$( cd "${root}/p" && init_plant_ids && render_one 40-ev )" || rc=1
   case "${one}" in
@@ -1909,21 +1909,21 @@ verify_plant_derivation_tests() {
       ;;
   esac
   mkdir -p "${root}/sin" "${root}/sout"
-  printf 'id: sin\ntitle: in\nchallenges:\n  - 30-a\n  - 40-ev\n' > "${root}/sin/scenario.yaml"
-  printf 'id: sout\ntitle: out\nchallenges:\n  - 30-a\n' > "${root}/sout/scenario.yaml"
-  scen="$( cd "${root}/p" && init_plant_ids && render_scenario "${root}/sin" )" || rc=1
+  printf 'id: sin\ntitle: in\nchallenges:\n  - 30-a\n  - 40-ev\n' > "${root}/sin/story.gen.yaml"
+  printf 'id: sout\ntitle: out\nchallenges:\n  - 30-a\n' > "${root}/sout/story.gen.yaml"
+  scen="$( cd "${root}/p" && init_plant_ids && render_story "${root}/sin" )" || rc=1
   case "${scen}" in
     *"${want}"*) : ;;
     *)
-      echo "ADR-0056 A5a-2 VIOLATION: the scenario scope that lists an investigate challenge has no evidence mount for it:" >&2
+      echo "ADR-0056 A5a-2 VIOLATION: the story scope that lists an investigate challenge has no evidence mount for it:" >&2
       printf '%s\n' "${scen}" | sed 's/^/    /' >&2
       rc=1
       ;;
   esac
-  scen="$( cd "${root}/p" && init_plant_ids && render_scenario "${root}/sout" )" || rc=1
+  scen="$( cd "${root}/p" && init_plant_ids && render_story "${root}/sout" )" || rc=1
   case "${scen}" in
     *evidence*|*40-ev*)
-      echo "ADR-0056 A5a-2 VIOLATION: the scenario scope that does NOT list the investigate challenge still carries it:" >&2
+      echo "ADR-0056 A5a-2 VIOLATION: the story scope that does NOT list the investigate challenge still carries it:" >&2
       printf '%s\n' "${scen}" | sed 's/^/    /' >&2
       rc=1
       ;;
@@ -2183,12 +2183,12 @@ if [ "${CHECK}" -eq 1 ]; then
   while IFS= read -r sdir; do
     [ -z "${sdir}" ] && continue
     sid="$(basename "${sdir}")"
-    if ! diff -u "values-scenario-${sid}.yaml" <(render_scenario "${sdir}") >/dev/null 2>&1; then
-      echo "DRIFT: values-scenario-${sid}.yaml is out of sync with scenarios/${sid}/scenario.yaml or the plant sources (plant.sh files, falco-rule.yaml of type: ${INVESTIGATE_TYPE})" >&2
+    if ! diff -u "values-story-${sid}.yaml" <(render_story "${sdir}") >/dev/null 2>&1; then
+      echo "DRIFT: values-story-${sid}.yaml is out of sync with stories/${sid}/story.gen.yaml or the plant sources (plant.sh files, falco-rule.yaml of type: ${INVESTIGATE_TYPE})" >&2
       rc=1
     fi
-  done < <(scenario_dirs)
-  [ "${rc}" -eq 0 ] && echo "gen-values: in sync (ADR-0001 2-1..2-7 + ADR-0007 V1/V2 + P27-1 scenario scope clean)"
+  done < <(story_dirs)
+  [ "${rc}" -eq 0 ] && echo "gen-values: in sync (ADR-0001 2-1..2-7 + ADR-0007 V1/V2 + P27-1 story scope clean)"
   exit "${rc}"
 fi
 
@@ -2210,6 +2210,6 @@ echo "wrote values-all.yaml"
 while IFS= read -r sdir; do
   [ -z "${sdir}" ] && continue
   sid="$(basename "${sdir}")"
-  render_scenario "${sdir}" > "values-scenario-${sid}.yaml"
-  echo "wrote values-scenario-${sid}.yaml"
-done < <(scenario_dirs)
+  render_story "${sdir}" > "values-story-${sid}.yaml"
+  echo "wrote values-story-${sid}.yaml"
+done < <(story_dirs)

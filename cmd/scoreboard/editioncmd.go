@@ -65,10 +65,10 @@ const (
 	allChallengesFlag = "--all-challenges"
 )
 
-// scenarioFlag is the scope of a scenario file; exactly one of it and allChallengesFlag (every
-// challenge: catalog.LoadScored with no scenario, as a scoreboard whose SCENARIO_FILE is empty)
+// storyFlag is the scope of a story file; exactly one of it and allChallengesFlag (every
+// challenge: catalog.LoadScored with no story, as a scoreboard whose STORY_FILE is empty)
 // is given to `edition check` and `edition render` (ADR-0056 amendment 18, A4e-5).
-const scenarioFlag = "--scenario"
+const storyFlag = "--story"
 
 // checkSwitches and renderSwitches are the arguments of `edition check` and of `edition render`
 // that take no value, practiceSwitches that of `edition render --practice`.
@@ -102,7 +102,7 @@ func runEdition(args []string, stdout, stderr io.Writer) int {
 // checkFlags are the arguments of `edition check` that take one value; --corpus takes a
 // value and may be given again, checkSwitches take none.
 var checkFlags = []string{
-	"--challenges", scenarioFlag, "--flags-file", "--answers", "--render-record",
+	"--challenges", storyFlag, "--flags-file", "--answers", "--render-record",
 	"--evidence-root", "--seats", "--edition-root", "--previous-digests", "--digests-out",
 }
 
@@ -172,18 +172,18 @@ func isArgName(name string, names []string) bool {
 }
 
 // scopeArgErr is the usage error of the scope (ADR-0056 amendment 18): exactly one of
-// --scenario <file> and --all-challenges. An empty --scenario is refused before, by
+// --story <file> and --all-challenges. An empty --story is refused before, by
 // readEditionArgs (an empty value is never "every challenge").
 func scopeArgErr(w editionArgs) error {
-	if _, hasScenario := w.values[scenarioFlag]; hasScenario == w.flags[allChallengesFlag] {
-		return errors.New("exactly one of " + scenarioFlag + " and " + allChallengesFlag + " is required")
+	if _, hasStory := w.values[storyFlag]; hasStory == w.flags[allChallengesFlag] {
+		return errors.New("exactly one of " + storyFlag + " and " + allChallengesFlag + " is required")
 	}
 	return nil
 }
 
 // parseCheckArgs reads the arguments of `edition check` into a CheckInput. A missing argument,
 // a repeated one, an unknown one, a value that is missing, a positional argument,
-// `--scenario` with `--all-challenges` (or neither), `--previous-digests` with `--no-previous`
+// `--story` with `--all-challenges` (or neither), `--previous-digests` with `--no-previous`
 // (or neither) and no `--corpus` are errors.
 func parseCheckArgs(args []string) (edition.CheckInput, error) {
 	var in edition.CheckInput
@@ -195,7 +195,7 @@ func parseCheckArgs(args []string) (edition.CheckInput, error) {
 	in.AllChallenges = w.flags[allChallengesFlag]
 	in.CorpusDirs = w.repeated
 	for _, name := range checkFlags {
-		if _, ok := w.values[name]; !ok && name != "--previous-digests" && name != scenarioFlag {
+		if _, ok := w.values[name]; !ok && name != "--previous-digests" && name != storyFlag {
 			return in, errors.New(name + " is required")
 		}
 	}
@@ -210,7 +210,7 @@ func parseCheckArgs(args []string) (edition.CheckInput, error) {
 		return in, errors.New("exactly one of --previous-digests and --no-previous is required")
 	}
 	in.Challenges = w.values["--challenges"]
-	in.ScenarioFile = w.values[scenarioFlag]
+	in.StoryFile = w.values[storyFlag]
 	in.FlagsFile = w.values["--flags-file"]
 	in.AnswersFile = w.values["--answers"]
 	in.RenderRecordFile = w.values["--render-record"]
@@ -460,17 +460,17 @@ func holdsJoin(err error) bool {
 // ---- edition render (the event's; ADR-0056 D20, D19 A4e-3a) ----
 
 // renderFlags are the arguments of `edition render` that take one value; renderSwitches take
-// none. Every one is required, but exactly one of --scenario and --all-challenges, and exactly
+// none. Every one is required, but exactly one of --story and --all-challenges, and exactly
 // one of --previous-seats and --no-previous. The key is given as a file and only as a file
 // (--key-file): no argument and no environment variable carries its value.
 var renderFlags = []string{
-	"--challenges", scenarioFlag, "--flags-file", "--edition-root", "--seats",
+	"--challenges", storyFlag, "--flags-file", "--edition-root", "--seats",
 	"--previous-seats", "--key-file", "--out",
 }
 
 // parseRenderArgs reads the arguments of `edition render` into a RenderEventInput. A missing
 // argument, a repeated one, an unknown one, a value that is missing, a positional argument,
-// `--scenario` with `--all-challenges` (or neither) and `--previous-seats` with `--no-previous`
+// `--story` with `--all-challenges` (or neither) and `--previous-seats` with `--no-previous`
 // (or neither) are errors.
 func parseRenderArgs(args []string) (edition.RenderEventInput, error) {
 	var in edition.RenderEventInput
@@ -479,7 +479,7 @@ func parseRenderArgs(args []string) (edition.RenderEventInput, error) {
 		return in, err
 	}
 	for _, name := range renderFlags {
-		if _, ok := w.values[name]; !ok && name != "--previous-seats" && name != scenarioFlag {
+		if _, ok := w.values[name]; !ok && name != "--previous-seats" && name != storyFlag {
 			return in, errors.New(name + " is required")
 		}
 	}
@@ -491,7 +491,7 @@ func parseRenderArgs(args []string) (edition.RenderEventInput, error) {
 		return in, errors.New("exactly one of --previous-seats and --no-previous is required")
 	}
 	in.Challenges = w.values["--challenges"]
-	in.ScenarioFile = w.values[scenarioFlag]
+	in.StoryFile = w.values[storyFlag]
 	in.AllChallenges = w.flags[allChallengesFlag]
 	in.FlagsFile = w.values["--flags-file"]
 	in.EditionRoot = w.values["--edition-root"]
@@ -555,7 +555,7 @@ func hasPracticeArg(args []string) bool {
 
 // parsePracticeArgs reads the arguments of `edition render --practice`: the challenges tree and
 // the challenge id. An argument of the event's render (a key, the seats, the previous seats or
-// --no-previous, the event edition, the scenario, the flags or --out) is refused by name, and so
+// --no-previous, the event edition, the story, the flags or --out) is refused by name, and so
 // is anything readEditionArgs refuses (a missing, repeated or unknown argument, a value that is
 // missing, --practice with a value or twice, a positional word).
 func parsePracticeArgs(args []string) (challenges, cid string, err error) {

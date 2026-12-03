@@ -38,7 +38,7 @@ func newRfFix(t *testing.T) *rfFix {
 	p := tree.RenderPaths()
 	return &rfFix{t: t, tree: tree, in: edition.RenderEventInput{
 		Challenges:   p.Challenges,
-		ScenarioFile: p.Scenario,
+		StoryFile: p.Story,
 		FlagsFile:    p.Flags,
 		EditionRoot:  p.EditionRoot,
 		SeatsFile:    p.Seats,
@@ -75,7 +75,7 @@ func (f *rfFix) checkInput() edition.CheckInput {
 	p := f.tree.Paths()
 	return edition.CheckInput{
 		Challenges:       p.Challenges,
-		ScenarioFile:     p.Scenario,
+		StoryFile:     p.Story,
 		FlagsFile:        p.Flags,
 		AnswersFile:      f.outFile(edition.EventAnswersFileName),
 		RenderRecordFile: f.outFile(edition.EventRenderRecordFileName),
@@ -156,7 +156,7 @@ func TestRenderEvent_TheOutputIsWhatEditionCheckAccepts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := edition.ScopeDigest([]string{editiontest.Evade, editiontest.CID}) // the fixture's scenario, in its order
+	scope := edition.ScopeDigest([]string{editiontest.Evade, editiontest.CID}) // the fixture's story, in its order
 	if want := "# falco-ctf render-record v2\nrun-id\t" + ev.RunID() + "\nkey-fingerprint\t" + ev.KeyFingerprint() + "\nscope\t" + scope + "\n"; string(record) != want {
 		t.Errorf("the render record is %q, want %q", record, want)
 	}
@@ -512,7 +512,7 @@ func TestRenderEvent_AnE3OfTheSecondChallengeWritesNothing(t *testing.T) {
 	}
 	f.tree.Put(editiontest.ChallengesRel+"/"+second+"/falco-rule.yaml", strings.Replace(string(rule), "/opt/ctf/evidence", "/opt/ctf/evidence-two", 1))
 	f.tree.Put(editiontest.ChallengesRel+"/"+second+"/journey.yaml", strings.Replace(editiontest.Journey, "challengeId: "+editiontest.CID, "challengeId: "+second, 1))
-	f.tree.PutScenario(editiontest.ScenarioID, editiontest.Evade, editiontest.CID, second)
+	f.tree.PutStory(editiontest.StoryID, editiontest.Evade, editiontest.CID, second)
 	f.tree.Put(editiontest.EditionRootRel+"/"+second+"/"+edition.SpecFileName, editiontest.GoodSpec())
 	f.tree.Put(editiontest.EditionRootRel+"/"+second+"/"+edition.TemplateDirName+"/"+editiontest.TemplateName, editiontest.GoodTemplate()+"extra = {{ctf:undeclared}}\n")
 

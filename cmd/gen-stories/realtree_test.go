@@ -1,17 +1,17 @@
 package main
 
 // ADR-0055 V5 on the real tree (stage S2b-2). Unlike main_test.go, this file reads the
-// repository's own scenarios/ and challenges/, so `go test ./...` (the required `test` job,
-// make test) runs `gen-scenarios --check` on what is committed:
-//   - there is at least one source, and each committed scenario.yaml is byte for byte what
+// repository's own stories/ and challenges/, so `go test ./...` (the required `test` job,
+// make test) runs `gen-stories --check` on what is committed:
+//   - there is at least one source, and each committed story.gen.yaml is byte for byte what
 //     its source generates (a directory with no source is generate's error, main_test.go);
 //   - the check is not vacuous: one byte changed in what is compared is red;
 //   - each generated file is in the form the shell readers of `challenges:` agree on, and
-//     catalog.LoadScenario reads the same id and list from it;
-//   - the migration golden: the three scenarios that existed before the migration keep the
-//     title and the scope catalog.LoadScored read from their hand-written scenario.yaml
+//     catalog.LoadStory reads the same id and list from it;
+//   - the migration golden: the three stories that existed before the migration keep the
+//     title and the scope catalog.LoadScored read from their hand-written story.gen.yaml
 //     (main 88159c3);
-//   - the requirements golden (S3a): each shipped scenario's requirements block is pinned by
+//   - the requirements golden (S3a): each shipped story's requirements block is pinned by
 //     hand, and the start derives the same.
 
 import (
@@ -30,17 +30,17 @@ import (
 // realRoot is the repository root, from this package's directory.
 const realRoot = "../.."
 
-func TestRealTree_ScenarioYAMLIsGenerated(t *testing.T) {
+func TestRealTree_StoryYAMLIsGenerated(t *testing.T) {
 	files, err := generate(realRoot)
 	if err != nil {
 		t.Fatalf("generate %s: %v", realRoot, err)
 	}
 	if len(files) == 0 {
-		t.Fatal("no module.yaml or course.yaml under scenarios/: the root is wrong or the tree moved")
+		t.Fatal("no module.yaml or course.yaml under stories/: the root is wrong or the tree moved")
 	}
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"--check", realRoot}, &stdout, &stderr); code != exitOK {
-		t.Fatalf("gen-scenarios --check: exit %d\n%s\nedit the module.yaml / course.yaml, run make gen-scenarios and commit the result", code, stderr.String())
+		t.Fatalf("gen-stories --check: exit %d\n%s\nedit the module.yaml / course.yaml, run make gen-stories and commit the result", code, stderr.String())
 	}
 	for _, f := range files {
 		id := strings.Split(f.rel, "/")[1]
@@ -49,9 +49,9 @@ func TestRealTree_ScenarioYAMLIsGenerated(t *testing.T) {
 			t.Errorf("%s: not in the shell readers' form: %v", f.rel, err)
 			continue
 		}
-		s, err := catalog.LoadScenario(filepath.Join(realRoot, filepath.FromSlash(f.rel)))
+		s, err := catalog.LoadStory(filepath.Join(realRoot, filepath.FromSlash(f.rel)))
 		if err != nil || s.ID != id || !slices.Equal(s.Challenges, ids) {
-			t.Errorf("%s: LoadScenario = %+v, %v; want id %q and the shell readers' %v", f.rel, s, err, id, ids)
+			t.Errorf("%s: LoadStory = %+v, %v; want id %q and the shell readers' %v", f.rel, s, err, id, ids)
 		}
 	}
 }
@@ -74,8 +74,8 @@ func TestRealTree_CheckIsRedOnAOneByteDifference(t *testing.T) {
 	}
 }
 
-// migrationGolden is each scenario that existed before the migration, as catalog.LoadScored
-// read it from its hand-written scenario.yaml on main 88159c3: its id, its title (the value
+// migrationGolden is each story that existed before the migration, as catalog.LoadScored
+// read it from its hand-written story.gen.yaml on main 88159c3: its id, its title (the value
 // of `title:` there, unquoted), its order (Order), and the digest of that order
 // (edition.ScopeDigest, ADR-0056 B12). The digests were computed
 // outside this code, as testdata/scope-digest/cases.tsv's are: the sha256 (openssl dgst
@@ -89,7 +89,7 @@ var migrationGolden = []struct {
 }{
 	{
 		id:    "nimbusbreach-full",
-		title: "CTF Company — Full Scenario (10 missions)",
+		title: "CTF Company — Full Story (10 missions)",
 		order: []string{
 			"01-initial-recon", "02-credential-files", "03-stealth-read", "04-key-search", "05-silent-search",
 			"06-web-rce-shell", "07-persist", "08-c2-beacon", "09-hidden-cache", "10-final-exfil",
@@ -98,7 +98,7 @@ var migrationGolden = []struct {
 	},
 	{
 		id:    "nimbusbreach-with-tutorial",
-		title: "CTF Company — Full Scenario + Tutorial (11 missions)",
+		title: "CTF Company — Full Story + Tutorial (11 missions)",
 		order: []string{
 			"00-tutorial",
 			"01-initial-recon", "02-credential-files", "03-stealth-read", "04-key-search", "05-silent-search",
@@ -114,12 +114,12 @@ var migrationGolden = []struct {
 	},
 }
 
-// requirementsGolden is the requirements block (ADR-0055 D6, S3a) of each shipped scenario,
+// requirementsGolden is the requirements block (ADR-0055 D6, S3a) of each shipped story,
 // the block the platform reads before an event (C7, V8). It is written here by hand from the
 // challenges' falco-rule.yaml (main ae2eca9: 10-final-exfil is the one requireExfil, no
 // challenge is detect or investigate), never computed. A row is never edited to make the test
 // pass: a difference is a change of what the platform verifies, and is reviewed as one.
-var requirementsGolden = map[string]catalog.ScenarioRequirements{
+var requirementsGolden = map[string]catalog.StoryRequirements{
 	"nimbusbreach-full": {Answers: []string{}, Exfil: true, Rules: []string{
 		"Contact K8S API Server From Container",
 		"Create Hardlink Over Sensitive Files",
@@ -151,20 +151,20 @@ var requirementsGolden = map[string]catalog.ScenarioRequirements{
 	}},
 }
 
-// The committed scenario.yaml of each pinned scenario holds the pinned block, and the start
+// The committed story.gen.yaml of each pinned story holds the pinned block, and the start
 // (catalog.LoadScored, which derives it again from the scope) loads it. Every pinned row is a
-// generated scenario (a row with no file is red, not skipped).
+// generated story (a row with no file is red, not skipped).
 func TestRealTree_RequirementsArePinned(t *testing.T) {
 	challenges := filepath.Join(realRoot, "challenges")
 	if len(requirementsGolden) != 4 {
-		t.Fatalf("%d pinned rows, want the 4 shipped scenarios", len(requirementsGolden))
+		t.Fatalf("%d pinned rows, want the 4 shipped stories", len(requirementsGolden))
 	}
 	for id, want := range requirementsGolden {
 		t.Run(id, func(t *testing.T) {
-			file := filepath.Join(realRoot, filepath.FromSlash(path.Join("scenarios", id, "scenario.yaml")))
-			s, err := catalog.LoadScenario(file)
+			file := filepath.Join(realRoot, filepath.FromSlash(path.Join("stories", id, "story.gen.yaml")))
+			s, err := catalog.LoadStory(file)
 			if err != nil {
-				t.Fatalf("LoadScenario(%s): %v", file, err)
+				t.Fatalf("LoadStory(%s): %v", file, err)
 			}
 			if !reflect.DeepEqual(s.Requirements, want) {
 				t.Errorf("requirements = %#v\nwant the pinned %#v", s.Requirements, want)
@@ -183,16 +183,16 @@ func TestRealTree_MigrationKeepsEachScope(t *testing.T) {
 			if d := edition.ScopeDigest(g.order); d != g.digest {
 				t.Fatalf("the golden row is inconsistent: ScopeDigest(order) = %s, pinned %s", d, g.digest)
 			}
-			file := filepath.Join(realRoot, filepath.FromSlash(path.Join("scenarios", g.id, "scenario.yaml")))
+			file := filepath.Join(realRoot, filepath.FromSlash(path.Join("stories", g.id, "story.gen.yaml")))
 			scored, err := catalog.LoadScored(challenges, file, "")
 			if err != nil {
 				t.Fatalf("LoadScored(%s): %v", file, err)
 			}
-			if scored.ScenarioID != g.id {
-				t.Errorf("ScenarioID = %q, want %q", scored.ScenarioID, g.id)
+			if scored.StoryID != g.id {
+				t.Errorf("StoryID = %q, want %q", scored.StoryID, g.id)
 			}
-			if s, err := catalog.LoadScenario(file); err != nil || s.Title != g.title {
-				t.Errorf("LoadScenario(%s): title %q, %v; want the title before the migration %q", file, s.Title, err, g.title)
+			if s, err := catalog.LoadStory(file); err != nil || s.Title != g.title {
+				t.Errorf("LoadStory(%s): title %q, %v; want the title before the migration %q", file, s.Title, err, g.title)
 			}
 			if !slices.Equal(scored.Order, g.order) {
 				t.Errorf("Order = %v\nwant the order before the migration %v", scored.Order, g.order)

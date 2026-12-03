@@ -4,7 +4,7 @@
 # for the unified portal's Home tab (charts/portal, internal/scoreboard/view).
 # app-lead implements the generator (gen-pages.py or a sibling script) and the
 # render/chart wiring against this manifest; content-lead keeps it in sync
-# when challenges/scenarios/docs-site content changes.
+# when challenges/stories/docs-site content changes.
 #
 # Non-negotiables (see .claude/rules/falco-ctf-app-conventions.md, ORGANIZATION.md):
 #   - Home is PARTICIPANT-FACING and NON-HINT. Never include journey.yaml

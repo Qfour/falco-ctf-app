@@ -59,8 +59,8 @@ func run() error {
 	}
 	bin := os.Getenv("E2E_SCOREBOARD_BIN")
 	challenges := filepath.Join(root, "challenges")
-	scenario := filepath.Join(root, "scenarios", "nimbusbreach-full", "scenario.yaml")
-	plan, err := harness.LoadPlan(challenges, scenario)
+	story := filepath.Join(root, "stories", "nimbusbreach-full", "story.gen.yaml")
+	plan, err := harness.LoadPlan(challenges, story)
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,7 @@ func run() error {
 	startCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	child, err := harness.StartScoreboard(startCtx, harness.ScoreboardConfig{
-		Binary: bin, WorkDir: work, ChallengesDir: challenges, ScenarioFile: scenario,
+		Binary: bin, WorkDir: work, ChallengesDir: challenges, StoryFile: story,
 		AllowedOrigin: origin, TtydSuffix: harness.TtydSuffix,
 	})
 	if err != nil {

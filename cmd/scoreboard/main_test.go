@@ -120,14 +120,14 @@ func writeFlagsFile(t *testing.T, pairs ...string) string {
 	return p
 }
 
-// scoredFromEnv is the scoreboard's catalog wiring. Given SCENARIO_FILE and
+// scoredFromEnv is the scoreboard's catalog wiring. Given STORY_FILE and
 // FLAGS_FILE, the catalog it returns — the one main() scores with — must
 // carry the file's flags, and an incomplete file must be an error.
 func TestScoredFromEnv(t *testing.T) {
 	const (
 		challenges = "../../challenges"
-		tutorial   = "../../scenarios/tutorial-intro/scenario.yaml" // evade in scope: 03 only
-		full       = "../../scenarios/nimbusbreach-full/scenario.yaml"
+		tutorial   = "../../stories/tutorial-intro/story.gen.yaml" // evade in scope: 03 only
+		full       = "../../stories/nimbusbreach-full/story.gen.yaml"
 		ev03       = "FALCO{test-wiring-03}"
 		ev05       = "FALCO{test-wiring-05}"
 		ev10       = "FALCO{test-wiring-10}"
@@ -144,45 +144,45 @@ func TestScoredFromEnv(t *testing.T) {
 		absent  []string          // ids that must not be in the scored catalog
 	}{
 		{
-			name: "scenario pinned + flags file: scored catalog carries the file's flag",
-			env:  map[string]string{"CHALLENGES_DIR": challenges, "SCENARIO_FILE": tutorial, "FLAGS_FILE": all},
+			name: "story pinned + flags file: scored catalog carries the file's flag",
+			env:  map[string]string{"CHALLENGES_DIR": challenges, "STORY_FILE": tutorial, "FLAGS_FILE": all},
 			want: map[string]string{"03-stealth-read": ev03}, absent: []string{"05-silent-search", "10-final-exfil"},
 		},
 		{
-			name: "full scenario + flags file: all three flags applied",
-			env:  map[string]string{"CHALLENGES_DIR": challenges, "SCENARIO_FILE": full, "FLAGS_FILE": all},
+			name: "full story + flags file: all three flags applied",
+			env:  map[string]string{"CHALLENGES_DIR": challenges, "STORY_FILE": full, "FLAGS_FILE": all},
 			want: map[string]string{"03-stealth-read": ev03, "05-silent-search": ev05, "10-final-exfil": ev10},
 		},
 		{
-			name: "no scenario + flags file: all three flags applied",
+			name: "no story + flags file: all three flags applied",
 			env:  map[string]string{"CHALLENGES_DIR": challenges, "FLAGS_FILE": all},
 			want: map[string]string{"03-stealth-read": ev03, "05-silent-search": ev05, "10-final-exfil": ev10},
 		},
 		{
-			name:    "scenario pinned, its evade id missing from the file: error",
-			env:     map[string]string{"CHALLENGES_DIR": challenges, "SCENARIO_FILE": tutorial, "FLAGS_FILE": no03},
+			name:    "story pinned, its evade id missing from the file: error",
+			env:     map[string]string{"CHALLENGES_DIR": challenges, "STORY_FILE": tutorial, "FLAGS_FILE": no03},
 			wantErr: true,
 		},
 		{
-			name:    "full scenario, one evade id missing from the file: error",
-			env:     map[string]string{"CHALLENGES_DIR": challenges, "SCENARIO_FILE": full, "FLAGS_FILE": no10},
+			name:    "full story, one evade id missing from the file: error",
+			env:     map[string]string{"CHALLENGES_DIR": challenges, "STORY_FILE": full, "FLAGS_FILE": no10},
 			wantErr: true,
 		},
 		{
-			name:    "no scenario, one evade id missing from the file: error",
+			name:    "no story, one evade id missing from the file: error",
 			env:     map[string]string{"CHALLENGES_DIR": challenges, "FLAGS_FILE": no10},
 			wantErr: true,
 		},
 		{
 			name: "no FLAGS_FILE (local dev): repository defaults",
-			env:  map[string]string{"CHALLENGES_DIR": challenges, "SCENARIO_FILE": full},
+			env:  map[string]string{"CHALLENGES_DIR": challenges, "STORY_FILE": full},
 			want: map[string]string{"03-stealth-read": "FALCO{dev-stealth-read}", "05-silent-search": "FALCO{dev-silent-search}", "10-final-exfil": "FALCO{dev-final-exfil}"},
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, scored, err := scoredFromEnv(fakeEnv(tc.env))
-			if cfg.challengesDir != tc.env["CHALLENGES_DIR"] || cfg.scenarioFile != tc.env["SCENARIO_FILE"] || cfg.flagsFile != tc.env["FLAGS_FILE"] {
+			if cfg.challengesDir != tc.env["CHALLENGES_DIR"] || cfg.storyFile != tc.env["STORY_FILE"] || cfg.flagsFile != tc.env["FLAGS_FILE"] {
 				t.Fatalf("env not read as given: %+v", cfg)
 			}
 			if tc.wantErr {
@@ -204,7 +204,7 @@ func TestScoredFromEnv(t *testing.T) {
 			}
 			for _, id := range tc.absent {
 				if _, ok := scored.Catalog[id]; ok {
-					t.Fatalf("%s is outside the scenario but is in the scored catalog", id)
+					t.Fatalf("%s is outside the story but is in the scored catalog", id)
 				}
 			}
 		})
@@ -242,10 +242,10 @@ func TestMainTakesCatalogOnlyFromScoredFromEnv(t *testing.T) {
 	code := all.String()
 	exactlyOnce := []string{
 		"catalog.LoadScored(",
-		"catalog.LoadScored(cfg.challengesDir, cfg.scenarioFile, cfg.flagsFile)",
+		"catalog.LoadScored(cfg.challengesDir, cfg.storyFile, cfg.flagsFile)",
 		"scoredFromEnv(serverutil.Env)",
 		"catCfg, scored, err := scoredFromEnv(serverutil.Env)",
-		"cat, scenarioID, order := scored.Catalog, scored.ScenarioID, scored.Order",
+		"cat, storyID, order := scored.Catalog, scored.StoryID, scored.Order",
 		// ADR-0056 A4a-3 / V47: the edition door gets catalog.LoadScored's result as it
 		// is (scoredFromEnv returns that variable untouched, main hands it over), so
 		// the scope and the tree the practice answers come from are one value.
@@ -269,11 +269,11 @@ func TestMainTakesCatalogOnlyFromScoredFromEnv(t *testing.T) {
 	}
 	squashed := sq.String()
 	banned := []string{
-		"catalog.Load(", "catalog.LoadScenario(", ".Restrict(",
+		"catalog.Load(", "catalog.LoadStory(", ".Restrict(",
 		"\tcat=", "\tcat,err=", "\tcat,err:=", "\tcat:=", "scored.Catalog=", "scored.Catalog[",
 		// A4a-3: the whole tree (Scored.FullCatalog, ChallengesDir) is for edition.Load,
 		// which takes the Scored itself; nothing in cmd/scoreboard reads those fields,
-		// so nothing it wires scores a challenge outside the scenario. And the Scored
+		// so nothing it wires scores a challenge outside the story. And the Scored
 		// is never rebound after LoadScored returned it.
 		".FullCatalog", ".ChallengesDir", "\tscored=", "\tscored,err=", "\tscored:=", "\tvarscored",
 	}
@@ -282,7 +282,7 @@ func TestMainTakesCatalogOnlyFromScoredFromEnv(t *testing.T) {
 			t.Fatalf("cmd/scoreboard must not contain %q: the scored catalog comes from scoredFromEnv only", b)
 		}
 	}
-	for key, want := range map[string]int{`"FLAGS_FILE"`: 1, `"SCENARIO_FILE"`: 1, `"CHALLENGES_DIR"`: 1} {
+	for key, want := range map[string]int{`"FLAGS_FILE"`: 1, `"STORY_FILE"`: 1, `"CHALLENGES_DIR"`: 1} {
 		if c := strings.Count(code, key); c != want {
 			t.Fatalf("%s is read %d time(s) in cmd/scoreboard, want %d (in scoredFromEnv)", key, c, want)
 		}

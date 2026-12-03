@@ -1,6 +1,6 @@
 package catalog
 
-// ADR-0055 S2c (V4): the scenario.yaml loader is strict and takes a generated file only.
+// ADR-0055 S2c (V4): the story.gen.yaml loader is strict and takes a generated file only.
 // Every fixture is under t.TempDir(), built by catalogtest (the one fixture helper) and, for a
 // defect, by one edit of its text.
 
@@ -46,28 +46,28 @@ func edit(t *testing.T, s, old, repl string) string {
 	return strings.Replace(s, old, repl, 1)
 }
 
-func TestLoadScenario_TheGeneratedFormLoads(t *testing.T) {
-	p := catalogtest.WriteScenario(t, t.TempDir(), "demo", "02-b", "01-a")
-	s, err := LoadScenario(p)
+func TestLoadStory_TheGeneratedFormLoads(t *testing.T) {
+	p := catalogtest.WriteStory(t, t.TempDir(), "demo", "02-b", "01-a")
+	s, err := LoadStory(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Scenario{ID: "demo", Title: "Title demo", Challenges: []string{"02-b", "01-a"},
-		Source:       ScenarioSource{Kind: KindModule, Modules: []ScenarioModule{{ID: "demo", Version: 1}}},
-		Requirements: ScenarioRequirements{Answers: []string{}, Rules: []string{}}}
+	want := Story{ID: "demo", Title: "Title demo", Challenges: []string{"02-b", "01-a"},
+		Source:       StorySource{Kind: KindModule, Modules: []StoryModule{{ID: "demo", Version: 1}}},
+		Requirements: StoryRequirements{Answers: []string{}, Rules: []string{}}}
 	if !reflect.DeepEqual(s, want) {
-		t.Fatalf("LoadScenario = %+v, want %+v", s, want)
+		t.Fatalf("LoadStory = %+v, want %+v", s, want)
 	}
 }
 
 // One defect per case, each on the generator's form of a module alone (accepted first); a
 // course's form with an edition is accepted too.
-func TestDecodeScenario_OneDefectOneCase(t *testing.T) {
-	good := catalogtest.Scenario("demo", "01-a", "02-b")
+func TestDecodeStory_OneDefectOneCase(t *testing.T) {
+	good := catalogtest.Story("demo", "01-a", "02-b")
 	const mod = "    - id: demo\n      version: 1\n"
 	course := edit(t, edit(t, good, "kind: module", "kind: course"), mod, "    - id: mod-a\n      version: 2\n      edition: 2h\n    - id: mod-b\n      version: 1\n")
 	for _, ok := range []string{good, course} {
-		if _, err := DecodeScenario([]byte(ok)); err != nil {
+		if _, err := DecodeStory([]byte(ok)); err != nil {
 			t.Fatalf("the control was refused (the cases below would prove nothing): %v\n%s", err, ok)
 		}
 	}
@@ -83,7 +83,7 @@ func TestDecodeScenario_OneDefectOneCase(t *testing.T) {
 		{"a merge key", edit(t, good, "  kind: module\n", "  <<: {kind: module}\n"), "is not allowed"},
 		{"a second document", good + "---\nid: demo\n", "more than one document"},
 		{"no document", "", "no document"},
-		{"an id that is not a scenario name", edit(t, good, "id: demo\n", "id: Demo\n"), "is not a scenario name"},
+		{"an id that is not a story name", edit(t, good, "id: demo\n", "id: Demo\n"), "is not a story name"},
 		{"an empty title", edit(t, good, "title: Title demo\n", "title: \"\"\n"), "title is empty"},
 		{"no challenges", edit(t, good, "challenges:\n  - 01-a\n  - 02-b\n", "challenges: []\n"), "no challenges listed"},
 		{"a challenge twice", edit(t, good, "  - 02-b\n", "  - 01-a\n"), `challenge "01-a" is listed more than once`},
@@ -91,7 +91,7 @@ func TestDecodeScenario_OneDefectOneCase(t *testing.T) {
 		{"no source", edit(t, good, "source:\n  kind: module\n  modules:\n"+mod, ""), `source.kind "" is neither`},
 		{"an unknown kind", edit(t, good, "kind: module", "kind: bundle"), `source.kind "bundle" is neither`},
 		{"no source module", edit(t, good, "  modules:\n"+mod, "  modules: []\n"), "source.modules is empty"},
-		{"a source module that is not a scenario name", edit(t, good, mod, "    - id: Demo\n      version: 1\n"), "source.modules id"},
+		{"a source module that is not a story name", edit(t, good, mod, "    - id: Demo\n      version: 1\n"), "source.modules id"},
 		{"a source module of version 0", edit(t, good, "version: 1", "version: 0"), "version must be at least 1"},
 		{"a source module of an invalid edition", edit(t, course, "edition: 2h", "edition: Two_h"), "edition name"},
 		{"a source module twice", edit(t, course, "- id: mod-b", "- id: mod-a"), `source.modules id "mod-a" is listed more than once`},
@@ -101,19 +101,19 @@ func TestDecodeScenario_OneDefectOneCase(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := DecodeScenario([]byte(c.body))
+			_, err := DecodeStory([]byte(c.body))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Fatalf("DecodeScenario = %v, want an error containing %q\n%s", err, c.want, c.body)
+				t.Fatalf("DecodeStory = %v, want an error containing %q\n%s", err, c.want, c.body)
 			}
 		})
 	}
 }
 
-// What LoadScenario holds a file to beyond DecodeScenario, on the path the scoreboard starts
+// What LoadStory holds a file to beyond DecodeStory, on the path the scoreboard starts
 // from (LoadScored): the file name, a regular file, id = directory name, and a source beside
 // it of the kind the file names. A file without the generator's header loads: the source
-// file is what makes a scenario generated, not a comment.
-func TestLoadScenario_OnlyAGeneratedFileOfItsDirectory(t *testing.T) {
+// file is what makes a story generated, not a comment.
+func TestLoadStory_OnlyAGeneratedFileOfItsDirectory(t *testing.T) {
 	const course = "id: alpha\ntitle: Course\ntimebox: {minutes: 60}\nmodules:\n  - id: mod-a\n"
 	// setup gets dir = <root>/alpha and returns the path to load; want "" is: it loads.
 	cases := []struct {
@@ -122,39 +122,39 @@ func TestLoadScenario_OnlyAGeneratedFileOfItsDirectory(t *testing.T) {
 		want  string
 	}{
 		{"the generated file of a module (control)", func(t *testing.T, dir string) string {
-			return catalogtest.WriteScenario(t, filepath.Dir(dir), "alpha", "01-a")
+			return catalogtest.WriteStory(t, filepath.Dir(dir), "alpha", "01-a")
 		}, ""},
 		{"no header (it is not looked at)", func(t *testing.T, dir string) string {
-			catalogtest.WriteScenario(t, filepath.Dir(dir), "alpha", "01-a")
-			_, body, _ := strings.Cut(catalogtest.Scenario("alpha", "01-a"), "\nid: ")
-			return putFile(t, dir, ScenarioFile, "id: "+body)
+			catalogtest.WriteStory(t, filepath.Dir(dir), "alpha", "01-a")
+			_, body, _ := strings.Cut(catalogtest.Story("alpha", "01-a"), "\nid: ")
+			return putFile(t, dir, StoryFile, "id: "+body)
 		}, ""},
 		{"a hand-written file: no source in its directory", func(t *testing.T, dir string) string {
-			return putFile(t, dir, ScenarioFile, catalogtest.Scenario("alpha", "01-a"))
+			return putFile(t, dir, StoryFile, catalogtest.Story("alpha", "01-a"))
 		}, "holds neither module.yaml nor course.yaml"},
 		{"both sources in its directory", func(t *testing.T, dir string) string {
 			putFile(t, dir, CourseFile, course)
-			return catalogtest.WriteScenario(t, filepath.Dir(dir), "alpha", "01-a")
+			return catalogtest.WriteStory(t, filepath.Dir(dir), "alpha", "01-a")
 		}, "holds both"},
 		{"a source the strict parser refuses", func(t *testing.T, dir string) string {
-			p := catalogtest.WriteScenario(t, filepath.Dir(dir), "alpha", "01-a")
+			p := catalogtest.WriteStory(t, filepath.Dir(dir), "alpha", "01-a")
 			putFile(t, dir, ModuleFile, catalogtest.Module("alpha", "01-a")+"tactics: [x]\n")
 			return p
 		}, "field tactics not found"},
 		{"an id that is another name", func(t *testing.T, dir string) string {
 			putFile(t, dir, ModuleFile, catalogtest.Module("alpha", "01-a"))
-			return putFile(t, dir, ScenarioFile, catalogtest.Scenario("beta", "01-a"))
+			return putFile(t, dir, StoryFile, catalogtest.Story("beta", "01-a"))
 		}, `id "beta" is not the name of its directory "alpha"`},
 		{"an id that differs only in case", func(t *testing.T, dir string) string {
 			putFile(t, dir, ModuleFile, catalogtest.Module("alpha", "01-a"))
-			return putFile(t, dir, ScenarioFile, edit(t, catalogtest.Scenario("alpha", "01-a"), "id: alpha\n", "id: Alpha\n"))
-		}, `id "Alpha" is not a scenario name`},
+			return putFile(t, dir, StoryFile, edit(t, catalogtest.Story("alpha", "01-a"), "id: alpha\n", "id: Alpha\n"))
+		}, `id "Alpha" is not a story name`},
 		{"a file of another name", func(t *testing.T, dir string) string {
 			putFile(t, dir, ModuleFile, catalogtest.Module("alpha", "01-a"))
-			return putFile(t, dir, "other.yaml", catalogtest.Scenario("alpha", "01-a"))
-		}, `named "other.yaml", not scenario.yaml`},
+			return putFile(t, dir, "other.yaml", catalogtest.Story("alpha", "01-a"))
+		}, `named "other.yaml", not story.gen.yaml`},
 		{"a symlink", func(t *testing.T, dir string) string {
-			p := catalogtest.WriteScenario(t, filepath.Dir(dir), "alpha", "01-a")
+			p := catalogtest.WriteStory(t, filepath.Dir(dir), "alpha", "01-a")
 			if err := os.Rename(p, p+".real"); err != nil {
 				t.Fatal(err)
 			}
@@ -164,60 +164,60 @@ func TestLoadScenario_OnlyAGeneratedFileOfItsDirectory(t *testing.T) {
 			return p
 		}, "not a regular file"},
 		{"kind course beside a module.yaml", func(t *testing.T, dir string) string {
-			catalogtest.WriteScenario(t, filepath.Dir(dir), "alpha", "01-a")
-			return putFile(t, dir, ScenarioFile, edit(t, catalogtest.Scenario("alpha", "01-a"), "kind: module", "kind: course"))
+			catalogtest.WriteStory(t, filepath.Dir(dir), "alpha", "01-a")
+			return putFile(t, dir, StoryFile, edit(t, catalogtest.Story("alpha", "01-a"), "kind: module", "kind: course"))
 		}, `source.kind is "course", but its directory holds a module`},
 		{"kind module beside a course.yaml", func(t *testing.T, dir string) string {
 			putFile(t, dir, CourseFile, course)
-			return putFile(t, dir, ScenarioFile, catalogtest.Scenario("alpha", "01-a"))
+			return putFile(t, dir, StoryFile, catalogtest.Story("alpha", "01-a"))
 		}, `source.kind is "module", but its directory holds a course`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			p := c.setup(t, filepath.Join(t.TempDir(), "alpha"))
-			s, err := LoadScenario(p)
+			s, err := LoadStory(p)
 			if c.want == "" {
 				if err != nil || s.ID != "alpha" || !slices.Equal(s.Challenges, []string{"01-a"}) {
-					t.Fatalf("LoadScenario = %+v, %v; want alpha [01-a]", s, err)
+					t.Fatalf("LoadStory = %+v, %v; want alpha [01-a]", s, err)
 				}
 				return
 			}
 			if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), p) {
-				t.Fatalf("LoadScenario = %+v, %v; want an error naming %s and containing %q", s, err, p, c.want)
+				t.Fatalf("LoadStory = %+v, %v; want an error naming %s and containing %q", s, err, p, c.want)
 			}
 		})
 	}
 }
 
-// The scoreboard's start (LoadScored) refuses a scenario whose id is not its directory's
-// name, and loads the same scenario in a directory of its name.
-func TestLoadScored_ScenarioIDMustBeTheDirectoryName(t *testing.T) {
+// The scoreboard's start (LoadScored) refuses a story whose id is not its directory's
+// name, and loads the same story in a directory of its name.
+func TestLoadScored_StoryIDMustBeTheDirectoryName(t *testing.T) {
 	chal := t.TempDir()
 	putFile(t, filepath.Join(chal, "01-a"), "falco-rule.yaml", "type: trigger\nexpectedRules: [r]\n")
 	root := t.TempDir()
-	good := WriteScenarioFor(t, root, chal, "alpha", "01-a")
-	if scored, err := LoadScored(chal, good, ""); err != nil || scored.ScenarioID != "alpha" {
-		t.Fatalf("LoadScored(%s) = %+v, %v; want the scenario alpha", good, scored, err)
+	good := WriteStoryFor(t, root, chal, "alpha", "01-a")
+	if scored, err := LoadScored(chal, good, ""); err != nil || scored.StoryID != "alpha" {
+		t.Fatalf("LoadScored(%s) = %+v, %v; want the story alpha", good, scored, err)
 	}
 	dir := filepath.Join(root, "beta")
 	putFile(t, dir, ModuleFile, catalogtest.Module("beta", "01-a"))
-	bad := putFile(t, dir, ScenarioFile, catalogtest.Scenario("alpha", "01-a"))
+	bad := putFile(t, dir, StoryFile, catalogtest.Story("alpha", "01-a"))
 	if _, err := LoadScored(chal, bad, ""); err == nil || !strings.Contains(err.Error(), `id "alpha" is not the name of its directory "beta"`) {
 		t.Fatalf("LoadScored(%s) = %v; want the id refused", bad, err)
 	}
 }
 
-// LoadScenarios loads every scenario of a root in path order, and any file LoadScenario
+// LoadStories loads every story of a root in path order, and any file LoadStory
 // refuses fails the whole set: two directories declaring one id (each id must be its
 // directory's), a copy whose id was left behind next to its good sibling, a sibling with no
-// challenges. A root with no scenario.yaml is an error, never "nothing to check".
-func TestLoadScenarios(t *testing.T) {
+// challenges. A root with no story.gen.yaml is an error, never "nothing to check".
+func TestLoadStories(t *testing.T) {
 	root := t.TempDir()
-	catalogtest.WriteScenario(t, root, "beta", "02-b")
-	catalogtest.WriteScenario(t, root, "alpha", "01-a")
-	got, err := LoadScenarios(root)
+	catalogtest.WriteStory(t, root, "beta", "02-b")
+	catalogtest.WriteStory(t, root, "alpha", "01-a")
+	got, err := LoadStories(root)
 	if err != nil || len(got) != 2 || got[0].ID != "alpha" || got[1].ID != "beta" {
-		t.Fatalf("LoadScenarios = %+v, %v; want alpha then beta", got, err)
+		t.Fatalf("LoadStories = %+v, %v; want alpha then beta", got, err)
 	}
 	cases := []struct {
 		name   string
@@ -225,34 +225,34 @@ func TestLoadScenarios(t *testing.T) {
 		want   string
 	}{
 		{"two directories declaring one id", func(t *testing.T, root string) {
-			putFile(t, filepath.Join(root, "beta"), ScenarioFile, catalogtest.Scenario("alpha", "02-b"))
+			putFile(t, filepath.Join(root, "beta"), StoryFile, catalogtest.Story("alpha", "02-b"))
 		}, `id "alpha" is not the name of its directory "beta"`},
 		{"a copy whose id was left behind", func(t *testing.T, root string) {
 			dir := filepath.Join(root, "gamma")
 			putFile(t, dir, ModuleFile, catalogtest.Module("gamma", "02-b"))
-			putFile(t, dir, ScenarioFile, catalogtest.Scenario("alpha-copy", "02-b"))
+			putFile(t, dir, StoryFile, catalogtest.Story("alpha-copy", "02-b"))
 		}, `id "alpha-copy" is not the name of its directory "gamma"`},
 		{"a sibling with no challenges", func(t *testing.T, root string) {
-			putFile(t, filepath.Join(root, "beta"), ScenarioFile, edit(t, catalogtest.Scenario("beta", "02-b"), "challenges:\n  - 02-b\n", ""))
+			putFile(t, filepath.Join(root, "beta"), StoryFile, edit(t, catalogtest.Story("beta", "02-b"), "challenges:\n  - 02-b\n", ""))
 		}, "no challenges listed"},
 		{"a sibling with an empty id", func(t *testing.T, root string) {
-			putFile(t, filepath.Join(root, "beta"), ScenarioFile, edit(t, catalogtest.Scenario("beta", "02-b"), "id: beta\n", "id: \"\"\n"))
-		}, `id "" is not a scenario name`},
+			putFile(t, filepath.Join(root, "beta"), StoryFile, edit(t, catalogtest.Story("beta", "02-b"), "id: beta\n", "id: \"\"\n"))
+		}, `id "" is not a story name`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
-			catalogtest.WriteScenario(t, root, "alpha", "01-a")
-			catalogtest.WriteScenario(t, root, "beta", "02-b")
+			catalogtest.WriteStory(t, root, "alpha", "01-a")
+			catalogtest.WriteStory(t, root, "beta", "02-b")
 			c.mutate(t, root)
-			if got, err := LoadScenarios(root); err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Fatalf("LoadScenarios = %+v, %v; want an error containing %q", got, err, c.want)
+			if got, err := LoadStories(root); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("LoadStories = %+v, %v; want an error containing %q", got, err, c.want)
 			}
 		})
 	}
 	for _, r := range []string{t.TempDir(), filepath.Join(t.TempDir(), "does-not-exist")} {
-		if _, err := LoadScenarios(r); err == nil {
-			t.Fatalf("LoadScenarios(%s): expected an error for a root with no scenario.yaml", r)
+		if _, err := LoadStories(r); err == nil {
+			t.Fatalf("LoadStories(%s): expected an error for a root with no story.gen.yaml", r)
 		}
 	}
 }

@@ -10,8 +10,8 @@ package catalog_test
 // never runs gen-values.sh), and holds the two to each other, scope by scope:
 //
 //   - all:               challenges/values-all.yaml = every investigate challenge;
-//   - scenario:<name>:   challenges/values-scenario-<name>.yaml = the investigate challenges
-//     that scenarios/<name>/scenario.yaml lists;
+//   - story:<name>:   challenges/values-story-<name>.yaml = the investigate challenges
+//     that stories/<name>/story.gen.yaml lists;
 //   - one challenge:     challenges/<id>/values.yaml = that challenge's own mount if it is an
 //     investigate challenge (the file must exist then), nothing otherwise.
 //
@@ -133,7 +133,7 @@ type parityRead struct {
 }
 
 // evidenceMountParity is V53's whole rule over one tree. It returns the first difference.
-func evidenceMountParity(challengesDir, scenariosDir string) (parityRead, error) {
+func evidenceMountParity(challengesDir, storiesDir string) (parityRead, error) {
 	var read parityRead
 	cat, err := catalog.Load(challengesDir)
 	if err != nil {
@@ -170,16 +170,16 @@ func evidenceMountParity(challengesDir, scenariosDir string) (parityRead, error)
 		return read, err
 	}
 
-	paths, err := filepath.Glob(filepath.Join(scenariosDir, "*", "scenario.yaml"))
+	paths, err := filepath.Glob(filepath.Join(storiesDir, "*", "story.gen.yaml"))
 	if err != nil {
 		return read, err
 	}
 	if len(paths) == 0 {
-		return read, fmt.Errorf("no <name>/scenario.yaml under %s: the path is wrong", scenariosDir)
+		return read, fmt.Errorf("no <name>/story.gen.yaml under %s: the path is wrong", storiesDir)
 	}
 	sort.Strings(paths)
 	for _, p := range paths {
-		s, err := catalog.LoadScenario(p)
+		s, err := catalog.LoadStory(p)
 		if err != nil {
 			return read, err
 		}
@@ -190,7 +190,7 @@ func evidenceMountParity(challengesDir, scenariosDir string) (parityRead, error)
 				want[id] = dir
 			}
 		}
-		if err := check("scenario:"+name, filepath.Join(challengesDir, "values-scenario-"+name+".yaml"), want, true); err != nil {
+		if err := check("story:"+name, filepath.Join(challengesDir, "values-story-"+name+".yaml"), want, true); err != nil {
 			return read, err
 		}
 	}
@@ -213,11 +213,11 @@ func evidenceMountParity(challengesDir, scenariosDir string) (parityRead, error)
 }
 
 func TestEvidenceMounts_GeneratedValuesMatchTheCatalog(t *testing.T) {
-	read, err := evidenceMountParity("../../challenges", "../../scenarios")
+	read, err := evidenceMountParity("../../challenges", "../../stories")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// values-all.yaml and at least one scenario's file were read, and they hold mounts (the
+	// values-all.yaml and at least one story's file were read, and they hold mounts (the
 	// evade challenges' today): the files were found and decoded, so "no difference" means
 	// something. Not pinned to today's numbers (adding a challenge must not turn this red).
 	if read.files < 2 || read.mounts < 1 {
@@ -232,23 +232,23 @@ func TestEvidenceMounts_GeneratedValuesMatchTheCatalog(t *testing.T) {
 }
 
 // v53Tree writes a synthetic tree: a trigger challenge and two investigate challenges, the
-// generated values of every scope (as gen-values.sh writes them), and two scenarios, one
+// generated values of every scope (as gen-values.sh writes them), and two stories, one
 // listing an investigate challenge and one listing none. It returns the two roots.
 func v53Tree(t *testing.T) (string, string) {
 	t.Helper()
 	root := t.TempDir()
 	ch := filepath.Join(root, "challenges")
-	sc := filepath.Join(root, "scenarios")
+	sc := filepath.Join(root, "stories")
 	writeChallenge(t, ch, "01-a", "type: trigger\nexpectedRules: [r]\n")
 	writeChallenge(t, ch, "14-ir-demo", inv("", evMount("/opt/fx/ev-a"), invHexQ))
 	writeChallenge(t, ch, "15-ir-more", inv("", evMount("/opt/fx/ev-b"), invHexQ))
 	v53Write(t, filepath.Join(ch, "values-all.yaml"), v53Values([2]string{"/opt/fx/ev-a", "14-ir-demo"}, [2]string{"/opt/fx/ev-b", "15-ir-more"}))
 	v53Write(t, filepath.Join(ch, "14-ir-demo", "values.yaml"), v53Values([2]string{"/opt/fx/ev-a", "14-ir-demo"}))
 	v53Write(t, filepath.Join(ch, "15-ir-more", "values.yaml"), v53Values([2]string{"/opt/fx/ev-b", "15-ir-more"}))
-	catalogtest.WriteScenario(t, sc, "one", "01-a", "14-ir-demo")
-	v53Write(t, filepath.Join(ch, "values-scenario-one.yaml"), v53Values([2]string{"/opt/fx/ev-a", "14-ir-demo"}))
-	catalogtest.WriteScenario(t, sc, "none", "01-a")
-	v53Write(t, filepath.Join(ch, "values-scenario-none.yaml"), v53Values())
+	catalogtest.WriteStory(t, sc, "one", "01-a", "14-ir-demo")
+	v53Write(t, filepath.Join(ch, "values-story-one.yaml"), v53Values([2]string{"/opt/fx/ev-a", "14-ir-demo"}))
+	catalogtest.WriteStory(t, sc, "none", "01-a")
+	v53Write(t, filepath.Join(ch, "values-story-none.yaml"), v53Values())
 	return ch, sc
 }
 
@@ -294,7 +294,7 @@ func TestEvidenceMounts_ParityFailsOnOneSideChanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the synthetic tree must pass, or the negative cases below prove nothing: %v", err)
 	}
-	// values-all, two scenarios, two investigate challenges' own files
+	// values-all, two stories, two investigate challenges' own files
 	if read.files != 5 {
 		t.Fatalf("read %d values files of the synthetic tree, want 5", read.files)
 	}
@@ -332,19 +332,19 @@ func TestEvidenceMounts_ParityFailsOnOneSideChanged(t *testing.T) {
 		"catalog: a new investigate challenge the values do not carry": func(t *testing.T, ch, _ string) {
 			writeChallenge(t, ch, "16-ir-new", inv("", evMount("/opt/fx/ev-n"), invHexQ))
 		},
-		"scenario values: its evidence mount removed": func(t *testing.T, ch, _ string) {
-			v53Write(t, filepath.Join(ch, "values-scenario-one.yaml"), v53Values())
+		"story values: its evidence mount removed": func(t *testing.T, ch, _ string) {
+			v53Write(t, filepath.Join(ch, "values-story-one.yaml"), v53Values())
 		},
-		"scenario values: a challenge the scenario does not list": func(t *testing.T, ch, _ string) {
-			v53Write(t, filepath.Join(ch, "values-scenario-none.yaml"), v53Values([2]string{"/opt/fx/ev-a", "14-ir-demo"}))
+		"story values: a challenge the story does not list": func(t *testing.T, ch, _ string) {
+			v53Write(t, filepath.Join(ch, "values-story-none.yaml"), v53Values([2]string{"/opt/fx/ev-a", "14-ir-demo"}))
 		},
-		"scenario values: missing": func(t *testing.T, ch, _ string) {
-			if err := os.Remove(filepath.Join(ch, "values-scenario-one.yaml")); err != nil {
+		"story values: missing": func(t *testing.T, ch, _ string) {
+			if err := os.Remove(filepath.Join(ch, "values-story-one.yaml")); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"scenario: now lists the second investigate challenge": func(t *testing.T, _, sc string) {
-			catalogtest.WriteScenario(t, sc, "one", "01-a", "14-ir-demo", "15-ir-more")
+		"story: now lists the second investigate challenge": func(t *testing.T, _, sc string) {
+			catalogtest.WriteStory(t, sc, "one", "01-a", "14-ir-demo", "15-ir-more")
 		},
 		"one challenge: an investigate challenge's values missing": func(t *testing.T, ch, _ string) {
 			if err := os.Remove(filepath.Join(ch, "15-ir-more", "values.yaml")); err != nil {

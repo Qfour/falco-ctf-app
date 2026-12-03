@@ -380,9 +380,9 @@ func TestReadCorpus(t *testing.T) {
 		t.Errorf("the binary file was not read as it is: %q", corpus[1])
 	}
 	// the real trees of the image: not empty
-	shipped, err := edition.ReadCorpus(filepath.Join("..", "..", "challenges"), filepath.Join("..", "..", "scenarios"))
+	shipped, err := edition.ReadCorpus(filepath.Join("..", "..", "challenges"), filepath.Join("..", "..", "stories"))
 	if err != nil || len(shipped) < 50 {
-		t.Errorf("the real challenges and scenarios: (%d files, %v), want a tree that is read", len(shipped), err)
+		t.Errorf("the real challenges and stories: (%d files, %v), want a tree that is read", len(shipped), err)
 	}
 
 	cases := []struct {

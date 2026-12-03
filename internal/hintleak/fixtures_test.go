@@ -38,7 +38,7 @@ func independentFixtureCount(t *testing.T, root string) int {
 
 // TestFixtures_CarryNoHintOnlyNgrams is ADR-0026 V5 (the second sentence of the
 // Hard Invariant I16, ADR-0026 D4; promoted in conventions 2026-10-14): in every scope — the full catalog and each
-// scenarios/*/scenario.yaml — no challenges/*/fixtures/** file contains a
+// stories/*/story.gen.yaml — no challenges/*/fixtures/** file contains a
 // 10-rune n-gram that appears in a hint but in no free-display text of that
 // scope. A violation is fixed by rewording the fixture; there is no exclusion
 // list.
@@ -46,7 +46,7 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 	root := repoRoot(t)
 	r := loadRepo(t, root)
 	if len(r.scopes) < 2 {
-		t.Fatalf("scanned %d scope(s); want the full catalog plus at least one scenarios/*/scenario.yaml", len(r.scopes))
+		t.Fatalf("scanned %d scope(s); want the full catalog plus at least one stories/*/story.gen.yaml", len(r.scopes))
 	}
 	want := independentFixtureCount(t, root)
 	if r.fixtureCount == 0 || r.fixtureCount != want {

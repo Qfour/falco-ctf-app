@@ -4,8 +4,8 @@
 # performed. 50 is the required investigation (調査 A); 51 continues the same incident for the
 # fast participants (調査 B). Both are self-contained: neither text refers to a challenge
 # outside this module, and neither needs a state another module leaves behind. Investigate
-# challenges only, so no evade challenge comes after one (ADR-0056 V39). scenario.yaml beside
-# this file is generated from it: edit this file, then run make gen-scenarios (and make
+# challenges only, so no evade challenge comes after one (ADR-0056 V39). story.gen.yaml beside
+# this file is generated from it: edit this file, then run make gen-stories (and make
 # gen-values).
 id: ir-nimbus-desk
 title: "事案調査 — nimbus-desk (防御側)"

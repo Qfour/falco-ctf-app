@@ -74,7 +74,7 @@ func TestRenderMarkdown_NoAttributesSurviveAtAll(t *testing.T) {
 // code_span_gotcha fix: placeholder angle brackets inside inline code
 // (`<pid>`, `<NN>-<slug>`) must render as literal text inside <code>, never
 // be interpreted as an HTML tag and stripped/mangled by the sanitizer. This
-// is the exact scenario home-fragments.yaml calls out by name.
+// is the exact story home-fragments.yaml calls out by name.
 func TestRenderMarkdown_CodeSpanPlaceholdersSurviveAsLiteralText(t *testing.T) {
 	cases := []struct {
 		name string

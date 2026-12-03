@@ -3,7 +3,7 @@
 // what the renderer gives. Two test packages build it (internal/edition's checkevent tests and
 // cmd/scoreboard's editioncmd tests) and the round trip of `edition render` (A4e-3) is the
 // third, so the parts that do not depend on the renderer are here, once: the seats, the
-// layout of the tree, the text of the inputs (the journey, the scenario, the flags file, the
+// layout of the tree, the text of the inputs (the journey, the story, the flags file, the
 // corpus, the event edition), the key's bytes and the paths of a good event.
 //
 // THIS PACKAGE NEVER CALLS THE RENDERER, and it never takes one as a value. What the renderer
@@ -19,7 +19,7 @@
 // TemplateDirName: the layout has one definition, practicelayout.go) and nothing else of it, so
 // package edition's own (internal) tests cannot import it; the external test package
 // (edition_test) and cmd/scoreboard's tests can. It imports internal/catalog for the
-// requirements block of the scenario it writes (catalog.DeriveRequirements, ADR-0055 S3a).
+// requirements block of the story it writes (catalog.DeriveRequirements, ADR-0055 S3a).
 //
 // Every value here is a placeholder with no meaning: no real flag, no real key, no real seat.
 package editiontest
@@ -65,11 +65,11 @@ const (
 	// ChallengesRel is the image's challenges tree.
 	ChallengesRel = "challenges"
 
-	// ScenarioID is the fixture's scenario: the name of its directory (ADR-0055 D2).
-	ScenarioID = "scenario"
+	// StoryID is the fixture's story: the name of its directory (ADR-0055 D2).
+	StoryID = "story"
 
-	// ScenarioRel is the scenario file (PutScenario writes it and its module.yaml).
-	ScenarioRel = ScenarioID + "/scenario.yaml"
+	// StoryRel is the story file (PutStory writes it and its module.yaml).
+	StoryRel = StoryID + "/story.gen.yaml"
 
 	// FlagsRel is the flags file.
 	FlagsRel = "flags/flags.yaml"
@@ -126,14 +126,14 @@ func (tr *Tree) PlaceKey(rel, text string, mode fs.FileMode) {
 // RenderPaths are the OS paths of the inputs and of the output of a good `edition render` of
 // the fixture (PlaceInputs and PlaceKey(KeyRel, KeyText(), 0o600) lay them out).
 type RenderPaths struct {
-	Challenges, Scenario, Flags, EditionRoot, Seats, PreviousSeatsFile, Key, Out string
+	Challenges, Story, Flags, EditionRoot, Seats, PreviousSeatsFile, Key, Out string
 }
 
 // RenderPaths is where the inputs of a good render are in the tree, and where its output goes.
 func (tr *Tree) RenderPaths() RenderPaths {
 	return RenderPaths{
 		Challenges:        tr.Path(ChallengesRel),
-		Scenario:          tr.Path(ScenarioRel),
+		Story:          tr.Path(StoryRel),
 		Flags:             tr.Path(FlagsRel),
 		EditionRoot:       tr.Path(EditionRootRel),
 		Seats:             tr.Path(SeatsRel),
@@ -343,32 +343,32 @@ func (tr *Tree) Put(rel, content string) {
 	}
 }
 
-// PutScenario writes the scenario id of the challenges, in that order, at the root of the tree
-// (id/scenario.yaml and the module.yaml it is generated from: catalog.LoadScenario takes
-// nothing else, ADR-0055 S2c) and returns the scenario file's path. Its requirements block is
+// PutStory writes the story id of the challenges, in that order, at the root of the tree
+// (id/story.gen.yaml and the module.yaml it is generated from: catalog.LoadStory takes
+// nothing else, ADR-0055 S2c) and returns the story file's path. Its requirements block is
 // the one the tree's challenges derive (scopeRequirements), so the challenges it lists are
 // put in the tree first (a missing one fails the test).
-func (tr *Tree) PutScenario(id string, challenges ...string) string {
+func (tr *Tree) PutStory(id string, challenges ...string) string {
 	tr.T.Helper()
-	return catalogtest.WriteScenarioWith(tr.T, tr.Root, id, tr.scopeRequirements(challenges), challenges...)
+	return catalogtest.WriteStoryWith(tr.T, tr.Root, id, tr.scopeRequirements(challenges), challenges...)
 }
 
 // scopeRequirements is the requirements block (ADR-0055 D6, S3a) that
 // catalog.DeriveRequirements gives for the challenges of the tree's challenges directory that
-// the scenario lists: the block the generator would write, which catalog.LoadScored compares
+// the story lists: the block the generator would write, which catalog.LoadScored compares
 // the file's with. A tree that does not load, or a challenge the tree does not hold, fails the
 // test (the fixture would otherwise write a block nothing derived). No caller needs the zero
-// block today; a test of a scenario that names a missing challenge writes its file with
-// catalogtest.WriteScenario (the zero block) explicitly.
+// block today; a test of a story that names a missing challenge writes its file with
+// catalogtest.WriteStory (the zero block) explicitly.
 func (tr *Tree) scopeRequirements(challenges []string) catalogtest.Requirements {
 	tr.T.Helper()
 	cat, err := catalog.Load(tr.Path(ChallengesRel))
 	if err != nil {
-		tr.T.Fatalf("PutScenario: the tree's challenges do not load (put them before the scenario): %v", err)
+		tr.T.Fatalf("PutStory: the tree's challenges do not load (put them before the story): %v", err)
 	}
 	scope, err := cat.Restrict(challenges)
 	if err != nil {
-		tr.T.Fatalf("PutScenario: %v (put the challenges in the tree before the scenario)", err)
+		tr.T.Fatalf("PutStory: %v (put the challenges in the tree before the story)", err)
 	}
 	r := catalog.DeriveRequirements(scope)
 	return catalogtest.Requirements{Answers: r.Answers, Detect: r.Detect, Exfil: r.Exfil, Rules: r.Rules}
@@ -425,7 +425,7 @@ type Inputs struct {
 
 // PlaceInputs lays out the event up to the renderer's output: the image's tree (an evade
 // challenge, the investigate challenge with its practice edition and its journey), the
-// scenario, the flags file, the corpus, the event edition, the seats file and the empty
+// story, the flags file, the corpus, the event edition, the seats file and the empty
 // output directory. The image's tree and the event edition are two editions of the same
 // challenge, so that no rule that compares them sees a copy.
 func (tr *Tree) PlaceInputs(in Inputs) {
@@ -433,7 +433,7 @@ func (tr *Tree) PlaceInputs(in Inputs) {
 	tr.Put(ChallengesRel+"/"+Evade+"/falco-rule.yaml", EvadeRule)
 	tr.CopyTree(in.Golden, ChallengesRel+"/"+CID)
 	tr.Put(ChallengesRel+"/"+CID+"/journey.yaml", Journey)
-	tr.PutScenario(ScenarioID, Evade, CID)
+	tr.PutStory(StoryID, Evade, CID)
 	tr.Put(FlagsRel, "flags:\n  "+Evade+": "+Flag+"\n")
 	tr.Put(CorpusRel+"/public.txt", "placeholder text of the image's public files\n")
 	tr.Put(EditionRootRel+"/"+CID+"/"+edition.SpecFileName, in.Spec)
@@ -461,14 +461,14 @@ func (tr *Tree) PlaceBundleFile(seat, cid, name string, data []byte) {
 
 // Paths are the OS paths of the inputs of a good event, as the check takes them.
 type Paths struct {
-	Challenges, Scenario, Flags, Answers, RenderRecord, Evidence, Seats, EditionRoot, Corpus, DigestsOut string
+	Challenges, Story, Flags, Answers, RenderRecord, Evidence, Seats, EditionRoot, Corpus, DigestsOut string
 }
 
 // Paths is where the inputs of a good event are in the tree.
 func (tr *Tree) Paths() Paths {
 	return Paths{
 		Challenges:   tr.Path(ChallengesRel),
-		Scenario:     tr.Path(ScenarioRel),
+		Story:     tr.Path(StoryRel),
 		Flags:        tr.Path(FlagsRel),
 		Answers:      tr.Path(AnswersRel),
 		RenderRecord: tr.Path(RenderRecordRel),

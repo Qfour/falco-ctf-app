@@ -4,7 +4,7 @@
 ハンズオンし切るのは無理なので、**取り組みやすい 6 つを各自ハンズオン**し、
 **残りの難問 4 つは解説で実演** → **01→10 のストーリーを最後までやり切る**。
 
-scoreboard は**全 10 課題を表示** (`scoreboardScenario` 未指定 or `nimbusbreach-full`)。
+scoreboard は**全 10 課題を表示** (`scoreboardStory` 未指定 or `nimbusbreach-full`)。
 速い参加者は解説枠の課題も先に挑戦してよい。
 
 | 枠 | 時間 | 内容 |

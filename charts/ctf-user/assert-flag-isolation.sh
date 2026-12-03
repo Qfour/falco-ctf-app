@@ -20,7 +20,7 @@
 #        (this is the participant's actual terminal path, not the
 #        operator's — a separate RBAC principal from the one running this
 #        script)
-#   3-8  ADR-0026 V4 (all three modes: scenario / `all` / single mission):
+#   3-8  ADR-0026 V4 (all three modes: story / `all` / single mission):
 #        /opt/ctf/missions/ holds EXACTLY the expected challenge ids, every
 #        one a real directory, and each <id>/ holds nothing but a real
 #        `fixtures` directory (fixtures' own contents are never opened).
@@ -59,7 +59,7 @@
 #
 # WHAT 3-8 does and does not prove: it is a deploy-moment check of the image
 # the Pod actually started from (a tag mix-up, an image older than the
-# checkout, a scenario copy that went wrong). It does NOT defend against a
+# checkout, a story copy that went wrong). It does NOT defend against a
 # malicious registry-side replacement (digest pin / signing do that), and
 # re-running it AFTER participants have used the workspace is NOT evidence
 # about the image: they are root in `challenge` and can change /opt/ctf. Audit
@@ -123,10 +123,10 @@
 #
 # Usage:
 #   assert-flag-isolation.sh <namespace> <challenges-dir> <challenge-id> \
-#       <scenarios-dir> <values-file> [<cid>/<name>...]
+#       <stories-dir> <values-file> [<cid>/<name>...]
 #
 # All five are required (ADR-0056 A5e: fewer is exit 2, never a default):
-# <scenarios-dir> may be the empty string outside scenario mode; <values-file> is
+# <stories-dir> may be the empty string outside story mode; <values-file> is
 # the values file deploy-user.sh gave helm, or `-` when it gave helm none (a
 # single challenge with no values overlay). Each <cid>/<name> is one evidence file
 # name the chart was given for <cid> (evidence.challenges.<cid>.names): every
@@ -136,11 +136,11 @@
 # <challenge-id> is one of three shapes, matching what was passed to
 # deploy-user.sh: the literal string `all` (roster / all-missions deploys —
 # the prod default), a single mission id (e.g. `03-stealth-read`), or (P27-1)
-# `scenario:<name>` — <scenarios-dir>/<name>/scenario.yaml's `challenges:`
+# `story:<name>` — <stories-dir>/<name>/story.gen.yaml's `challenges:`
 # list then becomes the scope for every check below, instead of every
 # challenges/*/plant.sh ("all") or just the one named id (single-mission).
-# <scenarios-dir> is REQUIRED (and must contain <name>/scenario.yaml) when
-# challenge-id is `scenario:<name>`; ignored otherwise.
+# <stories-dir> is REQUIRED (and must contain <name>/story.gen.yaml) when
+# challenge-id is `story:<name>`; ignored otherwise.
 #
 # This determines how many `FALCO{` lines /etc/shadow is expected to carry,
 # whether /root/.ssh/id_rsa is expected to exist at all (3-5 / 3-6, computed
@@ -148,12 +148,12 @@
 # in scope for this deploy — never hardcoded to the all-missions "2"), and
 # (3-8, P27-1 + ADR-0026 V4) exactly which challenge ids /opt/ctf/missions/
 # is expected to contain:
-#   - scenario mode: exactly the scenario's own `challenges:` list (the
+#   - story mode: exactly the story's own `challenges:` list (the
 #     `missions-scope` initContainer copies only those), and
 #   - `all` / single-mission mode: every catalog id in <challenges-dir>
 #     (a directory holding falco-rule.yaml; id == directory name, ADR-0026
 #     解釈 1). A single-mission deploy still gets the image's FULL id set —
-#     the chart only narrows scenarios. The id set therefore comes from the
+#     the chart only narrows stories. The id set therefore comes from the
 #     OPERATOR'S CHECKOUT, so the checkout and the image's ref must agree
 #     (ADR-0026 解釈 3): a checkout that drifts from the image stops the
 #     deploy here (fail-closed), by design.
@@ -238,7 +238,7 @@ fi
 # Argument parsing
 # ---------------------------------------------------------------------------
 
-USAGE_MSG='usage: assert-flag-isolation.sh <namespace> <challenges-dir> <challenge-id> <scenarios-dir> <values-file|-> [<cid>/<name>...]'
+USAGE_MSG='usage: assert-flag-isolation.sh <namespace> <challenges-dir> <challenge-id> <stories-dir> <values-file|-> [<cid>/<name>...]'
 # ADR-0056 A5e: all five positional arguments are required. In particular the values
 # file is never defaulted: without it, exit 2 (the file is the one helm was given,
 # and only deploy-user.sh knows which one that is).
@@ -250,7 +250,7 @@ fi
 NS="${1:?${USAGE_MSG}}"
 CHALLENGES_DIR="${2:?${USAGE_MSG}}"
 CHALLENGE_ID="${3:?${USAGE_MSG}}"
-SCENARIOS_DIR="${4}"
+STORIES_DIR="${4}"
 SCOPE_VALUES_ARG="${5}"
 shift 5
 # the <cid>/<name> arguments (checked against the scope once it is read, below)
@@ -266,46 +266,46 @@ then
   exit 1
 fi
 
-# P27-1 (REFACTORING.md): scenario-scope mode. challenge-id "scenario:<name>"
+# P27-1 (REFACTORING.md): story-scope mode. challenge-id "story:<name>"
 # scopes every check below (3-5/3-6/3-8) to exactly
-# <scenarios-dir>/<name>/scenario.yaml's `challenges:` list, instead of
+# <stories-dir>/<name>/story.gen.yaml's `challenges:` list, instead of
 # every challenges/*/plant.sh ("all") or just the one named id
 # (single-mission).
-SCENARIO_MODE=no
-SCENARIO_NAME=""
+STORY_MODE=no
+STORY_NAME=""
 case "${CHALLENGE_ID}" in
-  scenario:*)
-    SCENARIO_MODE=yes
-    SCENARIO_NAME="${CHALLENGE_ID#scenario:}"
+  story:*)
+    STORY_MODE=yes
+    STORY_NAME="${CHALLENGE_ID#story:}"
     ;;
 esac
 
-SCENARIO_FILE=""
-if [ "${SCENARIO_MODE}" = yes ]
+STORY_FILE=""
+if [ "${STORY_MODE}" = yes ]
 then
-  if [ -z "${SCENARIOS_DIR}" ]
+  if [ -z "${STORIES_DIR}" ]
   then
-    printf 'assert-flag-isolation.sh: challenge-id is %s but no <scenarios-dir> (4th arg) was given\n' "${CHALLENGE_ID}" >&2
+    printf 'assert-flag-isolation.sh: challenge-id is %s but no <stories-dir> (4th arg) was given\n' "${CHALLENGE_ID}" >&2
     exit 1
   fi
-  SCENARIO_FILE="${SCENARIOS_DIR}/${SCENARIO_NAME}/scenario.yaml"
-  if [ ! -f "${SCENARIO_FILE}" ]
+  STORY_FILE="${STORIES_DIR}/${STORY_NAME}/story.gen.yaml"
+  if [ ! -f "${STORY_FILE}" ]
   then
-    printf 'assert-flag-isolation.sh: scenario file not found: %s\n' "${SCENARIO_FILE}" >&2
+    printf 'assert-flag-isolation.sh: story file not found: %s\n' "${STORY_FILE}" >&2
     exit 1
   fi
 fi
 
-# collect_scenario_challenge_ids <scenario.yaml> -> populates the global
-# SCENARIO_CHALLENGE_IDS array with that file's `challenges:` list, in
+# collect_story_challenge_ids <story.gen.yaml> -> populates the global
+# STORY_CHALLENGE_IDS array with that file's `challenges:` list, in
 # declared order. Builtin-only (see file header — this parses the same
 # `challenges:` / `  - <id>` shape challenges/gen-values.sh's
-# scenario_challenge_ids() reads with awk, just without awk: case statements
+# story_challenge_ids() reads with awk, just without awk: case statements
 # and parameter-expansion trims only).
-SCENARIO_CHALLENGE_IDS=()
-collect_scenario_challenge_ids() {
+STORY_CHALLENGE_IDS=()
+collect_story_challenge_ids() {
   local f="$1" line trimmed inblock=0 rest
-  SCENARIO_CHALLENGE_IDS=()
+  STORY_CHALLENGE_IDS=()
   [ -f "${f}" ] || return 0
   while IFS= read -r line || [ -n "${line}" ]
   do
@@ -331,7 +331,7 @@ collect_scenario_challenge_ids() {
                 *'#'*) rest="${rest%%#*}" ;;
               esac
               rest="${rest%"${rest##*[![:space:]]}"}"
-              [ -n "${rest}" ] && SCENARIO_CHALLENGE_IDS+=("${rest}")
+              [ -n "${rest}" ] && STORY_CHALLENGE_IDS+=("${rest}")
               ;;
           esac
           ;;
@@ -343,25 +343,25 @@ collect_scenario_challenge_ids() {
   done < "${f}"
 }
 
-if [ "${SCENARIO_MODE}" = yes ]
+if [ "${STORY_MODE}" = yes ]
 then
-  collect_scenario_challenge_ids "${SCENARIO_FILE}"
-  if [ "${#SCENARIO_CHALLENGE_IDS[@]}" -eq 0 ]
+  collect_story_challenge_ids "${STORY_FILE}"
+  if [ "${#STORY_CHALLENGE_IDS[@]}" -eq 0 ]
   then
-    printf 'assert-flag-isolation.sh: %s has no challenges: list (or gen-values.sh scenario parsing drifted from this script'"'"'s)\n' "${SCENARIO_FILE}" >&2
+    printf 'assert-flag-isolation.sh: %s has no challenges: list (or gen-values.sh story parsing drifted from this script'"'"'s)\n' "${STORY_FILE}" >&2
     exit 1
   fi
 fi
 
-# 3-8 expected id set (ADR-0026 V4). Scenario mode: the scenario's own list.
+# 3-8 expected id set (ADR-0026 V4). Story mode: the story's own list.
 # `all` / single: every catalog id under <challenges-dir> — a directory that
 # holds falco-rule.yaml (so non-challenge dirs such as an untracked decks/
 # are not ids). Zero ids is fail-closed: an empty expectation would let an
 # empty or wrong missions tree compare equal to "nothing".
 EXPECTED_MISSION_IDS=()
-if [ "${SCENARIO_MODE}" = yes ]
+if [ "${STORY_MODE}" = yes ]
 then
-  EXPECTED_MISSION_IDS=("${SCENARIO_CHALLENGE_IDS[@]}")
+  EXPECTED_MISSION_IDS=("${STORY_CHALLENGE_IDS[@]}")
 else
   for d in "${CHALLENGES_DIR}"/*/
   do
@@ -394,7 +394,7 @@ do
     if [ "${_j}" -gt "${_i}" ] && [ "${EXPECTED_MISSION_IDS[_j]}" = "${EXPECTED_MISSION_IDS[_i]}" ]
     then
       printf 'assert-flag-isolation.sh: duplicate id "%s" in the expected mission set (%s) — refusing (3-8 fail-closed)\n' \
-        "${EXPECTED_MISSION_IDS[_i]}" "${SCENARIO_FILE:-${CHALLENGES_DIR}}" >&2
+        "${EXPECTED_MISSION_IDS[_i]}" "${STORY_FILE:-${CHALLENGES_DIR}}" >&2
       exit 1
     fi
   done
@@ -447,9 +447,9 @@ then
   do
     collect_plant_target_expectations "${d}plant.sh"
   done
-elif [ "${SCENARIO_MODE}" = yes ]
+elif [ "${STORY_MODE}" = yes ]
 then
-  for cid in "${SCENARIO_CHALLENGE_IDS[@]}"
+  for cid in "${STORY_CHALLENGE_IDS[@]}"
   do
     collect_plant_target_expectations "${CHALLENGES_DIR}/${cid}/plant.sh"
   done
@@ -466,7 +466,7 @@ fi
 # this file is builtin-only (see the header), and that reader is awk. HOW they are
 # kept equal: scripts/check-missions-allowlist-assert.sh runs both over
 # gen-values.sh's own output, over every committed values-all.yaml /
-# values-scenario-*.yaml, and over a table of accepted and refused inputs, and
+# values-story-*.yaml, and over a table of accepted and refused inputs, and
 # fails on any input one of them accepts and the other refuses. This reader is
 # stricter in one documented way: it also needs the entry's `- path:` (it sends
 # the directory to the probe), which deploy-user.sh does not read.
@@ -488,9 +488,9 @@ case "${SCOPE_VALUES_ARG}" in
   -)
     # helm was given no values file: no investigate challenge in this scope. Only a
     # single challenge can be deployed so: deploy-user.sh refuses `all` without
-    # values-all.yaml and `scenario:<name>` without values-scenario-<name>.yaml, so a
+    # values-all.yaml and `story:<name>` without values-story-<name>.yaml, so a
     # `-` there would make the bundle scope empty unchecked (exit 2).
-    if [ "${CHALLENGE_ID}" = "all" ] || [ "${SCENARIO_MODE}" = yes ]
+    if [ "${CHALLENGE_ID}" = "all" ] || [ "${STORY_MODE}" = yes ]
     then
       printf 'assert-flag-isolation.sh: challenge-id %s is always deployed with a values file, but - (none) was given — cannot judge 3-9 / 3-10 / 3-11\n' "${CHALLENGE_ID}" >&2
       exit 2

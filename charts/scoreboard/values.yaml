@@ -14,9 +14,9 @@ env:
   challengesDir: /app/challenges
   dbPath: /var/lib/scoreboard/scoreboard.db
   # Restrict scoring + dashboard to one event composition. Path to a baked
-  # scenario manifest, e.g. /app/scenarios/killchain-2h/scenario.yaml.
+  # story manifest, e.g. /app/stories/killchain-2h/story.gen.yaml.
   # Empty = all challenges.
-  scenarioFile: ""
+  storyFile: ""
   # Comma-separated admin emails — gates POST /api/admin/reset (verified
   # against the auth-policy-propagated X-Auth-Request-Email). Empty = nobody.
   # Use the same list as auth-policy's ADMIN_EMAILS.
@@ -149,7 +149,7 @@ persistence:
 # image. The Secret is created by the platform from events/<date>/flags.sops.yaml
 # (key: flags.yaml). Disabled = use the dev placeholders (local).
 # When enabled the scoreboard refuses to start unless the file supplies a
-# flag for every evade challenge it scores (after the scenario restriction),
+# flag for every evade challenge it scores (after the story restriction),
 # every value matches FALCO{...} (only A-Za-z0-9_- inside the braces), none equals a repository default
 # and no two challenges share a value (log: "flag overrides failed").
 flagsSecret:

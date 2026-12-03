@@ -1,7 +1,7 @@
 package catalog
 
 // compose.go flattens a course (ADR-0055 D4), or a module's course of itself alone (D6),
-// into the Scenario the generator writes (D5), and holds the composition to C1. It is
+// into the Story the generator writes (D5), and holds the composition to C1. It is
 // pure: its input is its arguments; it reads no file and no environment and logs
 // nothing, so the generator (S2b) and a test run the same function on the same values.
 
@@ -10,13 +10,13 @@ import (
 	"slices"
 )
 
-// The values of a composed scenario's source.kind (D5).
+// The values of a composed story's source.kind (D5).
 const (
 	KindModule = "module"
 	KindCourse = "course"
 )
 
-// Compose flattens course c into the Scenario its scenario.yaml holds (scenario.go). modules is the pool of modules by id (holding more than the
+// Compose flattens course c into the Story its story.gen.yaml holds (story.go). modules is the pool of modules by id (holding more than the
 // course uses is fine); cat is the pool of challenges (challenges/). It is fail-closed,
 // and every error names the course and the module or challenge at fault:
 //   - c and each module it uses must pass the checks LoadCourse and LoadModule make;
@@ -27,49 +27,49 @@ const (
 //     modules hold is an error too.
 //
 // The requirements are DeriveRequirements of cat restricted to the flattened challenges (D6).
-func Compose(c Course, modules map[string]Module, cat Catalog) (Scenario, error) {
+func Compose(c Course, modules map[string]Module, cat Catalog) (Story, error) {
 	if err := c.validate(); err != nil {
-		return Scenario{}, fmt.Errorf("course %q: %w", c.ID, err)
+		return Story{}, fmt.Errorf("course %q: %w", c.ID, err)
 	}
 	parts := make([]Module, 0, len(c.Modules))
-	src := ScenarioSource{Kind: KindCourse}
+	src := StorySource{Kind: KindCourse}
 	for _, ref := range c.Modules {
 		m, ok := modules[ref.ID]
 		if !ok {
-			return Scenario{}, fmt.Errorf("course %q: module %q is not in the module pool", c.ID, ref.ID)
+			return Story{}, fmt.Errorf("course %q: module %q is not in the module pool", c.ID, ref.ID)
 		}
 		if m.ID != ref.ID {
-			return Scenario{}, fmt.Errorf("course %q: the module pool holds module %q under the key %q", c.ID, m.ID, ref.ID)
+			return Story{}, fmt.Errorf("course %q: the module pool holds module %q under the key %q", c.ID, m.ID, ref.ID)
 		}
 		if _, ok := m.Editions[ref.Edition]; ref.Edition != "" && !ok {
-			return Scenario{}, fmt.Errorf("course %q: module %q has no edition %q", c.ID, ref.ID, ref.Edition)
+			return Story{}, fmt.Errorf("course %q: module %q has no edition %q", c.ID, ref.ID, ref.Edition)
 		}
 		parts = append(parts, m)
-		src.Modules = append(src.Modules, ScenarioModule{ID: m.ID, Version: m.Version, Edition: ref.Edition})
+		src.Modules = append(src.Modules, StoryModule{ID: m.ID, Version: m.Version, Edition: ref.Edition})
 	}
 	challenges, err := flatten(parts, c.Shared, cat)
 	if err != nil {
-		return Scenario{}, fmt.Errorf("course %q: %w", c.ID, err)
+		return Story{}, fmt.Errorf("course %q: %w", c.ID, err)
 	}
 	req, err := requirementsOf(cat, challenges)
 	if err != nil {
-		return Scenario{}, fmt.Errorf("course %q: %w", c.ID, err)
+		return Story{}, fmt.Errorf("course %q: %w", c.ID, err)
 	}
-	return Scenario{ID: c.ID, Title: c.Title, Challenges: challenges, Source: src, Requirements: req}, nil
+	return Story{ID: c.ID, Title: c.Title, Challenges: challenges, Source: src, Requirements: req}, nil
 }
 
-// ComposeSolo is the course of module m alone (D6): its directory's own scenario.
-func ComposeSolo(m Module, cat Catalog) (Scenario, error) {
+// ComposeSolo is the course of module m alone (D6): its directory's own story.
+func ComposeSolo(m Module, cat Catalog) (Story, error) {
 	challenges, err := flatten([]Module{m}, nil, cat)
 	if err != nil {
-		return Scenario{}, err
+		return Story{}, err
 	}
 	req, err := requirementsOf(cat, challenges)
 	if err != nil {
-		return Scenario{}, fmt.Errorf("module %q: %w", m.ID, err)
+		return Story{}, fmt.Errorf("module %q: %w", m.ID, err)
 	}
-	src := ScenarioSource{Kind: KindModule, Modules: []ScenarioModule{{ID: m.ID, Version: m.Version}}}
-	return Scenario{ID: m.ID, Title: m.Title, Challenges: challenges, Source: src, Requirements: req}, nil
+	src := StorySource{Kind: KindModule, Modules: []StoryModule{{ID: m.ID, Version: m.Version}}}
+	return Story{ID: m.ID, Title: m.Title, Challenges: challenges, Source: src, Requirements: req}, nil
 }
 
 // flatten is the missions of parts in order, each challenge once (C1).

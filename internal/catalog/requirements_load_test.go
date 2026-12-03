@@ -1,7 +1,7 @@
 package catalog_test
 
 // ADR-0055 S3a (D6): the scoreboard's start (LoadScored) derives the requirements again from
-// the catalog restricted to the scenario's challenges and refuses a file whose block differs.
+// the catalog restricted to the story's challenges and refuses a file whose block differs.
 // Each refusal changes one key, either on the file's side (the block a stale or hand-edited
 // file holds) or on the catalog's side (a challenge of the scope changed after generation).
 
@@ -38,8 +38,8 @@ func TestLoadScored_RequirementsMustBeWhatTheScopeDerives(t *testing.T) {
 	// The control, twice: the test's literal block and the helper's derived one both load,
 	// so each refusal below is the changed key's.
 	for name, p := range map[string]string{
-		"literal": catalogtest.WriteScenarioWith(t, t.TempDir(), "sc", derived, reqScope...),
-		"helper":  catalog.WriteScenarioFor(t, t.TempDir(), chal, "sc", reqScope...),
+		"literal": catalogtest.WriteStoryWith(t, t.TempDir(), "sc", derived, reqScope...),
+		"helper":  catalog.WriteStoryFor(t, t.TempDir(), chal, "sc", reqScope...),
 	} {
 		if _, err := catalog.LoadScored(chal, p, ""); err != nil {
 			t.Fatalf("the %s control was refused (the cases below would prove nothing): %v", name, err)
@@ -65,8 +65,8 @@ func TestLoadScored_RequirementsMustBeWhatTheScopeDerives(t *testing.T) {
 			r.Answers = append([]string(nil), derived.Answers...)
 			r.Rules = append([]string(nil), derived.Rules...)
 			c.edit(&r)
-			p := catalogtest.WriteScenarioWith(t, t.TempDir(), "sc", r, reqScope...)
-			if _, err := catalog.LoadScenario(p); err != nil {
+			p := catalogtest.WriteStoryWith(t, t.TempDir(), "sc", r, reqScope...)
+			if _, err := catalog.LoadStory(p); err != nil {
 				t.Fatalf("the decoder refused the changed block, so LoadScored's comparison is not what is tested: %v", err)
 			}
 			wantRefused(t, chal, p, c.key)
@@ -83,7 +83,7 @@ func TestLoadScored_RequirementsMustBeWhatTheScopeDerives(t *testing.T) {
 	for _, c := range catalogCases {
 		t.Run("catalog: "+c.name, func(t *testing.T) {
 			chal := reqTree(t)
-			p := catalog.WriteScenarioFor(t, t.TempDir(), chal, "sc", reqScope...)
+			p := catalog.WriteStoryFor(t, t.TempDir(), chal, "sc", reqScope...)
 			writeChallenge(t, chal, c.cid, c.rule)
 			wantRefused(t, chal, p, c.key)
 		})
@@ -92,7 +92,7 @@ func TestLoadScored_RequirementsMustBeWhatTheScopeDerives(t *testing.T) {
 	// A change outside the scope changes nothing.
 	t.Run("catalog: a rule added to a challenge outside the scope", func(t *testing.T) {
 		chal := reqTree(t)
-		p := catalog.WriteScenarioFor(t, t.TempDir(), chal, "sc", reqScope...)
+		p := catalog.WriteStoryFor(t, t.TempDir(), chal, "sc", reqScope...)
 		writeChallenge(t, chal, "09-out", "type: trigger\nexpectedRules: [r9, r10]\n")
 		if _, err := catalog.LoadScored(chal, p, ""); err != nil {
 			t.Fatalf("a change outside the scope was refused: %v", err)
@@ -110,10 +110,10 @@ func wantRefused(t *testing.T, chal, p, key string) {
 	}
 }
 
-// LoadScored with no scenario has no block to compare (the platform reads the challenges for
+// LoadScored with no story has no block to compare (the platform reads the challenges for
 // that scope: the contract table's row), and loads the same tree.
-func TestLoadScored_NoScenarioComparesNoRequirements(t *testing.T) {
+func TestLoadScored_NoStoryComparesNoRequirements(t *testing.T) {
 	if _, err := catalog.LoadScored(reqTree(t), "", ""); err != nil {
-		t.Fatalf("LoadScored with no scenario: %v", err)
+		t.Fatalf("LoadScored with no story: %v", err)
 	}
 }

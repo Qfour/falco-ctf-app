@@ -499,7 +499,7 @@ func edReadFiles(t *testing.T) edFiles {
 	rp := tree.RenderPaths()
 	rendered, err := edition.RenderEvent(edition.RenderEventInput{
 		Challenges:   rp.Challenges,
-		ScenarioFile: rp.Scenario,
+		StoryFile: rp.Story,
 		FlagsFile:    rp.Flags,
 		EditionRoot:  rp.EditionRoot,
 		SeatsFile:    rp.Seats,
@@ -513,7 +513,7 @@ func edReadFiles(t *testing.T) edFiles {
 	p := tree.Paths()
 	ev, _, err := edition.CheckEvent(edition.CheckInput{
 		Challenges:       p.Challenges,
-		ScenarioFile:     p.Scenario,
+		StoryFile:     p.Story,
 		FlagsFile:        p.Flags,
 		AnswersFile:      filepath.Join(rp.Out, edition.EventAnswersFileName),
 		RenderRecordFile: filepath.Join(rp.Out, edition.EventRenderRecordFileName),
@@ -584,7 +584,7 @@ func edReadFiles(t *testing.T) edFiles {
 	if len(record) != 4 {
 		t.Fatalf("the render record has %d lines, want 4", len(record))
 	}
-	scored, err := catalog.LoadScored(rp.Challenges, rp.Scenario, rp.Flags)
+	scored, err := catalog.LoadScored(rp.Challenges, rp.Story, rp.Flags)
 	if err != nil {
 		t.Fatalf("the scope of the fixture's event: %v", err)
 	}
@@ -867,8 +867,8 @@ func TestEditionRows(t *testing.T) {
 		if !slices.Equal(sorted(c.check.flags), switches) || !slices.Equal(sorted(c.render.flags), switches) || !slices.Equal(c.practice.flags, []string{"--practice"}) {
 			t.Errorf("the arguments that take no value read are %q %q %q", c.check.flags, c.render.flags, c.practice.flags)
 		}
-		if !slices.Contains(c.check.valued, "--scenario") || !slices.Contains(c.render.valued, "--scenario") {
-			t.Errorf("--scenario is not read as an argument of check and render: %q %q", c.check.valued, c.render.valued)
+		if !slices.Contains(c.check.valued, "--story") || !slices.Contains(c.render.valued, "--story") {
+			t.Errorf("--story is not read as an argument of check and render: %q %q", c.check.valued, c.render.valued)
 		}
 		if len(c.check.valued) != 11 || !slices.Contains(c.check.valued, "--corpus") || !slices.Contains(c.check.valued, "--digests-out") {
 			t.Errorf("the arguments of check read are %q", c.check.valued)
@@ -962,7 +962,7 @@ func TestEditionRows(t *testing.T) {
 			{"the argument without a value given one", "--no-previous --corpus", "--no-previous <x> --corpus"},
 			{"--all-challenges dropped from the render synopsis", "<file> --all-challenges --flags-file <file> --edition-root", "<file> --flags-file <file> --edition-root"},
 			{"--all-challenges given a value in the check synopsis", "--all-challenges --flags-file <file> --answers", "--all-challenges <x> --flags-file <file> --answers"},
-			{"--scenario dropped from the check synopsis", "`edition check --challenges <dir> --scenario <file>", "`edition check --challenges <dir>"},
+			{"--story dropped from the check synopsis", "`edition check --challenges <dir> --story <file>", "`edition check --challenges <dir>"},
 			{"an argument added to the practice synopsis", "--cid <cid>`", "--cid <cid> --out <dir>`"},
 			{"a subcommand renamed", "`edition check --challenges", "`edition verify --challenges"},
 			{"a name of the output layout", "`render-record.tsv`", "`render-record.txt`"},
@@ -1062,7 +1062,7 @@ func TestEditionRows(t *testing.T) {
 			{"the repeated argument of check dropped", repl(cmdSrc, "readEditionArgs(args, checkFlags, corpusFlag, checkSwitches)", `readEditionArgs(args, checkFlags, "", checkSwitches)`), mainSrc},
 			{"--all-challenges taken out of check", repl(cmdSrc, "checkSwitches    = []string{noPreviousFlag, allChallengesFlag}", "checkSwitches    = []string{noPreviousFlag}"), mainSrc},
 			{"--all-challenges renamed", repl(cmdSrc, `allChallengesFlag = "--all-challenges"`, `allChallengesFlag = "--every-challenge"`), mainSrc},
-			{"--scenario renamed", repl(cmdSrc, `const scenarioFlag = "--scenario"`, `const scenarioFlag = "--scenario-file"`), mainSrc},
+			{"--story renamed", repl(cmdSrc, `const storyFlag = "--story"`, `const storyFlag = "--story-file"`), mainSrc},
 			{"an author's subcommand taken out", repl(cmdSrc, "\tcase subcommandClueSalt:\n\t\treturn runEditionClueSalt(args[1:], stdout, stderr)\n", ""), mainSrc},
 			{"a third author's subcommand", repl(cmdSrc, "\tcase subcommandClueDraw:\n", "\tcase alsoFlag:\n\t\treturn runEditionClueOther(args[1:], stdout, stderr)\n\tcase subcommandClueDraw:\n"), mainSrc},
 			{"main.go's word", cmdSrc, repl(mainSrc, `os.Args[1] == "edition"`, `os.Args[1] == "editions"`)},

@@ -128,20 +128,20 @@ func classify(msg string, err error) error {
 }
 
 // CheckInput is what `edition check` is given: the paths of its arguments (D20). Every one is
-// required, except that exactly one of ScenarioFile and AllChallenges, and exactly one of
+// required, except that exactly one of StoryFile and AllChallenges, and exactly one of
 // PreviousDigestsFile and NoPrevious, is given. The files are opened by this package's readers
 // (safeopen.go), never by the caller.
 type CheckInput struct {
-	// Challenges (`--challenges`), ScenarioFile and FlagsFile are catalog.LoadScored's inputs,
+	// Challenges (`--challenges`), StoryFile and FlagsFile are catalog.LoadScored's inputs,
 	// and nothing else uses the challenges path: after LoadScored the tree is the one the
 	// catalog.Scored carries. The flags are this event's (T7, B3).
 	Challenges   string
-	ScenarioFile string
+	StoryFile string
 	FlagsFile    string
 	// AllChallenges says the scope is every challenge of the tree (`--all-challenges`, ADR-0056
-	// amendment 18, A4e-5): catalog.LoadScored with no scenario, the scope of a scoreboard whose
-	// SCENARIO_FILE is empty. It and ScenarioFile are one of the two and not both, so that an
-	// empty scenario path is never read as "every challenge".
+	// amendment 18, A4e-5): catalog.LoadScored with no story, the scope of a scoreboard whose
+	// STORY_FILE is empty. It and StoryFile are one of the two and not both, so that an
+	// empty story path is never read as "every challenge".
 	AllChallenges bool
 	// AnswersFile is the answers table (`--answers`), RenderRecordFile the record of the render
 	// that made it and the bundles (`--render-record`), EvidenceRoot the tree
@@ -159,7 +159,7 @@ type CheckInput struct {
 	// check. The file holds at least one row.
 	PreviousDigestsFile string
 	NoPrevious          bool
-	// CorpusDirs are the directories of the image's challenges and scenarios (`--corpus`, B9),
+	// CorpusDirs are the directories of the image's challenges and stories (`--corpus`, B9),
 	// at least one.
 	CorpusDirs []string
 	// DigestsOut is where the digests file will be written (`--digests-out`): it must not exist
@@ -172,7 +172,7 @@ type CheckInput struct {
 // two previous arguments that are not exactly one each, no corpus, and an output that is already
 // there or has no directory.
 func (in CheckInput) validate() error {
-	if err := scopeArgsErr(in.ScenarioFile, in.AllChallenges); err != nil {
+	if err := scopeArgsErr(in.StoryFile, in.AllChallenges); err != nil {
 		return err
 	}
 	for _, a := range []struct{ name, val string }{
@@ -193,7 +193,7 @@ func (in CheckInput) validate() error {
 		return inputErr("exactly one of previous-digests and no-previous is required (a previous file that was lost must not read as a first check)")
 	}
 	if len(in.CorpusDirs) == 0 {
-		return inputErr("the argument corpus is missing (B9 needs the image's challenges and scenarios)")
+		return inputErr("the argument corpus is missing (B9 needs the image's challenges and stories)")
 	}
 	if slices.Contains(in.CorpusDirs, "") {
 		return inputErr("an argument corpus is empty")
@@ -208,11 +208,11 @@ func (in CheckInput) validate() error {
 }
 
 // scopeArgsErr is the usage error of the scope of `edition check` and `edition render` (ADR-0056
-// D20, amendment 18): exactly one of a scenario file and every challenge. Neither (an empty
-// scenario path included: it is not "every challenge") and both are an *InputError.
-func scopeArgsErr(scenarioFile string, allChallenges bool) error {
-	if (scenarioFile != "") == allChallenges {
-		return inputErr("exactly one of scenario and all-challenges is required (an empty scenario is not every challenge)")
+// D20, amendment 18): exactly one of a story file and every challenge. Neither (an empty
+// story path included: it is not "every challenge") and both are an *InputError.
+func scopeArgsErr(storyFile string, allChallenges bool) error {
+	if (storyFile != "") == allChallenges {
+		return inputErr("exactly one of story and all-challenges is required (an empty story is not every challenge)")
 	}
 	return nil
 }
@@ -277,13 +277,13 @@ func CheckEvent(in CheckInput) (*CheckedEvent, CheckReport, error) {
 	}
 
 	// 1. The catalog, and a scope that has something to check.
-	scored, err := catalog.LoadScored(in.Challenges, in.ScenarioFile, in.FlagsFile)
+	scored, err := catalog.LoadScored(in.Challenges, in.StoryFile, in.FlagsFile)
 	if err != nil {
-		return nil, report, &InputError{Msg: "the challenges, the scenario or the flags file cannot be loaded", Err: err}
+		return nil, report, &InputError{Msg: "the challenges, the story or the flags file cannot be loaded", Err: err}
 	}
 	scope := ScopeOf(scored.Catalog)
 	if !scope.HasInvestigate() {
-		return nil, report, inputErr("the scenario has no investigate challenge, so there is no edition to check (B4 is not called)")
+		return nil, report, inputErr("the story has no investigate challenge, so there is no edition to check (B4 is not called)")
 	}
 
 	// 1b. The render record, read once, and the scope it was rendered for is this check's
@@ -320,7 +320,7 @@ func CheckEvent(in CheckInput) (*CheckedEvent, CheckReport, error) {
 	}
 
 	// 5. The bundles.
-	hints, free, err := hintInputs(in.ScenarioFile, scored)
+	hints, free, err := hintInputs(in.StoryFile, scored)
 	if err != nil {
 		return nil, report, classify("the hints of the scope cannot be assembled", err)
 	}
@@ -411,17 +411,17 @@ func checkTemplateMarks(cid string, template []BundleFile) error {
 }
 
 // hintInputs is B5's Hints and Free for the scope: catalog.LoadHintInputs, the one reader of the
-// journeys, the scenario's narrative overrides and the rule excerpts that cmd/scoreboard's
+// journeys, the story's narrative overrides and the rule excerpts that cmd/scoreboard's
 // start-up shows (ADR-0056 A4e-2c, V89), and then hlscope.Assemble, the one definition of what
 // is a hint and what is shown without paying. The targets are not given here: B5 holds the files
 // of the bundles to these inputs (CheckBundles). The count of the question prompts among the
 // free texts is checked, as the tests of internal/hintleak check it (V24). A failure of the
 // reader is a *catalog.HintInputsError, which names its step ("journeys: ...", "narrative: ...",
 // "narrative overrides: ...", "rule excerpts: ...").
-func hintInputs(scenarioFile string, scored catalog.Scored) (hints, free []hintleak.Item, err error) {
+func hintInputs(storyFile string, scored catalog.Scored) (hints, free []hintleak.Item, err error) {
 	scopeCat := scored.Catalog
 	// The tree is the one LoadScored read (Scored.ChallengesDir): there is no second path.
-	shown, err := catalog.LoadHintInputs(scored.ChallengesDir, scenarioFile, scopeCat)
+	shown, err := catalog.LoadHintInputs(scored.ChallengesDir, storyFile, scopeCat)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -31,7 +31,7 @@ const (
 )
 
 // ibEvade is "00-...": it sorts BEFORE the investigate challenge (edCID, 01-demo). With
-// no scenario the order is the sorted ids, and catalog.LoadScored refuses an evade
+// no story the order is the sorted ids, and catalog.LoadScored refuses an evade
 // challenge after an investigate one (ADR-0056 A3b-5 / V39), so the evade challenge
 // goes first.
 const ibEvade = "00-evade"
@@ -413,7 +413,7 @@ func TestBoot_InvestigateScope_EventModeNeverUsesThePracticeEdition(t *testing.T
 	noPracticeValueInLog(t, "refused", b.log)
 }
 
-// The real catalog with no scenario (ADR-0056 A7: it holds 50-nimbus-desk-triage, an
+// The real catalog with no story (ADR-0056 A7: it holds 50-nimbus-desk-triage, an
 // investigate challenge, and the committed practice edition of it). Not the event mode
 // and no table: startEdition builds the practice Judge from the image's practice
 // editions and logs `edition loaded` once with the run id of 32 zeros (D8 (iv)). The

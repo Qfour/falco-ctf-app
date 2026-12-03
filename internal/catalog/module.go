@@ -1,11 +1,11 @@
 package catalog
 
-// module.go is the source side of ADR-0055 S2a: the parser of scenarios/<id>/module.yaml
-// (D3) and scenarios/<id>/course.yaml (D4). cmd/gen-scenarios composes them into
-// scenario.yaml (S2b), and LoadScenario requires one of them beside every scenario.yaml it
+// module.go is the source side of ADR-0055 S2a: the parser of stories/<id>/module.yaml
+// (D3) and stories/<id>/course.yaml (D4). cmd/gen-stories composes them into
+// story.gen.yaml (S2b), and LoadStory requires one of them beside every story.gen.yaml it
 // loads (S2c, LoadSource).
 //
-// Both files, and the generated scenario.yaml (DecodeScenario), are decoded strictly by
+// Both files, and the generated story.gen.yaml (DecodeStory), are decoded strictly by
 // decodeSource: a regular file (not a symlink), one document, no anchor, alias or merge
 // key, and an unknown or repeated key at any depth is an error.
 // Those rules are the ones edition.ParseSpec applies to edition.yaml; its size limit,
@@ -31,7 +31,7 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/dnsname"
 )
 
-// ModuleFile and CourseFile are the two source files a scenarios/<id>/ directory may
+// ModuleFile and CourseFile are the two source files a stories/<id>/ directory may
 // hold; it holds exactly one of them (D2).
 const (
 	ModuleFile = "module.yaml"
@@ -46,27 +46,27 @@ const (
 	MaxLevel    = 5
 )
 
-// scenarioLabelPrefix is what deploy-user.sh puts before a scenario name to make the
-// value of the falco-ctf/challenge-id namespace label (scenario-name-cases.tsv).
-const scenarioLabelPrefix = "scenario-"
+// storyLabelPrefix is what deploy-user.sh puts before a story name to make the
+// value of the falco-ctf/challenge-id namespace label (story-name-cases.tsv).
+const storyLabelPrefix = "story-"
 
-// MaxScenarioNameLen is the longest scenario name: a label value is at most 63
-// characters, and scenarioLabelPrefix takes 9 of them.
-const MaxScenarioNameLen = 63 - len(scenarioLabelPrefix)
+// MaxStoryNameLen is the longest story name: a label value is at most 63
+// characters, and storyLabelPrefix takes 9 of them.
+const MaxStoryNameLen = 63 - len(storyLabelPrefix)
 
-// scenarioNameRE is one DNS label (dnsname.Label: the first and the last a letter or
+// storyNameRE is one DNS label (dnsname.Label: the first and the last a letter or
 // digit, a-z 0-9 and - between), composed and not spelled again.
-var scenarioNameRE = regexp.MustCompile("^" + dnsname.Label + "$")
+var storyNameRE = regexp.MustCompile("^" + dnsname.Label + "$")
 
-// ValidScenarioName reports whether s is a scenario name: the name of a directory under
-// scenarios/, and so the id of a module or a course (D2). It is the grammar of
-// scenario-name-cases.tsv (deploy-user.sh's SCENARIO_PATTERN); module_test.go runs every
+// ValidStoryName reports whether s is a story name: the name of a directory under
+// stories/, and so the id of a module or a course (D2). It is the grammar of
+// story-name-cases.tsv (deploy-user.sh's STORY_PATTERN); module_test.go runs every
 // row of that table through it.
-func ValidScenarioName(s string) bool {
-	return len(s) <= MaxScenarioNameLen && scenarioNameRE.MatchString(s)
+func ValidStoryName(s string) bool {
+	return len(s) <= MaxStoryNameLen && storyNameRE.MatchString(s)
 }
 
-// Module is a scenarios/<id>/module.yaml (D3): a self-contained unit of learning. Its
+// Module is a stories/<id>/module.yaml (D3): a self-contained unit of learning. Its
 // directory is also the course of that module alone (D6, ComposeSolo).
 type Module struct {
 	ID       string             `yaml:"id"`
@@ -99,7 +99,7 @@ type Requires struct {
 	Modules []string `yaml:"modules"`
 }
 
-// Course is a scenarios/<id>/course.yaml (D4): modules in order. It has no flags,
+// Course is a stories/<id>/course.yaml (D4): modules in order. It has no flags,
 // challenges or hints (C6).
 type Course struct {
 	ID      string         `yaml:"id"`
@@ -123,7 +123,7 @@ type CourseModule struct {
 	Edition string `yaml:"edition"`
 }
 
-// Source is the one source file of a scenarios/<id>/ directory: exactly one of Module
+// Source is the one source file of a stories/<id>/ directory: exactly one of Module
 // and Course is set.
 type Source struct {
 	Dir    string
@@ -131,7 +131,7 @@ type Source struct {
 	Course *Course
 }
 
-// LoadSource reads the source of dir (a scenarios/<id>/ directory). A directory that
+// LoadSource reads the source of dir (a stories/<id>/ directory). A directory that
 // holds both module.yaml and course.yaml, or neither, is an error (D2, V4).
 func LoadSource(dir string) (Source, error) {
 	hasModule, err := regularFile(filepath.Join(dir, ModuleFile))
@@ -144,7 +144,7 @@ func LoadSource(dir string) (Source, error) {
 	}
 	switch {
 	case hasModule && hasCourse:
-		return Source{}, fmt.Errorf("scenario directory %q holds both %s and %s: it is one module or one course (ADR-0055 D2)", dir, ModuleFile, CourseFile)
+		return Source{}, fmt.Errorf("story directory %q holds both %s and %s: it is one module or one course (ADR-0055 D2)", dir, ModuleFile, CourseFile)
 	case hasModule:
 		m, err := LoadModule(filepath.Join(dir, ModuleFile))
 		if err != nil {
@@ -158,7 +158,7 @@ func LoadSource(dir string) (Source, error) {
 		}
 		return Source{Dir: dir, Course: &c}, nil
 	}
-	return Source{}, fmt.Errorf("scenario directory %q holds neither %s nor %s (ADR-0055 D2)", dir, ModuleFile, CourseFile)
+	return Source{}, fmt.Errorf("story directory %q holds neither %s nor %s (ADR-0055 D2)", dir, ModuleFile, CourseFile)
 }
 
 // regularFile reports whether path is a regular file. A missing path is false; a
@@ -249,7 +249,7 @@ func decodeSource(data []byte, out any) error {
 }
 
 // sourceDocument is the node checks of decodeSource: the one document of data, with no
-// anchor, alias or merge key. DecodeScenario looks at the nodes of the requirements block
+// anchor, alias or merge key. DecodeStory looks at the nodes of the requirements block
 // (requirementsShape) between it and the strict decode.
 func sourceDocument(data []byte) (*yaml.Node, error) {
 	nodes := yaml.NewDecoder(bytes.NewReader(data))
@@ -381,21 +381,21 @@ func (c Course) validate() error {
 	return noRepeat("shared id", c.Shared)
 }
 
-// checkName is an error naming what and s when s is not a scenario name.
+// checkName is an error naming what and s when s is not a story name.
 func checkName(what, s string) error {
-	if !ValidScenarioName(s) {
-		return fmt.Errorf("%s %q is not a scenario name (1 to %d of a-z, 0-9 and -, the first and the last a letter or digit: scenario-name-cases.tsv)",
-			what, s, MaxScenarioNameLen)
+	if !ValidStoryName(s) {
+		return fmt.Errorf("%s %q is not a story name (1 to %d of a-z, 0-9 and -, the first and the last a letter or digit: story-name-cases.tsv)",
+			what, s, MaxStoryNameLen)
 	}
 	return nil
 }
 
 // checkEditionName is an error naming s when s is not an edition name. ADR-0055 gives an
-// edition name no grammar of its own; this one borrows the scenario name's.
+// edition name no grammar of its own; this one borrows the story name's.
 func checkEditionName(s string) error {
-	if !ValidScenarioName(s) {
+	if !ValidStoryName(s) {
 		return fmt.Errorf("edition name %q is not valid (1 to %d of a-z, 0-9 and -, the first and the last a letter or digit)",
-			s, MaxScenarioNameLen)
+			s, MaxStoryNameLen)
 	}
 	return nil
 }

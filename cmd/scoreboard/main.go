@@ -182,26 +182,26 @@ func main() {
 	}
 
 	// The scored catalog comes from scoredFromEnv (catalog.go) and nowhere
-	// else: it reads CHALLENGES_DIR / SCENARIO_FILE / FLAGS_FILE and loads,
+	// else: it reads CHALLENGES_DIR / STORY_FILE / FLAGS_FILE and loads,
 	// restricts and applies the per-event flags in one step. With FLAGS_FILE
 	// set, a missing, un-rotated or malformed flag refuses startup instead of
 	// leaving a challenge scored against the repository default.
 	catCfg, scored, err := scoredFromEnv(serverutil.Env)
-	challengesDir, scenarioFile, flagsFile := catCfg.challengesDir, catCfg.scenarioFile, catCfg.flagsFile
+	challengesDir, storyFile, flagsFile := catCfg.challengesDir, catCfg.storyFile, catCfg.flagsFile
 	if err != nil {
 		// The next branch's record is read by platform scripts/verify.sh (msg only): contract-table row
 		// "scoreboard の起動ログ". bootlog_contract_test.go pins the line order below.
 		if errors.Is(err, catalog.ErrFlagOverrides) {
 			logger.Error("flag overrides failed", "file", flagsFile, "err", err)
 		} else {
-			logger.Error("catalog load failed", "dir", challengesDir, "scenario_file", scenarioFile, "err", err)
+			logger.Error("catalog load failed", "dir", challengesDir, "story_file", storyFile, "err", err)
 		}
 		os.Exit(1)
 	}
-	// order is the mission sequence the Journey UI walks: the scenario's
+	// order is the mission sequence the Journey UI walks: the story's
 	// explicit challenge order when one is pinned, otherwise the catalog's
 	// sorted ids (NN- prefixes sort into 01..10 sequence).
-	cat, scenarioID, order := scored.Catalog, scored.ScenarioID, scored.Order
+	cat, storyID, order := scored.Catalog, scored.StoryID, scored.Order
 	// What the participant is shown of the journeys and the rules, read by
 	// catalog.LoadHintInputs (ADR-0056 A4e-2c, V89): the one reader, which the
 	// event validator's B5 also uses, so B5 checks what this server shows.
@@ -209,17 +209,17 @@ func main() {
 	//     Optional per challenge; a missing journey.yaml just yields no briefing
 	//     for that mission and the UI degrades gracefully (the portal's
 	//     "briefing in preparation" placeholder).
-	//   - ADR-0014: a scenario may additively override briefing/bridge per
-	//     challengeId via scenarios/<name>/narrative.yaml, sitting alongside
-	//     scenario.yaml. Optional; absent file (the common case) is a no-op, and
-	//     no scenario (SCENARIO_FILE empty) reads no narrative.
+	//   - ADR-0014: a story may additively override briefing/bridge per
+	//     challengeId via stories/<name>/narrative.yaml, sitting alongside
+	//     story.gen.yaml. Optional; absent file (the common case) is a no-op, and
+	//     no story (STORY_FILE empty) reads no narrative.
 	//   - Falco rule excerpts (display-only, Story tab's "Falco Rule" panel, P23
 	//     Story-as-docs). Same source challenges/<NN>-<slug>/rule.yaml the old
 	//     docs-site has always rendered; fail-soft per challenge (missing file =
 	//     no panel), loud error on malformed YAML (content mistake, see
 	//     catalog.LoadRuleExcerpts doc).
 	// A failure is logged with the record of its step (logHintInputsFailure).
-	shown, err := catalog.LoadHintInputs(challengesDir, scenarioFile, cat)
+	shown, err := catalog.LoadHintInputs(challengesDir, storyFile, cat)
 	if err != nil {
 		logHintInputsFailure(logger, err)
 		os.Exit(1)
@@ -233,7 +233,7 @@ func main() {
 	for _, w := range catalog.ValidateHintRuleRefs(journeys, cat, falcoRules) {
 		logger.Warn("journey hint ruleRef validation", "detail", w)
 	}
-	logger.Info("catalog loaded", "dir", challengesDir, "challenges", cat.IDs(), "journeys", len(journeys), "falco_rule_excerpts", len(falcoRules), "docs_base_url", docsBaseURL, "portal_ttyd_suffix", portalTtydSuffix, "flag_overrides", flagsFile != "", "scenario", scenarioID, "webhook_secret_mode", string(webhookSecretMode), "webhook_secret_set", webhookSharedSecret != "")
+	logger.Info("catalog loaded", "dir", challengesDir, "challenges", cat.IDs(), "journeys", len(journeys), "falco_rule_excerpts", len(falcoRules), "docs_base_url", docsBaseURL, "portal_ttyd_suffix", portalTtydSuffix, "flag_overrides", flagsFile != "", "story", storyID, "webhook_secret_mode", string(webhookSecretMode), "webhook_secret_set", webhookSharedSecret != "")
 
 	// ADR-0056 (D8, D9, D16): the event edition's answers table of the investigate
 	// challenges. startEdition (edition.go) logs the refusal, which platform

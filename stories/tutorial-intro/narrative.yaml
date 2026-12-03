@@ -1,5 +1,5 @@
-# ADR-0014 narrative overlay for scenario `tutorial-intro`
-# (docs/adr/0014-journey-narrative-scenario-overlay.md).
+# ADR-0014 narrative overlay for story `tutorial-intro`
+# (docs/adr/0014-journey-narrative-story-overlay.md).
 #
 # `tutorial-intro` walks 00 -> 01 -> 03 (never runs 02 or 04).
 #
@@ -14,16 +14,16 @@
 # What THIS override still does that the neutralized local file cannot:
 # 03's local `bridge` field ("...箱の中を漁りにいく。まずは正面から find で
 # どうなるか見てみよう。") is a forward teaser toward 04-key-search — which
-# is not part of this scenario. Left unoverridden, tutorial-intro's closing
+# is not part of this story. Left unoverridden, tutorial-intro's closing
 # beat would dangle a reference to a mission its participants never see.
 # `bridge: ""` clears it (no teaser, since 03 is tutorial-intro's last
 # mission) without touching journey.yaml's own bridge (which nimbusbreach-
 # full still needs, unchanged, to flow into 04).
 #
-# See also scenarios/nimbusbreach-full/narrative.yaml, which uses the same
+# See also stories/nimbusbreach-full/narrative.yaml, which uses the same
 # ADR-0014 mechanism in the opposite direction: restoring the "Mission NN"
 # callbacks that P27-2 neutralized out of the challenge-local fallback, for
-# the one scenario where the full 01->10 order makes them non-contradictory.
+# the one story where the full 01->10 order makes them non-contradictory.
 overrides:
   03-stealth-read:
     briefing: >-

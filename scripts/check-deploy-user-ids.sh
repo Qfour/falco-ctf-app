@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# The shell copies of the challenge id grammar and the scenario name grammar
+# The shell copies of the challenge id grammar and the story name grammar
 # (app#494): runs every row of
 #   internal/catalog/challengeid/testdata/challenge-id-cases.tsv  (<NN-slug>)
-#   internal/catalog/testdata/scenario-name-cases.tsv             (scenario:<name>)
+#   internal/catalog/testdata/story-name-cases.tsv             (story:<name>)
 # through charts/ctf-user/deploy-user.sh and checks the verdict. No cluster, no
 # helm, no docker: stub `helm` / `kubectl` on PATH only record their invocations.
 #
 #   accept row -> deploy-user.sh gets as far as `helm upgrade` (the stub exits 97
-#                 there; the challenge dir / the scenario dir + values file the
+#                 there; the challenge dir / the story dir + values file the
 #                 script wants are created empty for the row, in a scratch tree).
 #                 The recorded call is compared EXACTLY: the id reaches the chart as
-#                 `--set-string challengeId=<id>` (or `scenario:<name>`) verbatim,
+#                 `--set-string challengeId=<id>` (or `story:<name>`) verbatim,
 #                 --set-string and not --set, so helm's own typing and its `,` / `=`
 #                 syntax never see it.
-#   reject row -> exit 2 with `invalid challenge id` / `invalid scenario name` on
+#   reject row -> exit 2 with `invalid challenge id` / `invalid story name` on
 #                 stderr and NOT ONE helm / kubectl call (an empty challenge id is
 #                 the usage error, exit 1). The value is never echoed raw: a bidi
 #                 control in the row must not reach the terminal.
 #
 # The Go side reads the same tables (internal/catalog/challengeid/shell_cases_test.go,
-# internal/catalog/scenario_name_test.go), which also pin the text of
-# CHALLENGE_ID_PATTERN to challengeid.Pattern and of SCENARIO_PATTERN to the table's
+# internal/catalog/story_name_test.go), which also pin the text of
+# CHALLENGE_ID_PATTERN to challengeid.Pattern and of STORY_PATTERN to the table's
 # header. Also: a rejected id is stopped before kubectl on the --egress-lockdown path
 # (which runs a kubectl before anything else), not only on the plain one.
 #
@@ -70,7 +70,7 @@ source "${REPO_ROOT}/scripts/lib/casetable.sh"
 # shellcheck source=lib/deploy-user-harness.sh
 source "${REPO_ROOT}/scripts/lib/deploy-user-harness.sh"
 CID_TABLE="${REPO_ROOT}/internal/catalog/challengeid/testdata/challenge-id-cases.tsv"
-SCN_TABLE="${REPO_ROOT}/internal/catalog/testdata/scenario-name-cases.tsv"
+SCN_TABLE="${REPO_ROOT}/internal/catalog/testdata/story-name-cases.tsv"
 DNS_TABLE="${REPO_ROOT}/internal/catalog/testdata/dns-suffix-cases.tsv"
 REG_TABLE="${REPO_ROOT}/internal/catalog/testdata/image-registry-cases.tsv"
 TAG_TABLE="${REPO_ROOT}/internal/catalog/testdata/image-tag-cases.tsv"
@@ -90,31 +90,31 @@ for f in "${CID_TABLE}" "${SCN_TABLE}" "${DEPLOY}" "${DNS_TABLE}" "${REG_TABLE}"
 done
 
 # run_deploy <deploy script> <challenge-id argument as given> <make dirs: 1|0> [extra flags...]
-# -> sets RUN_STATUS. With <make dirs> = 1 a scratch challenges dir and scenarios
+# -> sets RUN_STATUS. With <make dirs> = 1 a scratch challenges dir and stories
 # dir are made to hold what the script looks for after the grammar check (the
-# challenge directory, or scenario.yaml + values-scenario-<name>.yaml), so an accept
+# challenge directory, or story.gen.yaml + values-story-<name>.yaml), so an accept
 # row reaches `helm upgrade`; a reject row gets none, and must stop on the grammar.
 run_deploy() {
   local script="$1" arg="$2" mk="$3" cdir sdir name
   shift 3
-  cdir="${WORK}/challenges"; sdir="${WORK}/scenarios"
+  cdir="${WORK}/challenges"; sdir="${WORK}/stories"
   rm -rf "${cdir}" "${sdir}"; mkdir -p "${cdir}" "${sdir}"
   if [[ "${mk}" -eq 1 ]]; then
     case "${arg}" in
       all) : > "${cdir}/values-all.yaml" ;;
-      scenario:*)
-        name="${arg#scenario:}"
-        mkdir -p "${sdir}/${name}"; : > "${sdir}/${name}/scenario.yaml"
-        : > "${cdir}/values-scenario-${name}.yaml" ;;
+      story:*)
+        name="${arg#story:}"
+        mkdir -p "${sdir}/${name}"; : > "${sdir}/${name}/story.gen.yaml"
+        : > "${cdir}/values-story-${name}.yaml" ;;
       *) mkdir -p "${cdir}/${arg}" ;;
     esac
   fi
-  ct_run "${script}" --challenges-dir "${cdir}" --scenarios-dir "${sdir}" ${1+"$@"} -- user1 "${arg}"
+  ct_run "${script}" --challenges-dir "${cdir}" --stories-dir "${sdir}" ${1+"$@"} -- user1 "${arg}"
 }
 
 # check_arg <label> <line no> <verdict> <argument as given> <message> <deploy script> [extra flags...]
 # -> 0 if the script behaves as the row says, else prints why on stderr and returns 1.
-# <message> is the stderr marker of a rejection (`invalid challenge id` / `invalid scenario name`).
+# <message> is the stderr marker of a rejection (`invalid challenge id` / `invalid story name`).
 check_arg() {
   local label="$1" lineno="$2" verdict="$3" arg="$4" msg="$5" script="$6" call
   shift 6
@@ -135,13 +135,13 @@ check_arg() {
 }
 
 # The ct_run_table row functions: the table's input is the id (cid) or the name
-# AFTER `scenario:` (scn).
+# AFTER `story:` (scn).
 cid_row() { local l="$1" n="$2" v="$3" a="$4"; shift 4; check_arg "${l}" "${n}" "${v}" "${a}" "invalid challenge id" "$@"; }
-scn_row() { local l="$1" n="$2" v="$3" a="$4"; shift 4; check_arg "${l}" "${n}" "${v}" "scenario:${a}" "invalid scenario name" "$@"; }
+scn_row() { local l="$1" n="$2" v="$3" a="$4"; shift 4; check_arg "${l}" "${n}" "${v}" "story:${a}" "invalid story name" "$@"; }
 
-echo "==> deploy-user.sh against the shared challenge-id and scenario-name case tables"
+echo "==> deploy-user.sh against the shared challenge-id and story-name case tables"
 ct_expect_table "challenge-id-cases.tsv" 50 10 40 "${CID_TABLE}" cid_row "${DEPLOY}"
-ct_expect_table "scenario-name-cases.tsv" 40 10 25 "${SCN_TABLE}" scn_row "${DEPLOY}"
+ct_expect_table "story-name-cases.tsv" 40 10 25 "${SCN_TABLE}" scn_row "${DEPLOY}"
 
 echo "==> the fixed word is not an id: 'all' still reaches helm upgrade"
 if check_arg all-mode 0 accept all "invalid challenge id" "${DEPLOY}"; then
@@ -167,8 +167,8 @@ for u in '01-a,b=c' '..' '01-A'; do
     fail "'${u}' with --egress-lockdown was not stopped before kubectl"
   fi
 done
-for u in 'scenario:a,b=c' 'scenario:..' 'scenario:'; do
-  if check_arg lockdown 0 reject "${u}" "invalid scenario name" "${DEPLOY}" "${LOCKDOWN[@]}"; then
+for u in 'story:a,b=c' 'story:..' 'story:'; do
+  if check_arg lockdown 0 reject "${u}" "invalid story name" "${DEPLOY}" "${LOCKDOWN[@]}"; then
     pass "'${u}' with --egress-lockdown: exit 2, no kubectl / helm call"
   else
     fail "'${u}' with --egress-lockdown was not stopped before kubectl"
@@ -191,7 +191,7 @@ cid_mutate() {
 scn_mutate() {
   local name="$1" pat="$2" want="$3"
   shift 3
-  ct_mutate_line ${1+"$@"} "scn-${name}" "${DEPLOY_REL}" "SCENARIO_PATTERN='" "SCENARIO_PATTERN='${pat}'" "${want}" run_scn_mutant
+  ct_mutate_line ${1+"$@"} "scn-${name}" "${DEPLOY_REL}" "STORY_PATTERN='" "STORY_PATTERN='${pat}'" "${want}" run_scn_mutant
 }
 
 # A break that flips every reject row by design (accepts anything, a check removed) is held by

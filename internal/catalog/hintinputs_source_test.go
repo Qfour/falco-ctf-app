@@ -2,7 +2,7 @@ package catalog_test
 
 // ADR-0056 V89 (A4e-2c), fixed by reading the sources (the same way as the one-door tests of
 // internal/edition and internal/hintleak/scope). The target is the code that applies the
-// scenario's narrative overrides to the journeys, which the server shows and B5 checks: the
+// story's narrative overrides to the journeys, which the server shows and B5 checks: the
 // read of the overrides (LoadNarrative) and their application (ApplyNarrativeOverrides).
 //
 //   - Both are called by catalog.LoadHintInputs (internal/catalog/hintinputs.go), once each,

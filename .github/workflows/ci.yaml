@@ -193,7 +193,7 @@ jobs:
         run: ./scripts/test-deploy-user-harness.sh
       - name: deploy-user.sh checks the seat grammar against the shared case table before any kubectl/helm call (app#480, ADR-0034 D2; self-test included)
         run: ./scripts/check-seat-grammar.sh
-      - name: deploy-user.sh checks the challenge id and the scenario name against their shared case tables before any kubectl/helm call (app#494; self-test included)
+      - name: deploy-user.sh checks the challenge id and the story name against their shared case tables before any kubectl/helm call (app#494; self-test included)
         run: ./scripts/check-deploy-user-ids.sh
       - name: the shell digest of an evidence bundle equals the shared case table (ADR-0056 V16; self-test included)
         run: ./scripts/check-evidence-digest.sh

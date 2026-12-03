@@ -12,7 +12,7 @@ package catalog_test
 // platform holds no grammar: it derives the registry and the tag from its env file and
 // hands them to this script), so the shell literal IS the definition. This test holds
 // each of the three equal to the `# pattern: ` header of its shared case table (the form
-// scenario_name_test.go uses), runs every row through the literal, and requires the
+// story_name_test.go uses), runs every row through the literal, and requires the
 // values the chart ships with to be accepted. scripts/check-deploy-user-ids.sh runs the
 // same rows through deploy-user.sh itself, dns-suffix included.
 

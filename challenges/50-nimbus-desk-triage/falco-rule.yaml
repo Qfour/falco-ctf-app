@@ -8,7 +8,7 @@ challengeId: 50-nimbus-desk-triage
 # fixed answer that the public practice edition would give away.
 #
 # The id is in the 50+ band: an investigate challenge must sort after every evade
-# challenge when no scenario gives the order (ADR-0056 V39 / V45).
+# challenge when no story gives the order (ADR-0056 V39 / V45).
 type: investigate
 investigate:
   evidence:

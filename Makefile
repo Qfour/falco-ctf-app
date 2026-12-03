@@ -18,7 +18,7 @@ SYSDIG_URL   ?= https://app.au1.sysdig.com
 # host repo are not shared into the VM.
 GO_IMAGE ?= golang:1.26-alpine
 
-.PHONY: help dev dev-down build push load-colima deploy-local helm-dep-build lint check-seccomp check-chartparse check-flag-isolation check-namespace-ownership check-answers-secret check-answers-secret-selftest check-image-hygiene check-image-hygiene-selftest check-image-type-rule test e2e e2e-serve check-e2e-verdict tidy gen gen-home-fragments gen-tutorial-fragments gen-scenarios check-gen-scenarios gen-values gen-attack check-flags check-template-hex check-portal-render check-rules check-freshness check-adr check-dockerignore check-build-context check-go-base-digest check-apk-pins check-apk-pins-selftest clean scan check-apk-pins-lint fmt-check edition-practice
+.PHONY: help dev dev-down build push load-colima deploy-local helm-dep-build lint check-seccomp check-chartparse check-flag-isolation check-namespace-ownership check-answers-secret check-answers-secret-selftest check-image-hygiene check-image-hygiene-selftest check-image-type-rule test e2e e2e-serve check-e2e-verdict tidy gen gen-home-fragments gen-tutorial-fragments gen-stories check-gen-stories gen-values gen-attack check-flags check-template-hex check-portal-render check-rules check-freshness check-adr check-dockerignore check-build-context check-go-base-digest check-apk-pins check-apk-pins-selftest clean scan check-apk-pins-lint fmt-check edition-practice
 
 help:
 	@echo "Targets:"
@@ -46,12 +46,12 @@ help:
 	@echo "  gen             — regenerate Go types from OpenAPI specs (docs/openapi-*.yaml)"
 	@echo "  gen-home-fragments — regenerate Portal Home tab HTML fragments (docs-site/home-fragments.yaml)"
 	@echo "  gen-tutorial-fragments — regenerate Portal Tutorial tab HTML fragments (docs-site/tutorial-chapters.yaml)"
-	@echo "  gen-scenarios   — regenerate scenarios/<id>/scenario.yaml from its module.yaml / course.yaml (ADR-0055 D5; run before gen-values)"
-	@echo "  check-gen-scenarios — fail naming each scenarios/<id>/scenario.yaml that differs from what its source generates (writes nothing)"
-	@echo "  gen-values      — regenerate challenge values.yaml / values-all.yaml / values-scenario-<name>.yaml from plant.sh + scenarios/"
+	@echo "  gen-stories   — regenerate stories/<id>/story.gen.yaml from its module.yaml / course.yaml (ADR-0055 D5; run before gen-values)"
+	@echo "  check-gen-stories — fail naming each stories/<id>/story.gen.yaml that differs from what its source generates (writes nothing)"
+	@echo "  gen-values      — regenerate challenge values.yaml / values-all.yaml / values-story-<name>.yaml from plant.sh + stories/"
 	@echo "  gen-attack      — regenerate ATT&CK Navigator layer + coverage table from falco-rule.yaml attack: blocks"
 	@echo "  edition-practice — CID=<cid>: re-render challenges/<cid>/edition/practice/ from its edition.yaml + template/ with scoreboard edition render --practice in Dockerfile.edition-practice (no Go on the host; ADR-0056 D20); commits nothing"
-	@echo "  check-flags     — fail if real flags leak into tracked files or values are stale; + deploy-user.sh --flags-file validation tests + deploy-time missions allowlist (ADR-0026 V4, 3-8) selftest; + self-tests of the shared shell case-table reader scripts/lib/casetable.sh and the deploy-user.sh stub harness scripts/lib/deploy-user-harness.sh (app#509); + deploy-user.sh seat-grammar check against the shared case table (app#480); + deploy-user.sh challenge-id / scenario-name grammar check against their shared case tables (app#494); + the shell evidence-bundle digest against the shared case table and deploy-user.sh --evidence-dir / --evidence-digests with stub kubectl / helm (ADR-0056 V16 / V17 / V49 / V50); + fail on any tracked email outside the reserved domains (ADR-0034 V17); + fail on a tracked file with the header of an event's render output (scripts/check-edition-headers.sh + its self-test, ADR-0056 V84); + fail on a tracked path with the layout of an event's evidence bundle, evidence/<seat>/<cid>/<file> at any depth (same script and self-test, ADR-0056 V93)"
+	@echo "  check-flags     — fail if real flags leak into tracked files or values are stale; + deploy-user.sh --flags-file validation tests + deploy-time missions allowlist (ADR-0026 V4, 3-8) selftest; + self-tests of the shared shell case-table reader scripts/lib/casetable.sh and the deploy-user.sh stub harness scripts/lib/deploy-user-harness.sh (app#509); + deploy-user.sh seat-grammar check against the shared case table (app#480); + deploy-user.sh challenge-id / story-name grammar check against their shared case tables (app#494); + the shell evidence-bundle digest against the shared case table and deploy-user.sh --evidence-dir / --evidence-digests with stub kubectl / helm (ADR-0056 V16 / V17 / V49 / V50); + fail on any tracked email outside the reserved domains (ADR-0034 V17); + fail on a tracked file with the header of an event's render output (scripts/check-edition-headers.sh + its self-test, ADR-0056 V84); + fail on a tracked path with the layout of an event's evidence bundle, evidence/<seat>/<cid>/<file> at any depth (same script and self-test, ADR-0056 V93)"
 	@echo "  check-template-hex — fail if a raw hex color literal appears under view/templates/ (recursive: index.html + portal/*.tmpl; app#116 — single design-token source is static/tokens.css)"
 	@echo "  check-portal-render — (macOS, optional; not in CI) run the portal evade-card render functions under jsc and assert ADR-0027 D6 (no clean claim for a non-current evade; dirty always shown; escaping)"
 	@echo "  check-rules     — fail if a challenge references a non-existent Falco rule"
@@ -205,7 +205,7 @@ fmt-check:
 	./scripts/fmt-check.sh .
 
 # Browser E2E (ADR-0031). Not part of `make test`: that only COMPILES the
-# e2e-tagged code (`go vet -tags e2e`). The scenarios run inside a BuildKit RUN
+# e2e-tagged code (`go vet -tags e2e`). The stories run inside a BuildKit RUN
 # with no network; BuildKit exports nothing from a failed RUN, so the run script
 # always exits 0 and leaves `go test -json` + its exit code in the export dir, and
 # scripts/e2e-verdict.py judges them HERE, fail-closed: exit code, this run's id and
@@ -277,19 +277,19 @@ gen-home-fragments:
 gen-tutorial-fragments:
 	docker build -f Dockerfile.gen-tutorial-fragments --target export -o . .
 
-# ADR-0055 D5: scenarios/<id>/scenario.yaml from that directory's module.yaml or
-# course.yaml, by cmd/gen-scenarios in Dockerfile.gen-scenarios (the export stage, as
+# ADR-0055 D5: stories/<id>/story.gen.yaml from that directory's module.yaml or
+# course.yaml, by cmd/gen-stories in Dockerfile.gen-stories (the export stage, as
 # gen-home-fragments does; no Go on the host, no network in the generator's build or run).
 # Run it before gen-values, which reads the generated files. Commit the result.
-# check-gen-scenarios is the same run with --check. Both fail on a directory of scenarios/
-# with neither source (S2c: the scoreboard refuses its scenario.yaml too) and on a tree with
+# check-gen-stories is the same run with --check. Both fail on a directory of stories/
+# with neither source (S2c: the scoreboard refuses its story.gen.yaml too) and on a tree with
 # no source at all (a wrong root does not read as "nothing to generate"). `go test ./...`
-# runs the same --check on the committed tree (cmd/gen-scenarios/realtree_test.go), in the required test job.
-gen-scenarios:
-	docker build -f Dockerfile.gen-scenarios --target export -o . .
+# runs the same --check on the committed tree (cmd/gen-stories/realtree_test.go), in the required test job.
+gen-stories:
+	docker build -f Dockerfile.gen-stories --target export -o . .
 
-check-gen-scenarios:
-	docker build -f Dockerfile.gen-scenarios --target check --progress=plain .
+check-gen-stories:
+	docker build -f Dockerfile.gen-stories --target check --progress=plain .
 
 gen-values:
 	./challenges/gen-values.sh

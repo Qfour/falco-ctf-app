@@ -13,7 +13,7 @@ package ingest_test
 // defect to fix here (I11, the attempt scope, is not changed); it is why a course
 // must not place an evade challenge after an investigate challenge. catalog.LoadScored
 // refuses such an order (checkPlacement, V39), so the shape below cannot be started
-// with a scenario or without one; it is built here from a literal catalog on purpose.
+// with a story or without one; it is built here from a literal catalog on purpose.
 //
 // Both paths are fixed: the normal path (OnRuleFire) and the overflow path (the
 // scoring bucket is spent, Grader.TaintOnOverflow, app#359). The overflow path with

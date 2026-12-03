@@ -1,9 +1,9 @@
 package catalog
 
-// requirements.go is ADR-0055 D6's `requirements` of a scenario (stage S3a): what the
+// requirements.go is ADR-0055 D6's `requirements` of a story (stage S3a): what the
 // environment must provide for the challenges of its scope. It is derived from the scope's
 // catalog and never declared, by one function (DeriveRequirements) that the generator
-// (Compose and ComposeSolo, so cmd/gen-scenarios and its --check) and the scoreboard's start
+// (Compose and ComposeSolo, so cmd/gen-stories and its --check) and the scoreboard's start
 // (LoadScored) both call. The platform reads the block from the generated file (the contract
 // table's row "コースの必要な機能"); the app refuses a file whose block is not the derived one.
 
@@ -20,7 +20,7 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/catalog/challengeid"
 )
 
-// ScenarioRequirements is the `requirements` block of a scenario.yaml (D6). The generator
+// StoryRequirements is the `requirements` block of a story.gen.yaml (D6). The generator
 // writes its four keys in this order, each one present:
 //   - answers: the ids of the scope's investigate challenges, sorted (ADR-0056 D17);
 //   - detect: whether the scope has a detect challenge;
@@ -33,23 +33,23 @@ import (
 // in it is an empty slice, never nil, so a decoded file and a derived value are
 // reflect.DeepEqual. D6 has no plantMountDirs (the CTO's decision of 2026-11-25: the
 // catalog cannot derive it, and nothing reads it).
-type ScenarioRequirements struct {
+type StoryRequirements struct {
 	Answers []string `yaml:"answers"`
 	Detect  bool     `yaml:"detect"`
 	Exfil   bool     `yaml:"exfil"`
 	Rules   []string `yaml:"rules"`
 }
 
-// ErrRequirementsDiffer wraps LoadScored's refusal of a scenario whose requirements are not
+// ErrRequirementsDiffer wraps LoadScored's refusal of a story whose requirements are not
 // the ones its scope derives (a file generated before a challenge of its scope changed, or
 // edited by hand).
-var ErrRequirementsDiffer = errors.New("the scenario's requirements are not the ones its scope derives")
+var ErrRequirementsDiffer = errors.New("the story's requirements are not the ones its scope derives")
 
-// DeriveRequirements is the requirements of scope, the catalog restricted to a scenario's
+// DeriveRequirements is the requirements of scope, the catalog restricted to a story's
 // challenges (Restrict). It is the one derivation of D6: nothing else computes the block.
 // It reads the challenges' fields only (no file, no environment).
-func DeriveRequirements(scope Catalog) ScenarioRequirements {
-	r := ScenarioRequirements{Answers: []string{}, Rules: []string{}}
+func DeriveRequirements(scope Catalog) StoryRequirements {
+	r := StoryRequirements{Answers: []string{}, Rules: []string{}}
 	for _, id := range scope.IDs() { // sorted, so answers is too
 		ch := scope[id]
 		switch ch.Type {
@@ -71,10 +71,10 @@ func DeriveRequirements(scope Catalog) ScenarioRequirements {
 
 // requirementsOf is DeriveRequirements of cat restricted to ids (fail-closed: an id that is
 // not a challenge of cat is Restrict's error).
-func requirementsOf(cat Catalog, ids []string) (ScenarioRequirements, error) {
+func requirementsOf(cat Catalog, ids []string) (StoryRequirements, error) {
 	scope, err := cat.Restrict(ids)
 	if err != nil {
-		return ScenarioRequirements{}, err
+		return StoryRequirements{}, err
 	}
 	return DeriveRequirements(scope), nil
 }
@@ -82,7 +82,7 @@ func requirementsOf(cat Catalog, ids []string) (ScenarioRequirements, error) {
 // checkRequirements is an error wrapping ErrRequirementsDiffer, naming every key whose value
 // in s differs from DeriveRequirements(scope), when one does. scope is the catalog restricted
 // to s.Challenges.
-func (s Scenario) checkRequirements(scope Catalog) error {
+func (s Story) checkRequirements(scope Catalog) error {
 	got, want := s.Requirements, DeriveRequirements(scope)
 	var diff []string
 	if !slices.Equal(got.Answers, want.Answers) {
@@ -100,7 +100,7 @@ func (s Scenario) checkRequirements(scope Catalog) error {
 	if len(diff) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%w (ADR-0055 D6): %s; run make gen-scenarios", ErrRequirementsDiffer, strings.Join(diff, "; "))
+	return fmt.Errorf("%w (ADR-0055 D6): %s; run make gen-stories", ErrRequirementsDiffer, strings.Join(diff, "; "))
 }
 
 // requirementsShape holds the values and types of the requirements block of doc
@@ -108,7 +108,7 @@ func (s Scenario) checkRequirements(scope Catalog) error {
 // missing key or a null as false or an empty list, and yaml.v3 decodes words such as yes
 // or a quoted "true" into a bool, and a number into a string). It does not hold the layout:
 // a different key order, a flow list or an unneeded quote is accepted here (as S2c accepts
-// a flow challenges list); the exact form (order, block lists) is held by gen-scenarios
+// a flow challenges list); the exact form (order, block lists) is held by gen-stories
 // --check, which compares the committed bytes with the generator's. So the platform's reader
 // may assume the form the generator writes. What is checked (D6, fail-closed):
 //   - requirements is written and is a mapping; each of answers, detect, exfil and rules is
@@ -125,7 +125,7 @@ func requirementsShape(doc *yaml.Node) error {
 	}
 	req := mappingValue(doc.Content[0], "requirements")
 	if req == nil || isNull(req) {
-		return errors.New("requirements is missing (ADR-0055 D6: a generated scenario.yaml writes it; run make gen-scenarios)")
+		return errors.New("requirements is missing (ADR-0055 D6: a generated story.gen.yaml writes it; run make gen-stories)")
 	}
 	if req.Kind != yaml.MappingNode {
 		return errors.New("requirements is not a mapping of answers, detect, exfil and rules (ADR-0055 D6)")
@@ -170,16 +170,16 @@ func isNull(n *yaml.Node) bool {
 }
 
 // validate holds the block to the form DeriveRequirements gives, on its own and against the
-// scenario's challenges: answers are challenge ids of the scenario, rules are names written
+// story's challenges: answers are challenge ids of the story, rules are names written
 // on one line without blanks at either end, and each list is sorted with nothing twice.
 // Whether the values are the scope's is LoadScored's (it needs the catalog).
-func (r ScenarioRequirements) validate(challenges []string) error {
+func (r StoryRequirements) validate(challenges []string) error {
 	for _, id := range r.Answers {
 		if !challengeid.Valid(id) {
 			return fmt.Errorf("requirements.answers: %q is not a challenge id (%s)", id, challengeid.Pattern)
 		}
 		if !slices.Contains(challenges, id) {
-			return fmt.Errorf("requirements.answers: %q is not a challenge of the scenario", id)
+			return fmt.Errorf("requirements.answers: %q is not a challenge of the story", id)
 		}
 	}
 	for _, name := range r.Rules {

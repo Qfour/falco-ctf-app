@@ -10,10 +10,10 @@
 # (scripts/check-flags-file-validation.sh / flags_test.go).
 #
 # Usage:
-#   validate-flags-file.sh <flags-file> <challenges-dir> <challenge-id> [<scenarios-dir>]
+#   validate-flags-file.sh <flags-file> <challenges-dir> <challenge-id> [<stories-dir>]
 #
 # <challenge-id> is what deploy-user.sh was given: `all`, a single `<NN-slug>`,
-# or `scenario:<name>` (<scenarios-dir> is then required).
+# or `story:<name>` (<stories-dir> is then required).
 #
 # Accepted file shape (deliberately narrower than YAML — anything else is
 # "line N: malformed entry"): one top-level `flags:` line, then one entry per
@@ -40,8 +40,8 @@
 #   - no two entries carry the same value
 #   - every evade challenge IN SCOPE for this deploy has an entry:
 #       all              -> every evade challenge in <challenges-dir>
-#       scenario:<name>  -> the evade challenges listed in
-#                           <scenarios-dir>/<name>/scenario.yaml `challenges:`
+#       story:<name>  -> the evade challenges listed in
+#                           <stories-dir>/<name>/story.gen.yaml `challenges:`
 #       <NN-slug>        -> that challenge, if it is an evade challenge
 #     (the same scoping templates/ctf-flags-secret.yaml uses to decide which
 #     flags reach the `plant` initContainer). Entries for evade challenges
@@ -58,11 +58,11 @@
 # Exit status: 0 valid / 1 the file was rejected / 2 usage or unreadable input.
 set -euo pipefail
 
-USAGE='usage: validate-flags-file.sh <flags-file> <challenges-dir> <challenge-id> [<scenarios-dir>]'
+USAGE='usage: validate-flags-file.sh <flags-file> <challenges-dir> <challenge-id> [<stories-dir>]'
 FLAGS_FILE="${1:?${USAGE}}"
 CHALLENGES_DIR="${2:?${USAGE}}"
 CHALLENGE_ID="${3:?${USAGE}}"
-SCENARIOS_DIR="${4:-}"
+STORIES_DIR="${4:-}"
 CHART_VALUES="$(cd "$(dirname "$0")" && pwd)/values.yaml"
 
 die() { # $1=exit-status $2=message
@@ -151,18 +151,18 @@ case "${CHALLENGE_ID}" in
   all)
     REQUIRED_IDS=(${EVADE_IDS[@]+"${EVADE_IDS[@]}"})
     ;;
-  scenario:*)
-    scenario_name="${CHALLENGE_ID#scenario:}"
-    [[ -n "${scenario_name}" ]] || die 2 "scenario name is empty in challenge-id '${CHALLENGE_ID}'"
-    [[ -n "${SCENARIOS_DIR}" ]] || die 2 "challenge-id is ${CHALLENGE_ID} but no <scenarios-dir> was given"
-    scenario_file="${SCENARIOS_DIR}/${scenario_name}/scenario.yaml"
-    [[ -f "${scenario_file}" ]] || die 2 "scenario file not found: ${scenario_file}"
-    scenario_count=0
+  story:*)
+    story_name="${CHALLENGE_ID#story:}"
+    [[ -n "${story_name}" ]] || die 2 "story name is empty in challenge-id '${CHALLENGE_ID}'"
+    [[ -n "${STORIES_DIR}" ]] || die 2 "challenge-id is ${CHALLENGE_ID} but no <stories-dir> was given"
+    story_file="${STORIES_DIR}/${story_name}/story.gen.yaml"
+    [[ -f "${story_file}" ]] || die 2 "story file not found: ${story_file}"
+    story_count=0
     # Same `challenges:` list parsing as challenges/gen-values.sh's
-    # scenario_challenge_ids().
+    # story_challenge_ids().
     while IFS= read -r sid; do
       [[ -z "${sid}" ]] && continue
-      scenario_count=$((scenario_count + 1))
+      story_count=$((story_count + 1))
       if index_of "${sid}" ${EVADE_IDS[@]+"${EVADE_IDS[@]}"} >/dev/null; then
         REQUIRED_IDS+=("${sid}")
       fi
@@ -175,8 +175,8 @@ case "${CHALLENGE_ID}" in
         sub(/[[:space:]]*#.*$/, "", line)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
         if (line != "") print line
-      }' "${scenario_file}")
-    [[ "${scenario_count}" -gt 0 ]] || die 2 "${scenario_file} has no challenges: list"
+      }' "${story_file}")
+    [[ "${story_count}" -gt 0 ]] || die 2 "${story_file} has no challenges: list"
     ;;
   *)
     if index_of "${CHALLENGE_ID}" ${EVADE_IDS[@]+"${EVADE_IDS[@]}"} >/dev/null; then

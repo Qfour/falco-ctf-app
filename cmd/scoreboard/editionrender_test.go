@@ -39,7 +39,7 @@ func (f *erFix) args(out string) []string {
 	p := f.tree.RenderPaths()
 	return []string{
 		"--challenges", p.Challenges,
-		"--scenario", p.Scenario,
+		"--story", p.Story,
 		"--flags-file", p.Flags,
 		"--edition-root", p.EditionRoot,
 		"--seats", p.Seats,
@@ -58,7 +58,7 @@ func (f *erFix) checkArgs(out, seats, digestsOut string) []string {
 	p := f.tree.Paths()
 	return []string{
 		"--challenges", p.Challenges,
-		"--scenario", p.Scenario,
+		"--story", p.Story,
 		"--flags-file", p.Flags,
 		"--answers", filepath.Join(out, edition.EventAnswersFileName),
 		"--render-record", filepath.Join(out, edition.EventRenderRecordFileName),
@@ -172,7 +172,7 @@ func TestEditionRender_UsageErrorsAreExit2(t *testing.T) {
 		args       []string
 	}
 	var cases []tc
-	for _, name := range []string{"--challenges", "--scenario", "--flags-file", "--edition-root", "--seats", "--key-file", "--out"} {
+	for _, name := range []string{"--challenges", "--story", "--flags-file", "--edition-root", "--seats", "--key-file", "--out"} {
 		cases = append(cases, tc{"without " + name, name, without(good, name)})
 	}
 	cases = append(cases,

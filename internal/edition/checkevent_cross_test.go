@@ -132,7 +132,7 @@ func newCrossCevFix(t *testing.T, o ccOpts) *ccFix {
 	for _, file := range pf.Evidence {
 		tr.Put(pd+"/"+edition.PracticeEvidenceDirName+"/"+file.Name, string(file.Data))
 	}
-	tr.PutScenario(editiontest.ScenarioID, editiontest.Evade, editiontest.CID, ccB)
+	tr.PutStory(editiontest.StoryID, editiontest.Evade, editiontest.CID, ccB)
 
 	// The event edition of the second challenge.
 	bSpecText, bTmpl := ccSpec("r", ccPeers), ccTemplate("line of the peer list", "r")+o.bExtra
@@ -147,7 +147,7 @@ func newCrossCevFix(t *testing.T, o ccOpts) *ccFix {
 	}
 	f.key = key
 	p := tr.Paths()
-	scored, err := catalog.LoadScored(p.Challenges, p.Scenario, p.Flags)
+	scored, err := catalog.LoadScored(p.Challenges, p.Story, p.Flags)
 	if err != nil {
 		t.Fatalf("catalog.LoadScored: %v", err)
 	}
@@ -198,7 +198,7 @@ func newCrossCevFix(t *testing.T, o ccOpts) *ccFix {
 	}
 	f.in = edition.CheckInput{
 		Challenges:       p.Challenges,
-		ScenarioFile:     p.Scenario,
+		StoryFile:     p.Story,
 		FlagsFile:        p.Flags,
 		AnswersFile:      p.Answers,
 		RenderRecordFile: p.RenderRecord,

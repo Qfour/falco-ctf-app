@@ -15,7 +15,7 @@ package edition_test
 //     one that has the same challenges in another order, and one that leaves out an
 //     investigate challenge of two (one is left, so step 1 runs, and B12 at step 1b stops the
 //     check before the table: T4 and E2 are not reached);
-//   - --all-challenges and the scenario of the same ids in the same order are one scope (both
+//   - --all-challenges and the story of the same ids in the same order are one scope (both
 //     ways);
 //   - a render record of the first form, and a v2 one whose form is wrong, are a usage error
 //     (exit 2) and not B12.
@@ -335,13 +335,13 @@ func expectB12(t *testing.T, what string, in edition.CheckInput) {
 }
 
 // The render record of a render is v2, four lines, and its scope line is ScopeDigest of the
-// ordered ids of LoadScored; the check of the output with the same scenario accepts it, and the
+// ordered ids of LoadScored; the check of the output with the same story accepts it, and the
 // same challenges in another order are B12.
 func TestScopeB12_TheRecordHoldsTheScopeAndAnotherOrderIsRefused(t *testing.T) {
 	f := newRfFix(t)
 	f.addExtraEvade()
 	order := []string{editiontest.Evade, scopeExtraEvade, editiontest.CID}
-	f.in.ScenarioFile = f.tree.PutScenario(editiontest.ScenarioID, order...)
+	f.in.StoryFile = f.tree.PutStory(editiontest.StoryID, order...)
 	if _, err := edition.RenderEvent(f.in); err != nil {
 		t.Fatalf("RenderEvent: %v", err)
 	}
@@ -353,12 +353,12 @@ func TestScopeB12_TheRecordHoldsTheScopeAndAnotherOrderIsRefused(t *testing.T) {
 	if len(lines) != 4 || lines[0] != "# falco-ctf render-record v2" || !strings.HasPrefix(lines[1], "run-id\t") || !strings.HasPrefix(lines[2], "key-fingerprint\t") {
 		t.Fatalf("the render record is %q, want the v2 header, the run id, the fingerprint and the scope", data)
 	}
-	scored, err := catalog.LoadScored(f.in.Challenges, f.in.ScenarioFile, f.in.FlagsFile)
+	scored, err := catalog.LoadScored(f.in.Challenges, f.in.StoryFile, f.in.FlagsFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(scored.Order, order) {
-		t.Fatalf("LoadScored's order is %v, want the scenario's %v", scored.Order, order)
+		t.Fatalf("LoadScored's order is %v, want the story's %v", scored.Order, order)
 	}
 	if want := "scope\t" + edition.ScopeDigest(scored.Order); lines[3] != want {
 		t.Errorf("the scope line is %q, want %q (ScopeDigest of LoadScored's order)", lines[3], want)
@@ -371,7 +371,7 @@ func TestScopeB12_TheRecordHoldsTheScopeAndAnotherOrderIsRefused(t *testing.T) {
 		t.Fatalf("the check with the render's own scope = (%v, %v); want it accepted (the cases below would prove nothing)", ev, err)
 	}
 	in := f.checkInput()
-	in.ScenarioFile = f.tree.PutScenario("swapped", scopeExtraEvade, editiontest.Evade, editiontest.CID)
+	in.StoryFile = f.tree.PutStory("swapped", scopeExtraEvade, editiontest.Evade, editiontest.CID)
 	expectB12(t, "the same challenges in another order", in)
 }
 
@@ -387,7 +387,7 @@ func TestScopeB12_AnEvadeChallengeAdded(t *testing.T) {
 		t.Fatalf("the check with the render's own scope = (%v, %v); want it accepted", ev, err)
 	}
 	in := f.checkInput()
-	in.ScenarioFile = f.tree.PutScenario("plus-evade", editiontest.Evade, scopeExtraEvade, editiontest.CID)
+	in.StoryFile = f.tree.PutStory("plus-evade", editiontest.Evade, scopeExtraEvade, editiontest.CID)
 	expectB12(t, "an evade challenge added", in)
 }
 
@@ -408,11 +408,11 @@ func TestScopeB12_AnInvestigateChallengeLeftOut(t *testing.T) {
 	tree.Put(editiontest.ChallengesRel+"/"+second+"/journey.yaml", strings.Replace(editiontest.Journey, "challengeId: "+editiontest.CID, "challengeId: "+second, 1))
 	tree.Put(editiontest.EditionRootRel+"/"+second+"/"+edition.SpecFileName, editiontest.GoodSpec())
 	tree.Put(editiontest.EditionRootRel+"/"+second+"/"+edition.TemplateDirName+"/"+editiontest.TemplateName, editiontest.GoodTemplate())
-	tree.PutScenario(editiontest.ScenarioID, editiontest.Evade, editiontest.CID, second)
+	tree.PutStory(editiontest.StoryID, editiontest.Evade, editiontest.CID, second)
 
 	// The render of the two (the renderer's own output, as checkevent_helpers_test.go makes it).
 	p := tree.Paths()
-	scored, err := catalog.LoadScored(p.Challenges, p.Scenario, p.Flags)
+	scored, err := catalog.LoadScored(p.Challenges, p.Story, p.Flags)
 	if err != nil {
 		t.Fatalf("catalog.LoadScored: %v", err)
 	}
@@ -460,7 +460,7 @@ func TestScopeB12_AnInvestigateChallengeLeftOut(t *testing.T) {
 
 	in := edition.CheckInput{
 		Challenges:       p.Challenges,
-		ScenarioFile:     tree.PutScenario("without-second", editiontest.Evade, editiontest.CID),
+		StoryFile:     tree.PutStory("without-second", editiontest.Evade, editiontest.CID),
 		FlagsFile:        p.Flags,
 		AnswersFile:      p.Answers,
 		RenderRecordFile: p.RenderRecord,
@@ -474,39 +474,39 @@ func TestScopeB12_AnInvestigateChallengeLeftOut(t *testing.T) {
 	expectB12(t, "an investigate challenge left out", in)
 }
 
-// --all-challenges and the scenario of the same ids in the same order are one scope: a render with
+// --all-challenges and the story of the same ids in the same order are one scope: a render with
 // one and a check with the other pass, both ways.
-func TestScopeB12_AllChallengesAndTheSameScenarioAreOneScope(t *testing.T) {
+func TestScopeB12_AllChallengesAndTheSameStoryAreOneScope(t *testing.T) {
 	f := newRfFix(t)
 	p := f.tree.Paths()
 	all, err := catalog.LoadScored(p.Challenges, "", p.Flags)
 	if err != nil {
 		t.Fatal(err)
 	}
-	narrow, err := catalog.LoadScored(p.Challenges, p.Scenario, p.Flags)
+	narrow, err := catalog.LoadScored(p.Challenges, p.Story, p.Flags)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(all.Order, narrow.Order) {
-		t.Fatalf("the fixture's scenario %v is not the ids of every challenge in their order %v: the cases below would prove nothing", narrow.Order, all.Order)
+		t.Fatalf("the fixture's story %v is not the ids of every challenge in their order %v: the cases below would prove nothing", narrow.Order, all.Order)
 	}
 
-	f.in.ScenarioFile, f.in.AllChallenges = "", true
+	f.in.StoryFile, f.in.AllChallenges = "", true
 	if _, err := edition.RenderEvent(f.in); err != nil {
 		t.Fatalf("RenderEvent with --all-challenges: %v", err)
 	}
 	if ev, _, err := edition.CheckEvent(f.checkInput()); err != nil || ev == nil {
-		t.Errorf("render --all-challenges, check --scenario: (%v, %v); want it accepted", ev, err)
+		t.Errorf("render --all-challenges, check --story: (%v, %v); want it accepted", ev, err)
 	}
 
 	g := newRfFix(t)
 	if _, err := edition.RenderEvent(g.in); err != nil {
-		t.Fatalf("RenderEvent with --scenario: %v", err)
+		t.Fatalf("RenderEvent with --story: %v", err)
 	}
 	in := g.checkInput()
-	in.ScenarioFile, in.AllChallenges = "", true
+	in.StoryFile, in.AllChallenges = "", true
 	if ev, _, err := edition.CheckEvent(in); err != nil || ev == nil {
-		t.Errorf("render --scenario, check --all-challenges: (%v, %v); want it accepted", ev, err)
+		t.Errorf("render --story, check --all-challenges: (%v, %v); want it accepted", ev, err)
 	}
 }
 

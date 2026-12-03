@@ -14,7 +14,7 @@ import (
 // first and made once.
 //
 // 05-silent-search is dirty (a forbidden rule fired for the user's current
-// mission). The scenario then
+// mission). The story then
 //
 //  1. browses: polling for longer than the slowest poll (board, 5 s), three map
 //     nodes, "back to current", the current node, every tab, a reload — and the
@@ -129,9 +129,9 @@ func TestE2E_E3_DirtyMissionBrowseWritesNothingAndResetAsksFirst(t *testing.T) {
 		t.Error("accepting the reset did not clear the dirty flag on the server")
 	}
 	if n := len(b.Dialogs()); n != 2 {
-		t.Errorf("the scenario opened %d dialogs, want exactly the two it expected", n)
+		t.Errorf("the story opened %d dialogs, want exactly the two it expected", n)
 	}
 
-	// --- the shared checks, over the whole scenario ---
+	// --- the shared checks, over the whole story ---
 	b.AssertClean(0, []string{"POST " + resetPath})
 }

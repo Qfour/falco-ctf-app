@@ -42,14 +42,14 @@ type Plan struct {
 	Order   []string
 	Catalog catalog.Catalog
 	// Journeys is the journey.yaml content the child serves (hint texts are
-	// read from here by a scenario, never copied into it).
+	// read from here by a story, never copied into it).
 	Journeys catalog.Journeys
 }
 
 // LoadPlan reads the catalog the scoreboard child will load, the way
 // cmd/scoreboard does (catalog.LoadScored, then LoadJourneys over its catalog).
-func LoadPlan(challengesDir, scenarioFile string) (*Plan, error) {
-	scored, err := catalog.LoadScored(challengesDir, scenarioFile, "")
+func LoadPlan(challengesDir, storyFile string) (*Plan, error) {
+	scored, err := catalog.LoadScored(challengesDir, storyFile, "")
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func LoadPlan(challengesDir, scenarioFile string) (*Plan, error) {
 // Seeder puts a scoreboard child into a state using its HTTP surface only:
 // POST /falco/events and POST /api/challenges/{cid}/submit (ADR-0031 D3). It
 // talks to the child directly, not through the Proxy, so a seed never appears
-// in the request log a scenario judges.
+// in the request log a story judges.
 //
 // Each request has the shape its production caller gives it (see caller), not
 // one shape for all: a seed that sent the ingress's identity header on the
@@ -188,7 +188,7 @@ func (s *Seeder) Journey(ctx context.Context, user, mission string) (map[string]
 	return res, err
 }
 
-// SolveBefore solves, in scenario order, every mission before cid, so that cid
+// SolveBefore solves, in story order, every mission before cid, so that cid
 // becomes user's current mission. Triggers are solved by firing their expected
 // rules; evades by firing the rules their positive proof asks for (if any) and
 // submitting the catalog's flag.
@@ -200,7 +200,7 @@ func (s *Seeder) SolveBefore(ctx context.Context, user, cid string) error {
 		}
 	}
 	if idx < 0 {
-		return fmt.Errorf("mission %q is not in the scenario %v", cid, s.plan.Order)
+		return fmt.Errorf("mission %q is not in the story %v", cid, s.plan.Order)
 	}
 	for _, id := range s.plan.Order[:idx] {
 		ch := s.plan.Catalog[id]
@@ -268,7 +268,7 @@ func (s *Seeder) TaintCurrent(ctx context.Context, user, cid string) error {
 	return nil
 }
 
-// The seeds `make e2e-serve SEED=` and the scenarios share (ADR-0031 D3: one
+// The seeds `make e2e-serve SEED=` and the stories share (ADR-0031 D3: one
 // place, so a change to how a mission is started is fixed once).
 const (
 	SeedFresh   = "fresh"

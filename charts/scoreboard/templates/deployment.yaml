@@ -111,8 +111,8 @@ spec:
               value: {{ .Values.env.challengesDir | quote }}
             - name: SCOREBOARD_DB
               value: {{ .Values.env.dbPath | quote }}
-            {{- with .Values.env.scenarioFile }}
-            - name: SCENARIO_FILE
+            {{- with .Values.env.storyFile }}
+            - name: STORY_FILE
               value: {{ . | quote }}
             {{- end }}
             {{- with .Values.env.adminEmails }}
