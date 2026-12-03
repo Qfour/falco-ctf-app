@@ -1,8 +1,8 @@
-# 12 — Cover Tracks (ログ消去検知 / bonus)
+# 12 — ログの消去
 
 本編 01–10 とは独立した **ボーナス課題** (11-cloud-cred-hunt と同型)。テーマは
-MITRE ATT&CK **Defense Evasion / T1070.002** (Indicator Removal: Clear Linux or
-Mac System Logs) — 侵入の証跡であるログファイルを消去する典型的な「後片付け」
+MITRE ATT&CK v19 **Defense Impairment / T1685.006** (Clear Linux or Mac System
+Logs。正は `card.yaml`) — 侵入の証跡であるログファイルを消去する典型的な「後片付け」
 動作を、upstream default rule `Clear Log Activities` で検知する。**custom rule
 新設は不要** — 既存の default ruleset だけで完結することを実クラスタで確認済み。
 
@@ -63,11 +63,13 @@ tampering も Falco の観測範囲に入っていることを示す)。
 
 ## ATT&CK
 
-`T1070.002` (Indicator Removal: Clear Linux or Mac System Logs)。upstream の
-rule tag は親カテゴリの粗い `T1070` (Indicator Removal 全般 — Windows Event Log
-消去やタイムスタンプ改変も含む) だが、実際の condition が「Linux システムログの
-truncate」そのものを検知しているため `T1070.002` が正直なマッピング
-(`challenges/02-credential-files` が upstream の粗いタグを実際の condition に
+Defense Impairment / `T1685.006` (Clear Linux or Mac System Logs)。正は `card.yaml` の
+`attack.primary` (ADR-0057 D2。ATT&CK v19 の表は `internal/attack/enterprise.tsv`)。この README
+の以前の版は v19 の前の番号 `T1070.002` (Indicator Removal、Tactic は Defense Evasion) で
+書いていた。upstream の rule tag は親カテゴリの粗い `T1070` (Indicator
+Removal 全般 — Windows Event Log 消去やタイムスタンプ改変も含む) だが、実際の condition が
+「Linux システムログの truncate」そのものを検知しているため、この sub-technique が正直な
+マッピング (`challenges/02-credential-files` が upstream の粗いタグを実際の condition に
 基づいて再マッピングした precedent と同じ規律)。
 
 ## 採点・境界メモ
@@ -75,9 +77,9 @@ truncate」そのものを検知しているため `T1070.002` が正直なマ�
 - type: trigger。`expectedRules: [Clear Log Activities]` のみ。**発火 = solve
   (提出操作は不要)**。既存 01–11 の expected/forbidden とルール名が重複しないため
   採点衝突なし。
-- 本課題は scenario `nimbusbreach-full` (01–10 固定) にも `tutorial-intro` にも
+- 本課題は Story `nimbusbreach-full` (01–10 固定) にも `tutorial-intro` にも
   **編入しない** (独立ボーナス課題として単体 launch する想定 — 11 と同型)。
-  `SCENARIO_FILE` 未指定 = 全課題モードでは 12 も出る。既存 10 課題の並び順・
+  `STORY_FILE` 未指定 = 全課題モードでは 12 も出る。既存 10 課題の並び順・
   killchain の物語性は不変。
 - `challenges/custom-falco-rules.txt` への追記は **不要** — upstream default
   rule のみで発火することを実クラスタ (disposable colima profile) で確認済み。
@@ -88,7 +90,7 @@ truncate」そのものを検知しているため `T1070.002` が正直なマ�
 
 ## 本番ではどう守るか (Sysdig)
 
-このミッションが検知するのは「ホスト内で 1 個のログファイルが truncate された」
+この Scenario が検知するのは「ホスト内で 1 個のログファイルが truncate された」
 という単発の syscall イベント。本番の防御はここで終わらない — Sysdig Secure は
 このイベントを **Falco (runtime) の 1 点** としてだけでなく、同じホスト/コンテナで
 直前に何が起きたか (異常な cmdline・不審な子プロセス・ネットワーク接続) と結び付けて

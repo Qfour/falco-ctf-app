@@ -1,8 +1,8 @@
 # Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
-# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
+# The type is falco-rule.yaml's.
 # A prologue card: not on the ATT&CK table (ADR-0057 T4), so no attack block.
-title: チュートリアル (遊び方 / 0問目)
-summary: Falco の検知の鳴り方と、ポータルでの遊び方を体験する。
+title: はじめての Falco — 遊び方
+summary: 安全な 1 コマンドで Falco の検知を鳴らし、自動のクリア・段階ヒント・提出の流れを確かめる練習。
 minutes: 5
 level: 1
 requires:

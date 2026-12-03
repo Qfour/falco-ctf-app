@@ -1,10 +1,10 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Mission 13 — Archive Loot (bonus)                  │
+│ CTF Company · Scenario 13 — Archive Loot (bonus)                 │
 │ Type: TRIGGER · 難易度: ★★☆☆☆                                    │
 │ 目標 Falco ルール: "Archive Collected Data"                       │
 └──────────────────────────────────────────────────────────────────┘
 
-# このミッションについて (独立ボーナス課題)
+# この Scenario について (独立ボーナス課題)
 
 本編とは独立した **ボーナス課題**。テーマは「収集したデータのアーカイブ化」
 (MITRE ATT&CK Collection / T1560.001) — 侵入者が漁り集めたファイルを、持ち出す

@@ -33,9 +33,14 @@ investigate:
     - id: lookup-name
       format: name
       attempts: 5
-# ATT&CK mapping: in card.yaml (ADR-0057 D2, the one place). Why that technique, for now:
-# the Falco-observed behaviour in this bundle is the shell under the web service process
-# (the alerts the responder linked); the refused connection is in the network records,
-# which Falco did not alert on (ADR-0015 before its ADR-0057 D8 amendment). D8 tags an
-# investigate challenge by what its preserved evidence records, so the card's tactic may
-# move to Exfiltration: that is S6b's and R1's call, not this file's.
+# ATT&CK mapping: in card.yaml (ADR-0057 D2, the one place). Why that technique (S6b,
+# for R1 to confirm): D8 tags an investigate challenge by what its preserved evidence
+# records. The stage this challenge is about is the refused send of the bundled file, so
+# the tactic is Exfiltration. The technique is T1048 (Exfiltration Over Alternative
+# Protocol): the send is an outbound connection of its own to an outside host, not over
+# the inbound web path the intruder came in by, and the bundle shows no command and control
+# channel to carry it (so not T1041). The condition of D8 holds: the refused connection is
+# found by the gateway's verdict, and every candidate name of the question has the same
+# shape, so the technique's name does not narrow the answer beyond the prompt.
+# also stays empty: a Discovery technique would name the kind of stage, and so the alert,
+# that the second question leaves to the participant (the prompt gives the Tactic only).

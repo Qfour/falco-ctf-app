@@ -19,7 +19,7 @@ steps:
       リンクを張るコマンドを打ってみよう。必ず -s 無しで (ln -s は別ルールなので発火しない)。
       成立確認: ls -la <張った先> でリンク数が 2 になっていれば hardlink 成立。
   - label: スコアボードで CLEARED を確認
-    detail: 発火が scoreboard に届くと、このミッションが自動で CLEARED になる。
+    detail: 発火が scoreboard に届くと、この Scenario が自動で CLEARED になる。
 hints:
   - kind: rule
     text: >-

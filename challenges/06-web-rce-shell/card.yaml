@@ -1,7 +1,7 @@
 # Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
-# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
-title: Web RCE Shell
-summary: Web サーバのプロセスからシェルを起動する。
+# The type is falco-rule.yaml's.
+title: Web プロセスからのシェル起動
+summary: Web サーバのプロセスがシェルを起こす、Web RCE の典型的な挙動を Falco に検知させる。
 minutes: 8
 level: 3
 requires:

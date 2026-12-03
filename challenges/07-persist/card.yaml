@@ -1,9 +1,9 @@
 # Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
-# The type is falco-rule.yaml's. Values are provisional (the text is polished in S6b).
+# The type is falco-rule.yaml's.
 # Execution, not Persistence: the detected behaviour is running a dropped file (see the
-# comment in falco-rule.yaml).
-title: Persist
-summary: 持ち込んだバイナリをコンテナの中で実行する。
+# comment in falco-rule.yaml). The title names that behaviour, not the slug.
+title: 持ち込んだバイナリの実行
+summary: コンテナのイメージに無いバイナリを持ち込んで実行する挙動を、Falco に検知させる。
 minutes: 8
 level: 3
 requires:
