@@ -1,0 +1,79 @@
+# The story nimbus-desk-incident (ADR-0057 D3, stage S10; T6 of the 2026-12-02 decisions): the
+# next event, from the defender's side, of a fictional incident at CTF Company's public web
+# service nimbus-desk. Three chapters in the product brief (re-enact, investigate, write the
+# detection); two of them are acts here:
+#   - reenact (main): 06 then 02, the two challenges of the 9/3 story whose rules the incident's
+#     alerts name, in the incident's time order (06 is the harder one, so the level dips once on
+#     purpose). The briefing and bridge of both are this story's own (narrative.yaml); their
+#     steps and hints are the challenges' own.
+#   - triage (main) and egress (extra) are taken with from: from ir-nimbus-desk (one step;
+#     addendum 2: the challenge ids only, so the titles and text below are this story's).
+#     51 is ranked (extra = the brief's "追加", for the fast participants).
+#   - The third chapter (write the detection) has no act: an act needs one challenge or more
+#     (storydef.go), and the detect challenges D1 and D2 do not exist yet. Until they do, it is
+#     run as the facilitator's demonstration and a show-and-tell inside the closing (the
+#     epilogue, playbook-2h.md, debrief.md; stories/README.md). Adding them is a new act.
+# Placement (ADR-0056 V39): 06 and 02 are trigger, 50 and 51 investigate, no evade challenge.
+# Unranked: closed on purpose (no key); why, in stories/README.md.
+# story.gen.yaml beside this file is generated from it: edit this file, then run make
+# gen-stories (and make gen-values, make gen-attack).
+id: nimbus-desk-incident
+title: "nimbus-desk インシデント — 防御者の朝"
+summary: >-
+  架空の事案。CTF Company の公開の問い合わせ窓口 nimbus-desk の process が、夜のうちに異常終了して
+  再起動していた。同じ時間帯に Falco のアラートが数件。事案対応の担当のあなたは、Pod を切り離して
+  状態を保全した。まず、侵入者が使ったと思われる手口を自分の手でなぞり、Falco にどう映るかを
+  確かめる。次に、保全された記録 (アラート・process の系統・file の書き込み・外向きの通信) を
+  突き合わせ、何が・いつ・どの順に起きたか、アラートの出なかった段で何が行われたかを組み立てる。
+  最後に、同じ流れを次はもっと早く見つけるための Falco の rule を考え、見せ合う。
+outcomes:
+  - Falco のアラートを読み、事案の記録と正常な記録を区別して、事案の段を起きた順に組み立てられる
+  - アラートに出ない段を、process の系統・file の書き込み・通信の記録から見つけられる
+  - 事案の段を ATT&CK の Tactic で説明し、同じ手口を自分で行ったときに Falco に何が見えるかと結びつけられる
+  - 事案の流れの 1 段を検知する rule の観点 (どの field を見るか、どの正常な記録を鳴らさないか) を説明できる
+  - その rule の限界と、この環境の Falco からは見えない段を言える
+acts:
+  - id: reenact
+    title: "事案の再現"
+    kind: main
+    intro: >-
+      保全の前に出ていた Falco のアラートのうち 2 つを手がかりに、侵入者が使ったと思われる手口を
+      自分の terminal でなぞる。目的は攻撃の手順を覚えることではなく、アラートの 1 行が、どんな操作を
+      観測した結果なのかを自分の目で確かめること。
+    challenges:
+      - 06-web-rce-shell
+      - 02-credential-files
+    bridge: >-
+      2 つの rule が、自分の操作でどう鳴るかを確かめた。次の Chapter では、事案の夜の記録に戻る。
+  - id: triage
+    title: "調査"
+    kind: main
+    intro: >-
+      保全された記録 (Falco のアラートと、アラートの外の記録) を突き合わせ、何が・いつ・どの順に
+      起きたかを組み立てる。アラートは流れの一部にしか出ていない。
+    from: ir-nimbus-desk/triage
+    bridge: >-
+      読まれた内容は、外へ送られようとしていた。その行き先は、追加の Chapter で調べられる。
+  - id: egress
+    title: "調査の続き (追加)"
+    kind: extra
+    intro: >-
+      速く終えた人のための追加の Chapter。同じ事案の続きとして、拒否された送信の行き先を通信の
+      記録から特定する。順位に入る。
+    from: ir-nimbus-desk/egress
+epilogue:
+  title: "結び — 検知を書く"
+  text: >-
+    第 3 Chapter「検知を書く」は、この版では運営の実演と見せ合いで行う。事案の流れから 1 段を選び、
+    その段を検知する Falco の rule の観点 (どの field を見るか、どの正常な記録を鳴らさないか) を
+    各自で書き出し、何人かに見せてもらう。続けて運営が 1 本の rule を書いて見せ、正常な記録で
+    鳴らないことをどう確かめるかを示す。最後に、事案の夜の Falco に見えた段と見えなかった段、
+    書いた rule が見逃す形を振り返る。
+# Two hours (product brief §3.2): intro 0:00-0:10, reenact 0:10-0:30, triage and egress
+# 0:30-1:10, then the closing 1:10-2:00 = the third chapter (demonstration and show-and-tell,
+# 35) and the debrief (15). C2 (ADR-0057 addendum 4): 10 + (06 8 + 02 6 + 50 25 + 51 15 = 54)
+# + 50 = 114 <= 120. When D1 and D2 become an act, their card minutes join the ranked sum and
+# closingMinutes goes back to 15.
+timebox: {minutes: 120, introMinutes: 10, closingMinutes: 50}
+formats:
+  2h: {handsOnMinutes: 60, debriefMinutes: 50, playbook: playbook-2h.md}
