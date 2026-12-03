@@ -897,9 +897,21 @@ paths:
         unsolved) such a row is its card and its lane only (`locked: true`;
         see MissionSummary). Once it is open, the row has every key, with the
         lane's own `status` (its Store, not the ranked one). `total`,
-        `solved_count`, `current`, `score` and `detail` stay the ranked lane's,
-        and `?mission=` selects a ranked row only (the id of an unranked row
-        falls back to `current`, like an unknown id).
+        `solved_count`, `current` and `score` stay the ranked lane's.
+
+        `?mission=` and the unranked lane (ADR-0057 S7c, 追補 9): while the lane
+        is open for `{user}`, the id of a row of the lane selects it, and
+        `detail` is that challenge's MissionDetail (the same keys): its own
+        journey (briefing, steps, hints), rule excerpt and type, with every
+        per-participant value (step ticks, opened hints, exfil receipt, proof,
+        live cue, taint, attempt budget) read from the lane's Store, never the
+        ranked one; `hints.penalty` is 0 (the lane is not ranked); `status` is
+        the lane's; `leadIn` is the bridge of the lane's challenge before it.
+        While the lane is closed (some ranked challenge is unsolved), the id of
+        a row of the lane is treated as an id outside the scope: it falls back
+        to `current`, and the response is the one an unknown id gets. With no
+        `?mission=`, `detail` is the ranked lane's (null once every ranked
+        challenge is solved, which is when the lane is open).
 
         Authorization is identical to `/api/users/{user}/me` (self-or-admin,
         fail-closed on a missing header).
@@ -911,8 +923,10 @@ paths:
           schema: { type: string, x-ctf-text-origin: participant-opaque }
           description: |
             mission id whose `detail` to return instead of `current`. Any id of
-            a ranked row of `missions[]` is valid; unknown/blank values, and the
-            id of a row of the unranked lane, fall back to `current`.
+            a ranked row of `missions[]` is valid, and so is the id of a row of
+            the unranked lane while the lane is open for `{user}`;
+            unknown/blank values, and the id of a row of the unranked lane
+            while it is closed, fall back to `current`.
       responses:
         "200":
           description: the caller's own journey projection
@@ -1020,6 +1034,12 @@ paths:
         Authz is `self-or-admin` (identity header REQUIRED, 403 without it —
         the identity rate limiter and the handler gate both enforce this);
         no claimed-identity fallback exists for this route.
+
+        The story's unranked lane (ADR-0057 D4, S7c): a challenge of the lane
+        is found only while the lane is open for `{user}`, and its tick is
+        recorded in the lane's Store (never the ranked one). While the lane is
+        closed, its challenge is a `cid` outside the scope: the same 404 and
+        body as an unknown id. The response is the same shape either way.
       parameters:
         - $ref: "#/components/parameters/User"
         - $ref: "#/components/parameters/Cid"
@@ -1089,6 +1109,12 @@ paths:
         Origin-guarded for the same reason as steps/check, plus a second one:
         the 409/200 distinction is a cross-user oracle if an unauthenticated
         caller can drive it.
+
+        The story's unranked lane (ADR-0057 D4, S7a / S7c): a challenge of the
+        lane is found only while the lane is open for `{user}` (closed, it is
+        the 404 of an unknown id). The order rule is the same; the reveal is
+        recorded in the lane's Store and costs nothing (the lane's
+        `Journey.detail.hints.penalty` is 0). The response is the same shape.
       parameters:
         - $ref: "#/components/parameters/User"
         - $ref: "#/components/parameters/Cid"
@@ -3080,7 +3106,10 @@ components:
         The selected mission's detail block (`Journey.detail`). Static content
         (brief / steps / Falco rule excerpt) is returned for any status, and
         so are `hints` and step tick state: those are a function of the store
-        alone, not of `status` (ADR-0027).
+        alone, not of `status` (ADR-0027). For a challenge of the story's
+        unranked lane (selectable only while the lane is open for the caller,
+        ADR-0057 S7c) "the store" is the lane's own Store, `status` is the
+        lane's and `hints.penalty` is 0.
       required:
         [id, status, title, tagline, briefing, leadIn, type, docsUrl,
          hasJourney, requireExfil, exfilReceived, requireExpectedRuleFire,
@@ -3198,7 +3227,8 @@ components:
           description: |
             detail for `?mission=` when valid, else for `current`. **null** when
             there is no mission to show at all (everything solved and no valid
-            override) — the key is always present.
+            override) — the key is always present. A row of the unranked lane is
+            a valid override only while the lane is open (see the route).
           nullable: true
           allOf:
             - $ref: "#/components/schemas/MissionDetail"

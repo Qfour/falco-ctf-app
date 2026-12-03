@@ -20,11 +20,17 @@
 # without being listed. Python is not scanned: scripts/gen-attack-layer.py reads the ranked
 # challenges: of a story for its coverage page, which is not what a seat holds (ADR-0057
 # amendment 6).
+#   C1  the lib defines story_seat_ids, and C2 story_seat_ids "<a file that cannot be read>"
+#       answers rc 2 with nothing on stdout and a diagnostic on stderr. Both are a cross-repo
+#       contract (.claude/rules/falco-ctf-app-conventions.md, "Challenges path"; ADR-0057
+#       amendment 9): platform sources the lib of its pinned app checkout and calls the
+#       function by this name, with one argument, to read a story's seat:.
 #
 # Self-test: the rules run on a copy of the readers and the lib; the copy as it is passes, and
 # each mutation (a reader that parses challenges: with awk, one whose call of story_seat_ids is
 # gone, a case pattern of seat:, a call of the assert's list reader elsewhere, a reader that is
-# missing) is red. Every verdict is an exit status or an exact count.
+# missing, the lib's function renamed, the lib answering another rc for an unreadable file) is
+# red. Every verdict is an exit status or an exact count.
 #
 # Usage: ./scripts/check-story-seat-readers.sh   (make check-flags; CI flag-guard)
 set -euo pipefail
@@ -99,9 +105,43 @@ scan() {
   done
 }
 
+# lib_contract <root> -> one line per break of the lib's cross-repo contract (nothing = kept):
+# C1 the lib defines story_seat_ids; C2 on a file that cannot be read it answers rc 2, nothing
+# on stdout, a diagnostic on stderr.
+lib_contract() {
+  local root="$1" lib="$1/${LIB_REL}" err="${WORK}/contract-err" rc out diag
+  if [ ! -f "${lib}" ]; then
+    printf 'C1 %s: not found\n' "${LIB_REL}"
+    return 0
+  fi
+  if ! grep -qE '^story_seat_ids\(\) \{$' "${lib}"; then
+    printf 'C1 %s: does not define story_seat_ids (platform calls it by this name)\n' "${LIB_REL}"
+    return 0
+  fi
+  : > "${err}"
+  set +e
+  out="$(
+    # shellcheck source=/dev/null
+    . "${lib}" && story_seat_ids "${root}/no-such-dir/story.gen.yaml" 2>"${err}"
+  )"
+  rc=$?
+  set -e
+  diag='nothing'
+  if [ -s "${err}" ]; then
+    diag='a diagnostic'
+  fi
+  if [ "${rc}" -ne 2 ] || [ -n "${out}" ] || [ "${diag}" = 'nothing' ]; then
+    printf 'C2 %s: story_seat_ids on a file that cannot be read answered rc %d, %d byte(s) on stdout, %s on stderr; want rc 2, nothing, a diagnostic\n' \
+      "${LIB_REL}" "${rc}" "${#out}" "${diag}"
+  fi
+}
+
 echo "==> ADR-0057 V9: the readers of a story read its seat through one reader"
-if [ ! -f "${REPO_ROOT}/${LIB_REL}" ] || ! grep -qE '^story_seat_ids\(\) \{$' "${REPO_ROOT}/${LIB_REL}"; then
-  fail "${LIB_REL} does not define story_seat_ids"
+out="$(lib_contract "${REPO_ROOT}")"
+if [ -n "${out}" ]; then
+  fail "the lib's contract: $(printf '%s' "${out}" | tr '\n' ';')"
+else
+  pass "the lib's contract: story_seat_ids is defined, and an unreadable file is rc 2 with a diagnostic only"
 fi
 out="$(scan "${REPO_ROOT}")"
 if [ -n "${out}" ]; then
@@ -133,7 +173,7 @@ mutated() {
     fail "self-test ${label}: the mutation could not be made (the reader changed: update it)"
     return 0
   fi
-  out="$(scan "${dir}")"
+  out="$(scan "${dir}"; lib_contract "${dir}")"
   case "${out}" in
     *"${rule} "*) pass "self-test ${label}: ${rule} is reported" ;;
     *) fail "self-test ${label}: the mutation was not reported as ${rule}: [${out}]" ;;
@@ -141,6 +181,11 @@ mutated() {
 }
 append() { # <file> <line>
   printf '%s\n' "$2" >> "$1"
+}
+rename_def() { # <file>: the lib's definition line `story_seat_ids() {` becomes `story_seat_idz() {`; it must be there
+  grep -qxF -- 'story_seat_ids() {' "$1" || { echo "self-test: the definition of story_seat_ids is not in $1" >&2; return 1; }
+  sed 's/^story_seat_ids() {$/story_seat_idz() {/' "$1" > "$1.new"
+  mv "$1.new" "$1"
 }
 rename_call() { # <file> <name> <new name>: every `<name> "` becomes `<new name> "` (plain names, no regex character); the call must be there
   grep -qF -- "$2 \"" "$1" || { echo "self-test: '$2 \"' is not in $1" >&2; return 1; }
@@ -151,7 +196,7 @@ rename_call() { # <file> <name> <new name>: every `<name> "` becomes `<new name>
 echo "==> self-test: each way of reading a story list without the reader is red"
 control="${WORK}/control"
 copy_tree "${control}"
-out="$(scan "${control}")"
+out="$(scan "${control}"; lib_contract "${control}")"
 if [ -n "${out}" ]; then
   fail "self-test control: the copy of the readers is not clean: [${out}]"
 else
@@ -165,6 +210,8 @@ mutated assert-no-call R3 rename_call charts/ctf-user/assert-flag-isolation.sh c
 mutated lib-reader-elsewhere R2 append scripts/check-flag-isolation.sh 'story_gen_list "$f" challenges'
 mutated assert-reader-elsewhere R2 append challenges/gen-values.sh 'collect_story_list "$f" challenges'
 mutated reader-missing R3 rm -f scripts/check-flags-file-validation.sh
+mutated lib-renamed C1 rename_def charts/ctf-user/story-seat.sh
+mutated lib-rc C2 append charts/ctf-user/story-seat.sh 'story_seat_ids() { return 1; }'
 
 if [ "${RC}" -eq 0 ]; then
   echo "OK: the story readers read the seat through one reader (ADR-0057 V9), and the check can fail."

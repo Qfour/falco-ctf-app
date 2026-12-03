@@ -68,7 +68,8 @@ var laneTypeFiles = []string{
 }
 
 // laneFields are the handler fields that hold the lane (api, ingest, scoreboard).
-var laneFields = []string{"unranked", "unrankedJourneys", "unrankedSweeper"}
+// unrankedRules (S7c) is the lane's rule excerpts.
+var laneFields = []string{"unranked", "unrankedJourneys", "unrankedRules", "unrankedSweeper"}
 
 // laneFieldFuncs: per directory, the functions that may name a lane field. Exact for api
 // (both ways: a listed function that no longer names one is stale), a ceiling elsewhere.
@@ -79,18 +80,21 @@ var laneFieldFuncs = map[string][]string{
 }
 
 // apiLaneFuncs are the api functions that name a lane field: the routing helpers of
-// unranked.go, the write routes that use the lane directly, and laneRows (S7b: the
-// journey's rows of the lane).
+// unranked.go, the write routes that use the lane directly, laneRows (S7b: the journey's
+// rows of the lane; S7c: and the detail of an open lane's challenge) and setStepCheckOf
+// (S7c: the step check's write, the same shape as recordHintView / resetDirtyOf).
 var apiLaneFuncs = []string{
 	"WithUnranked", "resolve", "journeyOf", "hintViewsOf", "recordHintView", "resetDirtyOf",
 	"resetUnranked", "unrankedEvade", "claimedUnranked", "submitUnranked", "exfilUnranked",
-	"submitAnswer", "reset", "laneRows",
+	"submitAnswer", "reset", "laneRows", "setStepCheckOf",
 }
 
 // rankedReaders are the api functions that answer the ranking, state and progress, and
 // GET /api/story's (the same body for every caller: it never holds a seat's lane).
-// rankedJourney is the journey's ranked projection (S7b).
-var rankedReaders = []string{"state", "buildState", "computeLeaderboard", "userMe", "journey", "rankedJourney", "missionDetail", "missionQuestions", "getStory"}
+// rankedJourney is the journey's ranked projection (S7b); rankedDetailSource the ranked
+// lane's input of the one detail projection, missionDetail (S7c: laneRows hands it the
+// lane's input instead, so missionDetail itself reads no catalog and no Store).
+var rankedReaders = []string{"state", "buildState", "computeLeaderboard", "userMe", "journey", "rankedJourney", "rankedDetailSource", "missionDetail", "missionQuestions", "getStory"}
 
 // readerLaneExits: a ranked reader that may reach the lane through the named functions only
 // (they are not walked from it). journey (the route) adds the lane's rows, laneRows, to the
@@ -459,17 +463,26 @@ func TestUnrankedLane_SingleEntry(t *testing.T) {
 			"func (h *Handler) state(w http.ResponseWriter, r *http.Request) {",
 			"func (h *Handler) state(w http.ResponseWriter, r *http.Request) {\n\t_ = h.unranked")},
 		{"a reader reaches the lane through a call", mutate(api,
-			"func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, openedHints []int) (map[string]any, error) {",
-			"func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, openedHints []int) (map[string]any, error) {\n\t_, _, _, _ = h.resolve(user, cid)")},
+			"func (h *Handler) missionDetail(src detailSource, user, cid, status, leadIn string, checkedSteps, openedHints []int) (map[string]any, error) {",
+			"func (h *Handler) missionDetail(src detailSource, user, cid, status, leadIn string, checkedSteps, openedHints []int) (map[string]any, error) {\n\t_, _, _, _ = h.resolve(user, cid)")},
+		{"the detail projection reads the lane's Store itself", mutate(api,
+			"\texfilReceived := requireExfil && src.reads.HasExfilAny(user, cid)",
+			"\texfilReceived := requireExfil && h.unranked.HasExfilAny(user, cid)")},
+		{"the ranked detail source hands the lane's rule excerpts", mutate(api,
+			"\trule, hasRule := h.falcoRules[cid]",
+			"\trule, hasRule := h.unrankedRules[cid]")},
+		{"the step check names the lane outside setStepCheckOf", mutate(api,
+			"\tif err := h.setStepCheckOf(unranked, user, cid, idx, req.Checked, at); err != nil {",
+			"\t_ = h.unranked\n\tif err := h.setStepCheckOf(unranked, user, cid, idx, req.Checked, at); err != nil {")},
 		{"the journey's ranked projection names the lane", mutate(api,
 			"func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]any, missions []any, failed string, err error) {",
 			"func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]any, missions []any, failed string, err error) {\n\t_ = h.unranked")},
 		{"the journey reaches the lane other than through laneRows", mutate(api,
-			"\tbody[\"missions\"] = append(missions, h.laneRows(user)...)",
-			"\tbody[\"missions\"] = append(missions, h.laneRows(user)...)\n\t_, _, _, _ = h.resolve(user, \"x\")")},
+			"\tbody[\"missions\"] = append(missions, lane...)",
+			"\tbody[\"missions\"] = append(missions, lane...)\n\t_, _, _, _ = h.resolve(user, \"x\")")},
 		{"the journey's ranked projection reaches laneRows", mutate(api,
 			"\t\trow := h.story.rowOf(id)",
-			"\t\trow := h.story.rowOf(id)\n\t\t_ = h.laneRows(user)")},
+			"\t\trow := h.story.rowOf(id)\n\t\t_, _, _, _ = h.laneRows(user, \"\")")},
 		{"GET /api/story names the lane", mutate(udAPIDir+"story.go",
 			"\tif h.story == nil {",
 			"\t_ = h.unranked\n\tif h.story == nil {")},

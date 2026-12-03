@@ -88,12 +88,13 @@ type Handler struct {
 	// gauge scoreboard_edition_loaded_info (ADR-0056 A4f); nothing reads it at
 	// request time, and it plays no part in grading.
 	editionRunID string
-	// unranked / unrankedJourneys are the story's unranked lane (ADR-0057 D4) — see
-	// WithUnranked. A WIRING-TIME TRANSFER: NewHandler attaches the lane to the ranked
-	// Grader and hands it to the ingest and api handlers. unrankedSweeper is the lane's
-	// auto-solve sweeper (nil without a lane).
+	// unranked / unrankedJourneys / unrankedRules are the story's unranked lane (ADR-0057
+	// D4) — see WithUnranked. A WIRING-TIME TRANSFER: NewHandler attaches the lane to the
+	// ranked Grader and hands it to the ingest and api handlers. unrankedSweeper is the
+	// lane's auto-solve sweeper (nil without a lane).
 	unranked         *scoring.Unranked
 	unrankedJourneys catalog.Journeys
+	unrankedRules    catalog.FalcoRuleExcerpts
 	unrankedSweeper  *scoring.Sweeper
 	// storyView is GET /api/story's body and the journey rows' story fields (ADR-0057
 	// D7) — see WithStoryView. A WIRING-TIME TRANSFER to the api handler.
@@ -250,13 +251,14 @@ func WithEditionRunID(runID string) Option {
 
 // WithUnranked hands the handler the story's unranked lane (ADR-0057 D4, S7a): built by
 // cmd/scoreboard from catalog.Scored.UnrankedLane and the lane's own Store file
-// (scoring.OpenUnrankedStore), with its challenges' journeys. NewHandler attaches it to
-// the one ranked Grader (the open condition is that Grader's Finished), gives it the
-// answers-table Judge when there is one, creates its metric series at 0, and hands it to
-// the ingest and api handlers. Unset or nil (every story without an unranked lane) = the
-// handler is exactly as it was.
-func WithUnranked(lane *scoring.Unranked, journeys catalog.Journeys) Option {
-	return func(h *Handler) { h.unranked, h.unrankedJourneys = lane, journeys }
+// (scoring.OpenUnrankedStore), with its challenges' journeys and rule excerpts (what
+// catalog.LoadHintInputs read for the lane; the detail of an open lane's challenge shows
+// them, S7c). NewHandler attaches it to the one ranked Grader (the open condition is that
+// Grader's Finished), gives it the answers-table Judge when there is one, creates its
+// metric series at 0, and hands it to the ingest and api handlers. Unset or nil (every
+// story without an unranked lane) = the handler is exactly as it was.
+func WithUnranked(lane *scoring.Unranked, journeys catalog.Journeys, rules catalog.FalcoRuleExcerpts) Option {
+	return func(h *Handler) { h.unranked, h.unrankedJourneys, h.unrankedRules = lane, journeys, rules }
 }
 
 // WithStoryView hands the handler GET /api/story's body and the journey rows' card, act and
@@ -357,7 +359,7 @@ func NewHandler(cat catalog.Catalog, s *store.Store, logger *slog.Logger, opts .
 		Order:       h.order,
 		DocsBaseURL: h.docsBaseURL,
 	}, h.detect, api.BoardConfig{Store: h.boardStore}, api.IdentityConfig{ExpectedEmailDomain: h.emailDomain}).
-		WithUnranked(lane, h.unrankedJourneys).
+		WithUnranked(lane, h.unrankedJourneys, h.unrankedRules).
 		WithStory(h.storyView)
 	// The operator index page (GET /) is admin-gated in the app layer too
 	// (P18-1 defense-in-depth) using the same ADMIN_EMAILS rule the api handler

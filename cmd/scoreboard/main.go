@@ -364,7 +364,7 @@ func main() {
 		scoreboard.WithWebhookSecret(webhookSharedSecret, webhookSecretMode),
 		scoreboard.WithEditionJudge(editionJudge),
 		scoreboard.WithEditionRunID(editionRunID),
-		scoreboard.WithUnranked(unranked.lane, unranked.journeys),
+		scoreboard.WithUnranked(unranked.lane, unranked.journeys, unranked.rules),
 		scoreboard.WithStoryView(storyView),
 	)
 

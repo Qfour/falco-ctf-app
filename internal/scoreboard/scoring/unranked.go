@@ -265,6 +265,77 @@ func (u *Unranked) HintViews(user string) map[string][]int {
 	return u.st.HintViews(user)
 }
 
+// SetStepCheck ticks (checked) or clears step idx (0-based) of the lane's challenge cid for
+// user, in the lane's Store (ADR-0057 S7c). A tick decides nothing (the steps are a
+// checklist); the record keeps it across reloads. The caller has checked idx against the
+// challenge's steps, as the ranked route does.
+func (u *Unranked) SetStepCheck(user, cid string, idx int, checked bool) error {
+	if !u.IsOpen(user) {
+		return ErrUnrankedClosed
+	}
+	if _, ok := u.cat[cid]; !ok {
+		return ErrUnknownChallenge
+	}
+	if idx < 0 {
+		return errors.New("scoring: step index must be 0 or more")
+	}
+	at := u.grader.now().UTC().Format(time.RFC3339Nano)
+	return u.st.SetStepCheck(user, cid, idx, checked, at)
+}
+
+// --- the reads of an open lane's detail (ADR-0057 S7c) ---------------------------------
+//
+// What the api projects into Journey.detail for a challenge of the lane, read from the
+// lane's Store only. Each answers as for an empty Store while the lane is closed for user
+// (the api asks only once it is open). Their names and signatures are the ranked Store's,
+// so the api's one detail projection reads either lane through the same calls.
+
+// StepChecks is user's ticked steps on the lane (challenge -> 0-based indices).
+func (u *Unranked) StepChecks(user string) map[string][]int {
+	if !u.IsOpen(user) {
+		return map[string][]int{}
+	}
+	return u.st.StepChecks(user)
+}
+
+// HasExfilAny reports whether the lane's Store holds an exfil receipt of user for cid.
+func (u *Unranked) HasExfilAny(user, cid string) bool {
+	return u.IsOpen(user) && u.st.HasExfilAny(user, cid)
+}
+
+// HasExpectedRuleFire reports whether the lane's Store holds the positive proof of user for
+// cid (ADR-0008).
+func (u *Unranked) HasExpectedRuleFire(user, cid string) bool {
+	return u.IsOpen(user) && u.st.HasExpectedRuleFire(user, cid)
+}
+
+// RecentFiresMatching is rules intersected with user's fires in the lane's feed within the
+// window (the live cue of a trigger challenge).
+func (u *Unranked) RecentFiresMatching(user string, rules []string, now float64, windowSeconds int) []string {
+	if !u.IsOpen(user) {
+		return nil
+	}
+	return u.st.RecentFiresMatching(user, rules, now, windowSeconds)
+}
+
+// DirtyRules is the lane's taint of user on cid (the forbidden rules fired since the last
+// reset).
+func (u *Unranked) DirtyRules(user, cid string) []string {
+	if !u.IsOpen(user) {
+		return nil
+	}
+	return u.st.DirtyRules(user, cid)
+}
+
+// AnswerAttempts is user's attempt budget on the lane's investigate challenge cid (the lane's
+// Grader keeps it in the lane's Store).
+func (u *Unranked) AnswerAttempts(user, cid string) (map[string]store.AnswerState, error) {
+	if !u.IsOpen(user) {
+		return map[string]store.AnswerState{}, nil
+	}
+	return u.st.AnswerAttempts(user, cid)
+}
+
 // ResetDirty is the lane's reset-dirty (store.ResetDirty: the taint and the exfil receipt
 // of the pair, in one transaction) for the lane's evade challenge cid.
 func (u *Unranked) ResetDirty(user, cid string) error {

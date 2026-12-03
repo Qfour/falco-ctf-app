@@ -10,12 +10,14 @@ import (
 )
 
 // unrankedLane is what main hands the handler for the story's unranked lane (ADR-0057 D4,
-// S7a): the lane, its challenges' journeys, and the Store to close at exit. The zero value
-// (no lane) is what a story without an unranked challenge gets: no Store is opened and no
-// file is created.
+// S7a): the lane, its challenges' journeys and rule excerpts (S7c: the detail of an open
+// lane's challenge shows both), and the Store to close at exit. The zero value (no lane) is
+// what a story without an unranked challenge gets: no Store is opened and no file is
+// created.
 type unrankedLane struct {
 	lane     *scoring.Unranked
 	journeys catalog.Journeys
+	rules    catalog.FalcoRuleExcerpts
 	store    *scoring.UnrankedStore
 }
 
@@ -27,8 +29,9 @@ func (u unrankedLane) close() {
 }
 
 // openUnranked builds the unranked lane of scored: its catalog and order
-// (catalog.Scored.UnrankedLane), its challenges' journeys (catalog.LoadHintInputs with no
-// story: a story's narrative overlay names ranked challenges only, ADR-0057 追補 2 / C8),
+// (catalog.Scored.UnrankedLane), its challenges' journeys and rule excerpts
+// (catalog.LoadHintInputs with no story: a story's narrative overlay names ranked
+// challenges only, ADR-0057 追補 2 / C8),
 // and its Store, scoring.UnrankedDBFile in the directory of dbPath (the scoreboard's PVC).
 // With no unranked challenge it opens nothing. Either way it writes one boot record,
 // `unranked lane` (an app-internal record, not a cross-repo contract: platform does not
@@ -57,5 +60,5 @@ func openUnranked(logger *slog.Logger, scored catalog.Scored, challengesDir, dbP
 		return unrankedLane{}, err
 	}
 	logger.Info("unranked lane", "challenges", ids, "store_opened", true, "path", path, "solved_loaded", us.SolvedCount())
-	return unrankedLane{lane: lane, journeys: shown.Journeys, store: us}, nil
+	return unrankedLane{lane: lane, journeys: shown.Journeys, rules: shown.Excerpts, store: us}, nil
 }

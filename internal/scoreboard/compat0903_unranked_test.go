@@ -265,7 +265,7 @@ func TestCompat0903Golden_AfterPlayingUnranked(t *testing.T) {
 				if lane, err = scoring.NewUnranked(laneCat, laneIDs, us); err != nil {
 					t.Fatal(err)
 				}
-				return scoreboard.WithUnranked(lane, laneShown.Journeys)
+				return scoreboard.WithUnranked(lane, laneShown.Journeys, laneShown.Excerpts)
 			}
 			f.closeLane = func() { us.Close() }
 			f.open()
