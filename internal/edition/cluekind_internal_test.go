@@ -3,10 +3,15 @@ package edition
 // ADR-0056 E2 (e8) (amendment 34, A7-x PR 4f), V115: the kind of the words of one clue column, as
 // clueColumnFault judges it. One case, one defect; the bounds the design left open are fixed here
 // (half exactly, 8 hex digits exactly, an empty variable part, one word, upper-case hex, two and
-// three hex words, the answer's kind). The address column is clueaddress_internal_test.go's. Every
-// word is a placeholder.
+// three hex words, the answer's kind). (3') (amendment 36, A7-x PR 4g) is TestClueKind_RepeatedStep
+// and TestClueKind_RepeatedStepParts. The address column is clueaddress_internal_test.go's. Every
+// word is a placeholder (synthetic: built in the test, never the values of a past clue).
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/big"
 	"strings"
 	"testing"
 )
@@ -232,6 +237,157 @@ func TestClueKind_Parts(t *testing.T) {
 	} {
 		if got := holdsTimeOrDate(c.w); got != c.want {
 			t.Errorf("holdsTimeOrDate(%q) = %v; want %v", c.w, got, c.want)
+		}
+	}
+}
+
+// ckSHA256Hex is n hex ids of the given number of digits, each the first digits of the SHA-256 of
+// "clue-<i>": random-looking, synthetic, and the same on every run.
+func ckSHA256Hex(n, digits int) []string {
+	out := make([]string, n)
+	for i := range out {
+		sum := sha256.Sum256([]byte(fmt.Sprintf("clue-%d", i)))
+		out[i] = hex.EncodeToString(sum[:])[:digits]
+	}
+	return out
+}
+
+// ckAdd is the hex id x + d (hex both), written in as many digits as x.
+func ckAdd(t *testing.T, x, d string) string {
+	t.Helper()
+	a, ok1 := new(big.Int).SetString(x, 16)
+	b, ok2 := new(big.Int).SetString(d, 16)
+	if !ok1 || !ok2 {
+		t.Fatalf("ckAdd(%q, %q): not hex", x, d)
+	}
+	return fmt.Sprintf("%0*x", len(x), a.Add(a, b))
+}
+
+// ckStair is n hex ids from base, each step more than the one before (an integer stair; its digits
+// carry where they pass f).
+func ckStair(t *testing.T, base, step string, n int) []string {
+	t.Helper()
+	out := []string{base}
+	for len(out) < n {
+		out = append(out, ckAdd(t, out[len(out)-1], step))
+	}
+	return out
+}
+
+// ckOnceEach are 5 hex ids of 8 digits that differ in their first and last digits only, chosen so
+// that no two pairs are the same distance apart as integers, nor differ digit by digit in the same
+// way (either way round), and (3) passes: the green bound of (3').
+var ckOnceEach = []string{"17e3a9d2", "37e3a9d7", "67e3a9d1", "a7e3a9dc", "d7e3a9d4"}
+
+// (e8) (3') (amendment 36, A7-x PR 4g), V115: a repeated step among the hex ids of a column that (3)
+// passes. A step is any pair, not only neighbours, so exactly two pairs one distance apart (three
+// words a, a+d, a+2d: {a, a+d} and {a+d, a+2d}) are refused, and a column every distance of which is
+// held by one pair passes. Every column here passes (3) (none is evenly spaced, not even with one
+// word left out).
+func TestClueKind_RepeatedStep(t *testing.T) {
+	stair := append(ckStair(t, "3c5a17e9b204", "111", 14), ckRandomHex[:7]...)
+	var siblings []string
+	for _, w := range ckRandomHex[:7] {
+		siblings = append(siblings, w, ckAdd(t, w, "10"))
+	}
+	siblings = append(siblings, ckRandomHex[7:14]...)
+	refused := []struct {
+		name  string
+		words []string
+		want  string
+	}{
+		{"a stair of 14 (one integer step, its digits carrying) and 7 random ids", stair, msgClueKindSameStep},
+		{"7 siblings (7 pairs one step apart) and 7 random ids", siblings, msgClueKindSameStep},
+		// 0, 1, 2, 6 and 13 times 0x10000001 above a base: the distance 0x10000001 is held by
+		// exactly two pairs, every other distance by one.
+		{"exactly two pairs one step apart: three evenly spaced among five", []string{"2b5c7d90", "3b5c7d91", "4b5c7d92", "8b5c7d96", "fb5c7d9d"}, msgClueKindSameStep},
+		// 0, 1, 5, 6 and 13 times 0x10000001: {0, 1} and {5, 6}, {0, 5} and {1, 6}, no word shared.
+		{"two pairs one step apart, no word shared", []string{"2b5c7d90", "3b5c7d91", "7b5c7d95", "8b5c7d96", "fb5c7d9d"}, msgClueKindSameStep},
+		// The first digits 2, 5, 8, c, e and the last a, d, 0, 7, 2: the first three words step by
+		// 3 in both digits, the last digit wrapping past f (so their integers are not evenly
+		// spaced, and no two pairs are the same distance apart).
+		{"a stair written digit by digit (its integers carry)", []string{"24c9e1ba", "54c9e1bd", "84c9e1b0", "c4c9e1b7", "e4c9e1b2"}, msgClueKindSameDigits},
+	}
+	for _, c := range refused {
+		t.Run(c.name, func(t *testing.T) {
+			if got := hexColumnFault(variableParts(c.words)); got != c.want {
+				t.Errorf("hexColumnFault = %q; want %q", got, c.want)
+			}
+		})
+	}
+	for _, c := range []struct {
+		name  string
+		words []string
+	}{
+		{"every distance held by one pair", ckOnceEach},
+		{"21 random ids of 12 digits (SHA-256)", ckSHA256Hex(21, 12)},
+		{"21 random ids of 8 digits (SHA-256; refused by chance about 1e-5 of the time)", ckSHA256Hex(21, 8)},
+		{"21 random ids of 12 digits (the fixture's)", ckRandomHex},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := hexColumnFault(variableParts(c.words)); got != "" {
+				t.Errorf("hexColumnFault = %q; want the column accepted", got)
+			}
+		})
+	}
+	// Through clueColumnFault: (3') comes after (3), and before (4).
+	if got := ckFault([]string{"2b5c7d90", "3b5c7d91", "4b5c7d92", "8b5c7d96", "fb5c7d9d"}); got != msgClueKindSameStep {
+		t.Errorf("clueColumnFault of three evenly spaced among five = %q; want %q", got, msgClueKindSameStep)
+	}
+	if got := ckFault([]string{"0a1b2c3d4e5f", "1a2b3c4d5e6f", "2a3b4c5d6e7f", "3a4b5c6d7e8f", "4a5b6c7d8e9f"}); got != msgClueKindSteppedHex {
+		t.Errorf("clueColumnFault of a stair (3) refuses = %q; want (3)'s %q", got, msgClueKindSteppedHex)
+	}
+	if got := ckFault(ckOnceEach); got != "" {
+		t.Errorf("clueColumnFault of every distance held once = %q; want the column accepted", got)
+	}
+	for _, msg := range []string{msgClueKindSameStep, msgClueKindSameDigits} {
+		if !strings.Contains(msg, "(e8) (3')") {
+			t.Errorf("the refusal %q does not say (e8) (3')", msg)
+		}
+	}
+}
+
+// The two counts of (3'), at their bounds.
+func TestClueKind_RepeatedStepParts(t *testing.T) {
+	ints := func(xs ...int64) []*big.Int {
+		out := make([]*big.Int, len(xs))
+		for i, x := range xs {
+			out[i] = big.NewInt(x)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name string
+		vals []*big.Int
+		want bool
+	}{
+		{"three evenly spaced: two pairs share the step", ints(10, 17, 24), true},
+		{"two pairs one step apart, no value shared", ints(10, 13, 40, 43), true},
+		{"every distance once", ints(0, 1, 4, 6), false},
+		{"two values: one distance", ints(5, 9), false},
+		{"a value twice is no step of its own (distance 0)", ints(5, 5), false},
+		{"a value twice and a third: two pairs one distance apart (the wider side)", ints(5, 5, 9), true},
+	} {
+		if got := repeatedStep(c.vals); got != c.want {
+			t.Errorf("repeatedStep (%s) = %v; want %v", c.name, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		vars []string
+		want bool
+	}{
+		{"three words stepping digit by digit", []string{"a0", "b1", "c2"}, true},
+		{"upper and lower case are one digit", []string{"a0", "B1", "c2"}, true},
+		{"the same step either way round (the words out of order)", []string{"11", "00", "22"}, true},
+		{"a wrap past f is one step", []string{"e0", "f1", "02"}, true},
+		{"words of another length are not paired", []string{"00", "11", "22f"}, false},
+		{"every pair differs in its own way", []string{"00", "13", "27"}, false},
+		{"a word twice is no step of its own", []string{"5a", "5a"}, false},
+		{"a word twice and a third: two pairs one step apart (the wider side)", []string{"5a", "5a", "c3"}, true},
+	} {
+		if got := repeatedDigitStep(c.vars); got != c.want {
+			t.Errorf("repeatedDigitStep (%s) = %v; want %v", c.name, got, c.want)
 		}
 	}
 }
