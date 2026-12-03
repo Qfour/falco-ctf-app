@@ -252,6 +252,7 @@
 
 **platform の両読み**:
 - platform は、pin した app に在るのが `stories/` と `scenarios/` のどちらか**ちょうど 1 つ**かで読み分ける。両方在る・どちらも無い → 課金の前に止める (fail-closed)。
+- (追補 9 の時点の platform の設計の事実の記録。app の挙動は変えない) platform の側では、operator が env の key `appLayout` (`story` | `legacy`) を書き、pin した app の clone の形 (上の `stories/` / `scenarios/`) と食い違えば platform が止める。
 - 読み分けの対象は、helmfile の key (`scoreboardStory` / `scoreboardScenario`)、`deploy-user.sh` のモード、`--stories-dir` / `--scenarios-dir`、`edition render` / `check` の `--story` / `--scenario`、生成物の path、`assert-flag-isolation.sh` と `validate-flags-file.sh` の引数。
 - 理由: prod の pin は HOLD で、rename の前の app を読む期間がある (C6)。
 - **期限**: platform の prod の pin (`appImageTag` と `APP_PIN`) が、S4 を含む app の merge commit 以後になった時に、`scenarios/` を読む側を消す。消す PR は platform の対の PR (S9 の後続)。期限を過ぎて残ると Signpost 4。
@@ -619,3 +620,30 @@ D7 を実装した。最後にまとめて行う review (architect = API の契�
 **(7) 検査**: `internal/scoreboard/story_api_test.go` = golden (`testdata/story-api/nimbusbreach-full.golden.json` と、9/3 の ranked に 11・12・13 を unranked に足した合成の Story の `synthetic-unranked.golden.json`。9/3 の golden と同じ規律で test は file を書かない)、V15 (body と行の key の集合 = spec、閉じた行 = `required`)、V-C9-4 (閉じた行の key・`?mission=`・本人ごとに開く・lane の solve が ranked を動かさない)、表 (15 列、excluded 6 列の `reasonKey`、card から計算し直した `state`、9/3 の Persistence が none、Defense Impairment は 9/3 で none・合成の Story で covered)、行の既存の bytes、認可 (header 無し・空で 403、どの identity でも同じ bytes、lane が開いても同じ bytes、view が無ければ 503)、`NewStoryView` の拒否 7 件。spec の parity は route 33・`authenticated` 7・string の node 156 → 187。
 
 **(8) `make e2e-serve STORY=<id>`**: seed した scoreboard が採点する Story を選べる (既定 = `nimbusbreach-full`。`catalog.ValidStoryName` で検査)。seed の `fresh` はどの Story でも使え、`clean-05`・`dirty-05` は 05 を持つ Story だけ (無ければ seed が誤りを返す)。
+
+### 追補 9 (段 S7c、2026-12-04): 開いた lane の課題の detail と step check、契約表の小さい追記
+
+追補 8 (6) が分けた点を入れた。最後にまとめて行う review (R1 = 採点と hint の境界、下の (1)〜(4)) で受ける。
+
+**(1) detail (`?mission=`)**
+- lane が開いた participant (`Unranked.IsOpen`) の `GET /api/users/{user}/journey?mission=<lane の課題>` は、その課題の `detail` を返す。形は ranked の `MissionDetail` と同じ 22 key (spec は説明だけ。新しい key・route は無い)。
+- 中身の出所: 課題・journey (`journey.yaml` の briefing・steps・hints・設問の prompt)・rule の抜粋は lane のもの (cmd/scoreboard が lane の catalog で `catalog.LoadHintInputs` を呼んだ結果。V89 の単一の入口のまま、journey と並んで返っていた `Excerpts` を捨てずに渡す)。本人ごとの値 (step の tick・開いた hint・exfil の受け取り・proof・trigger の発火の表示・taint・回答の残り回数) は **lane の Store だけ**から読む。`hints.penalty` は 0 (`Unranked.HintPenaltyFor`)、`status` は lane の Store の値 (行と同じ)、`leadIn` は lane の順で 1 つ前の課題の bridge (最初の課題は空)。
+- `?mission=` が無い・lane に無い id のときの `detail` は今と同じ (lane が開いている = ranked を全部解いた = ranked の `current` は空なので null)。top-level の `current`・`total`・`solved_count`・`score` は ranked のまま。
+- 閉じている間・他人の lane・lane に無い id: 今と同じ応答 = scope の外の id と同じ (`?mission=` は ranked の `current` に落ち、body の bytes は `now` を除いて scope の外の id のときと同じ。lane の journey の文は body に出ない)。test が固定する (下の (5))。
+
+**(2) 1 つの detail の投影、2 つの入力**: `missionDetail` は handler の catalog・Store を自分で読まず、入力 `detailSource` (課題・journey・rule の抜粋・hint の値段・本人の値の読み口 `progressReads`) だけを読む。ranked の入力は `rankedDetailSource` (ranked の catalog・journeys・抜粋・Grader の値段・ranked の Store)、lane の入力は `laneRows` が作る (lane の catalog・journeys・抜粋・値段 0・`*scoring.Unranked`)。`progressReads` の method の名前と引数は ranked の `store.Store` と同じで、`scoring.Unranked` に同じ名前の読みを足した (閉じた lane には空を返す)。こうすると、投影が 2 つに分かれて片方だけ直る drift が起きず、`missionQuestions` が `AnswerAttempts` を読む 1 か所 (`mission_questions_static_test.go`) もそのまま保てる。
+
+**(3) step check**: `POST /api/users/{user}/challenges/{cid}/steps/{idx}/check` は hint の route と同じに `resolve` で cid を引き (ranked の catalog → 開いた lane)、journey を `journeyOf` で引き、tick を `setStepCheckOf` で lane の Store に書く (`Unranked.SetStepCheck`。閉じた lane は `ErrUnrankedClosed` で何も書かない = 二重の門)。閉じている間は scope の外の cid と同じ 404。ranked の Store には書かない。応答の形は今のまま。
+
+**(4) hint の開封**: S7a のまま (前の段を開いてから = 409、記録は lane の Store、減点 0、応答の形は ranked と同じ)。S7c は test を足しただけ。
+
+**(5) source の検査 (V89・V-C9-5) の変更** — 許可の一覧を 1 つ広げた:
+- V89 (`hintinputs_source_test.go`): 変えない。lane の rule の抜粋は、cmd/scoreboard/unranked.go がもともと呼ぶ `catalog.LoadHintInputs` の結果。
+- V-C9-5 (`unranked_door_test.go`): lane の field を名指してよい api の関数 (`apiLaneFuncs`) に `setStepCheckOf` を足した。**理由**: step check の書き込みは lane の Store に届く必要があり、既存の入口 (`resolve`・`journeyOf`・`hintViewsOf`・`recordHintView`・`resetDirtyOf`) のどれも「tick を書く」に当たらない。hint (`recordHintView`) と reset-dirty (`resetDirtyOf`) と同じ形の helper を 1 つ足すのが最小で、route 自身 (`stepCheck`) は lane を名指さない (名指せば赤)。detail は新しい入口を足さず、既存の出口 `laneRows` (journey が lane に届く唯一の関数) が作る。lane の field に `unrankedRules` (lane の rule の抜粋) を足した (検査は狭くなる側)。ranked の読み手の一覧に `rankedDetailSource` を足した。故意の違反を 3 つ足した (投影が lane の Store を自分で読む、ranked の入力が lane の抜粋を渡す、step check の route が lane を名指す)。
+- `mission_questions_static_test.go`: 変えない (`AnswerAttempts` の呼び出しは `missionQuestions` の 1 か所、`missionQuestions` は `missionDetail` の 1 か所のまま。読む Store が引数になった)。
+
+**(6) submit-detect は lane を見ない (未対応)**: 理由 = 実の課題に detect 型の unranked の課題が無い (detect 型の課題自体が出荷されていない。route は 503 / 呼び手なし)。detect 型の課題を lane に置く Story を作るときに、`submitDetect` を `resolve` に通し、lane の Grader に `SubmitDetect` を足す (その時の段の R1)。それまでは lane の cid は今と同じ 404。
+
+**(7) 検査**: `internal/scoreboard/unranked_detail_test.go` = V-C9-4 (閉じた lane の `?mission=` と step check = scope の外の id と同じ status・key・bytes、lane の文が出ない、lane の Store の file が変わらない)、開いた lane の detail (key の集合 = spec、journey・抜粋・lane の Store の値、tick・hint・taint・受け取り・残り回数が detail に出る、`?mission=` が無い・lane に無い id で null)、本人の lane だけ (他人は閉じたまま・他人の journey は 403・admin は読める)、hint の順と減点 0 (ranked の値段が 0 でないことも確かめる)、ranked の Store が変わらない (snapshot・tick・回答の行・file の bytes)。`scoring/unranked_test.go` に lane の tick と読みの単体 test。9/3 の golden・S7b の golden は変えない (新しい期待値の file は無い)。
+
+**(8) 契約表の小さい追記 (platform の担当の依頼)**: 契約表の「Challenges path」の行に、platform が使う app の面として `charts/ctf-user/story-seat.sh` の関数 `story_seat_ids` (引数 = `story.gen.yaml` の path 1 つ、stdout = seat の id を 1 行 1 つ、読めない file・seat の読めない file は rc 2 と stderr の診断) を書いた。platform は pin の app の checkout のこの file を source して `seat:` を読む = **この関数の名前・引数・rc はクロスリポ契約**。`scripts/check-story-seat-readers.sh` に契約の検査 (C1 = lib が `story_seat_ids` を定義する、C2 = 読めない file に rc 2・stdout 空・stderr に診断) と故意の違反 2 つ (関数の rename、別の rc) を足した (前は名前の定義だけを main で見ていて、self-test と rc の検査が無かった)。D5 の読み分けの節に、platform の側の env の key `appLayout` を記録した (app の挙動は変えない)。
