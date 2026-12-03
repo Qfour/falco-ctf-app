@@ -38,19 +38,38 @@ func editCardLine(t *testing.T, root, id, key, value string) {
 	writeFile(t, p, re.ReplaceAll(b, []byte(key+": "+value)))
 }
 
+// TestHintLeak_CardFieldValuesAreFree: a card's value is free for the fixture rule, and the
+// card itself is held to the hints (fix A-M1): a card that carries a sentence that only a
+// hint says is RED (cardRed), even though the fixture that repeats it is then green. When
+// the hint's challenge already shows the sentence for free (a step), the card adds nothing
+// and both checks are green.
 func TestHintLeak_CardFieldValuesAreFree(t *testing.T) {
 	const id = "01-initial-recon"
 	for _, tc := range []struct {
-		name    string
-		marker  string
-		edit    func(t *testing.T, root, marker string)
-		wantRed bool
+		name        string
+		marker      string
+		edit        func(t *testing.T, root, marker string)
+		wantRed     bool // the fixture rule
+		wantCardRed bool // scope.CardHintLeaks
+		wantCard    string
 	}{
-		{"title", "card-marker-2b7c-title-omicron", func(t *testing.T, root, m string) { editCardLine(t, root, id, "title", m) }, false},
-		{"summary", "card-marker-4e1d-summary-mu-nu", func(t *testing.T, root, m string) { editCardLine(t, root, id, "summary", m) }, false},
+		{"title", "card-marker-2b7c-title-omicron", func(t *testing.T, root, m string) { editCardLine(t, root, id, "title", m) }, false, true, id + " card.yaml title"},
+		{"summary", "card-marker-4e1d-summary-mu-nu", func(t *testing.T, root, m string) { editCardLine(t, root, id, "summary", m) }, false, true, id + " card.yaml summary"},
+		{"another challenge's summary", "card-marker-3a90-other-card-eta", func(t *testing.T, root, m string) {
+			editCardLine(t, root, "13-archive-loot", "summary", m)
+		}, false, true, "13-archive-loot card.yaml summary"},
+		{"a summary that repeats what a step of the hint's challenge shows", "card-marker-77e1-shown-in-a-step-chi", func(t *testing.T, root, m string) {
+			editCardLine(t, root, id, "summary", m)
+			editJourney(t, root, id, func(j *catalog.Journey) {
+				if len(j.Steps) == 0 {
+					t.Fatalf("content の前提が変わった: %s has no step", id)
+				}
+				j.Steps[0].Detail += " " + m
+			})
+		}, false, false, ""},
 		{"a comment of the card file", "card-marker-9f02-comment-xi-pi", func(t *testing.T, root, m string) {
 			appendFile(t, filepath.Join(root, "challenges", id, catalog.CardFile), "# "+m+"\n")
-		}, true},
+		}, true, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := copyRepo(t)
@@ -66,6 +85,14 @@ func TestHintLeak_CardFieldValuesAreFree(t *testing.T) {
 				seen++
 				if got := len(check(t, r, s.name)) > 0; got != tc.wantRed {
 					t.Errorf("scope %s: red=%v, want %v (%s)", s.name, got, tc.wantRed, tc.name)
+				}
+				if got := len(s.cardLeaks) > 0; got != tc.wantCardRed {
+					t.Errorf("scope %s: card red=%v, want %v (%s):\n%s", s.name, got, tc.wantCardRed, tc.name, describe(s.cardLeaks))
+				}
+				for _, v := range s.cardLeaks {
+					if v.Target != tc.wantCard {
+						t.Errorf("scope %s: a card violation in %s, want only in %s", s.name, v.Target, tc.wantCard)
+					}
 				}
 			}
 			if seen < 2 {

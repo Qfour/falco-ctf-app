@@ -45,6 +45,10 @@ type scopeData struct {
 	// prompt items actually in Free are counted from in.Free (scope.CountPromptItems),
 	// never from a value the assembler kept (ADR-0056 V24 / V35).
 	wantPrompts int
+	// cardLeaks: the cards held to the hints of the scope (scope.CardHintLeaks, fix A-M1):
+	// a card value carrying a hint's n-gram that the hint's challenge does not show for
+	// free without the cards.
+	cardLeaks []hintleak.Violation
 }
 
 func (s scopeData) has(id string) bool {
@@ -188,7 +192,11 @@ func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintlea
 
 	ids := scored.Order
 	in, wantPrompts := scope.Assemble(ids, unranked, cat, shown.Journeys, shown.Excerpts, cards, fixtures)
-	return scopeData{name: name, ids: ids, unranked: unranked, overrides: overrides, in: in, wantPrompts: wantPrompts}
+	cardLeaks, err := scope.CardHintLeaks(ids, unranked, shown.Journeys, shown.Excerpts, cards)
+	if err != nil {
+		t.Fatalf("scope %s: scope.CardHintLeaks: %v", name, err)
+	}
+	return scopeData{name: name, ids: ids, unranked: unranked, overrides: overrides, in: in, wantPrompts: wantPrompts, cardLeaks: cardLeaks}
 }
 
 // loadCards reads the cards of every challenge of the tree (catalog.LoadCards, the one

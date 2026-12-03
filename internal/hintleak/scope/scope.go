@@ -13,6 +13,10 @@
 //   - Targets are the caller's own (ADR-0026: every fixture file; ADR-0056 B5: the
 //     files of a seat's bundle) and are passed in.
 //
+// The cards are free in every scope (ADR-0057 D4 boundary 2), so [CardHintLeaks] holds
+// them to the same rule from the other side: a card's value carries no n-gram of a hint
+// that the hint's challenge does not already show for free without the cards (fix A-M1).
+//
 // Import direction: scope imports hintleak and catalog; neither imports scope.
 //
 // Callers. The tests of internal/hintleak (content_test.go: the V5 / V6 scopes of
@@ -20,8 +24,9 @@
 // ADR-0056 A4e-2, the event validator: internal/edition's CheckEvent (checkevent.go,
 // hintInputs) hands [Assemble] the catalog it loaded for the event; B5 then holds the
 // files of each seat's bundle to the Hints and Free it returns (CheckBundles). The
-// source test of this package (V56) pins the callers, so that a caller is added on
-// purpose.
+// event validator passes no cards, so [CardHintLeaks] is called by content_test.go
+// only (every scope of the real tree, `make test`). The source test of this package
+// (V56) pins the callers, so that a caller is added on purpose.
 package scope
 
 import (
@@ -184,25 +189,90 @@ func Assemble(ids, unranked []string, cat catalog.Catalog, journeys catalog.Jour
 		if ch := cat[id]; ch.Type == catalog.TypeInvestigate && ch.Investigate != nil {
 			wantPrompts += len(ch.Investigate.Questions)
 		}
-		if j, ok := journeys[id]; ok {
-			for i, h := range j.Hints {
-				in.Hints = append(in.Hints, hintleak.Item{Source: fmt.Sprintf("%s hints[%d]", id, i+1), Text: h.Text})
-			}
-			// Free = what is shown without paying: briefing, step label/detail,
-			// the questions[] prompts of an investigate challenge (and rule.yaml
-			// below). title / tagline / bridge are deliberately NOT free (D5-1: the
-			// strict side).
-			in.Free = append(in.Free, hintleak.Item{Source: id + " briefing", Text: j.Briefing})
-			for i, st := range j.Steps {
-				in.Free = append(in.Free,
-					hintleak.Item{Source: fmt.Sprintf("%s steps[%d].label", id, i+1), Text: st.Label},
-					hintleak.Item{Source: fmt.Sprintf("%s steps[%d].detail", id, i+1), Text: st.Detail})
-			}
-			in.Free = append(in.Free, questionPromptItems(id, j)...)
-		}
-		in.Free = append(in.Free, ruleItems(id, excerpts[id])...)
+		in.Hints = append(in.Hints, hintItems(id, journeys)...)
+		in.Free = append(in.Free, challengeFree(id, journeys, excerpts)...)
 	}
 	return in, wantPrompts
+}
+
+// hintItems are the hint texts of one challenge's journey (none when journeys has no journey
+// for id).
+func hintItems(id string, journeys catalog.Journeys) []hintleak.Item {
+	var out []hintleak.Item
+	for i, h := range journeys[id].Hints {
+		out = append(out, hintleak.Item{Source: fmt.Sprintf("%s hints[%d]", id, i+1), Text: h.Text})
+	}
+	return out
+}
+
+// challengeFree is what ONE challenge shows without paying, cards aside: its journey's
+// briefing, step label/detail and questions[] prompts (when journeys has its journey), and
+// the displayed parts of its rule.yaml. title / tagline / bridge are deliberately NOT free
+// (D5-1: the strict side). [Assemble] puts it in a scope's Free; [CardHintLeaks] holds the
+// cards to it, one challenge at a time.
+func challengeFree(id string, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts) []hintleak.Item {
+	var out []hintleak.Item
+	if j, ok := journeys[id]; ok {
+		out = append(out, hintleak.Item{Source: id + " briefing", Text: j.Briefing})
+		for i, st := range j.Steps {
+			out = append(out,
+				hintleak.Item{Source: fmt.Sprintf("%s steps[%d].label", id, i+1), Text: st.Label},
+				hintleak.Item{Source: fmt.Sprintf("%s steps[%d].detail", id, i+1), Text: st.Detail})
+		}
+		out = append(out, questionPromptItems(id, j)...)
+	}
+	return append(out, ruleItems(id, excerpts[id])...)
+}
+
+// CardHintLeaks is the check that keeps a card from being a way around the n-gram rule
+// (ADR-0057 D4 security boundary 2, fix A-M1). [Assemble] counts the values of every card's
+// shown fields as free in every scope; without this check a card could carry a hint's
+// words, and the same words in a fixture would then pass. So: no value of a card's shown
+// fields (the items of cardItems, the same definition that makes them free) may carry an
+// n-gram of a challenge's hint (the rule of [hintleak.Check]: the same n and the same
+// normalisation) that the challenge does not show for free WITHOUT the cards
+// ([challengeFree]: its briefing, steps, prompts and rule.yaml; another challenge's free
+// text does not count). A card may repeat what is already free; it may not make free what
+// only a hint says.
+//
+// It runs [hintleak.Check] once per challenge of ids and unranked that has a hint, with
+// Hints = that challenge's hints, Free = challengeFree of that challenge and Targets = the
+// card items. The violations are merged by (card item, n-gram) and sorted. cards empty: no
+// card is shown, so none can leak (nil, nil). An error of Check (a hidden rune in a hint or
+// in a card value, text that is not UTF-8) is returned.
+func CardHintLeaks(ids, unranked []string, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts, cards catalog.Cards) ([]hintleak.Violation, error) {
+	targets := cardItems(cards)
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	type key struct{ target, gram string }
+	merged := map[key][]string{}
+	for _, id := range append(append([]string(nil), ids...), unranked...) {
+		hints := hintItems(id, journeys)
+		if len(hints) == 0 {
+			continue
+		}
+		vs, err := hintleak.Check(hintleak.Input{Hints: hints, Free: challengeFree(id, journeys, excerpts), Targets: targets})
+		if err != nil {
+			return nil, fmt.Errorf("cards against the hints of %s: %w", id, err)
+		}
+		for _, v := range vs {
+			k := key{v.Target, v.Gram}
+			merged[k] = append(merged[k], v.HintSources...)
+		}
+	}
+	out := make([]hintleak.Violation, 0, len(merged))
+	for k, srcs := range merged {
+		slices.Sort(srcs)
+		out = append(out, hintleak.Violation{Target: k.target, Gram: k.gram, HintSources: slices.Compact(srcs)})
+	}
+	slices.SortFunc(out, func(a, b hintleak.Violation) int {
+		if a.Target != b.Target {
+			return strings.Compare(a.Target, b.Target)
+		}
+		return strings.Compare(a.Gram, b.Gram)
+	})
+	return out, nil
 }
 
 // PromptCountProblem is ADR-0056 V24's count check: the prompt items in free
