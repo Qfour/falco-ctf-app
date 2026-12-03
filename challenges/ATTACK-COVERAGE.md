@@ -11,21 +11,21 @@ MITRE ATT&CK Enterprise (v19) 対応表。Navigator レイヤは `attack-navigat
 
 | # | Mission | Tactic | Technique | Technique 名 |
 |---|---|---|---|---|
-| 01 | Initial Recon | Discovery | `T1613` | Container and Resource Discovery |
-| 02 | Credential Files | Credential Access | `T1003.008` | OS Credential Dumping: /etc/passwd and /etc/shadow |
-| 03 | Stealth Read | Stealth | `T1564` | Hide Artifacts |
-| 04 | Key Search | Credential Access | `T1552.001` | Unsecured Credentials: Credentials In Files |
-| 05 | Silent Search | Stealth | `T1027.010` | Obfuscated Files or Information: Command Obfuscation |
-| 06 | Web RCE Shell | Execution | `T1059.004` | Command and Scripting Interpreter: Unix Shell |
-| 07 | Persist | Execution | `T1204.002` | User Execution: Malicious File |
-| 08 | C2 Beacon | Command and Control | `T1095` | Non-Application Layer Protocol |
-| 09 | Hidden Cache | Stealth | `T1564` | Hide Artifacts |
-| 10 | The Final Exfil (Boss) | Exfiltration | `T1041` | Exfiltration Over C2 Channel |
-| 11 | Cloud Cred Hunt (クラウド脅威検知・疑似版 / bonus) | Credential Access | `T1552.001` | Unsecured Credentials: Credentials In Files |
-| 12 | Cover Tracks (ログ消去検知 / bonus) | Defense Impairment | `T1685.006` | Disable or Modify Tools: Clear Linux or Mac System Logs |
-| 13 | Archive Loot (収集データの圧縮検知 / bonus) | Collection | `T1560.001` | Archive Collected Data: Archive via Utility |
-| 50 | nimbus-desk Triage (調査 A) | Execution | `T1059.004` | Command and Scripting Interpreter: Unix Shell |
-| 51 | nimbus-desk Egress (調査 B) | Execution | `T1059.004` | Command and Scripting Interpreter: Unix Shell |
+| 01 | コンテナからの環境の偵察 | Discovery | `T1613` | Container and Resource Discovery |
+| 02 | 認証情報ファイルの読み取り | Credential Access | `T1003.008` | OS Credential Dumping: /etc/passwd and /etc/shadow |
+| 03 | 監視の目を外れた認証情報の読み取り | Stealth | `T1564` | Hide Artifacts |
+| 04 | ファイルに残る秘密鍵の捜索 | Credential Access | `T1552.001` | Unsecured Credentials: Credentials In Files |
+| 05 | 気づかれない秘密鍵の捜索 | Stealth | `T1027.010` | Obfuscated Files or Information: Command Obfuscation |
+| 06 | Web プロセスからのシェル起動 | Execution | `T1059.004` | Command and Scripting Interpreter: Unix Shell |
+| 07 | 持ち込んだバイナリの実行 | Execution | `T1204.002` | User Execution: Malicious File |
+| 08 | ネットワークにつながったシェル | Command and Control | `T1095` | Non-Application Layer Protocol |
+| 09 | hardlink による機密ファイルの退避 | Stealth | `T1564` | Hide Artifacts |
+| 10 | 検知をすり抜けた持ち出し | Exfiltration | `T1041` | Exfiltration Over C2 Channel |
+| 11 | クラウドの資格情報の捜索 | Credential Access | `T1552.001` | Unsecured Credentials: Credentials In Files |
+| 12 | ログの消去 | Defense Impairment | `T1685.006` | Disable or Modify Tools: Clear Linux or Mac System Logs |
+| 13 | 集めたデータのアーカイブ | Collection | `T1560.001` | Archive Collected Data: Archive via Utility |
+| 50 | 事案調査 — Web から始まった侵入を辿る | Execution | `T1059.004` | Command and Scripting Interpreter: Unix Shell |
+| 51 | 事案調査 — 拒否された送信の行き先 | Exfiltration | `T1048` | Exfiltration Over Alternative Protocol |
 
 ## 意図的に扱わない領域 (カバレッジの穴)
 

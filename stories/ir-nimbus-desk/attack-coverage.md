@@ -9,5 +9,5 @@
 
 | # | Mission | Tactic | Technique | Technique 名 |
 |---|---|---|---|---|
-| 50 | nimbus-desk Triage (調査 A) | Execution | `T1059.004` | Command and Scripting Interpreter: Unix Shell |
-| 51 | nimbus-desk Egress (調査 B) | Execution | `T1059.004` | Command and Scripting Interpreter: Unix Shell |
+| 50 | 事案調査 — Web から始まった侵入を辿る | Execution | `T1059.004` | Command and Scripting Interpreter: Unix Shell |
+| 51 | 事案調査 — 拒否された送信の行き先 | Exfiltration | `T1048` | Exfiltration Over Alternative Protocol |

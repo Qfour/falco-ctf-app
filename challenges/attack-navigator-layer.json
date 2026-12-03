@@ -12,77 +12,77 @@
       "techniqueID": "T1613",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "01-initial-recon Initial Recon — Container and Resource Discovery",
+      "comment": "01-initial-recon コンテナからの環境の偵察 — Container and Resource Discovery",
       "enabled": true
     },
     {
       "techniqueID": "T1003.008",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "02-credential-files Credential Files — OS Credential Dumping: /etc/passwd and /etc/shadow",
+      "comment": "02-credential-files 認証情報ファイルの読み取り — OS Credential Dumping: /etc/passwd and /etc/shadow",
       "enabled": true
     },
     {
       "techniqueID": "T1564",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "03-stealth-read Stealth Read — Hide Artifacts; 09-hidden-cache Hidden Cache — Hide Artifacts",
+      "comment": "03-stealth-read 監視の目を外れた認証情報の読み取り — Hide Artifacts; 09-hidden-cache hardlink による機密ファイルの退避 — Hide Artifacts",
       "enabled": true
     },
     {
       "techniqueID": "T1552.001",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "04-key-search Key Search — Unsecured Credentials: Credentials In Files; 11-cloud-cred-hunt Cloud Cred Hunt (クラウド脅威検知・疑似版 / bonus) — Unsecured Credentials: Credentials In Files",
+      "comment": "04-key-search ファイルに残る秘密鍵の捜索 — Unsecured Credentials: Credentials In Files; 11-cloud-cred-hunt クラウドの資格情報の捜索 — Unsecured Credentials: Credentials In Files",
       "enabled": true
     },
     {
       "techniqueID": "T1027.010",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "05-silent-search Silent Search — Obfuscated Files or Information: Command Obfuscation",
+      "comment": "05-silent-search 気づかれない秘密鍵の捜索 — Obfuscated Files or Information: Command Obfuscation",
       "enabled": true
     },
     {
       "techniqueID": "T1059.004",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "06-web-rce-shell Web RCE Shell — Command and Scripting Interpreter: Unix Shell",
+      "comment": "06-web-rce-shell Web プロセスからのシェル起動 — Command and Scripting Interpreter: Unix Shell",
       "enabled": true
     },
     {
       "techniqueID": "T1204.002",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "07-persist Persist — User Execution: Malicious File",
+      "comment": "07-persist 持ち込んだバイナリの実行 — User Execution: Malicious File",
       "enabled": true
     },
     {
       "techniqueID": "T1095",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "08-c2-beacon C2 Beacon — Non-Application Layer Protocol",
+      "comment": "08-c2-beacon ネットワークにつながったシェル — Non-Application Layer Protocol",
       "enabled": true
     },
     {
       "techniqueID": "T1041",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "10-final-exfil The Final Exfil (Boss) — Exfiltration Over C2 Channel",
+      "comment": "10-final-exfil 検知をすり抜けた持ち出し — Exfiltration Over C2 Channel",
       "enabled": true
     },
     {
       "techniqueID": "T1685.006",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "12-cover-tracks Cover Tracks (ログ消去検知 / bonus) — Disable or Modify Tools: Clear Linux or Mac System Logs",
+      "comment": "12-cover-tracks ログの消去 — Disable or Modify Tools: Clear Linux or Mac System Logs",
       "enabled": true
     },
     {
       "techniqueID": "T1560.001",
       "score": 100,
       "color": "#e60d0d",
-      "comment": "13-archive-loot Archive Loot (収集データの圧縮検知 / bonus) — Archive Collected Data: Archive via Utility",
+      "comment": "13-archive-loot 集めたデータのアーカイブ — Archive Collected Data: Archive via Utility",
       "enabled": true
     }
   ],
