@@ -97,8 +97,8 @@ const (
 	slotOther
 )
 
-// specDecoys is the decoys of each answer slot of specGoodDoc: K for its questions' 2 attempts
-// by the formula of amendment 29, max(4 x attempts, 8) = 8 (today's, max(2 x attempts, 4), is 4).
+// specDecoys is the decoys of each answer slot of specGoodDoc: K for its questions' 2 attempts,
+// max(4 x attempts, 8) = 8 (amendment 29).
 const specDecoys = 8
 
 // specGoodDoc is the minimal example of ADR-0056 amendment 8: four answer slots (a name,
@@ -183,9 +183,9 @@ func TestParseSpec_ExpandsTheImpliedDecoys(t *testing.T) {
 }
 
 func TestParseSpec_TheBoundsAreExact(t *testing.T) {
-	t.Run("a 27-byte answer name with 20 decoys: the longest decoy name is 31 bytes", func(t *testing.T) {
+	t.Run("a 27-byte answer name with MaxDecoys decoys: the longest decoy name is 31 bytes", func(t *testing.T) {
 		name := strings.Repeat("a", edition.MaxAnswerSlotName)
-		d := specGoodDoc().with(slotTag, func(s *specSlot) { s.name = name; s.decoys = "20" })
+		d := specGoodDoc().with(slotTag, func(s *specSlot) { s.name = name; s.decoys = fmt.Sprint(edition.MaxDecoys) })
 		spec, err := edition.ParseSpec(d.yaml())
 		if err != nil {
 			t.Fatalf("ParseSpec: %v", err)
@@ -585,15 +585,18 @@ func TestParseSpec_RepresentativeViolationsNameTheirSlotAndPlace(t *testing.T) {
 	}
 }
 
-// V18: K = max(2 x attempts, 4), and the bounds that are derived from it.
+// V18: K = max(4 x attempts, 8) (amendment 29), and the bounds that are derived from it.
 func TestDecoyKAndTheBoundsDerivedFromIt(t *testing.T) {
-	for attempts, want := range map[int]int{1: 4, 2: 4, 3: 6, 5: 10, 10: 20} {
+	for attempts, want := range map[int]int{1: 8, 2: 8, 3: 12, 5: 20, 10: 40} {
 		if got := edition.DecoyK(attempts); got != want {
 			t.Errorf("DecoyK(%d) = %d, want %d", attempts, got, want)
 		}
 	}
 	if got := edition.DecoyK(answerformat.MaxAttempts); got != edition.MaxDecoys {
 		t.Errorf("DecoyK(MaxAttempts) = %d, MaxDecoys = %d: a slot could not declare as many decoys as the largest K", got, edition.MaxDecoys)
+	}
+	if edition.MaxDecoys != 40 {
+		t.Errorf("MaxDecoys = %d, want 40 (4 x MaxAttempts, amendment 29)", edition.MaxDecoys)
 	}
 	// The longest answer name with the longest decoy suffix is an id; one byte more is not.
 	suffix := fmt.Sprintf("-d%d", edition.MaxDecoys)

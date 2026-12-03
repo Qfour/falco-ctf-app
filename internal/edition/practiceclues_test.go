@@ -247,8 +247,8 @@ func TestPracticeClues_RefusesWhatItCannotRead(t *testing.T) {
 		{"no edition.yaml", nil, goodTmpl, "no edition.yaml that can be read"},
 		{"an edition.yaml that does not parse", []byte("x: y\n"), goodTmpl, "does not parse"},
 		{"no template", goodSpec, nil, "has no template"},
-		// Today's K - 1 (3); PR 7b moves it to the K of amendment 29.
-		{"a practice edition that does not hold to E2 (decoys below K)", []byte(strings.Replace(string(goodSpec), "    decoys: 8\n", "    decoys: 3\n", 1)), goodTmpl, "does not hold to E2"},
+		// K - 1 (7): the one question has 1 attempt, K = max(4 x attempts, 8) = 8 (amendment 29).
+		{"a practice edition that does not hold to E2 (decoys below K)", []byte(strings.Replace(string(goodSpec), "    decoys: 8\n", "    decoys: 7\n", 1)), goodTmpl, "does not hold to E2"},
 		{"a practice edition whose group in a block declares no clue (E2 (e1))", noClueSpec, goodTmpl, "does not hold to E2"},
 		{"a practice template with a mark opener that is not a mark", goodSpec, append(slices.Clone(goodTmpl), edition.BundleFile{Name: "c.log", Data: []byte("broken {{ctf: mark\n")}), "that is not a mark"},
 		// The practice's answer slot is of q2, not of the event's q1: the practice edition has no

@@ -21,7 +21,7 @@ import (
 func specI64(n int64) *int64 { return &n }
 
 // specQuestions are the questions the example of amendment 8 is written for: a per-seat
-// name, path, hexid and timestamp (an hour), each with 2 attempts (K = 4, space >= 200).
+// name, path, hexid and timestamp (an hour), each with 2 attempts (K = 8, space >= 200).
 var specQuestions = []catalog.Question{
 	{ID: "q1", Format: answerformat.Name, Attempts: 2},
 	{ID: "q2", Format: answerformat.Path, Attempts: 2},
@@ -76,6 +76,7 @@ func TestCheckQuestions_Refusals(t *testing.T) {
 	g := specGoodDoc()
 	g5 := g.withFixed(specFixedQ5)
 	q5 := specQuestionsWithFixed()
+	q1x1 := specQuestionsAttempts(1)
 	q1x5 := specQuestionsAttempts(5)
 	wordsDoc := func(prefix string, n int) func(*specSlot) {
 		return func(s *specSlot) { s.vocab = specVocab(specWords(prefix, n)) }
@@ -105,11 +106,17 @@ func TestCheckQuestions_Refusals(t *testing.T) {
 		{"an answer slot for a question the challenge does not have", g.with(slotWho, func(s *specSlot) { s.question = "q9" }), specQuestions, []string{"E2"}},
 		{"an answer slot for a question that cannot vary per seat", extra(g5, specSlot{name: "pick", role: "answer", question: "q5", decoys: "8"}), q5, []string{"E2"}},
 
-		// V62 / V18: the decoys' number is K = max(2 x attempts, 4).
-		{"decoys is K - 1 (3 for 2 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "3" }), specQuestions, []string{"E2"}},
-		{"decoys is K - 1 (9 for 5 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "9"; wordsDoc("w", 500)(s) }), q1x5, []string{"E2"}},
-		{"decoys is K (10 for 5 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "10"; wordsDoc("w", 500)(s) }), q1x5, nil},
+		// V62 / V18: the decoys' number is K = max(4 x attempts, 8) (amendment 29).
+		{"decoys is K - 1 (7 for 1 attempt)", g.with(slotWho, func(s *specSlot) { s.decoys = "7" }), q1x1, []string{"E2"}},
+		{"decoys is K (8 for 1 attempt)", g.with(slotWho, func(s *specSlot) { s.decoys = "8" }), q1x1, nil},
+		{"decoys is K - 1 (7 for 2 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "7" }), specQuestions, []string{"E2"}},
+		{"decoys is K (8 for 2 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "8" }), specQuestions, nil},
+		{"decoys is the old K (4 for 2 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "4" }), specQuestions, []string{"E2"}},
+		{"decoys is K - 1 (19 for 5 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "19"; wordsDoc("w", 500)(s) }), q1x5, []string{"E2"}},
+		{"decoys is K (20 for 5 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "20"; wordsDoc("w", 500)(s) }), q1x5, nil},
+		{"decoys is the old K (10 for 5 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "10"; wordsDoc("w", 500)(s) }), q1x5, []string{"E2"}},
 		{"decoys is more than K", g.with(slotWho, func(s *specSlot) { s.decoys = "20" }), specQuestions, nil},
+		{"decoys is MaxDecoys (40 for 2 attempts)", g.with(slotWho, func(s *specSlot) { s.decoys = "40" }), specQuestions, nil},
 
 		// V62: the window is as wide as params.windowSeconds.
 		{"a window one second too narrow", g.with(slotWhen, hourOf("0", "3599")), specQuestions, []string{"E2"}},

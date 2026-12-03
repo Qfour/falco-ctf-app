@@ -44,9 +44,9 @@ func rdQuestions() []catalog.Question {
 	return qs
 }
 
-// rdDecoys is the decoys of each answer slot of rdDoc: one more than K of amendment 29
-// (max(4 x attempts, 8) = 8 for its 2 attempts; today's K, max(2 x attempts, 4), is 4), so that a
-// decoy made the answer's value still leaves K others (spread_test.go, block_test.go).
+// rdDecoys is the decoys of each answer slot of rdDoc: one more than K (max(4 x attempts, 8) = 8
+// for its 2 attempts, amendment 29), so that a decoy made the answer's value still leaves K
+// others (spread_test.go, block_test.go).
 const rdDecoys = 9
 
 // rdDoc is the example of amendment 8, with rdDecoys decoys for each answer, the name
@@ -462,9 +462,9 @@ func TestRender_RefusesWhatItCannotRender(t *testing.T) {
 	handV1 := rdInput(t, "seat-a")
 	handV1.Spec = &edition.Spec{Version: edition.SpecVersion, Time: parsed.Time, Fixed: parsed.Fixed, Slots: parsed.Slots}
 	handV1.Template = rdTemplate(parsed)
-	// E2 holds the spec to the questions first: decoys K - 1.
+	// E2 holds the spec to the questions first: decoys K - 1 (7 for 2 attempts).
 	fewDecoys := rdInput(t, "seat-a")
-	fewDecoys.Spec = rdSpec(t, rdDoc().with(slotWho, func(s *specSlot) { s.decoys = "3" }))
+	fewDecoys.Spec = rdSpec(t, rdDoc().with(slotWho, func(s *specSlot) { s.decoys = "7" }))
 	fewDecoys.Template = rdTemplate(fewDecoys.Spec)
 
 	cases := []struct {

@@ -22,8 +22,8 @@ import (
 
 const rsCID = "01-demo"
 
-// rsQuestions is the one question of the synthetic edition: a timestamp of one attempt, so K = 4
-// (8 by the formula of amendment 29, which the group's 8 decoys meet) and B19's threshold is
+// rsQuestions is the one question of the synthetic edition: a timestamp of one attempt, so K = 8
+// (max(4 x attempts, 8), amendment 29, which the group's 8 decoys meet) and B19's threshold is
 // 2 x attempts = 2.
 func rsQuestions() []catalog.Question {
 	return rsQuestionsOf(1)
@@ -285,7 +285,7 @@ func TestRowRules_EachBrokenCopyIsRefused(t *testing.T) {
 		{name: "two decoys' clue lines with one tuple of undeclared words", clues: func() string {
 			return rsClues(rsWords(4, rsClueWords[3]), nil)
 		}, rule: edition.RuleRowSymmetry, msg: "(b17-3) (i)"},
-		// V111 (5): (b17-3) (iv), three clues (c x (2A - 1) = 3 <= K = 4); with two, (iv) follows from
+		// V111 (5): (b17-3) (iv), three clues (c x (2A - 1) = 3 <= K = 8); with two, (iv) follows from
 		// (iii): no line shares both clue columns with the answer's ((ii)), so its sum is its count
 		{name: "the answer's clue line at the most frequent word of every clue column", o: rsOpts{clues: "[alpha, sh, root]"}, clues: func() string {
 			return rsClues([]string{
