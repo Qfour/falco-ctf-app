@@ -24,6 +24,7 @@ steps:
     detail: |
       発火が scoreboard に届くと、この 0問目が自動で CLEARED になる。
       evade 課題ではここで flag を提出する — 本番の 03/05/10 で実際に体験する。
+      禁止ルールを発火させた evade 課題は、「この Scenario をやり直す」ボタンでやり直せる。
       ヒントは「気付き→概要→解答」の 3 段。焦らず 1 つずつ開くのが攻略のコツ。
 hints:
   - kind: rule
