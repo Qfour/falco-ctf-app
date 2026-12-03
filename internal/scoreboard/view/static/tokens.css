@@ -45,9 +45,25 @@
  *      tokens, P23 portal-redesign).
  *   4. Avatar namespace (--avatar-<color>, ADR-0034 D9): aliases only; the
  *      four hues the palette did not have are written in section 1.
- * A new namespace (the P28 --q-* quest tokens) gets the next free section
- * (5), appended after section 4. A color token that belongs to the palette
- * goes in section 1 and is aliased from the namespace that needs it.
+ *   5. Role namespace (--ui-NAME, portal rebuild S8a): tokens named by ROLE
+ *      (surface, text, accent, the state of a Scenario, its type, focus),
+ *      not by color. The portal CSS reads these and nothing else; section 3
+ *      is now a set of aliases onto section 5, kept for old references.
+ * A new namespace (the P28 --q-NAME quest tokens, if still wanted) gets the
+ * next free section (6), appended after section 5. A color token that
+ * belongs to the palette goes in section 1 and is aliased from the namespace
+ * that needs it.
+ *
+ * Light and dark (S8a). The :root block below is the DARK theme (the
+ * default). The light theme redefines only section-5 color tokens, in two
+ * blocks after :root that must stay identical: one under
+ * prefers-color-scheme: light (when the page has no data-theme="dark"), one
+ * for data-theme="light" on the html element (the participant's own choice,
+ * set by the theme button in core-util.tmpl). Sections 1 to 4 have no light
+ * values: templates/index.html (the operator dashboard) reads only those, so
+ * it stays dark. The light hexes are written in section 1 like every other
+ * palette hex. Contrast of every text and UI pair, both themes, is in
+ * docs/portal-ui-design.md.
  */
 
 :root {
@@ -101,6 +117,32 @@
                                 hex) before app#116 review-5x follow-up
                                 closed this gap. See scripts/check-template-hex.sh's
                                 doc for why 3-digit hex needed its own pass. */
+  /* Portal rebuild S8a, dark theme: the hues the role tokens (section 5)
+     needed and the palette did not have. */
+  --mint: #3DD68C;          /* a solved Scenario; apart from --falco (current) by hue */
+  --periwinkle: #8FA8FF;    /* the detect type */
+  --steel: #5F7A8A;         /* strong border: 3:1 against every dark surface
+                               (WCAG 1.4.11), which --border-strong is not */
+  /* Portal rebuild S8a, light theme (section 5 light blocks only). Text hexes
+     keep 4.5:1 on every light surface, borders and the ring 3:1. */
+  --paper: #F2F5F7;         /* page background */
+  --paper-elev: #FAFBFC;    /* bar, field, code block */
+  --white: #FFFFFF;         /* panel */
+  --paper-2: #E6ECEF;       /* raised panel, hover */
+  --hairline: #D3DCE2;      /* divider (decorative, no contrast floor) */
+  --pewter: #6E808B;        /* strong border, 3:1 */
+  --ink: #0E1A21;           /* text */
+  --ink-2: #3A4D58;         /* secondary text */
+  --ink-3: #50636E;         /* muted text, still 4.5:1 */
+  --falco-ink: #00687A;     /* Falco cyan, dark enough to be text and the ring */
+  --mint-ink: #146B3E;
+  --amber-ink: #8A4E00;     /* caution and the trigger type */
+  --red-ink: #B3202F;       /* danger and a tainted attempt */
+  --violet-ink: #6438BE;    /* the evade type */
+  --slate-ink: #44586A;     /* the investigate type, medal 2 */
+  --blue-ink: #2D4FB5;      /* the detect type */
+  --gold-ink: #745700;      /* medal 1 */
+  --bronze-ink: #8C4A20;    /* medal 3 */
 
   /* --- 2. cybercore-css override (templates/portal.html's former
      --cyber-* and --color-* block; re-themes cybercore.min.css's own defaults —
@@ -148,41 +190,45 @@
      typography/spacing have no section-1 counterpart and keep their own
      literal values (not hex, so outside this file's dedup scope, but kept
      alongside the rest of this namespace's block rather than split across
-     files). --- */
-  --p-bg: var(--bg);
-  --p-bg-elev: var(--bg-elev);
-  --p-surface: var(--surface);
-  --p-surface-2: var(--surface-2);
-  --p-border: var(--border);
-  --p-border-strong: var(--border-strong);
-  --p-text: var(--text);
-  --p-text-dim: var(--text-dim);
-  --p-text-mute: var(--text-mute);
-  --p-accent: var(--falco);
-  --p-accent-2: var(--falco-2);
-  --p-accent-glow: var(--accent-glow);
-  --p-focus-ring: var(--focus-ring);   /* P28-0a (3). Not in tokens.css before this change: inline CSS must
-                                          var() it with a --p-accent fallback until ADR-0028 (content-hash URL). */
-  --p-success: var(--success);
-  --p-success-glow: var(--success-glow);
-  --p-warn: var(--warn);
-  --p-evade: var(--evade);
-  --p-evade-glow: var(--evade-glow);
-  --p-danger: var(--danger);
-  --p-gold: var(--gold);
-  --p-gold-glow: var(--gold-glow);
-  --p-silver: var(--silver);
-  --p-bronze: var(--bronze);
-  --p-font-display: 'Chakra Petch', sans-serif;
-  --p-font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --p-h1: 2.4rem;
-  --p-h2: 1.3rem;
-  --p-h3: 0.8rem;
-  --p-micro: 0.7rem;
-  --p-tracking-wide: 0.18em;
-  --p-tracking-wider: 0.35em;
-  --p-page-padding: 2.25rem 3rem 4rem;
-  --p-panel-radius: 0.85rem;
+     files).
+     S8a: every value is now an alias onto a section-5 role token, so a
+     reference that still reads a --p-NAME token follows the light / dark
+     theme. The glow tokens alias the flat "subtle" fills (no glow is drawn
+     any more), and the type sizes were raised to the 13px floor. --- */
+  --p-bg: var(--ui-bg);
+  --p-bg-elev: var(--ui-bg-elev);
+  --p-surface: var(--ui-surface-1);
+  --p-surface-2: var(--ui-surface-2);
+  --p-border: var(--ui-border);
+  --p-border-strong: var(--ui-border-strong);
+  --p-text: var(--ui-text);
+  --p-text-dim: var(--ui-text-2);
+  --p-text-mute: var(--ui-text-3);
+  --p-accent: var(--ui-accent);
+  --p-accent-2: var(--ui-accent);
+  --p-accent-glow: var(--ui-accent-subtle);
+  --p-focus-ring: var(--ui-focus);     /* P28-0a (3). Not in tokens.css before that change: inline CSS
+                                          var()s it with a --p-accent fallback (focusRingRef). */
+  --p-success: var(--ui-state-solved);
+  --p-success-glow: var(--ui-solved-subtle);
+  --p-warn: var(--ui-state-caution);
+  --p-evade: var(--ui-type-evade);
+  --p-evade-glow: var(--ui-evade-subtle);
+  --p-danger: var(--ui-danger);
+  --p-gold: var(--ui-medal-1);
+  --p-gold-glow: var(--ui-caution-subtle);
+  --p-silver: var(--ui-medal-2);
+  --p-bronze: var(--ui-medal-3);
+  --p-font-display: var(--ui-font-display);
+  --p-font-body: var(--ui-font-body);
+  --p-h1: var(--ui-fs-2xl);
+  --p-h2: var(--ui-fs-lg);
+  --p-h3: var(--ui-fs-sm);
+  --p-micro: var(--ui-fs-xs);
+  --p-tracking-wide: var(--ui-tracking-label);
+  --p-tracking-wider: var(--ui-tracking-label);
+  --p-page-padding: 1.5rem 1.5rem 3rem;
+  --p-panel-radius: var(--ui-radius-md);
 
   /* --- 4. Avatar background colors (ADR-0034 D9, S1). The six colors a
      participant picks for the circle behind a white glyph (static/avatars,
@@ -202,4 +248,159 @@
   --avatar-lime: var(--leaf-green);       /* green-yellow, the lightest of the six */
   --avatar-violet: var(--cyber-magenta-700); /* the evade violet, deep step */
   --avatar-slate: var(--slate-blue);      /* blue-gray, the quiet one */
+
+  /* --- 5. Role tokens (portal rebuild S8a). Named by what they are FOR.
+     The values here are the DARK theme; the two light blocks after this
+     :root rule redefine the color ones. Rules:
+       - Text tokens (text, text-2, text-3, accent, every state and type
+         color, the medals, danger) are 4.5:1 or more on bg, bg-elev,
+         surface-1 and surface-2, in both themes.
+       - border-strong, focus and every state and type color are 3:1 or more
+         on the same four surfaces (non-text contrast, WCAG 1.4.11).
+       - A state or a type is never told by color alone: the component also
+         shows a glyph and a word (docs/portal-ui-design.md).
+       - The subtle fills are 12% of their color over whatever is under
+         them; text on them is checked in the same table.
+     The terminal well (surface-sunken) is black in both themes. --- */
+  --ui-color-scheme: dark;
+  --ui-bg: var(--bg);
+  --ui-bg-elev: var(--bg-elev);
+  --ui-surface-1: var(--surface);
+  --ui-surface-2: var(--surface-2);
+  --ui-surface-sunken: var(--ink-black);
+  --ui-border: var(--border);
+  --ui-border-strong: var(--steel);
+  --ui-text: var(--text);
+  --ui-text-2: var(--text-dim);
+  --ui-text-3: var(--text-mute);
+  --ui-accent: var(--falco);
+  --ui-on-accent: var(--bg);
+  --ui-focus: var(--focus-ring);
+  --ui-danger: var(--danger);
+  --ui-on-danger: var(--bg);
+  /* State of a Scenario or a Chapter. current = "you are here" = the accent. */
+  --ui-state-solved: var(--mint);
+  --ui-on-solved: var(--bg);
+  --ui-state-current: var(--ui-accent);
+  --ui-state-todo: var(--ui-text-2);
+  --ui-state-locked: var(--ui-text-3);
+  --ui-state-tainted: var(--ui-danger);
+  --ui-state-unranked: var(--ui-text-2);
+  --ui-state-caution: var(--warn);
+  /* Type of a Scenario (with its glyph and its word, never alone). */
+  --ui-type-trigger: var(--warn);
+  --ui-type-evade: var(--evade);
+  --ui-type-investigate: var(--silver);
+  --ui-type-detect: var(--periwinkle);
+  --ui-medal-1: var(--gold);
+  --ui-medal-2: var(--silver);
+  --ui-medal-3: var(--bronze);
+  /* Flat 12% fills, computed from the token above them, so they follow the
+     theme without a light value of their own. */
+  --ui-accent-subtle: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+  --ui-solved-subtle: color-mix(in srgb, var(--ui-state-solved) 12%, transparent);
+  --ui-caution-subtle: color-mix(in srgb, var(--ui-state-caution) 12%, transparent);
+  --ui-danger-subtle: color-mix(in srgb, var(--ui-danger) 12%, transparent);
+  --ui-evade-subtle: color-mix(in srgb, var(--ui-type-evade) 12%, transparent);
+  --ui-hover: color-mix(in srgb, var(--ui-text) 5%, transparent);
+  --ui-scrim: color-mix(in srgb, var(--ui-bg) 88%, transparent);
+  --ui-scroll-shade: color-mix(in srgb, var(--ui-text) 16%, transparent);
+  /* Hatching for a matrix column that is out of scope on purpose (pattern,
+     not color, tells it apart). */
+  --ui-hatch: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 7px);
+  /* Type. Body text carries a Japanese fallback (Inter has no kana / kanji).
+     Chakra Petch (display) only at 20px and up. 13px is the floor. */
+  --ui-font-body: 'Inter', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic UI', 'Meiryo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ui-font-display: 'Chakra Petch', 'Inter', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  --ui-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --ui-fs-xs: 0.8125rem;    /* 13px */
+  --ui-fs-sm: 0.875rem;     /* 14px */
+  --ui-fs-md: 1rem;         /* 16px */
+  --ui-fs-lg: 1.125rem;     /* 18px */
+  --ui-fs-xl: 1.375rem;     /* 22px */
+  --ui-fs-2xl: 1.75rem;     /* 28px */
+  --ui-lh-body: 1.7;
+  --ui-lh-tight: 1.3;
+  --ui-tracking-label: 0.06em;
+  /* Space (4px steps), shape, motion, sizes. */
+  --ui-space-1: 0.25rem;
+  --ui-space-2: 0.5rem;
+  --ui-space-3: 0.75rem;
+  --ui-space-4: 1rem;
+  --ui-space-5: 1.25rem;
+  --ui-space-6: 1.5rem;
+  --ui-space-7: 1.75rem;
+  --ui-space-8: 2rem;
+  --ui-radius-sm: 4px;
+  --ui-radius-md: 8px;
+  --ui-radius-pill: 999px;
+  --ui-dur-fast: 120ms;
+  --ui-dur-base: 200ms;
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ui-tap-min: 2.75rem;    /* 44px, a target a finger can hit */
+  --ui-nav-h: 3.25rem;      /* height of the top bar; the dock sits under it */
+  --ui-col-min: 9.5rem;     /* a matrix column with Scenarios */
+  --ui-col-narrow: 2.75rem; /* a matrix column with none (none / excluded) */
+}
+
+/* --- 5L. Light theme, chosen by the OS. Keep identical to the block after
+   it (docs/portal-ui-design.md checks the two are equal). --- */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --ui-color-scheme: light;
+    --ui-bg: var(--paper);
+    --ui-bg-elev: var(--paper-elev);
+    --ui-surface-1: var(--white);
+    --ui-surface-2: var(--paper-2);
+    --ui-border: var(--hairline);
+    --ui-border-strong: var(--pewter);
+    --ui-text: var(--ink);
+    --ui-text-2: var(--ink-2);
+    --ui-text-3: var(--ink-3);
+    --ui-accent: var(--falco-ink);
+    --ui-on-accent: var(--white);
+    --ui-focus: var(--falco-ink);
+    --ui-danger: var(--red-ink);
+    --ui-on-danger: var(--white);
+    --ui-state-solved: var(--mint-ink);
+    --ui-on-solved: var(--white);
+    --ui-state-caution: var(--amber-ink);
+    --ui-type-trigger: var(--amber-ink);
+    --ui-type-evade: var(--violet-ink);
+    --ui-type-investigate: var(--slate-ink);
+    --ui-type-detect: var(--blue-ink);
+    --ui-medal-1: var(--gold-ink);
+    --ui-medal-2: var(--slate-ink);
+    --ui-medal-3: var(--bronze-ink);
+  }
+}
+
+/* --- 5L. Light theme, chosen by the participant (data-theme="light" on the
+   html element). Same values as the block above. --- */
+:root[data-theme="light"] {
+  --ui-color-scheme: light;
+  --ui-bg: var(--paper);
+  --ui-bg-elev: var(--paper-elev);
+  --ui-surface-1: var(--white);
+  --ui-surface-2: var(--paper-2);
+  --ui-border: var(--hairline);
+  --ui-border-strong: var(--pewter);
+  --ui-text: var(--ink);
+  --ui-text-2: var(--ink-2);
+  --ui-text-3: var(--ink-3);
+  --ui-accent: var(--falco-ink);
+  --ui-on-accent: var(--white);
+  --ui-focus: var(--falco-ink);
+  --ui-danger: var(--red-ink);
+  --ui-on-danger: var(--white);
+  --ui-state-solved: var(--mint-ink);
+  --ui-on-solved: var(--white);
+  --ui-state-caution: var(--amber-ink);
+  --ui-type-trigger: var(--amber-ink);
+  --ui-type-evade: var(--violet-ink);
+  --ui-type-investigate: var(--slate-ink);
+  --ui-type-detect: var(--blue-ink);
+  --ui-medal-1: var(--gold-ink);
+  --ui-medal-2: var(--slate-ink);
+  --ui-medal-3: var(--bronze-ink);
 }
