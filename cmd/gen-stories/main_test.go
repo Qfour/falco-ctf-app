@@ -617,42 +617,49 @@ func TestUsage(t *testing.T) {
 	}
 }
 
-// readerShape is the form the four shell readers of `challenges:` agree on, held strictly:
-//   - challenges/gen-values.sh:301-313 story_challenge_ids (awk): opens at a line
-//     matching ^challenges:, closes at the first line starting with a non-space, takes
-//     each ^\s*-\s* line with a trailing #... and spaces cut;
-//   - charts/ctf-user/validate-flags-file.sh:169-178: the same awk program;
-//   - charts/ctf-user/assert-flag-isolation.sh:306-344 (bash, builtins): opens at a line
-//     starting with challenges:, skips an empty line, takes an indented line starting
-//     with - (# and spaces cut), closes at any other line;
-//   - charts/ctf-user/deploy-user.sh:517-528 only tests that the file exists, and reads
-//     the list through validate-flags-file.sh (:583) and assert-flag-isolation.sh (:1196);
-//   - and a fifth, not shell: scripts/gen-attack-layer.py load_stories reads the list
-//     with _yaml_block_list (opens at ^challenges:\s*$, skips a blank line, takes a line
-//     starting with -, closes at any other) and id / title with _yaml_scalar, which
+// readerShape is the form the shell readers of a story.gen.yaml list agree on, held
+// strictly, for the list key (challenges, unranked or seat; ADR-0057 D3 / D4, S5c):
+//   - charts/ctf-user/story-seat.sh story_gen_list (awk), the one shell reader, which
+//     gen-values.sh, validate-flags-file.sh, deploy-user.sh and the scripts/check-*.sh source
+//     (story_seat_ids reads the three lists and refuses a seat that is not challenges
+//     followed by unranked): the key's line must be exactly "<key>:" or "<key>: []", once;
+//     a block closes at the first line starting with a non-space, and takes each ^\s*-\s*
+//     line with a trailing #... and spaces cut;
+//   - charts/ctf-user/assert-flag-isolation.sh collect_story_list (bash, builtins): the same
+//     form, skips an empty line, takes an indented line starting with - (# and spaces cut),
+//     closes at any other line (scripts/check-missions-allowlist-assert.sh holds the two
+//     readers to the same verdicts);
+//   - and one not shell: scripts/gen-attack-layer.py load_stories reads the ranked list
+//     (challenges) with _yaml_block_list (opens at ^challenges:\s*$, skips a blank line, takes
+//     a line starting with -, closes at any other) and id / title with _yaml_scalar, which
 //     strips quotes and unescapes nothing: render refuses
 //     a value it would read otherwise (TestRender_AttackReaderTitle).
 //
-// In this form (one line that is exactly "challenges:", then "  - <id>" lines of the
-// challengeid grammar, no #, no quote, then a key at column 0; LF only) every reader
-// takes exactly the ids, in order, and no other line opens a second block (the challenges
-// of source.acts are indented, so no reader opens on them).
-func readerShape(data string) ([]string, error) {
+// In this form (one line that is exactly "<key>:", then "  - <id>" lines of the
+// challengeid grammar, no #, no quote, then a key at column 0; or, when empty is allowed,
+// the one line "<key>: []"; LF only) every reader takes exactly the ids, in order, and no
+// other line opens a second block (the challenges of source.acts are indented, so no reader
+// opens on them).
+func readerShape(data, key string, emptyAllowed bool) ([]string, error) {
 	if !strings.HasSuffix(data, "\n") || strings.ContainsAny(data, "\r\t") {
 		return nil, errors.New("not LF-only text with a final newline and no tab")
 	}
 	lines := strings.Split(strings.TrimSuffix(data, "\n"), "\n")
 	open := -1
+	empty := false
 	for i, l := range lines {
-		if strings.HasPrefix(l, "challenges:") {
-			if open >= 0 || l != "challenges:" {
-				return nil, errors.New("a second, or a not bare, line starting with challenges:")
+		if strings.HasPrefix(l, key+":") {
+			if open >= 0 || (l != key+":" && !(emptyAllowed && l == key+": []")) {
+				return nil, errors.New("a second, or a not bare, line starting with " + key + ":")
 			}
-			open = i
+			open, empty = i, l != key+":"
 		}
 	}
 	if open < 0 {
-		return nil, errors.New("no challenges: line")
+		return nil, errors.New("no " + key + ": line")
+	}
+	if empty {
+		return []string{}, nil
 	}
 	var ids []string
 	i := open + 1
@@ -669,8 +676,9 @@ func readerShape(data string) ([]string, error) {
 	return ids, nil
 }
 
-// Acceptance 4: every generated file is in the readers' form and they read the ranked list
-// from it; the Go reader (catalog.LoadStory) reads the same id and list.
+// Acceptance 4: every generated file is in the readers' form and they read the ranked list,
+// the unranked list and the seat from it (the shell readers of what a seat holds read the
+// seat, ADR-0057 D4); the Go reader (catalog.LoadStory) reads the same id and lists.
 func TestGenerated_ReaderShape(t *testing.T) {
 	root := newTree(t)
 	files, err := generate(root)
@@ -680,15 +688,25 @@ func TestGenerated_ReaderShape(t *testing.T) {
 	want := map[string][]string{
 		"story-b": {"00-p", "01-a", "02-b"}, "story-x": {"00-p", "03-c", "02-b", "01-a"},
 	}
+	wantUnranked := map[string][]string{"story-b": {}, "story-x": {"04-u"}}
 	for _, f := range files {
 		id := strings.Split(f.rel, "/")[1]
-		got, err := readerShape(string(f.data))
+		got, err := readerShape(string(f.data), "challenges", false)
 		if err != nil || !slices.Equal(got, want[id]) {
 			t.Fatalf("%s: shell readers' list %v (%v), want %v", f.rel, got, err, want[id])
 		}
+		unranked, err := readerShape(string(f.data), "unranked", true)
+		if err != nil || !slices.Equal(unranked, wantUnranked[id]) {
+			t.Fatalf("%s: shell readers' unranked list %v (%v), want %v", f.rel, unranked, err, wantUnranked[id])
+		}
+		seat, err := readerShape(string(f.data), "seat", false)
+		wantSeat := slices.Concat(want[id], wantUnranked[id])
+		if err != nil || !slices.Equal(seat, wantSeat) {
+			t.Fatalf("%s: shell readers' seat %v (%v), want %v", f.rel, seat, err, wantSeat)
+		}
 		put(t, root, f.rel, string(f.data))
 		s, err := catalog.LoadStory(filepath.Join(root, filepath.FromSlash(f.rel)))
-		if err != nil || s.ID != id || !slices.Equal(s.Challenges, want[id]) {
+		if err != nil || s.ID != id || !slices.Equal(s.Challenges, want[id]) || !slices.Equal(s.Seat, wantSeat) {
 			t.Fatalf("%s: LoadStory = %+v, %v", f.rel, s, err)
 		}
 	}
@@ -700,10 +718,25 @@ func TestGenerated_ReaderShape(t *testing.T) {
 		"challenges:\n    - 01-a\nsource:\n",
 		"challenges:\n  - 01-a\n\n  - 02-b\n",
 		"challenges:\n  - 01-a\nchallenges:\n  - 02-b\n",
+		"challenges: []\nsource:\n",
 	} {
-		if _, err := readerShape(bad); err == nil {
+		if _, err := readerShape(bad, "challenges", false); err == nil {
 			t.Errorf("readerShape accepted %q", bad)
 		}
+	}
+	for _, bad := range []string{
+		"seat: []\n",
+		"seat: [01-a]\n",
+		"seat: # s\n  - 01-a\n",
+		"seat:\n  - 01-a\nseat:\n  - 01-a\n",
+		"unranked:\n",
+	} {
+		if _, err := readerShape(bad, "seat", false); err == nil {
+			t.Errorf("readerShape (seat) accepted %q", bad)
+		}
+	}
+	if _, err := readerShape("unranked: [04-u]\nseat:\n", "unranked", true); err == nil {
+		t.Error("readerShape (unranked) accepted a flow list")
 	}
 }
 

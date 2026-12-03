@@ -50,14 +50,20 @@ func TestRealTree_StoryYAMLIsGenerated(t *testing.T) {
 	}
 	for _, f := range files {
 		id := strings.Split(f.rel, "/")[1]
-		ids, err := readerShape(string(f.data))
+		ids, err := readerShape(string(f.data), "challenges", false)
 		if err != nil {
 			t.Errorf("%s: not in the shell readers' form: %v", f.rel, err)
 			continue
 		}
+		// ADR-0057 D4 (S5c): the shell readers of what a seat holds read seat:
+		seat, err := readerShape(string(f.data), "seat", false)
+		if err != nil {
+			t.Errorf("%s: seat: is not in the shell readers' form: %v", f.rel, err)
+			continue
+		}
 		s, err := catalog.LoadStory(filepath.Join(realRoot, filepath.FromSlash(f.rel)))
-		if err != nil || s.ID != id || !slices.Equal(s.Challenges, ids) {
-			t.Errorf("%s: LoadStory = %+v, %v; want id %q and the shell readers' %v", f.rel, s, err, id, ids)
+		if err != nil || s.ID != id || !slices.Equal(s.Challenges, ids) || !slices.Equal(s.Seat, seat) {
+			t.Errorf("%s: LoadStory = %+v, %v; want id %q and the shell readers' %v (seat %v)", f.rel, s, err, id, ids, seat)
 		}
 	}
 }
@@ -325,6 +331,11 @@ func TestRealTree_MigrationKeepsEachScope(t *testing.T) {
 			}
 			if d := edition.ScopeDigest(scored.Order); d != g.digest {
 				t.Errorf("ScopeDigest(Order) = %s, want the digest before the migration %s", d, g.digest)
+			}
+			// ADR-0057 D4 (S5c): the edition commands digest the seat. No real story has an
+			// unranked challenge yet, so the seat is the order and its digest the pinned one.
+			if seat := scored.SeatView().Order; !slices.Equal(seat, g.order) || edition.ScopeDigest(seat) != g.digest {
+				t.Errorf("the seat %v (digest %s) is not the order before the migration %v (digest %s)", seat, edition.ScopeDigest(seat), g.order, g.digest)
 			}
 		})
 	}

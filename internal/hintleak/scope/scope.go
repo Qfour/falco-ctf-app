@@ -26,6 +26,7 @@ package scope
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
@@ -107,13 +108,78 @@ func questionPromptItems(id string, j catalog.Journey) []hintleak.Item {
 	return out
 }
 
+// cardItems turns the cards into free items (ADR-0057 D4 security boundary 2, S5c): the
+// ATT&CK table shows every card to every participant without paying (ADR-0057 D7), so the
+// VALUES of a card's shown fields are free: title, summary, and the Tactic and Technique id
+// of attack.primary and attack.also. The bytes of the card file are not (a comment in it is
+// shown to nobody), and nothing else of a card is a text. In the order of the challenge ids.
+func cardItems(cards catalog.Cards) []hintleak.Item {
+	ids := make([]string, 0, len(cards))
+	for id := range cards {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	var out []hintleak.Item
+	for _, id := range ids {
+		c := cards[id]
+		add := func(what, text string) {
+			out = append(out, hintleak.Item{Source: id + " card.yaml " + what, Text: text})
+		}
+		add("title", c.Title)
+		add("summary", c.Summary)
+		if c.Attack != nil {
+			if p := c.Attack.Primary; p != nil {
+				add("attack.primary.tactic", p.Tactic)
+				add("attack.primary.techniqueId", p.TechniqueID)
+			}
+			for i, a := range c.Attack.Also {
+				add(fmt.Sprintf("attack.also[%d].tactic", i+1), a.Tactic)
+				add(fmt.Sprintf("attack.also[%d].techniqueId", i+1), a.TechniqueID)
+			}
+		}
+	}
+	return out
+}
+
+// unrankedTargets turns the hints and the steps of the unranked lane's journeys into
+// targets (ADR-0057 D4 security boundary 3, S5c): an unranked challenge's hint or step must
+// not carry a ranked challenge's hint, word for word (an n-gram of a ranked hint that is
+// not shown for free). The lane opens after the ranked one is solved, so its texts are not
+// free while the ranked hints are worth anything; what an n-gram check cannot see (the same
+// way said in other words) is the R1 text review's.
+func unrankedTargets(unranked []string, journeys catalog.Journeys) []hintleak.Item {
+	var out []hintleak.Item
+	for _, id := range unranked {
+		j, ok := journeys[id]
+		if !ok {
+			continue
+		}
+		for i, h := range j.Hints {
+			out = append(out, hintleak.Item{Source: fmt.Sprintf("%s (unranked) hints[%d]", id, i+1), Text: h.Text})
+		}
+		for i, st := range j.Steps {
+			out = append(out,
+				hintleak.Item{Source: fmt.Sprintf("%s (unranked) steps[%d].label", id, i+1), Text: st.Label},
+				hintleak.Item{Source: fmt.Sprintf("%s (unranked) steps[%d].detail", id, i+1), Text: st.Detail})
+		}
+	}
+	return out
+}
+
 // Assemble is the ONE place the D5-1 inputs of a scope are built from the
 // loaded catalog, journeys and rule excerpts (production: the loader of the real
 // tree; V24: an in-memory scope). wantPrompts is the number of questions the
 // scope's investigate challenges declare. The number of prompt items in Free is
 // NOT returned: [PromptCountProblem] counts in.Free itself.
-func Assemble(ids []string, cat catalog.Catalog, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts, fixtures []hintleak.Item) (in hintleak.Input, wantPrompts int) {
-	in = hintleak.Input{Targets: fixtures}
+//
+// ids are the challenges whose hints are checked and whose journeys are free (a story's
+// ranked lane, ADR-0057 D4 boundary 2). unranked are a story's unranked lane (nil for none):
+// their journeys are NOT free, and their hints and steps are Targets next to fixtures
+// (boundary 3). cards (nil for none) are free by their field values (boundary 2). cat and
+// journeys must hold the challenges of both lists.
+func Assemble(ids, unranked []string, cat catalog.Catalog, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts, cards catalog.Cards, fixtures []hintleak.Item) (in hintleak.Input, wantPrompts int) {
+	in = hintleak.Input{Targets: append(append([]hintleak.Item(nil), fixtures...), unrankedTargets(unranked, journeys)...)}
+	in.Free = append(in.Free, cardItems(cards)...)
 	for _, id := range ids {
 		if ch := cat[id]; ch.Type == catalog.TypeInvestigate && ch.Investigate != nil {
 			wantPrompts += len(ch.Investigate.Questions)

@@ -326,10 +326,13 @@ func RenderEvent(in RenderEventInput) (*RenderedEvent, error) {
 	if err != nil {
 		return nil, err
 	}
-	scored, err := catalog.LoadScored(in.Challenges, in.StoryFile, in.FlagsFile)
+	loaded, err := catalog.LoadScored(in.Challenges, in.StoryFile, in.FlagsFile)
 	if err != nil {
 		return nil, &InputError{Msg: "the challenges, the story or the flags file cannot be loaded", Err: err}
 	}
+	// What the seat holds (ADR-0057 D4, S5c): the editions of the unranked investigate
+	// challenges are rendered with the ranked ones, and the scope digest is of the seat.
+	scored := loaded.SeatView()
 	scope := ScopeOf(scored.Catalog)
 	if !scope.HasInvestigate() {
 		return nil, inputErr("the story has no investigate challenge, so there is no edition to render")

@@ -27,6 +27,12 @@ type catalogEnv struct {
 // restriction and the FLAGS_FILE override cannot be dropped or applied to a
 // different catalog value by the wiring in main().
 //
+// The story's two lanes (ADR-0057 D4, S5c): what this instance SCORES (Scored.Catalog,
+// Order) is the ranked lane, `challenges:`; the flags file is held complete for the SEAT
+// (the ranked lane and then the unranked one, Scored.Seat / SeatCatalog), and the answers
+// table that startEdition loads is the seat's (edition.Load reads Scored.SeatView()). The
+// unranked lane's Grader is S7a's.
+//
 // The returned catalogEnv is valid even when err is non-nil (for logging).
 func scoredFromEnv(getenv func(key, fallback string) string) (catalogEnv, catalog.Scored, error) {
 	cfg := catalogEnv{
