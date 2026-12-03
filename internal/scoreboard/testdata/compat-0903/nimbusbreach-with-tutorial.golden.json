@@ -1,6 +1,6 @@
 {
  "genValues": {
-  "bytes": 11513,
+  "bytes": 11493,
   "flagEnvs": [
    "CTF_FLAG_03_STEALTH_READ",
    "CTF_FLAG_05_SILENT_SEARCH",
@@ -30,7 +30,7 @@
    }
   ],
   "scriptNoCommentSHA256": "a6af155337aea4f19225cb94ddab07fbafe0b0f3b80378ffa70cb37ab7d10381",
-  "sha256": "76a0f6df5dcf265f848864131a27b75e5b9aff35dc024757566a4746a7cbd129"
+  "sha256": "fd13c5093bd14f9fd4300826aaca1fd321a9f8a98692943cdf3df6010afc1dea"
  },
  "order": [
   "00-tutorial",

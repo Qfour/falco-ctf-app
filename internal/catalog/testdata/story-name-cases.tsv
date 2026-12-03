@@ -6,7 +6,7 @@
 # the value of the falco-ctf/challenge-id namespace label (deploy-user.sh), and the
 # id of a module or a course (ADR-0055 D2). The grammar is: 1 to 54 characters of
 # [a-z0-9-], the first and the last a letter or digit. 54 because a label value is at
-# most 63 characters and the prefix `story-` is 9. The copies this table holds equal:
+# most 63 characters and the prefix was 9 when the limit was set (ADR-0057 D5: the grammar is unchanged; `story-` is 6). The copies this table holds equal:
 #   - Go:    internal/catalog (story_name_test.go) reads this file, and checks
 #            that every real stories/<name>/ is accepted; catalog.ValidStoryName
 #            (module.go: dnsname.Label of at most 54 characters) runs every row
@@ -41,7 +41,7 @@ a--b	accept
 a-	reject
 -	reject
 --	reject
-# --- length: 54 is the longest (story- + 54 = 63, a label value)
+# --- length: 54 is the longest (the limit of the grammar, ADR-0057 D5; story- + 54 = 60, within a label value's 63)
 abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	accept
 abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	reject
 # --- the alphabet: lower-case letters, digits, hyphen only

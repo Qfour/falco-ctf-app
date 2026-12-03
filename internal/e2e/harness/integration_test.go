@@ -81,7 +81,7 @@ func TestRealBinary_BehindTheProxy(t *testing.T) {
 	child, err := StartScoreboard(ctx, ScoreboardConfig{
 		Binary: bin, WorkDir: t.TempDir(),
 		ChallengesDir: filepath.Join(root, "challenges"),
-		StoryFile:  filepath.Join(root, "stories", "nimbusbreach-full", "story.gen.yaml"),
+		StoryFile:     filepath.Join(root, "stories", "nimbusbreach-full", "story.gen.yaml"),
 		AllowedOrigin: origin, TtydSuffix: TtydSuffix,
 	})
 	if err != nil {

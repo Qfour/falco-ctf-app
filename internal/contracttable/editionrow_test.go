@@ -498,14 +498,14 @@ func edReadFiles(t *testing.T) edFiles {
 	tree.PlaceKey(editiontest.KeyRel, editiontest.KeyText(), 0o600)
 	rp := tree.RenderPaths()
 	rendered, err := edition.RenderEvent(edition.RenderEventInput{
-		Challenges:   rp.Challenges,
-		StoryFile: rp.Story,
-		FlagsFile:    rp.Flags,
-		EditionRoot:  rp.EditionRoot,
-		SeatsFile:    rp.Seats,
-		NoPrevious:   true,
-		KeyFile:      rp.Key,
-		Out:          rp.Out,
+		Challenges:  rp.Challenges,
+		StoryFile:   rp.Story,
+		FlagsFile:   rp.Flags,
+		EditionRoot: rp.EditionRoot,
+		SeatsFile:   rp.Seats,
+		NoPrevious:  true,
+		KeyFile:     rp.Key,
+		Out:         rp.Out,
 	})
 	if err != nil {
 		t.Fatalf("the render of the fixture's event: %v", err)
@@ -513,7 +513,7 @@ func edReadFiles(t *testing.T) edFiles {
 	p := tree.Paths()
 	ev, _, err := edition.CheckEvent(edition.CheckInput{
 		Challenges:       p.Challenges,
-		StoryFile:     p.Story,
+		StoryFile:        p.Story,
 		FlagsFile:        p.Flags,
 		AnswersFile:      filepath.Join(rp.Out, edition.EventAnswersFileName),
 		RenderRecordFile: filepath.Join(rp.Out, edition.EventRenderRecordFileName),

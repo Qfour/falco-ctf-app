@@ -51,8 +51,9 @@ const (
 const storyLabelPrefix = "story-"
 
 // MaxStoryNameLen is the longest story name: a label value is at most 63
-// characters, and storyLabelPrefix takes 9 of them.
-const MaxStoryNameLen = 63 - len(storyLabelPrefix)
+// characters. The limit is the one the grammar had when the prefix was 9 characters long
+// (ADR-0057 D5: the grammar of the name did not change with the rename; the prefix is 6 now).
+const MaxStoryNameLen = 54
 
 // storyNameRE is one DNS label (dnsname.Label: the first and the last a letter or
 // digit, a-z 0-9 and - between), composed and not spelled again.

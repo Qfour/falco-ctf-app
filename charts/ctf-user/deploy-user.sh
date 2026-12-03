@@ -260,7 +260,7 @@ fi
 # STORY_PATTERN has no Go definition: a story name is a directory under
 # stories/ and, as `story-<name>`, the value of the falco-ctf/challenge-id
 # namespace label, so 1 to 54 characters of [a-z0-9-], the first and the last a
-# letter or digit (a label value is at most 63 characters, `story-` is 9). A
+# letter or digit (a label value is at most 63 characters, the limit was set when the prefix was 9; `story-` is 6, ADR-0057 D5). A
 # test (internal/catalog/story_name_test.go) holds the text equal to the table
 # header and every real stories/<name>/ accepted. scripts/check-deploy-user-ids.sh
 # runs both case tables (internal/catalog/challengeid/testdata/challenge-id-cases.tsv,

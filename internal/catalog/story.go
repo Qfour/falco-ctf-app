@@ -21,16 +21,16 @@ const StoryFile = "story.gen.yaml"
 // gen-attack-layer.py is the one derivation) and no flags (C6). Its requirements (D6, S3a)
 // are derived from the scope's catalog (DeriveRequirements, requirements.go).
 type Story struct {
-	ID           string               `yaml:"id"`
-	Title        string               `yaml:"title"`
-	Challenges   []string             `yaml:"challenges"`
+	ID           string            `yaml:"id"`
+	Title        string            `yaml:"title"`
+	Challenges   []string          `yaml:"challenges"`
 	Source       StorySource       `yaml:"source"`
 	Requirements StoryRequirements `yaml:"requirements"`
 }
 
 // StorySource is D5's `source`: what the story was composed from.
 type StorySource struct {
-	Kind    string           `yaml:"kind"`
+	Kind    string        `yaml:"kind"`
 	Modules []StoryModule `yaml:"modules"`
 }
 

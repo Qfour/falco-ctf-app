@@ -31,7 +31,7 @@ type catalogEnv struct {
 func scoredFromEnv(getenv func(key, fallback string) string) (catalogEnv, catalog.Scored, error) {
 	cfg := catalogEnv{
 		challengesDir: getenv("CHALLENGES_DIR", "/app/challenges"),
-		storyFile:  getenv("STORY_FILE", ""),
+		storyFile:     getenv("STORY_FILE", ""),
 		flagsFile:     getenv("FLAGS_FILE", ""),
 		answersFile:   getenv("ANSWERS_FILE", ""),
 	}

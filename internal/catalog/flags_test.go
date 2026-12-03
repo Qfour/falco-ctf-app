@@ -89,11 +89,11 @@ func TestScored(t *testing.T) {
 	}
 
 	tests := []struct {
-		name     string
-		story []string // nil = no story pinned
-		body     string
-		wantErr  string            // substring; "" = must succeed
-		want     map[string]string // expected ExpectedFlag per in-scope id on success
+		name    string
+		story   []string // nil = no story pinned
+		body    string
+		wantErr string            // substring; "" = must succeed
+		want    map[string]string // expected ExpectedFlag per in-scope id on success
 	}{
 		{
 			name: "no story, all three evade flags supplied: all overridden",
@@ -111,40 +111,40 @@ func TestScored(t *testing.T) {
 			wantErr: "05-silent-search, 10-final-exfil",
 		},
 		{
-			name:     "full story, all three supplied: all overridden",
+			name:  "full story, all three supplied: all overridden",
 			story: fullStory,
-			body:     all3(evStealth, evSilent, evExfil),
-			want:     map[string]string{"03-stealth-read": evStealth, "05-silent-search": evSilent, "10-final-exfil": evExfil},
+			body:  all3(evStealth, evSilent, evExfil),
+			want:  map[string]string{"03-stealth-read": evStealth, "05-silent-search": evSilent, "10-final-exfil": evExfil},
 		},
 		{
-			name:     "full story, one evade flag missing: rejected",
-			story: fullStory,
-			body:     flagsBody("03-stealth-read", evStealth, "05-silent-search", evSilent),
-			wantErr:  "in scope: 10-final-exfil",
+			name:    "full story, one evade flag missing: rejected",
+			story:   fullStory,
+			body:    flagsBody("03-stealth-read", evStealth, "05-silent-search", evSilent),
+			wantErr: "in scope: 10-final-exfil",
 		},
 		{
-			name:     "subset story, only its own evade flag supplied: accepted",
+			name:  "subset story, only its own evade flag supplied: accepted",
 			story: tutorialStory,
-			body:     flagsBody("03-stealth-read", evStealth),
-			want:     map[string]string{"03-stealth-read": evStealth},
+			body:  flagsBody("03-stealth-read", evStealth),
+			want:  map[string]string{"03-stealth-read": evStealth},
 		},
 		{
-			name:     "subset story, full event file reused: accepted, out-of-scope entries not applied",
+			name:  "subset story, full event file reused: accepted, out-of-scope entries not applied",
 			story: tutorialStory,
-			body:     all3(evStealth, evSilent, evExfil),
-			want:     map[string]string{"03-stealth-read": evStealth},
+			body:  all3(evStealth, evSilent, evExfil),
+			want:  map[string]string{"03-stealth-read": evStealth},
 		},
 		{
-			name:     "subset story, its evade flag missing while others are supplied: rejected",
-			story: tutorialStory,
-			body:     flagsBody("05-silent-search", evSilent, "10-final-exfil", evExfil),
-			wantErr:  "in scope: 03-stealth-read",
+			name:    "subset story, its evade flag missing while others are supplied: rejected",
+			story:   tutorialStory,
+			body:    flagsBody("05-silent-search", evSilent, "10-final-exfil", evExfil),
+			wantErr: "in scope: 03-stealth-read",
 		},
 		{
-			name:     "trigger-only story, full event file: accepted, nothing to cover",
+			name:  "trigger-only story, full event file: accepted, nothing to cover",
 			story: triggerOnlyStory,
-			body:     all3(evStealth, evSilent, evExfil),
-			want:     map[string]string{},
+			body:  all3(evStealth, evSilent, evExfil),
+			want:  map[string]string{},
 		},
 		{
 			name:    "value equals that challenge's repository default: rejected",
@@ -157,10 +157,10 @@ func TestScored(t *testing.T) {
 			wantErr: "repository default",
 		},
 		{
-			name:     "out-of-scope entry equals a repository default: still rejected",
-			story: tutorialStory,
-			body:     flagsBody("03-stealth-read", evStealth, "10-final-exfil", defExfil),
-			wantErr:  "repository default",
+			name:    "out-of-scope entry equals a repository default: still rejected",
+			story:   tutorialStory,
+			body:    flagsBody("03-stealth-read", evStealth, "10-final-exfil", defExfil),
+			wantErr: "repository default",
 		},
 		{
 			name:    "two challenges share one value: rejected",
@@ -168,10 +168,10 @@ func TestScored(t *testing.T) {
 			wantErr: "every challenge needs its own value",
 		},
 		{
-			name:     "out-of-scope entry shares a value with an in-scope one: still rejected",
-			story: tutorialStory,
-			body:     flagsBody("03-stealth-read", evStealth, "10-final-exfil", evStealth),
-			wantErr:  "every challenge needs its own value",
+			name:    "out-of-scope entry shares a value with an in-scope one: still rejected",
+			story:   tutorialStory,
+			body:    flagsBody("03-stealth-read", evStealth, "10-final-exfil", evStealth),
+			wantErr: "every challenge needs its own value",
 		},
 		{
 			name:    "same challengeId twice: rejected (not left to the YAML decoder's defaults)",

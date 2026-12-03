@@ -62,7 +62,7 @@ type ScoreboardConfig struct {
 	WorkDir string
 	// ChallengesDir and StoryFile are the repository's real catalog.
 	ChallengesDir string
-	StoryFile  string
+	StoryFile     string
 	// AllowedOrigin is the proxy's origin: the one origin the origin guard
 	// accepts for browser writes.
 	AllowedOrigin string

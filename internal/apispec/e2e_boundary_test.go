@@ -704,7 +704,7 @@ func TestE2EImageDetectors_CatchPlantedViolations(t *testing.T) {
 		"no --network flag":          strings.Replace(goodDF, "--network=none ", "", 1),
 		"network default":            strings.Replace(goodDF, "--network=none", "--network=default", 1),
 		"the flag after the command": strings.Replace(strings.Replace(goodDF, "--network=none ", "", 1), "./scripts/e2e-run.sh", "./scripts/e2e-run.sh --network=none", 1),
-		"no RUN of the stories":    "FROM x\nRUN true\n",
+		"no RUN of the stories":      "FROM x\nRUN true\n",
 	} {
 		if v := e2eRunNetworkViolations(df); len(v) == 0 {
 			t.Errorf("planted %q not flagged", name)
