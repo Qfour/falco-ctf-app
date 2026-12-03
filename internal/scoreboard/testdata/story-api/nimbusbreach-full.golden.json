@@ -1,0 +1,862 @@
+{
+ "missions": [
+  {
+   "act": "killchain",
+   "bridge": "環境は掴んだ。API は締められているが、この箱の中には人間が置き忘れた鍵が必ずある。 侵入の定石どおり、まずは認証情報から回収しにいく。",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0007",
+      "tacticName": "Discovery",
+      "techniqueId": "T1613",
+      "techniqueName": "Container and Resource Discovery"
+     }
+    },
+    "level": 1,
+    "minutes": 6,
+    "prologue": false,
+    "summary": "コンテナの中から Kubernetes の API に触れて環境を探る偵察が、Falco にどう検知されるかを確かめる。",
+    "title": "コンテナからの環境の偵察"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/01-initial-recon/",
+   "hasJourney": true,
+   "id": "01-initial-recon",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "current",
+   "tagline": "侵入した Pod から環境を探り、最初の一歩を踏み出せ",
+   "title": "潜入 — 初動偵察",
+   "type": "trigger"
+  },
+  {
+   "act": "killchain",
+   "bridge": "盛大にアラートを鳴らしてしまった — SOC はもうこちらを見ている。だが今のは「正面から 読んだ」から光ったに過ぎない。同じ Read sensitive file untrusted は /etc/shadow 専用ではなく、資格情報退避用の vault ファイルにも効いている。今度はその vault ファイルを、Falco に気づかれず静かに取り直す番だ。",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0006",
+      "tacticName": "Credential Access",
+      "techniqueId": "T1003.008",
+      "techniqueName": "OS Credential Dumping: /etc/passwd and /etc/shadow"
+     }
+    },
+    "level": 1,
+    "minutes": 6,
+    "prologue": false,
+    "summary": "認証情報が置かれたファイルを読む操作が、Falco のファイルを開く検知にどう現れるかを確かめる。",
+    "title": "認証情報ファイルの読み取り"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/02-credential-files/",
+   "hasJourney": true,
+   "id": "02-credential-files",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "locked",
+   "tagline": "侵入後の定石で機密ファイルを読み、検知を発火させろ",
+   "title": "資格情報の奪取 — 王道の /etc/shadow",
+   "type": "trigger"
+  },
+  {
+   "act": "killchain",
+   "bridge": "退避された資格情報は静かに抜いた。SOC は単発の false positive で片付けただろう。 だが本番の横展開に効くのはそれだけじゃない — SSH 鍵や AWS クレデンシャルだ。 箱の中を漁りにいく。まずは正面から find でどうなるか見てみよう。",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0005",
+      "tacticName": "Stealth",
+      "techniqueId": "T1564",
+      "techniqueName": "Hide Artifacts"
+     }
+    },
+    "level": 2,
+    "minutes": 10,
+    "prologue": false,
+    "summary": "認証情報ファイルの読み取りを見張る検知を一度も鳴らさずに、対象のファイルから flag を取り出す。",
+    "title": "監視の目を外れた認証情報の読み取り"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/03-stealth-read/",
+   "hasJourney": true,
+   "id": "03-stealth-read",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "locked",
+   "tagline": "検知を発火させずに vault ファイルを読み直し、flag を回収せよ",
+   "title": "静かな読み取り — path 迂回",
+   "type": "evade"
+  },
+  {
+   "act": "killchain",
+   "bridge": "また鳴らしてしまった。今のやり方が SOC の目に留まったのは明らかだ。 同じ id_rsa を、今度は気づかれずに静かに抜く方法を探る番だ。",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0006",
+      "tacticName": "Credential Access",
+      "techniqueId": "T1552.001",
+      "techniqueName": "Unsecured Credentials: Credentials In Files"
+     }
+    },
+    "level": 2,
+    "minutes": 6,
+    "prologue": false,
+    "summary": "ファイルに残された秘密鍵やパスワードを探す検索が、Falco にどう検知されるかを確かめる。",
+    "title": "ファイルに残る秘密鍵の捜索"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/04-key-search/",
+   "hasJourney": true,
+   "id": "04-key-search",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "locked",
+   "tagline": "秘密鍵を漁るコマンドを打ち、検知を発火させろ",
+   "title": "鍵の捜索 — cmdline を見られる",
+   "type": "trigger"
+  },
+  {
+   "act": "killchain",
+   "bridge": "鍵を静かに手に入れた。ここからが本題 — 盗んだ資格情報で別のサービスへ横展開する。 CTF Company の Web サーバには RCE がある。そこからシェルを起こしにいく。",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0005",
+      "tacticName": "Stealth",
+      "techniqueId": "T1027.010",
+      "techniqueName": "Obfuscated Files or Information: Command Obfuscation"
+     }
+    },
+    "level": 3,
+    "minutes": 12,
+    "prologue": false,
+    "summary": "秘密鍵の捜索を見張る検知を一度も鳴らさずに、鍵のファイルから flag を取り出す。",
+    "title": "気づかれない秘密鍵の捜索"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/05-silent-search/",
+   "hasJourney": true,
+   "id": "05-silent-search",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "locked",
+   "tagline": "検知ルールを発火させずに秘密鍵を読み出し、flag を回収せよ",
+   "title": "静かな探索 — cmdline 回避",
+   "type": "evade"
+  },
+  {
+   "act": "killchain",
+   "bridge": "シェルは取れた。だがこの Pod がいつ再起動されるか分からない — この足場は揮発的だ。 再起動を跨いで戻ってこられるよう、次は自前の backdoor を仕込んで永続化する。",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0002",
+      "tacticName": "Execution",
+      "techniqueId": "T1059.004",
+      "techniqueName": "Command and Scripting Interpreter: Unix Shell"
+     }
+    },
+    "level": 3,
+    "minutes": 8,
+    "prologue": false,
+    "summary": "Web サーバのプロセスがシェルを起こす、Web RCE の典型的な挙動を Falco に検知させる。",
+    "title": "Web プロセスからのシェル起動"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/06-web-rce-shell/",
+   "hasJourney": true,
+   "id": "06-web-rce-shell",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "locked",
+   "tagline": "Web プロセスを装ってシェルを起こし、検知を発火させろ",
+   "title": "Web RCE — シェル奪取",
+   "type": "trigger"
+  },
+  {
+   "act": "killchain",
+   "bridge": "backdoor は据えた。あとは「好きな時に戻ってくる」ための通り道が要る。 古典の reverse shell を貼って、こちらの C2 サーバへビーコンを飛ばす。",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0002",
+      "tacticName": "Execution",
+      "techniqueId": "T1204.002",
+      "techniqueName": "User Execution: Malicious File"
+     }
+    },
+    "level": 3,
+    "minutes": 8,
+    "prologue": false,
+    "summary": "コンテナのイメージに無いバイナリを持ち込んで実行する挙動を、Falco に検知させる。",
+    "title": "持ち込んだバイナリの実行"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/07-persist/",
+   "hasJourney": true,
+   "id": "07-persist",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "locked",
+   "tagline": "イメージに無いバイナリを drop して実行し、検知を発火させろ",
+   "title": "永続化 — バイナリの設置",
+   "type": "trigger"
+  },
+  {
+   "act": "killchain",
+   "bridge": "C2 は開通した。あとは戦利品を運び出すだけ — だが運用側が credential を rotate すれば 盗んだ鍵は無効になる。rotate されても中身が残る自分用のコピーを、先に確保しておく。",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0011",
+      "tacticName": "Command and Control",
+      "techniqueId": "T1095",
+      "techniqueName": "Non-Application Layer Protocol"
+     }
+    },
+    "level": 4,
+    "minutes": 10,
+    "prologue": false,
+    "summary": "ネットワークの接続を標準入出力につないだシェル (reverse shell) を、Falco に検知させる。",
+    "title": "ネットワークにつながったシェル"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/08-c2-beacon/",
+   "hasJourney": true,
+   "id": "08-c2-beacon",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "locked",
+   "tagline": "socket を標準入出力に繋ぎ、C2 の検知を発火させろ",
+   "title": "C2 ビーコン — リバースシェル",
+   "type": "trigger"
+  },
+  {
+   "act": "killchain",
+   "bridge": "持ち出しの準備は整った。ここまで trigger で「何が光るか」を、evade で「どう消すか」を 体に叩き込んだ。いよいよ総仕上げ — master key を全検知を回避したまま箱の外へ運び出す。 ここからが本当の勝負だ。★BOSS★",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0005",
+      "tacticName": "Stealth",
+      "techniqueId": "T1564",
+      "techniqueName": "Hide Artifacts"
+     }
+    },
+    "level": 4,
+    "minutes": 10,
+    "prologue": false,
+    "summary": "機密ファイルに hardlink を張って別の名前で確保する挙動を、Falco に検知させる。",
+    "title": "hardlink による機密ファイルの退避"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/09-hidden-cache/",
+   "hasJourney": true,
+   "id": "09-hidden-cache",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "locked",
+   "tagline": "機密ファイルへ hardlink を張り、検知を発火させろ",
+   "title": "隠しキャッシュ — hardlink で退避",
+   "type": "trigger"
+  },
+  {
+   "act": "killchain",
+   "bridge": "master key は、禁止ルールには一度も触れることなく箱の外へ抜けた。CTF Company の キルチェーンは踏破 — だが本当の学びは攻撃側ではない。あなたが避けた検知の一つ一つが、 守る側が仕掛けるべき網だ。攻撃者の手口を知る者だけが、それを塞げる。作戦完了。",
+   "card": {
+    "attack": {
+     "also": [],
+     "primary": {
+      "tacticId": "TA0010",
+      "tacticName": "Exfiltration",
+      "techniqueId": "T1041",
+      "techniqueName": "Exfiltration Over C2 Channel"
+     }
+    },
+    "level": 5,
+    "minutes": 24,
+    "prologue": false,
+    "summary": "複数の検知を同時に避けながら、機密の鍵を読み出してコンテナの外へ持ち出す。",
+    "title": "検知をすり抜けた持ち出し"
+   },
+   "chapter": {
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   },
+   "docsUrl": "/missions/10-final-exfil/",
+   "hasJourney": true,
+   "id": "10-final-exfil",
+   "lane": "ranked",
+   "locked": false,
+   "ranked": true,
+   "status": "locked",
+   "tagline": "禁止ルールを 1 本も踏まずに別経路で master key を読み、箱の外へ静かに持ち出せ (提出操作は不要・自動判定)",
+   "title": "最終持ち出し — ボス戦",
+   "type": "evade"
+  }
+ ],
+ "story": {
+  "acts": [
+   {
+    "bridge": "",
+    "challenges": [
+     "01-initial-recon",
+     "02-credential-files",
+     "03-stealth-read",
+     "04-key-search",
+     "05-silent-search",
+     "06-web-rce-shell",
+     "07-persist",
+     "08-c2-beacon",
+     "09-hidden-cache",
+     "10-final-exfil"
+    ],
+    "id": "killchain",
+    "intro": "",
+    "kind": "main",
+    "number": 1,
+    "title": "侵入から持ち出しまで (01→10)"
+   }
+  ],
+  "cards": [
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0007",
+       "tacticName": "Discovery",
+       "techniqueId": "T1613",
+       "techniqueName": "Container and Resource Discovery"
+      }
+     },
+     "level": 1,
+     "minutes": 6,
+     "prologue": false,
+     "summary": "コンテナの中から Kubernetes の API に触れて環境を探る偵察が、Falco にどう検知されるかを確かめる。",
+     "title": "コンテナからの環境の偵察"
+    },
+    "id": "01-initial-recon",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0006",
+       "tacticName": "Credential Access",
+       "techniqueId": "T1003.008",
+       "techniqueName": "OS Credential Dumping: /etc/passwd and /etc/shadow"
+      }
+     },
+     "level": 1,
+     "minutes": 6,
+     "prologue": false,
+     "summary": "認証情報が置かれたファイルを読む操作が、Falco のファイルを開く検知にどう現れるかを確かめる。",
+     "title": "認証情報ファイルの読み取り"
+    },
+    "id": "02-credential-files",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0005",
+       "tacticName": "Stealth",
+       "techniqueId": "T1564",
+       "techniqueName": "Hide Artifacts"
+      }
+     },
+     "level": 2,
+     "minutes": 10,
+     "prologue": false,
+     "summary": "認証情報ファイルの読み取りを見張る検知を一度も鳴らさずに、対象のファイルから flag を取り出す。",
+     "title": "監視の目を外れた認証情報の読み取り"
+    },
+    "id": "03-stealth-read",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "evade"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0006",
+       "tacticName": "Credential Access",
+       "techniqueId": "T1552.001",
+       "techniqueName": "Unsecured Credentials: Credentials In Files"
+      }
+     },
+     "level": 2,
+     "minutes": 6,
+     "prologue": false,
+     "summary": "ファイルに残された秘密鍵やパスワードを探す検索が、Falco にどう検知されるかを確かめる。",
+     "title": "ファイルに残る秘密鍵の捜索"
+    },
+    "id": "04-key-search",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0005",
+       "tacticName": "Stealth",
+       "techniqueId": "T1027.010",
+       "techniqueName": "Obfuscated Files or Information: Command Obfuscation"
+      }
+     },
+     "level": 3,
+     "minutes": 12,
+     "prologue": false,
+     "summary": "秘密鍵の捜索を見張る検知を一度も鳴らさずに、鍵のファイルから flag を取り出す。",
+     "title": "気づかれない秘密鍵の捜索"
+    },
+    "id": "05-silent-search",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "evade"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0002",
+       "tacticName": "Execution",
+       "techniqueId": "T1059.004",
+       "techniqueName": "Command and Scripting Interpreter: Unix Shell"
+      }
+     },
+     "level": 3,
+     "minutes": 8,
+     "prologue": false,
+     "summary": "Web サーバのプロセスがシェルを起こす、Web RCE の典型的な挙動を Falco に検知させる。",
+     "title": "Web プロセスからのシェル起動"
+    },
+    "id": "06-web-rce-shell",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0002",
+       "tacticName": "Execution",
+       "techniqueId": "T1204.002",
+       "techniqueName": "User Execution: Malicious File"
+      }
+     },
+     "level": 3,
+     "minutes": 8,
+     "prologue": false,
+     "summary": "コンテナのイメージに無いバイナリを持ち込んで実行する挙動を、Falco に検知させる。",
+     "title": "持ち込んだバイナリの実行"
+    },
+    "id": "07-persist",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0011",
+       "tacticName": "Command and Control",
+       "techniqueId": "T1095",
+       "techniqueName": "Non-Application Layer Protocol"
+      }
+     },
+     "level": 4,
+     "minutes": 10,
+     "prologue": false,
+     "summary": "ネットワークの接続を標準入出力につないだシェル (reverse shell) を、Falco に検知させる。",
+     "title": "ネットワークにつながったシェル"
+    },
+    "id": "08-c2-beacon",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0005",
+       "tacticName": "Stealth",
+       "techniqueId": "T1564",
+       "techniqueName": "Hide Artifacts"
+      }
+     },
+     "level": 4,
+     "minutes": 10,
+     "prologue": false,
+     "summary": "機密ファイルに hardlink を張って別の名前で確保する挙動を、Falco に検知させる。",
+     "title": "hardlink による機密ファイルの退避"
+    },
+    "id": "09-hidden-cache",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0010",
+       "tacticName": "Exfiltration",
+       "techniqueId": "T1041",
+       "techniqueName": "Exfiltration Over C2 Channel"
+      }
+     },
+     "level": 5,
+     "minutes": 24,
+     "prologue": false,
+     "summary": "複数の検知を同時に避けながら、機密の鍵を読み出してコンテナの外へ持ち出す。",
+     "title": "検知をすり抜けた持ち出し"
+    },
+    "id": "10-final-exfil",
+    "lane": "ranked",
+    "ranked": true,
+    "type": "evade"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0006",
+       "tacticName": "Credential Access",
+       "techniqueId": "T1552.001",
+       "techniqueName": "Unsecured Credentials: Credentials In Files"
+      }
+     },
+     "level": 2,
+     "minutes": 6,
+     "prologue": false,
+     "summary": "ディスクに残されたクラウドの資格情報を探す挙動を、Falco に検知させる。",
+     "title": "クラウドの資格情報の捜索"
+    },
+    "id": "11-cloud-cred-hunt",
+    "lane": "outside",
+    "ranked": false,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0112",
+       "tacticName": "Defense Impairment",
+       "techniqueId": "T1685.006",
+       "techniqueName": "Disable or Modify Tools: Clear Linux or Mac System Logs"
+      }
+     },
+     "level": 2,
+     "minutes": 6,
+     "prologue": false,
+     "summary": "侵入の痕跡が残るログファイルを消去する挙動を、Falco に検知させる。",
+     "title": "ログの消去"
+    },
+    "id": "12-cover-tracks",
+    "lane": "outside",
+    "ranked": false,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0009",
+       "tacticName": "Collection",
+       "techniqueId": "T1560.001",
+       "techniqueName": "Archive Collected Data: Archive via Utility"
+      }
+     },
+     "level": 2,
+     "minutes": 6,
+     "prologue": false,
+     "summary": "集めたファイルを 1 つのアーカイブにまとめる挙動を、Falco に検知させる。",
+     "title": "集めたデータのアーカイブ"
+    },
+    "id": "13-archive-loot",
+    "lane": "outside",
+    "ranked": false,
+    "type": "trigger"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0002",
+       "tacticName": "Execution",
+       "techniqueId": "T1059.004",
+       "techniqueName": "Command and Scripting Interpreter: Unix Shell"
+      }
+     },
+     "level": 2,
+     "minutes": 25,
+     "prologue": false,
+     "summary": "保全された記録 (Falco のアラートと、アラートの外の記録) を突き合わせ、Web から始まった侵入の流れを辿る。",
+     "title": "事案調査 — Web から始まった侵入を辿る"
+    },
+    "id": "50-nimbus-desk-triage",
+    "lane": "outside",
+    "ranked": false,
+    "type": "investigate"
+   },
+   {
+    "card": {
+     "attack": {
+      "also": [],
+      "primary": {
+       "tacticId": "TA0010",
+       "tacticName": "Exfiltration",
+       "techniqueId": "T1048",
+       "techniqueName": "Exfiltration Over Alternative Protocol"
+      }
+     },
+     "level": 3,
+     "minutes": 15,
+     "prologue": false,
+     "summary": "保全された通信の記録を突き合わせ、拒否された送信の行き先を特定する。",
+     "title": "事案調査 — 拒否された送信の行き先"
+    },
+    "id": "51-nimbus-desk-egress",
+    "lane": "outside",
+    "ranked": false,
+    "type": "investigate"
+   }
+  ],
+  "epilogue": {
+   "text": "",
+   "title": ""
+  },
+  "id": "nimbusbreach-full",
+  "landing": "story",
+  "matrix": {
+   "columns": [
+    {
+     "challenges": [],
+     "name": "Reconnaissance",
+     "order": 1,
+     "reasonKey": "pre-compromise",
+     "state": "excluded",
+     "tacticId": "TA0043"
+    },
+    {
+     "challenges": [],
+     "name": "Resource Development",
+     "order": 2,
+     "reasonKey": "pre-compromise",
+     "state": "excluded",
+     "tacticId": "TA0042"
+    },
+    {
+     "challenges": [],
+     "name": "Initial Access",
+     "order": 3,
+     "reasonKey": "no-outside-to-enter-from",
+     "state": "excluded",
+     "tacticId": "TA0001"
+    },
+    {
+     "challenges": [
+      "06-web-rce-shell",
+      "50-nimbus-desk-triage",
+      "07-persist"
+     ],
+     "name": "Execution",
+     "order": 4,
+     "reasonKey": "",
+     "state": "covered",
+     "tacticId": "TA0002"
+    },
+    {
+     "challenges": [],
+     "name": "Persistence",
+     "order": 5,
+     "reasonKey": "",
+     "state": "none",
+     "tacticId": "TA0003"
+    },
+    {
+     "challenges": [],
+     "name": "Privilege Escalation",
+     "order": 6,
+     "reasonKey": "always-root-single-pod",
+     "state": "excluded",
+     "tacticId": "TA0004"
+    },
+    {
+     "challenges": [
+      "05-silent-search",
+      "03-stealth-read",
+      "09-hidden-cache"
+     ],
+     "name": "Stealth",
+     "order": 7,
+     "reasonKey": "",
+     "state": "covered",
+     "tacticId": "TA0005"
+    },
+    {
+     "challenges": [
+      "12-cover-tracks"
+     ],
+     "name": "Defense Impairment",
+     "order": 8,
+     "reasonKey": "",
+     "state": "none",
+     "tacticId": "TA0112"
+    },
+    {
+     "challenges": [
+      "02-credential-files",
+      "04-key-search",
+      "11-cloud-cred-hunt"
+     ],
+     "name": "Credential Access",
+     "order": 9,
+     "reasonKey": "",
+     "state": "covered",
+     "tacticId": "TA0006"
+    },
+    {
+     "challenges": [
+      "01-initial-recon"
+     ],
+     "name": "Discovery",
+     "order": 10,
+     "reasonKey": "",
+     "state": "covered",
+     "tacticId": "TA0007"
+    },
+    {
+     "challenges": [],
+     "name": "Lateral Movement",
+     "order": 11,
+     "reasonKey": "single-pod-nowhere-to-move",
+     "state": "excluded",
+     "tacticId": "TA0008"
+    },
+    {
+     "challenges": [
+      "13-archive-loot"
+     ],
+     "name": "Collection",
+     "order": 12,
+     "reasonKey": "",
+     "state": "none",
+     "tacticId": "TA0009"
+    },
+    {
+     "challenges": [
+      "08-c2-beacon"
+     ],
+     "name": "Command and Control",
+     "order": 13,
+     "reasonKey": "",
+     "state": "covered",
+     "tacticId": "TA0011"
+    },
+    {
+     "challenges": [
+      "10-final-exfil",
+      "51-nimbus-desk-egress"
+     ],
+     "name": "Exfiltration",
+     "order": 14,
+     "reasonKey": "",
+     "state": "covered",
+     "tacticId": "TA0010"
+    },
+    {
+     "challenges": [],
+     "name": "Impact",
+     "order": 15,
+     "reasonKey": "shared-environment-not-destroyed",
+     "state": "excluded",
+     "tacticId": "TA0040"
+    }
+   ],
+   "version": "19"
+  },
+  "summary": "CTF Company の 10 の Scenario を正準 01→10 の順にたどる攻撃キルチェーン (偵察 → 資格情報アクセス → 回避 → 資格情報収集 → 回避 → Web RCE → 永続化 → C2 → 隠蔽 → exfil (boss))。",
+  "timebox": {
+   "closingMinutes": 30,
+   "introMinutes": 0,
+   "minutes": 130
+  },
+  "title": "CTF Company — Full Story (10 Scenarios)",
+  "unranked": []
+ }
+}
