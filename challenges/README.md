@@ -10,9 +10,38 @@
 |---|---|---|
 | `README.md` (課題ごと) | operator doc | 運営・出題者向けの想定解 / 運用メモ (docs サイトの元ネタにもなる) |
 | `journey.yaml` | **content-lead** | 参加者向けの guided journey narrative (title / tagline / briefing / steps / hints / docsUrl)。**表示専用 — 採点には一切影響しない** |
-| `falco-rule.yaml` | content-lead + security-lead | scoreboard の採点メタ (expectedRules / forbiddenRules / expectedFlag)。採点真正性の一次ソース |
+| `card.yaml` | content-lead | シナリオの card (ADR-0057 D2): 名前 (`title`)・要約 (`summary`)・宣言した分 (`minutes`)・★ (`level`)・`requires`・ATT&CK の `attack.primary` (前置きの課題は代わりに `prologue: true`)。名前・★・主の Technique の 1 か所。**`title` と `summary` は公開の文** (ヒント・答え・flag を書かない)。型は書かない (`falco-rule.yaml` の `type:`)。下の「card.yaml」節 |
+| `falco-rule.yaml` | content-lead + security-lead | scoreboard の採点メタ (type / expectedRules / forbiddenRules / expectedFlag)。採点真正性の一次ソース。ATT&CK の対応は持たない (`card.yaml`) |
 | `rule.yaml` | content-lead | docs サイト表示用の Falco ルール抜粋 (デプロイ中の実ルールセットから抽出) |
 | `fixtures/`, `values.yaml`, `plant.sh` | app-lead + content-lead | 課題環境の仕込み。`values*.yaml` は `make gen-values` 生成物 (手書き禁止) |
+
+## card.yaml (ADR-0057 D2)
+
+```yaml
+title: Web RCE Shell
+summary: Web サーバのプロセスからシェルを起動する。
+minutes: 8
+level: 3
+requires:
+  challenges: []
+  seatState: []
+attack:
+  primary:
+    tactic: Execution
+    techniqueId: T1059.004
+  also: []
+```
+
+- `title`: plain で key の行に書く (引用符・行末の comment を付けない。`scripts/gen-attack-layer.py` がこの行を読む)。`summary`: 1 行の公開の文。
+- `minutes`: 整数 >= 1、宣言した値 (Story の時間の検査 C2 の左辺)。`level`: 1..5 (★)。
+- `requires.challenges`: 先に解く課題の id (無ければ `[]`)。`requires.seatState`: 語彙はまだ無い (値は拒否される)。2 つの key は空でも書く。
+- `attack.primary`: `tactic` は ATT&CK v19 の Tactic の名前、`techniqueId` は Technique の id。`tactic:` と `techniqueId:` の行も plain で、行末に comment を付けない。`also`: 任意。札に関連として出すだけ (表の列には使わない)。
+- 前置きの課題 (今は `00-tutorial`) は `attack` を書かず、`prologue: true` を書く (ATT&CK の表に載らない)。
+
+- 検査は `make test` (`internal/catalog` の `LoadCards` と実 tree の test)。card の無い課題・課題の無い card・ATT&CK の表 (`internal/attack/enterprise.tsv`) に無い Technique・Tactic に属さない Technique・対象外の Tactic (`internal/attack/excluded.tsv`) への `attack.primary` は落ちる。
+- 表に無い Technique を使うときは、先に `internal/attack/enterprise.tsv` に 1 行足す (`internal/attack/README.md`)。
+- card を変えたら `make gen-attack` (Navigator layer と coverage の表) を走らせて commit する。layer が card と食い違うと `make test` が落ちる。
+- 調査型の課題は ATT&CK の表に載るが、Navigator layer (Falco の検知の範囲) には数えない (ADR-0057 D8)。
 
 ## journey.yaml ⇔ 課題 README の drift 保証
 

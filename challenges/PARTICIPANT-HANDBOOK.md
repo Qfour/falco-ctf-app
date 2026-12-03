@@ -157,7 +157,7 @@ trigger でルールを理解 → evade で同じルールを回避 のサイク
 | **10** | The Final Exfil ★ BOSS ★ | evade | ★★★★★ | **上記 7 ルールを同時回避** |
 
 > **ATT&CK マッピング**: 各ミッションの MITRE ATT&CK Tactic / Technique 対応は
-> `challenges/ATTACK-COVERAGE.md` が正典 (各 `falco-rule.yaml` の `attack:` ブロック
+> `challenges/ATTACK-COVERAGE.md` が正典 (各 `card.yaml` の `attack.primary`
 > から `make gen-attack` で生成)。drift を避けるため本表からは ATT&CK 列を外した。
 
 各 Mission の状況説明・手順・段階ヒントは Story タブに、目的と提出方法は

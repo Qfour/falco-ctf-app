@@ -437,3 +437,38 @@
 - product-engineer (brief、2026-12-02): 受け入れ条件 A1〜A13、Story の定義 (9/3 と次回)、前置きの位置 (T4)、課題 51 の Tactic の案 (T5)。
 - design-engineer (draft、2026-12-02): 画面の構成、API の field の 11 点、対象外の Tactic の列 (T9)、最初の画面 (T10)、端末の dock (T11)、Tactic の色を使わない (T12)。
 - 入力の間の食い違いの扱い: (1) product の「code と契約の名前は変えない」は T1 で採らない。(2) architect の「9/3 の Story は with-tutorial を新しい id で凍結する」案は C6 で採らない (id は `nimbusbreach-full` のまま、with-tutorial も golden で pin)。(3) architect の「Story は配点を持たない」は T7 で「重みを宣言できる形、既定 1」に。(4) product の「追加」の Chapter (ranked) と C9 は、語を `extra` (ranked) と `unranked` に分けた。(5) design の「00 を Execution の列に置く」は T4 で採らない。design の「非公開の札」は持たない。(6) A10 の後半は unranked に当てはまらない (A10 を書き直した)。(7) 設計の段の表の「route 31 → 32」は、起点の main の route の数 (32。ADR-0056 の答えの route を含む) に合わせて「32 → 33」と書いた。(8) architect の契約の行の一覧に無かった「Flags」行 (`validate-flags-file.sh` の引数) と「challenge id の文法」行 (`scenario:<name>` の文法の表)、I16 の本文の語を、D5 の表に足した。
+
+## 追補
+
+### 追補 1 (段 S6a、2026-12-03): 前置きの印、C2 の左辺、v19 の表の置き場、card の検査
+
+D2 が「S6a の PR が決める」とした 2 点と、S6a で決めたこと。
+
+**(1) 前置きの印** = card の top-level の `prologue: true`。
+- 前置きの card は `prologue: true` を持ち、`attack` を持たない。前置きでない card は `prologue` を書かず、`attack.primary` をちょうど 1 つ持つ。両方・どちらも無い は拒否。
+- `prologue: false` は拒否する (書き方を 1 つにする。無いことが「前置きでない」)。
+- 前置きかどうかは card だけで決まる (Story の側からは決めない = D2)。Story の検査 (前置きの Chapter には前置きの card だけ。D3) は S5a がこの印を読む。
+
+**(2) C2 の左辺の出所** = card の `minutes`。
+- 左辺 = `timebox.introMinutes` + (Story の ranked の `challenges` の各 card の `minutes` の和。前置きの Chapter を含む) + `timebox.closingMinutes`。右辺 = `timebox.minutes`。どちらも宣言した値 (実測でない)。
+- unranked は数えない (ranked を解き終えた後に開くので、時間割の外。D4)。
+- `formats` の時間はこの検査に使わない。format は時間と台本だけを変え範囲を変えない (D3) ので、一部の課題を運営の実演にする format (今の `2h`: handsOn 60 分 < 01〜10 の card の和 100 分) が成り立つ。
+- 検査の実装は S5a (`card` は `catalog.LoadCards` が返す)。
+
+**(3) ATT&CK の表の置き場と形** (`internal/attack/`)
+- `enterprise.tsv` = MITRE の data の vendor (`version 19` の行、Tactic の全部を表の列の順に、card が使う Technique と sub-technique の行 (id・自分の名前・属する Tactic))。sub-technique の表示名は「親の名前: 自分の名前」で、親の行を必須にする。Go が embed し、`scripts/gen-attack-layer.py` が同じ file を読む (写しを作らない)。header に出所・取得・照合の記録を置く。**照合は未了** (header の `verified: UNVERIFIED`。CoS / R1 が MITRE の v19 の data と行ごとに照らし、記録で置き換える)。
+- Tactic は 15 (v19 で Defense Evasion が Stealth (TA0005) と Defense Impairment (TA0112) に分かれた = ADR-0024。「14」は v18 までの数)。
+- `excluded.tsv` = この kit の判断 (MITRE の data ではない): 対象外の Tactic と `reasonKey`。D2 の 4 つ (Initial Access・Privilege Escalation・Lateral Movement・Impact) に、Reconnaissance と Resource Development (侵入の前の活動で container の中の syscall に現れない。`pre-compromise`) を足した。列は data の Tactic を全部出し、この 6 つは細い `excluded` の列になる。`reasonKey` の文は content が持つ。
+- 列の状態: `excluded` は表の側 (`excluded.tsv`)。`covered` / `none` は、与えた scope の課題の card の `attack.primary` から計算する (`catalog.BuildMatrix`。scope を Story の ranked にするか seat にするかは S7b)。札は前置きを除く全部の card (scope の外も。`InScope` で区別)。型は card に書かず、`falco-rule.yaml` の `type:` から引く。
+
+**(4) card の検査** (`internal/catalog/card.go`)
+- `catalog.LoadCards(dir, Load(dir) の全 catalog, 表)`: card の無い課題 (fail-closed)・課題の無い card・全 catalog でない catalog・symlink を拒否。strict decode (未知の key・重複した key・anchor / alias / merge key・2 つ目の文書・CR)。title / summary は空でない 1 行 (80 / 300 rune まで)。`minutes` >= 1、`level` 1..5。`requires` は 2 つの key を必ず書く。`requires.challenges` は catalog に在り、自分でなく、重複せず、card 全体で循環しない。`requires.seatState` の語彙はまだ空 (値を足すのは、何を誰が確かめるかの決定と同時)。
+- 表に無い Technique・Tactic に属さない Technique・`excluded` の Tactic に置く `attack.primary` を拒否する。`attack.also` は表に在り、Tactic に属し、primary と重複しないこと (excluded の Tactic を `also` に書くのは許す: 調査型の証拠が Initial Access の段を記録することがある)。
+- `title`・`prologue`・`attack.primary` の行は、`gen-attack-layer.py` が行で読む 1 つの形 (plain、key の行に値、行末に何も無い、block の mapping) に固定する。2 つの読み手が 1 つの file を 2 通りに読まない。
+- `falco-rule.yaml` の top-level の `attack:` は消した。残っていれば `catalog.Load` が全部の型で拒否する。`rule.yaml` の `tags:` (参加者向けに抜粋した upstream の rule の MITRE の tag) は card と一致を求めない: upstream の tag は rule の粒度で、シナリオの手口の粒度ではない (07 の rule は `mitre_persistence`、card は Execution。02 の rule は T1555、card は T1003.008)。選んだ Technique の理由の comment は `falco-rule.yaml` に残した (card は公開の文の置き場なので、解き方に触れる comment を置かない)。
+
+**(5) D8 の実装**: Navigator layer (`challenges/attack-navigator-layer.json`) は前置きと調査型を数えない。`ATTACK-COVERAGE.md` と Story ごとの `attack-coverage.md` には調査型の行が載り、前置きは載らない (Story の md は前置きの id を 1 行で示す)。commit された layer が card と一致することを `internal/catalog` の test (required の `test`) が確かめる (gen-diff-check は required でないため)。
+
+**(6) S5c への申し送り**: hintleak の「無料で見える側」に入れるのは card の field の値 (`title`・`summary`、表示する Technique の名前) で、card.yaml の file の bytes ではない (comment は無料の側でない)。
+
+**(7) C3 との関係 (S5a・S6b への申し送り)**: 入れた `requires.challenges` は product の対応表の「推奨の前提」(03 ← 02、05 ← 04、08 ← 06、09 ← 02、10 ← 03・05、51 ← 50)。C3 を「Story の中で先に在る」と強制すると、`tutorial-intro` (00・01・03) が 03 ← 02 で落ちる。S5a が C3 を実装する前に、S6b が `requires` を「強制する前提」だけに絞るか、C3 を「Story の中に在れば先」に読むかを決める。
