@@ -617,14 +617,11 @@
   #pane-home-panels .home-rule-explain-item:first-child, #pane-tutorial-panels .home-rule-explain-item:first-child { border-top: none; padding-top: 0; }
   #pane-home-panels .home-rule-explain-chal, #pane-tutorial-panels .home-rule-explain-chal { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: var(--ui-tracking-label); text-transform: uppercase; color: var(--ui-accent); margin: 0 0 0.5rem; }
 
-  /* ---- Terminal pane (same card chrome as the Story mission detail) ---- */
-  #pane-terminal { max-width: 64rem; }
-  #pane-terminal header { margin-bottom: var(--ui-space-6); padding-bottom: var(--ui-space-4); border-bottom: 1px solid var(--ui-border); }
-  #pane-terminal .mission { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); overflow: hidden; max-width: 100%; }
-  #pane-terminal .mission-head { padding: 1.1rem 1.6rem; border-bottom: 1px solid var(--ui-border); background: var(--ui-bg-elev); display: flex; justify-content: space-between; align-items: center; }
-  #pane-terminal .mission-head .kicker { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: 0.04em; color: var(--ui-text-2); text-transform: uppercase; }
-  #pane-terminal .mission-body { padding: 1.4rem 1.6rem; }
-  #pane-terminal .term-frame { border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); overflow: hidden; background: var(--ui-surface-sunken); }
+  /* ---- Terminal dock (S8b: #pane-terminal is the dock's <aside>, see the
+     shell split at the end of this file). The placeholder (no terminal for
+     this deployment) sits on a surface, not on the black well, so its text
+     keeps its contrast in both themes. ---- */
+  #pane-terminal .term-placeholder { height: 100%; padding: var(--ui-space-4); background: var(--ui-surface-1); }
   #pane-terminal .term-placeholder p { color: var(--ui-text-2); line-height: var(--ui-lh-body); margin: 0; }
 
 
@@ -825,4 +822,84 @@
     .shell-main { padding: var(--ui-space-4); }
     .shell-dock { position: static; height: 70vh; border-left: 0; border-top: 1px solid var(--ui-border); }
   }
+
+  /* =====================================================================
+     S8b SCREENS: the Story screen and the Scenario screen (#pane-story),
+     the ATT&CK table (#pane-matrix) and the shell around the panes. Layout
+     glue only: every color, size and space is a role token, and the
+     components above draw the cards, marks, Chapter heads, the matrix and
+     the dock. #pane-story resets margin and padding on every descendant
+     (the rule at the top of its block), so its rules here carry the pane id.
+     ===================================================================== */
+  /* The shell: the panes keep their own padding (.p-shell), so the main
+     column adds none. */
+  #portal-main.shell-main { padding: 0; }
+  /* The two views of #pane-story (data-mode on #pane-journey-page). */
+  #pane-journey-page[data-mode="overview"] #pj-work, #pane-journey-page[data-mode="work"] #pj-overview { display: none; }
+
+  /* Components inside #pane-story get back what the pane's reset took. */
+  #pane-story .card-tile { padding: var(--ui-space-3) var(--ui-space-4); }
+  #pane-story .card-head { padding-right: 2rem; }
+  #pane-story .card-chapter { padding: 0 0.35rem; }
+  #pane-story .mark { padding: 0.1rem 0.5rem; }
+  #pane-story .story-act { padding: var(--ui-space-2) var(--ui-space-3); }
+  #pane-story a.card-tile { color: var(--ui-text); }
+  #pane-story a.card-tile:hover, #pane-story a.btn:hover { text-decoration: none; }
+  #pane-story a.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-space-2); text-decoration: none; }
+  /* Card parts written as spans (a card is a link, so no block elements). */
+  .card-tile .card-title, .card-tile .card-summary, .card-tile .card-note { display: block; }
+  .card-note { color: var(--ui-text-2); font-size: var(--ui-fs-xs); line-height: var(--ui-lh-tight); }
+  /* A card outside this Story: shown in the table, never opens. */
+  .card-tile[data-lane="outside"] { background-color: var(--ui-bg); border-style: dotted; }
+  .card-tile[data-lane="outside"] .card-title { color: var(--ui-text-2); }
+
+  /* ---- Story screen (#pj-overview) ---- */
+  #pane-story .story-hero { margin-bottom: var(--ui-space-5); }
+  #pane-story .story-hero:empty { display: none; }
+  #pane-story .story-title { font-family: var(--ui-font-display); font-size: var(--ui-fs-xl); font-weight: 700; line-height: var(--ui-lh-tight); color: var(--ui-text); overflow-wrap: anywhere; }
+  #pane-story .story-summary { margin-top: var(--ui-space-2); max-width: 60rem; color: var(--ui-text-2); font-size: var(--ui-fs-md); line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
+  #pane-story .story-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: var(--ui-space-6); align-items: start; }
+  #pane-story .story-main { min-width: 0; display: flex; flex-direction: column; gap: var(--ui-space-6); }
+  #pane-story .story-progress { display: flex; flex-direction: column; gap: var(--ui-space-3); }
+  #pane-story .story-progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ui-space-3); font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm); color: var(--ui-text-2); font-variant-numeric: tabular-nums; }
+  #pane-story .story-chapters { list-style: none; display: flex; flex-direction: column; gap: var(--ui-space-8); }
+  #pane-story .story-chapter { display: flex; flex-direction: column; gap: var(--ui-space-3); }
+  #pane-story .story-chapter-intro, #pane-story .story-chapter-bridge, #pane-story .story-lead, #pane-story .story-free-lead { color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
+  #pane-story .story-chapter-bridge { border-left: 2px solid var(--ui-border-strong); padding-left: var(--ui-space-3); }
+  #pane-story .story-cards { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--ui-space-3); }
+  #pane-story .story-cards > li { display: flex; min-width: 0; }
+  #pane-story .story-cards > li > .card-tile { flex: 1 1 auto; }
+  #pane-story .story-side { position: sticky; top: calc(var(--ui-nav-h) + var(--ui-space-4)); display: flex; flex-direction: column; gap: var(--ui-space-3); padding: var(--ui-space-4); background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); }
+  #pane-story .story-side:empty { display: none; }
+  #pane-story .story-side-title, #pane-story .story-free-title { font-family: var(--ui-font-body); font-size: var(--ui-fs-md); font-weight: 700; color: var(--ui-text); }
+  #pane-story .story-epilogue { color: var(--ui-text); font-size: var(--ui-fs-md); line-height: var(--ui-lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+  #pane-story .story-free { display: flex; flex-direction: column; gap: var(--ui-space-3); padding-top: var(--ui-space-5); border-top: 1px solid var(--ui-border); }
+  #pane-story .story-free:empty { display: none; }
+  @media (max-width: 1023.98px) {
+    #pane-story .story-grid { grid-template-columns: minmax(0, 1fr); }
+    #pane-story .story-side { position: static; order: -1; }
+  }
+
+  /* ---- Scenario screen (#pj-work) ---- */
+  #pane-story .story-work { display: flex; flex-direction: column; gap: var(--ui-space-4); max-width: 60rem; }
+  #pane-story .pj-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1) var(--ui-space-2); color: var(--ui-text-2); font-size: var(--ui-fs-sm); }
+  #pane-story .pj-crumbs [aria-current] { color: var(--ui-text); font-weight: 600; }
+  #pane-story .pj-crumb-sep { color: var(--ui-text-3); }
+  #pane-story .pj-cardhead { margin-top: var(--ui-space-2); }
+  #pane-story .pj-pager { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: stretch; gap: var(--ui-space-3); }
+  #pane-story .pj-pager .btn { flex-direction: column; align-items: flex-start; max-width: 20rem; }
+  #pane-story .pj-pager-name { display: block; color: var(--ui-text-2); font-size: var(--ui-fs-xs); font-weight: 400; overflow-wrap: anywhere; }
+  /* The solved banner (replaces the full-screen stamp; no motion). */
+  #pane-story #pj-banner:empty { display: none; }
+  #pane-story #pj-banner { margin-bottom: var(--ui-space-4); }
+  #pane-story .pj-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2) var(--ui-space-4); padding: var(--ui-space-3) var(--ui-space-4); border: 1px solid var(--ui-state-solved); border-left-width: 4px; border-radius: var(--ui-radius-md); background-color: var(--ui-surface-1); background-image: linear-gradient(var(--ui-solved-subtle), var(--ui-solved-subtle)); }
+  #pane-story .pj-banner-head { flex: 1 1 auto; font-weight: 700; color: var(--ui-text); overflow-wrap: anywhere; }
+  #pane-story .pj-banner-bridge { flex-basis: 100%; order: 3; color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
+
+  /* ---- ATT&CK table pane (#pane-matrix) ---- */
+  #pane-matrix header { margin-bottom: var(--ui-space-4); padding-bottom: var(--ui-space-4); border-bottom: 1px solid var(--ui-border); }
+  #pane-matrix .matrix-lead { margin: 0 0 var(--ui-space-4); max-width: 60rem; color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: var(--ui-lh-body); }
+  #pane-matrix .matrix-filter { display: inline-flex; align-items: center; gap: var(--ui-space-2); min-height: var(--ui-tap-min); color: var(--ui-text); font-size: var(--ui-fs-sm); cursor: pointer; }
+  #pane-matrix .matrix-filter input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--ui-accent); }
+  #pane-matrix .matrix-legend li { display: inline-flex; }
 </style>
