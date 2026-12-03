@@ -405,14 +405,9 @@ func g93Stream() []g93Op {
 		{kind: "fire", user: "ivan", cid: c02, list: ex, i: 0, noTick: true},
 		submit("ivan", c03, "correct"),
 
-		// TODO(S7a, V-C9-1): the "after playing unranked" case goes HERE, after the ranked
-		// stream and before the projection: open the unranked lane for a participant who has
-		// solved every ranked challenge (alice; she solves 00 too in the with-tutorial
-		// composition), play its challenges (fire / submit / exfil / hint, a taint and a
-		// solve), and the ranked part of both goldens must stay EXACTLY as it is: the
-		// participants and state sections, me's score and rank (design C9 (e), V-C9-1).
-		// Then add, beside them, a separate section for the unranked Store. Not a t.Skip:
-		// the unranked model does not exist at S3.
+		// The "after playing unranked" case (S7a, V-C9-1) runs this same stream on a
+		// synthetic story (this composition's ranked lane plus an unranked lane), then plays
+		// the lane: compat0903_unranked_test.go. This stream and its golden do not change.
 	}
 }
 
@@ -434,6 +429,11 @@ type g93Fixture struct {
 	shown  catalog.HintInputs
 	st     *store.Store
 	srv    *scoreboard.Handler
+	// lane, when set, opens the unranked lane's Store and returns the option that wires it
+	// (open calls it), and closeLane closes that Store (a restart calls it): the V-C9-1
+	// case of compat0903_unranked_test.go. nil for the 9/3 stories.
+	lane      func() scoreboard.Option
+	closeLane func()
 }
 
 func (f *g93Fixture) now() time.Time { return f.clock }
@@ -448,7 +448,7 @@ func (f *g93Fixture) open() {
 	}
 	f.st = st
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	f.srv = scoreboard.NewHandler(f.scored.Catalog, st, logger,
+	opts := []scoreboard.Option{
 		scoreboard.WithNow(f.now),
 		scoreboard.WithExpectedEmailDomain(g93EmailDomain),
 		scoreboard.WithAdminEmails([]string{g93Admin}),
@@ -456,7 +456,11 @@ func (f *g93Fixture) open() {
 		scoreboard.WithJourneys(f.shown.Journeys),
 		scoreboard.WithFalcoRules(f.shown.Excerpts),
 		scoreboard.WithOrder(f.scored.Order),
-	)
+	}
+	if f.lane != nil {
+		opts = append(opts, f.lane())
+	}
+	f.srv = scoreboard.NewHandler(f.scored.Catalog, st, logger, opts...)
 }
 
 func (f *g93Fixture) send(method, target string, body any, email, remote string) *httptest.ResponseRecorder {
@@ -604,6 +608,9 @@ func (f *g93Fixture) run(n int, o g93Op, users []string) g93StepResult {
 		f.srv.Sweeper().Run(ctx)
 	case "restart":
 		before := f.participants(users)
+		if f.closeLane != nil {
+			f.closeLane()
+		}
 		if err := f.st.Close(); err != nil {
 			f.t.Fatalf("store close: %v", err)
 		}
