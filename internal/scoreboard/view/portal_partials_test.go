@@ -708,10 +708,18 @@ const indexHTMLPath = "templates/index.html"
 //
 //   - pane-scoreboard.tmpl: challenge type in the card badge, and in the
 //     detail title (2 sites)
-//   - pane-story.tmpl: m.status as a CSS class in the mission map <li> (1).
-//     The kill-chain node above it (kc-node) already used esc(m.status).
 //   - index.html: challenge type in the admin dashboard card badge and in the
 //     detail title (2 sites). Same shape as pane-scoreboard, same fix.
+//
+// The portal rebuild (S8b) replaced the Story pane's mission map (whose <li>
+// class was the third app#313 site) with the Chapter cards, and added the
+// ATT&CK table and the card helper; their pins are the new sites that carry
+// server / catalog strings into innerHTML:
+//
+//   - pane-story.tmpl: the challenge id in a Chapter card's data-mission (1).
+//   - pane-matrix.tmpl: the Tactic name in a column head (1).
+//   - core-util.tmpl: a card's title and summary in cardTileHTML (2), which
+//     both pane-story and pane-matrix draw every card with.
 //
 // (A sixth site, avatarChar in pane-me, went away with ADR-0034 S1.)
 var innerHTMLPins = []struct {
@@ -723,8 +731,14 @@ var innerHTMLPins = []struct {
 		[]string{"badge-${esc(c.type)}\">${esc(c.type)}</span>", "badge-' + esc(c.type) + '\">' + esc(c.type) + '</span>"},
 		[]string{"${c.type}", "+ c.type +"}},
 	{"pane-story.tmpl",
-		[]string{`<li class="${esc(cls)}${unlockCls}${viewedCls}"`},
-		[]string{`class="${cls}`}},
+		[]string{`<li class="chapter-card" data-mission="${esc(m.id)}">`},
+		[]string{`data-mission="${m.id}"`}},
+	{"pane-matrix.tmpl",
+		[]string{`<span class="matrix-col-name">${esc(col.name)}</span>`},
+		[]string{`${col.name}`}},
+	{"core-util.tmpl",
+		[]string{`'<span class="card-title">' + esc(title) + '</span>'`, `'<span class="card-summary">' + esc(card.summary) + '</span>'`},
+		[]string{`+ title +`, `+ card.summary +`}},
 	{"index.html",
 		[]string{"badge-${esc(c.type)}\">${esc(c.type)}</span>", "badge-' + esc(c.type) + '\">' + esc(c.type) + '</span>"},
 		[]string{"${c.type}", "+ c.type +"}},
@@ -1384,10 +1398,28 @@ func TestPortalPartials_ChecksRejectMutations(t *testing.T) {
 			wantErr: "pane-scoreboard.tmpl: unescaped interpolation \"+ c.type +\"",
 		},
 		{
-			name:    "pane-story mission map: class back to bare cls",
-			mutate:  portalFSEdit("pane-story.tmpl", replaceOnce(`<li class="${esc(cls)}${unlockCls}`, `<li class="${cls}${unlockCls}`)),
+			name:    "pane-story Chapter card: the id back to bare",
+			mutate:  portalFSEdit("pane-story.tmpl", replaceOnce(`<li class="chapter-card" data-mission="${esc(m.id)}">`, `<li class="chapter-card" data-mission="${m.id}">`)),
 			check:   checkInnerHTMLPins,
-			wantErr: "pane-story.tmpl: unescaped interpolation \"class=\\\"${cls}\"",
+			wantErr: "pane-story.tmpl: unescaped interpolation \"data-mission=\\\"${m.id}\\\"\"",
+		},
+		{
+			name:    "pane-matrix column head: the Tactic name back to bare",
+			mutate:  portalFSEdit("pane-matrix.tmpl", replaceOnce(`${esc(col.name)}`, `${col.name}`)),
+			check:   checkInnerHTMLPins,
+			wantErr: "pane-matrix.tmpl: unescaped interpolation \"${col.name}\"",
+		},
+		{
+			name:    "core-util card: the title back to bare",
+			mutate:  portalFSEdit("core-util.tmpl", replaceOnce(`'<span class="card-title">' + esc(title) + '</span>'`, `'<span class="card-title">' + title + '</span>'`)),
+			check:   checkInnerHTMLPins,
+			wantErr: "core-util.tmpl: unescaped interpolation \"+ title +\"",
+		},
+		{
+			name:    "core-util card: the summary back to bare",
+			mutate:  portalFSEdit("core-util.tmpl", replaceOnce(`'<span class="card-summary">' + esc(card.summary) + '</span>'`, `'<span class="card-summary">' + card.summary + '</span>'`)),
+			check:   checkInnerHTMLPins,
+			wantErr: "core-util.tmpl: unescaped interpolation \"+ card.summary +\"",
 		},
 		{
 			name:    "index.html card badge: type back to bare",
