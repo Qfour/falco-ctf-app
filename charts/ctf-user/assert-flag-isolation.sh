@@ -624,14 +624,14 @@ evidence_scope_reject() { # $1 = line number, $2 = what is wrong
 }
 
 read_evidence_scope() { # $1 = values file -> EVIDENCE_SCOPE_CIDS / EVIDENCE_SCOPE_DIRS
-  local f="$1" line trimmed lineno=0 want=0 item_path="" entry_path="" cid rest x
+  local f="$1" line trimmed lineno=0 want_cid=0 item_path="" entry_path="" cid rest x
   local key_re='evidence["'"'"'[:space:]]*:'
   while IFS= read -r line || [ -n "${line}" ]
   do
     lineno=$((lineno + 1))
-    if [ "${want}" -eq 1 ]
+    if [ "${want_cid}" -eq 1 ]
     then
-      want=0
+      want_cid=0
       case "${line}" in
         '      challenge: '*) cid="${line#'      challenge: '}" ;;
         *) evidence_scope_reject "${lineno}" "the line after 'evidence: true' is not '      challenge: <id>'" ;;
@@ -677,10 +677,10 @@ read_evidence_scope() { # $1 = values file -> EVIDENCE_SCOPE_CIDS / EVIDENCE_SCO
           ;;
       esac
       entry_path="${item_path}"
-      want=1
+      want_cid=1
     fi
   done < "${f}"
-  [ "${want}" -eq 0 ] || evidence_scope_reject "${lineno}" "'evidence: true' is the last line"
+  [ "${want_cid}" -eq 0 ] || evidence_scope_reject "${lineno}" "'evidence: true' is the last line"
 }
 
 if [ -n "${SCOPE_VALUES_FILE}" ]
