@@ -134,7 +134,9 @@ func TestCardHintLeaks(t *testing.T) {
 
 func TestCardHintLeaks_SameHintInTwoChallengesIsOneViolation(t *testing.T) {
 	w := newCardLeakWorld()
-	w.setJourney("c-b", func(j *catalog.Journey) { j.Hints = append(j.Hints, catalog.JourneyHint{Kind: "solution", Text: cardLeakHint}) })
+	w.setJourney("c-b", func(j *catalog.Journey) {
+		j.Hints = append(j.Hints, catalog.JourneyHint{Kind: "solution", Text: cardLeakHint})
+	})
 	w.setCard("c-a", func(c *catalog.Card) { c.Summary = cardLeakHint })
 	vs, err := CardHintLeaks([]string{"c-a", "c-b"}, nil, w.journeys, w.excerpts, w.cards)
 	if err != nil {
@@ -158,7 +160,7 @@ func TestCardHintLeaks_Errors(t *testing.T) {
 	if vs, err := CardHintLeaks([]string{"c-a"}, nil, w.journeys, w.excerpts, nil); err != nil || vs != nil {
 		t.Errorf("no card: %v, %v; want nil, nil (a card that is not shown cannot leak)", vs, err)
 	}
-	w.setCard("c-b", func(c *catalog.Card) { c.Summary = "a summary with a hidden​rune" })
+	w.setCard("c-b", func(c *catalog.Card) { c.Summary = "a summary with a hidden\u200Brune" })
 	if _, err := CardHintLeaks([]string{"c-a"}, nil, w.journeys, w.excerpts, w.cards); !errors.Is(err, hintleak.ErrFormatChar) {
 		t.Errorf("a hidden rune in a card value: err %v, want %v", err, hintleak.ErrFormatChar)
 	}
