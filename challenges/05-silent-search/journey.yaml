@@ -17,7 +17,7 @@ steps:
       現状の Search Private Keys or Passwords は grep/egrep/fgrep が BEGIN PRIVATE
       等の文字列を含む場合、または find が id_rsa 等のファイル名を含む場合にのみ
       発火する条件になっており、素の cat /root/.ssh/id_rsa 単体ではこのルールを
-      発火させない。だが CLEARED はそれだけでは成立しない — このミッションは
+      発火させない。だが CLEARED はそれだけでは成立しない — この Scenario は
       「入力リダイレクトで鍵を読んだ」ことを示す positive-proof ルール (Shell
       Redirected Private Key Read) の発火を別途要求している。コマンドライン引数に
       ファイル名を出さずに、同じファイルの中身をシェルへ渡す仕組みを使おう。
@@ -28,15 +28,15 @@ hints:
   - kind: rule
     text: >-
       コマンドライン引数にファイル名を出さずにファイルを読む方法を考えよう。回避対象
-      (禁止) ルールは Search Private Keys or Passwords。加えてこのミッションは、
+      (禁止) ルールは Search Private Keys or Passwords。加えてこの Scenario は、
       リダイレクト技法を実際に使ったことを示す positive-proof ルール
       Shell Redirected Private Key Read の発火を CLEARED の条件にしている
-      (ここだけ他ミッションと逆で、発火させないと成立しない)。
+      (ここだけ他の Scenario と逆で、発火させないと成立しない)。
     ruleRefs: [Search Private Keys or Passwords, Shell Redirected Private Key Read]
   - kind: command
     text: >-
       シェルの入力リダイレクト `<` を使うと、exec される cmdline は引数を含まない —
-      このミッションは、その技法を実際に使ったことを示す positive-proof ルールの
+      この Scenario は、その技法を実際に使ったことを示す positive-proof ルールの
       発火を CLEARED の条件にしている。自分のプロセスや /proc の観察はコマンド集
       『3. プロセス / システム調査』を参考に。
     cheatsheetRef: "3"

@@ -5,6 +5,7 @@
 - Deciders: architect (提案・技術判断), VP (承認済み)
 - 関連: REFACTORING.md P27 の ATT&CK 成長優先順位表 (「Initial Access (模擬) | 中 (要 architect 判断)」行)。
   新規 ADR — 他 ADR を supersede しない。
+- 追補: [ADR-0057](0057-scenarios-per-technique-composed-into-stories.md) D8 — 調査型の課題に限り「観測した者」を「保全された証拠」に広げる (Navigator layer には数えない)。Initial Access の除外は変えない。
 
 ## Context
 

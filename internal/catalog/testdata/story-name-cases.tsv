@@ -1,0 +1,78 @@
+# pattern: ^[a-z0-9]([a-z0-9-]{0,52}[a-z0-9])?$
+# The story name grammar's shared case table (app#494).
+#
+# A story name is a directory under stories/ (stories/<name>/story.gen.yaml),
+# the middle of challenges/values-story-<name>.yaml, and, as `story-<name>`,
+# the value of the falco-ctf/challenge-id namespace label (deploy-user.sh), and the
+# id of a story (ADR-0055 D2, ADR-0057 D3). The grammar is: 1 to 54 characters of
+# [a-z0-9-], the first and the last a letter or digit. 54 because a label value is at
+# most 63 characters and the prefix was 9 when the limit was set (ADR-0057 D5: the grammar is unchanged; `story-` is 6). The copies this table holds equal:
+#   - Go:    internal/catalog (story_name_test.go) reads this file, and checks
+#            that every real stories/<name>/ is accepted; catalog.ValidStoryName
+#            (storydef.go: dnsname.Label of at most 54 characters) runs every row
+#            (storydef_test.go).
+#   - shell: charts/ctf-user/deploy-user.sh (its STORY_PATTERN), run row by row
+#            as `story:<input>` by scripts/check-deploy-user-ids.sh
+#            (make check-flags; CI flag-guard).
+# A row is never dropped to make an implementation pass: the implementation that
+# disagrees is the bug.
+#
+# Format: the same as internal/identity/testdata/seat-cases.tsv (see its header):
+# `input<TAB>accept|reject`, the closed placeholder set {LF} {U+202E} {U+00FC}
+# {U+00EF}, line 1 the canonical `# pattern: ` literal. The table stays ASCII.
+# The input is the name AFTER `story:`; an empty name is a reject like any other
+# (exit 2, `story:` alone).
+
+# --- baseline: the real stories
+ir-nimbus-desk	accept
+nimbusbreach-full	accept
+nimbusbreach-with-tutorial	accept
+onboarding	accept
+tutorial-intro	accept
+# --- shape
+a	accept
+0	accept
+1a	accept
+a1	accept
+a-b	accept
+a--b	accept
+# --- the first and the last are a letter or digit
+-a	reject
+a-	reject
+-	reject
+--	reject
+# --- length: 54 is the longest (the limit of the grammar, ADR-0057 D5; story- + 54 = 60, within a label value's 63)
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	accept
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	reject
+# --- the alphabet: lower-case letters, digits, hyphen only
+A	reject
+Nimbusbreach-full	reject
+a_b	reject
+a.b	reject
+a b	reject
+a,b=c	reject
+a;b	reject
+a'b	reject
+a"b	reject
+$(x)	reject
+a`b	reject
+a%b	reject
+a:b	reject
+story:a	reject
+{U+00FC}	reject
+# --- path traversal: the name is a path component
+.	reject
+..	reject
+../a	reject
+a/..	reject
+a/b	reject
+/a	reject
+/etc/passwd	reject
+# --- control and bidi characters, a trailing newline
+a{LF}	reject
+a{LF}b	reject
+{LF}a	reject
+a{U+202E}	reject
+{U+202E}a	reject
+# --- the empty name (`story:` alone)
+	reject

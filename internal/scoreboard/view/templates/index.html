@@ -189,7 +189,7 @@
       <div class="live">● LIVE <span class="demo-tag" id="demo-tag">demo</span></div>
       <div class="updated mono" id="updated">connecting…</div>
       <div class="hdr-btns">
-        <a id="journey-link" class="reset-btn result-btn" href="/portal#story" title="Open your guided mission journey">▶ Story</a>
+        <a id="journey-link" class="reset-btn result-btn" href="/portal#story" title="Open your guided Story">▶ Story</a>
         <button id="result-btn" class="reset-btn result-btn" title="Open the results screen">🏆 Result</button>
         <button id="reset-btn" class="reset-btn" title="Clear all solves (admin only)">Reset board</button>
       </div>
@@ -215,7 +215,7 @@
 
   <section class="grid home-section">
     <div class="panel">
-      <div class="panel-header"><h2>Missions</h2><span class="panel-aux" id="ch-meta"></span></div>
+      <div class="panel-header"><h2>Scenarios</h2><span class="panel-aux" id="ch-meta"></span></div>
       <div class="challenges" id="challenges"></div>
     </div>
     <div class="panel">
@@ -353,7 +353,7 @@
     document.getElementById('ch-meta').textContent = d.challenges.length + ' total';
     const ch = document.getElementById('challenges');
     if (d.challenges.length === 0) {
-      ch.innerHTML = '<div class="empty"><span class="icon">∅</span>No missions loaded</div>';
+      ch.innerHTML = '<div class="empty"><span class="icon">∅</span>No Scenarios loaded</div>';
     } else {
       ch.innerHTML = d.challenges.map(c => {
         const parts = c.id.split('-');
@@ -365,9 +365,9 @@
         const full = totalUsers > 0 && c.solved_count >= totalUsers ? ' full' : '';
         const status = full ? 'CLEARED' : (c.solved_count > 0 ? 'IN PROGRESS' : 'OPEN');
         const prefix = c.type === 'evade' ? '✗ ' : '✓ ';
-        return `<div class="challenge clickable${full}" data-cid="${esc(c.id)}" role="button" tabindex="0" title="View this mission's leaderboard">
+        return `<div class="challenge clickable${full}" data-cid="${esc(c.id)}" role="button" tabindex="0" title="View this Scenario's leaderboard">
           <div class="head">
-            <span class="num">MISSION ${esc(num)}</span>
+            <span class="num">Scenario ${esc(num)}</span>
             <span class="badge badge-${esc(c.type)}">${esc(c.type)}</span>
           </div>
           <div class="name">${esc(slug)}</div>
@@ -447,7 +447,7 @@
         return `<div class="pod pod-${p.rank}"><div class="crown"></div>
           <div class="medal display">${medal}</div>
           <div class="pod-name">${nameHTML(p.display_name || p.user)}</div>
-          <div class="pod-score"><b>${p.score ?? 0}</b> pts · ${p.solved} / ${totalChal} missions</div>
+          <div class="pod-score"><b>${p.score ?? 0}</b> pts · ${p.solved} / ${totalChal} Scenarios</div>
         </div>`;
       }).join('');
     }

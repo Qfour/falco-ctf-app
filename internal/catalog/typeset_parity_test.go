@@ -168,8 +168,9 @@ func TestTypeSet_ParityCheckFailsOnADriftedCopy(t *testing.T) {
 
 var specTypeSetFile = filepath.Join("..", "..", "docs", "openapi-scoreboard.yaml")
 
-// specTypeEnumSchemas are the schemas whose `type` property is the challenge-type enum.
-var specTypeEnumSchemas = []string{"ChallengeStat", "MissionDetail", "MissionSummary"}
+// specTypeEnumSchemas are the schemas whose `type` property is the challenge-type enum
+// (StoryCard: GET /api/story's cards, ADR-0057 D7).
+var specTypeEnumSchemas = []string{"ChallengeStat", "MissionDetail", "MissionSummary", "StoryCard"}
 
 // the metric's kind list in the /metrics description: kind in {a, b, c}
 var specKindRE = regexp.MustCompile(`kind in \{([a-z, ]+)\}`)

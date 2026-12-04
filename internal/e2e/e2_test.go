@@ -19,7 +19,7 @@ var cleanVerdict = []string{"クリーンです", "このまま提出できま�
 // verdict, an evade that is not current (10) shows the neutral card instead
 // (it has never been evaluated), and a forbidden-rule fire for 05 sent to
 // ingest turns the screen to the dirty card with its reset button within two
-// journey polls. Nothing in the scenario writes.
+// journey polls. Nothing in the case writes.
 func TestE2E_E2_CleanVerdictOnlyOnTheCurrentEvadeAndDirtyWithinTwoPolls(t *testing.T) {
 	const (
 		current = "05-silent-search"

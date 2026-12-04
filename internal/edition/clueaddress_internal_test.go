@@ -4,7 +4,8 @@ package edition
 // 2026-12-01: allowed on the condition of the group check): a column all of whose words are IPv4
 // dotted quads is not held to the rest of (e8), and is refused when its block declares more than
 // one clue, when an address is in it twice, when the addresses are evenly spaced (or are once one is
-// left out), and when the answer's group of a partition is below the threshold. This file goes with
+// left out), and when a partition puts the words neither in one group (of the threshold or more)
+// nor each in a group of its own (amendment 37). This file goes with
 // clueaddress.go. Every address is a placeholder (private and documentation ranges).
 
 import (
@@ -19,14 +20,21 @@ import (
 // word is a number.
 var caIrregular = []string{
 	"10.4.17.203", "172.16.9.41", "192.168.3.77", "10.88.0.5", "203.0.113.42", "198.51.100.7",
-	"10.4.17.9", "172.16.200.3", "100.64.12.250", "10.0.0.17", "10.0.0.203", "192.0.2.55",
-	"172.31.4.128", "10.12.7.66", "198.18.0.91", "203.0.113.8", "10.200.1.1", "172.20.33.14",
+	"10.4.17.9", "172.16.200.3", "100.64.12.251", "10.0.0.17", "10.0.0.203", "192.0.2.55",
+	"172.31.4.128", "10.12.7.66", "198.18.0.91", "203.0.113.8", "10.200.1.13", "172.20.33.14",
 	"192.168.77.2", "100.64.0.199", "10.9.250.31",
 }
 
 // caWith is caIrregular's first five with word i replaced.
 func caWith(i int, w string) []string {
 	out := append([]string(nil), caIrregular[:5]...)
+	out[i] = w
+	return out
+}
+
+// caWithAll is caIrregular (all 21) with word i replaced.
+func caWithAll(i int, w string) []string {
+	out := append([]string(nil), caIrregular...)
 	out[i] = w
 	return out
 }
@@ -100,14 +108,24 @@ func TestClueAddress_Columns(t *testing.T) {
 		{"the decoys evenly spaced, the answer off the step (leave-one-out)", []string{"172.16.9.41", "10.0.0.10", "10.0.0.20", "10.0.0.30", "10.0.0.40"}, 1, msgClueKindAddressButOne},
 		{"one address twice", []string{"10.4.17.203", "172.16.9.41", "10.4.17.203", "192.168.3.77"}, 1, msgClueKindAddressTwice},
 		{"two addresses (fewer than three: evenly spaced, the wider side)", []string{"10.4.17.203", "172.16.9.41"}, 1, msgClueKindAddressStepped},
-		// (3') (amendment 36, A7-x PR 4g): .10 to .60 by 10, with .15 and .33 among them and .3 and
-		// .77 outside, so (a) passes (not evenly spaced, not even with one left out).
-		{"(3') six addresses evenly spaced, not neighbours", caRun(10, 15, 20, 30, 33, 40, 50, 60), 1, msgClueKindAddressRun},
-		{"(3') five addresses evenly spaced: accepted", caRun(10, 15, 20, 30, 33, 40, 50), 1, ""},
-		// Not an address column: held to (2), where every word here is a number.
-		{"addresses and a number: (2)", caWith(3, "4096"), 1, msgClueKindNumber},
-		{"an octet with a leading zero is no address: (2)", caWith(1, "172.16.09.41"), 1, msgClueKindNumber},
-		{"an octet over 255 is no address: (2)", caWith(1, "10.0.256.1"), 1, msgClueKindNumber},
+		// (3') (amendment 36, A7-x PR 4g): .12 to .67 by 11, with .15 and .33 among them and .3 and
+		// .77 outside, so (a) passes (not evenly spaced, not even with one left out). No last octet
+		// is round (amendment 38).
+		{"(3') six addresses evenly spaced, not neighbours", caRun(12, 15, 23, 33, 34, 45, 56, 67), 1, msgClueKindAddressRun},
+		{"(3') five addresses evenly spaced: accepted", caRun(12, 15, 23, 33, 34, 45, 56), 1, ""},
+		// (r) (amendment 38, fix F-M3): one round last octet in an otherwise accepted column.
+		{"(r) one address ends in .1", caWithAll(5, "10.0.0.1"), 1, msgClueKindAddressRound},
+		{"(r) one address ends in .254", caWithAll(5, "10.0.0.254"), 1, msgClueKindAddressRound},
+		{"(r) one address ends in .255", caWithAll(5, "10.0.0.255"), 1, msgClueKindAddressRound},
+		{"(r) one address ends in .0", caWithAll(5, "10.0.0.0"), 1, msgClueKindAddressRound},
+		{"(r) one address ends in a multiple of 10", caWithAll(5, "10.0.0.130"), 1, msgClueKindAddressRound},
+		// Not an address column, but addresses in it (fix F-M2): refused before (2), whichever word
+		// is not an address (these were (2)'s before: every word here is a number).
+		{"addresses and a number", caWith(3, "4096"), 1, msgClueKindAddressPart},
+		{"an octet with a leading zero is no address, among addresses", caWith(1, "172.16.09.41"), 1, msgClueKindAddressPart},
+		{"an octet over 255 is no address, among addresses", caWith(1, "10.0.256.1"), 1, msgClueKindAddressPart},
+		// No address in it: held to (2) as before.
+		{"numbers with no address: (2)", []string{"4096", "172.16.09.41", "10.0.256.1", "8192", "77"}, 1, msgClueKindNumber},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -115,6 +133,79 @@ func TestClueAddress_Columns(t *testing.T) {
 				t.Errorf("clueColumnFault = %q; want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// caNames are 21 host names (RFC 2606's example.net) whose variable parts are names (a letter
+// outside a-f in each: no hex id), so a column of them passes (e8).
+var caNames = []string{
+	"golf.example.net", "hotel.example.net", "india.example.net", "juliet.example.net", "kilo.example.net",
+	"lima.example.net", "mike.example.net", "november.example.net", "oscar.example.net", "papa.example.net",
+	"quebec.example.net", "romeo.example.net", "sierra.example.net", "tango.example.net", "uniform.example.net",
+	"victor.example.net", "whiskey.example.net", "xray.example.net", "yankee.example.net", "zulu.example.net",
+	"alpha.example.net",
+}
+
+// fix F-M2: a column of kinds mixed with IPv4 addresses (20 addresses and one host name, or one
+// IPv6 address; one address among 20 host names) is refused whichever line is the answer's, and
+// the refusal is not one a draw changes. A column all of addresses or all of names is not.
+func TestClueAddress_MixedWithOtherWords(t *testing.T) {
+	quads := caIrregular[:20]
+	for _, c := range []struct {
+		name  string
+		words []string
+		want  string
+	}{
+		{"20 addresses and a host name", append(append([]string(nil), quads...), "golf.example.net"), msgClueKindAddressPart},
+		{"20 addresses and an IPv6 address", append(append([]string(nil), quads...), "2001:db8::7"), msgClueKindAddressPart},
+		{"a host name and 20 addresses, the name first", append([]string{"golf.example.net"}, quads...), msgClueKindAddressPart},
+		{"one address among 20 host names", append(append([]string(nil), caNames[:20]...), "192.0.2.55"), msgClueKindAddressPart},
+		{"21 addresses (control)", caIrregular, ""},
+		{"21 host names (control)", caNames, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for answer := range c.words {
+				if got := clueColumnFault(c.words, answer, 1); got != c.want {
+					t.Fatalf("clueColumnFault (the answer's line %d) = %q; want %q", answer, got, c.want)
+				}
+			}
+		})
+	}
+	if slices.Contains(clueDrawRefusals, msgClueKindAddressPart) {
+		t.Error("a column of mixed kinds is listed as a refusal a draw changes; the tool draws a column of one kind only")
+	}
+	if !strings.Contains(msgClueKindAddressPart, "(e8)") {
+		t.Errorf("the refusal %q does not say (e8)", msgClueKindAddressPart)
+	}
+}
+
+// The round octets (amendment 38, fix F-M3) are one set: 0, 1, 254, 255 and the multiples of 10;
+// the tool draws from the rest (227 octets), and E2's refusal of them is one a draw changes.
+func TestClueAddress_RoundLastOctets(t *testing.T) {
+	round := 0
+	for o := uint32(0); o <= 0xff; o++ {
+		want := o == 0 || o == 1 || o == 254 || o == 255 || o%10 == 0
+		if got := roundLastOctet(0x0a000000 | o); got != want {
+			t.Errorf("roundLastOctet(10.0.0.%d) = %v; want %v", o, got, want)
+		}
+		if want {
+			round++
+		}
+	}
+	drawable := drawableLastOctets()
+	if len(drawable) != 256-round || len(drawable) != 227 {
+		t.Fatalf("drawableLastOctets has %d octets; want %d (256 - %d round)", len(drawable), 227, round)
+	}
+	for i, o := range drawable {
+		if roundLastOctet(o) || (i > 0 && drawable[i-1] >= o) {
+			t.Fatalf("drawableLastOctets is not the octets that are not round, in increasing order (at %d)", i)
+		}
+	}
+	if !slices.Contains(clueDrawRefusals, msgClueKindAddressRound) {
+		t.Error("the round octet's refusal is not one a draw changes (clueDrawRefusals)")
+	}
+	if !strings.Contains(msgClueKindAddressRound, "(e8)") || !strings.Contains(msgClueKindAddressRound, "amendment 38") {
+		t.Errorf("the refusal %q does not say (e8) and amendment 38", msgClueKindAddressRound)
 	}
 }
 
@@ -171,7 +262,10 @@ func caIn(prefix string, n int) []string {
 	return out
 }
 
-// The group check (security-engineer's condition): threshold 10 (5 attempts), the answer first.
+// The group check (security-engineer's condition, narrowed by amendment 37): every partition puts
+// the words all in one group (of the threshold or more) or each in a group of its own; any other
+// partition is refused, whichever group the answer is in. Threshold 10 (5 attempts), the answer
+// first unless a case says otherwise.
 func TestClueAddress_Groups(t *testing.T) {
 	ownKind := []string{"100.64.3.9"}
 	for i := 1; i <= 20; i++ {
@@ -181,27 +275,48 @@ func TestClueAddress_Groups(t *testing.T) {
 	for i := 1; i <= 21; i++ {
 		ownSlash24 = append(ownSlash24, fmt.Sprintf("10.0.%d.%d", i, 11*i%239+2))
 	}
+	ownSlash8 := []string{}
+	for i := 1; i <= 21; i++ {
+		ownSlash8 = append(ownSlash8, fmt.Sprintf("%d.%d.%d.%d", 20+3*i, 7*i%251, 13*i%241, 17*i%233+1))
+	}
+	twoSlash16 := []string{}
+	for i := 1; i <= 21; i++ {
+		twoSlash16 = append(twoSlash16, fmt.Sprintf("10.%d.%d.%d", i%2, i, 11*i%239+2))
+	}
 	cases := []struct {
 		name      string
 		words     []string
+		answer    int
 		threshold int
 		want      string
 	}{
-		{"the answer alone in another /24", append([]string{"10.0.9.77"}, caIn("10.0.5", 20)...), 10, msgClueKindAddressGroup},
-		{"the answer alone of another kind (RFC 6598 among others)", ownKind, 10, msgClueKindAddressGroup},
-		{"the answer's /24 holds 11 of 21", append(caIn("10.0.5", 11), caIn("10.0.6", 10)...), 10, ""},
-		{"every word in a /24 of its own, of one kind", ownSlash24, 10, ""},
-		{"the answer's /24 holds the threshold exactly", []string{"10.0.5.3", "10.0.5.9", "10.0.5.200", "10.0.7.1", "10.0.7.2"}, 3, ""},
-		{"the answer's /24 holds one word fewer than the threshold", []string{"10.0.5.3", "10.0.5.9", "10.0.5.200", "10.0.7.1", "10.0.7.2"}, 4, msgClueKindAddressGroup},
-		{"groups all of one size above one are asked (the wider side)", []string{"10.0.5.3", "10.0.5.9", "10.0.7.1", "10.0.7.20"}, 3, msgClueKindAddressGroup},
-		{"not an address column: nothing to say", []string{"10.0.5.3", "4096", "10.0.7.1"}, 10, ""},
+		{"the answer alone in another /24", append([]string{"10.0.9.77"}, caIn("10.0.5", 20)...), 0, 10, msgClueKindAddressMixed},
+		{"the answer alone of another kind (RFC 6598 among others)", ownKind, 0, 10, msgClueKindAddressMixed},
+		{"a /24 of 11 and one of 10, the answer in the larger", append(caIn("10.0.5", 11), caIn("10.0.6", 10)...), 0, 10, msgClueKindAddressMixed},
+		{"a /24 of 11 and one of 10, the answer in the smaller", append(caIn("10.0.5", 11), caIn("10.0.6", 10)...), 20, 10, msgClueKindAddressMixed},
+		{"a /24 of 12 and nine of one word each", append(caIn("192.0.2", 12), ownSlash24[:9]...), 0, 2, msgClueKindAddressMixed},
+		{"two /24s of two words each (groups all of one size above one)", []string{"10.0.5.3", "10.0.5.9", "10.0.7.1", "10.0.7.20"}, 0, 3, msgClueKindAddressMixed},
+		{"two /16s, each word in a /24 of its own", twoSlash16, 0, 10, msgClueKindAddressMixed},
+		{"every word in a /24 of its own, of one /16 and one kind", ownSlash24, 0, 10, ""},
+		{"every word in a /8 of its own, of one kind", ownSlash8, 0, 10, ""},
+		{"every word in one /24", caIn("192.0.2", 21), 0, 10, ""},
+		{"one /24 of the threshold exactly", caIn("10.0.5", 10), 0, 10, ""},
+		{"one /24 of one word fewer than the threshold", caIn("10.0.5", 9), 0, 10, msgClueKindAddressGroup},
+		{"not an address column: nothing to say", []string{"10.0.5.3", "4096", "10.0.7.1"}, 0, 10, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := addressGroupFault(c.words, 0, c.threshold); got != c.want {
+			if got := addressGroupFault(c.words, c.answer, c.threshold); got != c.want {
 				t.Errorf("addressGroupFault = %q; want %q", got, c.want)
 			}
 		})
+	}
+	// The refusal takes no answer: a mixed column is refused with the answer's word at any line.
+	mixed := append(caIn("10.0.5", 11), caIn("10.0.6", 10)...)
+	for i := range mixed {
+		if got := addressGroupFault(mixed, i, 2); got != msgClueKindAddressMixed {
+			t.Errorf("addressGroupFault of two /24s, the answer's line %d = %q; want %q", i, got, msgClueKindAddressMixed)
+		}
 	}
 	if got := addressGroupFault(caIrregular, len(caIrregular), 2); got != msgClueKindAddressGroup {
 		t.Errorf("addressGroupFault with no answer's word = %q; want the refusal (fail-closed)", got)

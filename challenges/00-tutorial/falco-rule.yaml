@@ -5,12 +5,12 @@ type: trigger
 # どの課題も使っていない (auto-solve 衝突なし)。deterministic に発火する
 # 安全な 1 コマンドで解けるため、初回発火のフィードバックを体験できる。
 #
-# 採点非影響の担保 (デフォルト): 本番公式シナリオ nimbusbreach-full/scenario.yaml
-# はこの 00-tutorial を含まない。scoreboard は SCENARIO_FILE で Restrict
+# 採点非影響の担保 (デフォルト): 本番公式 Story nimbusbreach-full/story.gen.yaml
+# はこの 00-tutorial を含まない。scoreboard は STORY_FILE で Restrict
 # (fail-closed) するため、それを使う限り本番採点・/api/state・leaderboard・
 # total には出てこない。参加者専用のチュートリアルには tutorial-intro を使う。
 #
-# 00-tutorial をカタログに含める scenario (例: 00 + 01-10) を使う運用も
+# 00-tutorial をカタログに含める story (例: 00 + 01-10) を使う運用も
 # ある (2026-09-03 CEO 決定)。その場合でも「ゼロリスクの導入課題」を保つため
 # noHintPenalty: true — このミッションのヒントは何回開いても score から
 # 減点されない (internal/scoreboard/scoring の UserScore が
@@ -20,10 +20,5 @@ type: trigger
 noHintPenalty: true
 expectedRules:
   - Execution from /dev/shm
-# ATT&CK mapping — canonical source for docs/Navigator layer (make gen-attack).
-# Tutorial mirrors the killchain's "drop & execute" theme (cf. mission 07) at
-# an intro difficulty so 相場観 が掴める。
-attack:
-  tactic: "Execution"
-  techniqueId: "T1059.004"
-  techniqueName: "Command and Scripting Interpreter: Unix Shell"
+# ATT&CK: none. A prologue scenario is not on the ATT&CK table (card.yaml
+# `prologue: true`, ADR-0057 D2 / T4).

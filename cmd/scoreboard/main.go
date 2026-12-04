@@ -35,6 +35,13 @@ func main() {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
+	// ADR-0057 D1: an environment variable under the name the rename retired refuses to start
+	// (an empty value too), before anything else of the environment is read (retired.go).
+	if err := retiredEnvError(os.LookupEnv); err != nil {
+		logger.Error("refusing to start", "err", err)
+		os.Exit(1)
+	}
+
 	dbPath := serverutil.Env("SCOREBOARD_DB", "/var/lib/scoreboard/scoreboard.db")
 	addr := serverutil.Env("LISTEN_ADDR", ":8000")
 	// ADMIN_EMAILS is the operator allowlist verified against the
@@ -182,26 +189,26 @@ func main() {
 	}
 
 	// The scored catalog comes from scoredFromEnv (catalog.go) and nowhere
-	// else: it reads CHALLENGES_DIR / SCENARIO_FILE / FLAGS_FILE and loads,
+	// else: it reads CHALLENGES_DIR / STORY_FILE / FLAGS_FILE and loads,
 	// restricts and applies the per-event flags in one step. With FLAGS_FILE
 	// set, a missing, un-rotated or malformed flag refuses startup instead of
 	// leaving a challenge scored against the repository default.
 	catCfg, scored, err := scoredFromEnv(serverutil.Env)
-	challengesDir, scenarioFile, flagsFile := catCfg.challengesDir, catCfg.scenarioFile, catCfg.flagsFile
+	challengesDir, storyFile, flagsFile := catCfg.challengesDir, catCfg.storyFile, catCfg.flagsFile
 	if err != nil {
 		// The next branch's record is read by platform scripts/verify.sh (msg only): contract-table row
 		// "scoreboard の起動ログ". bootlog_contract_test.go pins the line order below.
 		if errors.Is(err, catalog.ErrFlagOverrides) {
 			logger.Error("flag overrides failed", "file", flagsFile, "err", err)
 		} else {
-			logger.Error("catalog load failed", "dir", challengesDir, "scenario_file", scenarioFile, "err", err)
+			logger.Error("catalog load failed", "dir", challengesDir, "story_file", storyFile, "err", err)
 		}
 		os.Exit(1)
 	}
-	// order is the mission sequence the Journey UI walks: the scenario's
+	// order is the mission sequence the Journey UI walks: the story's
 	// explicit challenge order when one is pinned, otherwise the catalog's
 	// sorted ids (NN- prefixes sort into 01..10 sequence).
-	cat, scenarioID, order := scored.Catalog, scored.ScenarioID, scored.Order
+	cat, storyID, order := scored.Catalog, scored.StoryID, scored.Order
 	// What the participant is shown of the journeys and the rules, read by
 	// catalog.LoadHintInputs (ADR-0056 A4e-2c, V89): the one reader, which the
 	// event validator's B5 also uses, so B5 checks what this server shows.
@@ -209,17 +216,17 @@ func main() {
 	//     Optional per challenge; a missing journey.yaml just yields no briefing
 	//     for that mission and the UI degrades gracefully (the portal's
 	//     "briefing in preparation" placeholder).
-	//   - ADR-0014: a scenario may additively override briefing/bridge per
-	//     challengeId via scenarios/<name>/narrative.yaml, sitting alongside
-	//     scenario.yaml. Optional; absent file (the common case) is a no-op, and
-	//     no scenario (SCENARIO_FILE empty) reads no narrative.
+	//   - ADR-0014: a story may additively override briefing/bridge per
+	//     challengeId via stories/<name>/narrative.yaml, sitting alongside
+	//     story.gen.yaml. Optional; absent file (the common case) is a no-op, and
+	//     no story (STORY_FILE empty) reads no narrative.
 	//   - Falco rule excerpts (display-only, Story tab's "Falco Rule" panel, P23
 	//     Story-as-docs). Same source challenges/<NN>-<slug>/rule.yaml the old
 	//     docs-site has always rendered; fail-soft per challenge (missing file =
 	//     no panel), loud error on malformed YAML (content mistake, see
 	//     catalog.LoadRuleExcerpts doc).
 	// A failure is logged with the record of its step (logHintInputsFailure).
-	shown, err := catalog.LoadHintInputs(challengesDir, scenarioFile, cat)
+	shown, err := catalog.LoadHintInputs(challengesDir, storyFile, cat)
 	if err != nil {
 		logHintInputsFailure(logger, err)
 		os.Exit(1)
@@ -233,7 +240,18 @@ func main() {
 	for _, w := range catalog.ValidateHintRuleRefs(journeys, cat, falcoRules) {
 		logger.Warn("journey hint ruleRef validation", "detail", w)
 	}
-	logger.Info("catalog loaded", "dir", challengesDir, "challenges", cat.IDs(), "journeys", len(journeys), "falco_rule_excerpts", len(falcoRules), "docs_base_url", docsBaseURL, "portal_ttyd_suffix", portalTtydSuffix, "flag_overrides", flagsFile != "", "scenario", scenarioID, "webhook_secret_mode", string(webhookSecretMode), "webhook_secret_set", webhookSharedSecret != "")
+	logger.Info("catalog loaded", "dir", challengesDir, "challenges", cat.IDs(), "journeys", len(journeys), "falco_rule_excerpts", len(falcoRules), "docs_base_url", docsBaseURL, "portal_ttyd_suffix", portalTtydSuffix, "flag_overrides", flagsFile != "", "story", storyID, "webhook_secret_mode", string(webhookSecretMode), "webhook_secret_set", webhookSharedSecret != "")
+
+	// ADR-0057 D7 (S7b): GET /api/story's body and the journey rows' card, act and
+	// chapter, built once from the story and every challenge's card (story.go). A card
+	// or the ATT&CK table that cannot be read refuses the start. The record is
+	// app-internal (platform does not read it).
+	storyView, err := loadStoryView(scored)
+	if err != nil {
+		logger.Error("story view failed", "err", err)
+		os.Exit(1)
+	}
+	logger.Info("story view loaded", "story", storyID)
 
 	// ADR-0056 (D8, D9, D16): the event edition's answers table of the investigate
 	// challenges. startEdition (edition.go) logs the refusal, which platform
@@ -260,6 +278,16 @@ func main() {
 	// app#439: the user slug is enforced on write only (app#433); count solves
 	// and receipts keyed by anything else (counts only).
 	warnStoredUsers(logger, st)
+
+	// ADR-0057 D4 (S7a): the story's unranked lane, with its own Store file beside
+	// SCOREBOARD_DB (none for a story without one). openUnranked writes the boot
+	// record `unranked lane`.
+	unranked, err := openUnranked(logger, scored, challengesDir, dbPath)
+	if err != nil {
+		logger.Error("unranked lane failed", "err", err)
+		os.Exit(1)
+	}
+	defer unranked.close()
 
 	// QA Board (app#292 — destination model, replaces P25's per-user QA
 	// ticket chat wholesale as of Phase 2): a second SQLite file in the SAME
@@ -336,6 +364,8 @@ func main() {
 		scoreboard.WithWebhookSecret(webhookSharedSecret, webhookSecretMode),
 		scoreboard.WithEditionJudge(editionJudge),
 		scoreboard.WithEditionRunID(editionRunID),
+		scoreboard.WithUnranked(unranked.lane, unranked.journeys, unranked.rules),
+		scoreboard.WithStoryView(storyView),
 	)
 
 	// Auto-solve sweeper (P16): re-derives exfil-delivered-but-unsolved evade
@@ -350,6 +380,15 @@ func main() {
 		defer sweepWG.Done()
 		handler.Sweeper().Run(sweepCtx)
 	}()
+	// The unranked lane's sweeper (ADR-0057 D4), on its own Store, with the same
+	// lifecycle.
+	if us := handler.UnrankedSweeper(); us != nil {
+		sweepWG.Add(1)
+		go func() {
+			defer sweepWG.Done()
+			us.Run(sweepCtx)
+		}()
+	}
 
 	err = serverutil.Serve(addr, handler, logger, func() {
 		logger.Info("listening", "addr", addr)

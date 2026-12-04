@@ -199,6 +199,35 @@ var SolvesTotal = promauto.NewCounterVec(
 	[]string{"challenge_id", "kind"},
 )
 
+// UnrankedSolvesTotal counts the solves of the unranked lane (ADR-0057 D4): the
+// challenges a story lists under `unranked:`, played after the ranked ones and never
+// ranked. It is its own family so that no ranked family moves (or gains a label) when the
+// lane is played: SolvesTotal counts the ranked lane only.
+//
+//	challenge_id: an id of the story's unranked lane (never "_unknown": only the lane's
+//	              Grader reports a solve, and it reports its own catalog's ids)
+//
+// Its series are created at 0 when the scoreboard is assembled with a lane
+// (PrepareUnrankedSolves, called by scoreboard.NewHandler: ADR-0040's "exists from the
+// start"); a story without an unranked lane has the family and no series. It is not a
+// cross-repo contract family (platform does not read it).
+var UnrankedSolvesTotal = promauto.NewCounterVec(
+	prometheus.CounterOpts{
+		Namespace: "scoreboard",
+		Name:      "unranked_solves_total",
+		Help:      "Solves of the story's unranked lane (recorded, not ranked) since process start.",
+	},
+	[]string{"challenge_id"},
+)
+
+// PrepareUnrankedSolves creates the UnrankedSolvesTotal series of the lane's challenges,
+// at 0 (a series that already exists keeps its value).
+func PrepareUnrankedSolves(ids []string) {
+	for _, id := range ids {
+		UnrankedSolvesTotal.WithLabelValues(id)
+	}
+}
+
 // SubmissionsTotal counts evade-challenge flag submissions, detect submissions,
 // and investigate answers.
 //

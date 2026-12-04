@@ -9,9 +9,9 @@ import (
 
 // cluedraw_export_test.go is compiled into the package's TEST binary only (as export_test.go): it
 // hands the external tests the core of `edition clue-draw` (drawClueEditions, ADR-0056 amendment
-// 36, A7-x PR 4h-1) on editions in memory. The command that reads the salt's file and the edition
-// root and writes the output is 4h-2's; until then this is the core's one caller, and it is not
-// part of the package's API.
+// 36, A7-x PR 4h-1) on editions in memory. The command's caller of it, which reads the salt's
+// file and the edition root and writes the output, is DrawClues (cluedrawio.go, 4h-2); this door
+// is not part of the package's API.
 
 // ClueEditionForTest is one challenge's edition in memory: the bytes of its edition.yaml and its
 // template files, as readEditionFiles would read them.
@@ -41,3 +41,7 @@ func DrawClueFilesForTest(salt []byte, cid string, alsoIDs []string, root map[st
 	}
 	return files, d.columns, d.draws, nil
 }
+
+// RoundLastOctetForTest is roundLastOctet (amendment 38) of a last octet: the one definition of the
+// round octets, which the external tests hold the tool's output to.
+func RoundLastOctetForTest(o uint8) bool { return roundLastOctet(uint32(o)) }

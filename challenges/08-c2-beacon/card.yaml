@@ -1,0 +1,14 @@
+# Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
+# The type is falco-rule.yaml's.
+title: ネットワークにつながったシェル
+summary: ネットワークの接続を標準入出力につないだシェル (reverse shell) を、Falco に検知させる。
+minutes: 10
+level: 4
+requires:
+  challenges: []
+  seatState: []
+attack:
+  primary:
+    tactic: Command and Control
+    techniqueId: T1095
+  also: []

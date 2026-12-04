@@ -1,8 +1,11 @@
 package edition
 
 // scopedigest.go is the ONE definition of the digest of a scope (ADR-0056 D10 B12, amendment 19,
-// A4e-6). The scope is the ordered list of the ids of the challenges that catalog.LoadScored
-// returned for `--scenario <file>` or `--all-challenges` (Scored.Order). `edition render` writes
+// A4e-6). The scope is the ordered list of the ids of the challenges the seat holds for
+// `--story <file>` or `--all-challenges`: Scored.SeatView().Order, the story's seat (ADR-0057 D4,
+// S5c: its ranked challenges and then its unranked ones), which is the ranked order itself when
+// the story has no unranked challenge (the input bytes, and so the 9/3 digests, are the ones
+// before S5c; the label stays v1, as ADR-0057 D4 decided). `edition render` writes
 // its digest in the render record (WriteRenderRecord, the scope line), and `edition check`
 // computes it of its own scope and refuses a record whose digest is another (CheckEvent, step 1b,
 // B12). Both call ScopeDigest and nothing else computes it (scopedigest_test.go reads the sources).

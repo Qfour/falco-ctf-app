@@ -1,0 +1,20 @@
+# The story onboarding (ADR-0057 D3, T4): the 0問目 alone, as a prologue act, to learn how
+# submitting, hints and progress work. Its act tutorial is the prologue that
+# nimbusbreach-with-tutorial takes with from. The text says nothing of whether the solve
+# counts towards a score: that is the story's that holds the act. story.gen.yaml beside this
+# file is generated from it: edit this file, then run make gen-stories (and make gen-values).
+id: onboarding
+title: "チュートリアル (遊び方 / 0問目)"
+summary: >-
+  提出・ヒント・進行の流れを、最初の 1 問で体験する。
+outcomes:
+  - ワークスペース端末 (ttyd) でコマンドを実行できる状態にする
+  - trigger 課題が Falco ルールの発火で自動クリアになる流れを確かめる
+  - 段階ヒント (気付き → 概要 → 解答) の見方を確かめる
+acts:
+  - id: tutorial
+    title: "遊び方 (0問目)"
+    kind: prologue
+    challenges:
+      - 00-tutorial
+timebox: {minutes: 10, introMinutes: 0, closingMinutes: 0}

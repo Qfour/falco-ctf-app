@@ -30,8 +30,12 @@ func TestE2E_E4_TerminalIframeIsTheCallersOwnTtydAndTheCSPLetsItLoad(t *testing.
 		t.Fatalf("the ttyd stub serves %s, but the portal must point user %s at %s", e.Stub.Origin(), e.User, want)
 	}
 
+	// S8b: the terminal is the dock in the shell, not a tab. The old #terminal
+	// address opens the current mission's detail screen with the dock open.
 	b.Open("/portal#terminal")
-	b.Wait("the terminal tab", `document.getElementById('pane-terminal').classList.contains('active')`)
+	b.Wait("the detail screen with the terminal dock open", `document.getElementById('pane-story').classList.contains('active')`+
+		` && document.getElementById('portal-shell').dataset.view === 'work'`+
+		` && document.getElementById('portal-shell').dataset.dock === 'open'`)
 	// Either branch of pane-terminal's render() is the positive sync point —
 	// the iframe, or the "not configured" placeholder an empty suffix gives —
 	// so a lost suffix fails here with what was rendered, not at a deadline.

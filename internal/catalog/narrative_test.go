@@ -101,17 +101,17 @@ bridge: "local bridge that must not survive"
 	}
 }
 
-// TestApplyNarrativeOverrides_NoOverride_ExistingScenariosUnaffected is the
-// regression test ADR-0014 Verification item 2 asks for: a scenario that
+// TestApplyNarrativeOverrides_NoOverride_ExistingStoriesUnaffected is the
+// regression test ADR-0014 Verification item 2 asks for: a story that
 // ships no narrative.yaml at all (the common case — this was true of every
-// scenario when ADR-0014 landed; as of P27-2 both nimbusbreach-full and
-// tutorial-intro ship one, but new scenarios still start with none) must
-// see zero behavior change. A scenario with no narrative.yaml beside it must
+// story when ADR-0014 landed; as of P27-2 both nimbusbreach-full and
+// tutorial-intro ship one, but new stories still start with none) must
+// see zero behavior change. A story with no narrative.yaml beside it must
 // leave every journey byte-for-byte as LoadJourneys produced it. Since ADR-0056
 // A4e-2c the wiring is catalog.LoadHintInputs (the one place that reads the
 // narrative and applies it; hintinputs_source_test.go), so that is what this
 // test runs.
-func TestApplyNarrativeOverrides_NoOverride_ExistingScenariosUnaffected(t *testing.T) {
+func TestApplyNarrativeOverrides_NoOverride_ExistingStoriesUnaffected(t *testing.T) {
 	dir := t.TempDir()
 	writeJourney(t, dir, "03-stealth-read", `
 challengeId: 03-stealth-read
@@ -137,9 +137,9 @@ briefing: "recon briefing"
 		before[k] = v
 	}
 
-	// The start-up's wiring for a scenario with no narrative.yaml beside it:
+	// The start-up's wiring for a story with no narrative.yaml beside it:
 	// the missing file degrades to a zero Narrative, and nothing is overridden.
-	shown, err := catalog.LoadHintInputs(dir, filepath.Join(t.TempDir(), "scenario.yaml"), cat)
+	shown, err := catalog.LoadHintInputs(dir, filepath.Join(t.TempDir(), "story.gen.yaml"), cat)
 	if err != nil {
 		t.Fatalf("LoadHintInputs with no narrative.yaml must not error: %v", err)
 	}
@@ -158,7 +158,7 @@ briefing: "recon briefing"
 	}
 }
 
-// TestLoadNarrative_MissingFileNoError mirrors LoadJourneys/LoadScenario's
+// TestLoadNarrative_MissingFileNoError mirrors LoadJourneys/LoadStory's
 // graceful-degrade posture for the common "no narrative.yaml" case.
 func TestLoadNarrative_MissingFileNoError(t *testing.T) {
 	n, err := catalog.LoadNarrative(filepath.Join(t.TempDir(), "nope", "narrative.yaml"))
@@ -184,7 +184,7 @@ func TestLoadNarrative_MalformedYAMLIsLoud(t *testing.T) {
 // TestApplyNarrativeOverrides_UnknownChallengeIDFailsLoud proves the
 // fail-loud requirement: overriding a challengeId that has no corresponding
 // entry in the loaded Journeys (never existed, or was restricted out of the
-// active scenario) must error, mirroring Catalog.Restrict's "scenario
+// active story) must error, mirroring Catalog.Restrict's "story
 // references unknown challenge" posture rather than silently doing nothing.
 func TestApplyNarrativeOverrides_UnknownChallengeIDFailsLoud(t *testing.T) {
 	dir := t.TempDir()
@@ -215,9 +215,9 @@ title: 潜入
 }
 
 // TestApplyNarrativeOverrides_RestrictedOutChallengeIDFailsLoud covers the
-// scenario-restriction flavor of the same fail-loud rule: a challenge that
+// story-restriction flavor of the same fail-loud rule: a challenge that
 // genuinely exists in challenges/ but was restricted out of the active
-// scenario's catalog (so LoadJourneys skipped it) must still be rejected as
+// story's catalog (so LoadJourneys skipped it) must still be rejected as
 // an orphan override, not silently ignored.
 func TestApplyNarrativeOverrides_RestrictedOutChallengeIDFailsLoud(t *testing.T) {
 	dir := t.TempDir()
@@ -244,59 +244,61 @@ title: 潜入
 
 	n := catalog.Narrative{
 		Overrides: map[string]catalog.NarrativeOverride{
-			"02-credential-files": {Briefing: "leftover override for a mission not in this scenario"},
+			"02-credential-files": {Briefing: "leftover override for a mission not in this story"},
 		},
 	}
 	if err := catalog.ApplyNarrativeOverrides(js, n); err == nil {
-		t.Fatal("override for a challenge restricted out of the active scenario must fail loud")
+		t.Fatal("override for a challenge restricted out of the active story must fail loud")
 	}
 }
 
 // TestNimbusbreachFullNarrative_RestoresMission02Callback is the P27-2
 // successor to the original ADR-0014 Verification item 3 proof. It reads the
-// REAL challenges/ and scenarios/ trees (not fixtures) and confirms the
+// REAL challenges/ and stories/ trees (not fixtures) and confirms the
 // post-neutralization state:
 //
 //   - challenges/03-stealth-read/journey.yaml's challenge-local briefing
-//     (the fallback every scenario without an override sees) no longer
+//     (the fallback every story without an override sees) no longer
 //     contains a "Mission 02" reference — content-engineer's P27-2
 //     neutralization pass rewrote it to a technique-name reference instead,
-//     so it no longer contradicts scenarios that skip mission 02,
-//   - scenario `tutorial-intro` (00, 01, 03 — no 02), which still ships
-//     scenarios/tutorial-intro/narrative.yaml (now kept for its `bridge: ""`
+//     so it no longer contradicts stories that skip mission 02,
+//   - story `tutorial-intro` (00, 01, 03 — no 02), which still ships
+//     stories/tutorial-intro/narrative.yaml (now kept for its `bridge: ""`
 //     clear rather than to fix a briefing contradiction — see that file's
 //     header comment), sees no "Mission 02" reference either, once main.go's
-//     wiring (LoadScenario -> Restrict -> LoadHintInputs, which reads the
+//     wiring (LoadStory -> Restrict -> LoadHintInputs, which reads the
 //     journeys and applies the narrative) is replayed end-to-end, and
-//   - scenario `nimbusbreach-full`, which as of P27-2 ships its own
-//     scenarios/nimbusbreach-full/narrative.yaml, uses the ADR-0014
+//   - story `nimbusbreach-full`, which as of P27-2 ships its own
+//     stories/nimbusbreach-full/narrative.yaml, uses the ADR-0014
 //     mechanism in the opposite direction from tutorial-intro: it restores
-//     the "Mission 02" callback into 03's briefing for this scenario only,
+//     the "Mission 02" callback into 03's briefing for this story only,
 //     because the full 01->10 order it runs makes that callback true rather
 //     than contradictory. This is what keeps nimbusbreach-full's narrative
 //     from losing punch to the neutralization (ADR-0014 Consequences).
 func TestNimbusbreachFullNarrative_RestoresMission02Callback(t *testing.T) {
-	const mission02Ref = "Mission 02"
+	// The callback to 02 as the overlay writes it, without the display word for a
+	// challenge (that word may change; the reference to 02 is what is pinned).
+	const mission02Ref = "02 で正面から"
 
-	loadScenarioJourneys := func(scenarioPath string) catalog.Journeys {
+	loadStoryJourneys := func(storyPath string) catalog.Journeys {
 		t.Helper()
 		full, err := catalog.Load("../../challenges")
 		if err != nil {
 			t.Fatalf("Load real challenges: %v", err)
 		}
-		sc, err := catalog.LoadScenario(scenarioPath)
+		sc, err := catalog.LoadStory(storyPath)
 		if err != nil {
-			t.Fatalf("LoadScenario(%s): %v", scenarioPath, err)
+			t.Fatalf("LoadStory(%s): %v", storyPath, err)
 		}
 		restricted, err := full.Restrict(sc.Challenges)
 		if err != nil {
-			t.Fatalf("Restrict(%s): %v", scenarioPath, err)
+			t.Fatalf("Restrict(%s): %v", storyPath, err)
 		}
-		// The journeys with the scenario's narrative applied, by the one reader
+		// The journeys with the story's narrative applied, by the one reader
 		// the start-up uses (ADR-0056 A4e-2c).
-		shown, err := catalog.LoadHintInputs("../../challenges", scenarioPath, restricted)
+		shown, err := catalog.LoadHintInputs("../../challenges", storyPath, restricted)
 		if err != nil {
-			t.Fatalf("LoadHintInputs(%s): %v", scenarioPath, err)
+			t.Fatalf("LoadHintInputs(%s): %v", storyPath, err)
 		}
 		return shown.Journeys
 	}
@@ -308,7 +310,7 @@ func TestNimbusbreachFullNarrative_RestoresMission02Callback(t *testing.T) {
 	// reintroduces a direct mission-number reference in the fallback, this
 	// assertion (not the override behavior below) is the one that should go
 	// red first, since it would reopen the contradiction ADR-0014/P27-2 both
-	// exist to prevent for scenarios that skip mission 02.
+	// exist to prevent for stories that skip mission 02.
 	full, err := catalog.Load("../../challenges")
 	if err != nil {
 		t.Fatalf("Load real challenges: %v", err)
@@ -322,15 +324,15 @@ func TestNimbusbreachFullNarrative_RestoresMission02Callback(t *testing.T) {
 			"P27-2 neutralization of the challenge-local fallback needs re-validating", mission02Ref)
 	}
 
-	tutorial := loadScenarioJourneys("../../scenarios/tutorial-intro/scenario.yaml")
+	tutorial := loadStoryJourneys("../../stories/tutorial-intro/story.gen.yaml")
 	if strings.Contains(tutorial["03-stealth-read"].Briefing, mission02Ref) {
 		t.Fatalf("tutorial-intro must not surface a Mission 02 reference (it never runs mission 02); got briefing: %q",
 			tutorial["03-stealth-read"].Briefing)
 	}
 
-	full1010 := loadScenarioJourneys("../../scenarios/nimbusbreach-full/scenario.yaml")
+	full1010 := loadStoryJourneys("../../stories/nimbusbreach-full/story.gen.yaml")
 	if !strings.Contains(full1010["03-stealth-read"].Briefing, mission02Ref) {
-		t.Fatalf("nimbusbreach-full ships scenarios/nimbusbreach-full/narrative.yaml to restore the "+
+		t.Fatalf("nimbusbreach-full ships stories/nimbusbreach-full/narrative.yaml to restore the "+
 			"Mission 02 callback for its own full 01->10 order; got: %q",
 			full1010["03-stealth-read"].Briefing)
 	}

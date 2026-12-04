@@ -2,7 +2,7 @@ package edition
 
 // corpus.go is the other thing B9 reads (ADR-0056 D10 B9, brief section 8 item 2): the
 // bytes of the files that ship in the scoreboard image's /app/challenges and
-// /app/scenarios, which a per-seat answer must not appear in (a per-seat answer that is
+// /app/stories, which a per-seat answer must not appear in (a per-seat answer that is
 // already in a public file is not per-seat).
 
 import (

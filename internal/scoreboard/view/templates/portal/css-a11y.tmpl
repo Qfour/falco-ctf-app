@@ -11,14 +11,13 @@
   /* Keyboard focus ring. :focus-visible matches keyboard focus (and text
      fields), not a mouse click on a button or link, so there is no ring on
      click. The :focus:not(:focus-visible) rule restates that for UAs that
-     paint a ring on :focus. The ring token is >= 3:1 on every surface.
-     The var() fallback: tokens.css is served from a fixed URL with a 24h
-     immutable cache (ADR-0028 not landed), so a browser can pair this fresh
-     HTML with an OLD tokens.css that has no --p-focus-ring. An undefined var()
-     makes the whole declaration invalid at computed-value time and the ring
-     would vanish; --p-accent (= --falco, the same color) is in every
-     tokens.css, so the fallback keeps the ring. Drop it once content-hash
-     URLs (ADR-0028) land. */
+     paint a ring on :focus. The ring token is >= 3:1 on every surface, in
+     both themes (--p-focus-ring = --ui-focus, which tokens.css redefines for
+     the light theme; table in docs/portal-ui-design.md).
+     The var() fallback: written while tokens.css had a fixed URL, so fresh
+     HTML could meet an OLD tokens.css without --p-focus-ring. tokens.css now
+     has a content-hash URL (ADR-0028), so the fallback no longer fires; it
+     stays until portal_a11y_test.go's focusRingRef is changed with it. */
   :focus-visible { outline: 2px solid var(--p-focus-ring, var(--p-accent)); outline-offset: 2px; }
   :focus:not(:focus-visible) { outline: none; }
   /* Elements that clip their own box (overflow:hidden) or sit flush in a bar
@@ -26,24 +25,25 @@
   #portal-tabs .tab:focus-visible,
   #pane-scoreboard .challenge:focus-visible,
   #pane-story .map li:focus-visible,
-  #pane-board .ticket-open:focus-visible { outline-offset: -2px; }
+  #pane-board .ticket-open:focus-visible,
+  .matrix-col-toggle:focus-visible { outline-offset: -2px; }
   /* The radio inside a boxed option: ring the box. */
   #pane-board .dest-option:has(input:focus-visible) { outline: 2px solid var(--p-focus-ring, var(--p-accent)); outline-offset: 2px; }
   #pane-board .dest-option input:focus-visible { outline: none; }
 
   /* Placeholder text: the UA default is a mid-gray that falls under AA on
-     these dark fields. --text-mute is >= 4.5:1 on every surface. */
-  ::placeholder { color: var(--p-text-mute); opacity: 1; }
+     these fields. --ui-text-3 is >= 4.5:1 on every surface, both themes. */
+  ::placeholder { color: var(--ui-text-3); opacity: 1; }
 
   /* Visually hidden, still read by screen readers (the #portal-live region). */
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 
   /* Reduced motion: every animation and transition ends at once on its FINAL
-     state, so nothing pulses, flashes or slides, and the end state (the
-     CLEARED stamp, the bridge text, a finished progress bar) is still shown.
-     0.01ms rather than 0s so animationend / transitionend still fire. An
-     infinite animation is cut to one iteration and then drops back to the
-     element's own resting style (a steady dot instead of a pulse). */
+     state, so nothing flashes or slides, and the end state (the CLEARED
+     stamp, the bridge text, a finished progress bar) is still shown.
+     0.01ms rather than 0s so animationend / transitionend still fire. Since
+     S8a no animation repeats (the LIVE pulse and the current-node pulse were
+     removed); the iteration cap stays as a guard for a later one. */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;

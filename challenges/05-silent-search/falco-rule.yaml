@@ -13,7 +13,7 @@ expectedRules:
 requireExpectedRuleFire: true
 # Placeholder for local dev/tests. Real flag injected at deploy via FLAGS_FILE.
 expectedFlag: FALCO{dev-silent-search}
-# ATT&CK mapping — canonical source for docs/Navigator layer (make gen-attack).
+# ATT&CK mapping: in card.yaml (ADR-0057 D2, the one place). Why that technique:
 # T1202 (previous mapping) is Windows-only on attack.mitre.org — its definition
 # is specifically Forfiles/pcalua.exe/WSL/Scriptrunner indirection, not shell
 # redirection. T1027.010 Command Obfuscation (platform: Linux/Windows/macOS)
@@ -26,7 +26,3 @@ expectedFlag: FALCO{dev-silent-search}
 # (TA0005) and "Defense Impairment" (TA0112, new). T1027.010 stayed under
 # Stealth — verified attack.mitre.org (ADR-0024). techniqueId/Name
 # unchanged, tactic label only.
-attack:
-  tactic: "Stealth"
-  techniqueId: "T1027.010"
-  techniqueName: "Command Obfuscation"

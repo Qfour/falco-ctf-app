@@ -380,8 +380,9 @@ func TestAuthz_AllDeclaredGatesEnforced(t *testing.T) {
 		"internal-claimed-identity POST /falco/events",
 		"internal-claimed-identity POST /internal/exfil/{cid}",
 	})
-	if authenticatedGated != 6 {
-		t.Fatalf("expected exactly 6 Authz: authenticated routes (app#292 QA Board participant routes: GET /api/board/threads, GET /api/board/threads/{tid}, POST /api/board/threads, POST /api/board/threads/{tid}/messages, POST /api/board/threads/{tid}/like, POST /api/board/threads/{tid}/unlike), got %d", authenticatedGated)
+	// ADR-0057 D7 (S7b): + GET /api/story (one body for every caller, no {user}).
+	if authenticatedGated != 7 {
+		t.Fatalf("expected exactly 7 Authz: authenticated routes (app#292 QA Board participant routes: GET /api/board/threads, GET /api/board/threads/{tid}, POST /api/board/threads, POST /api/board/threads/{tid}/messages, POST /api/board/threads/{tid}/like, POST /api/board/threads/{tid}/unlike; ADR-0057: GET /api/story), got %d", authenticatedGated)
 	}
 }
 

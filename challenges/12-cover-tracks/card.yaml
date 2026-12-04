@@ -1,0 +1,14 @@
+# Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
+# The type is falco-rule.yaml's.
+title: ログの消去
+summary: 侵入の痕跡が残るログファイルを消去する挙動を、Falco に検知させる。
+minutes: 6
+level: 2
+requires:
+  challenges: []
+  seatState: []
+attack:
+  primary:
+    tactic: Defense Impairment
+    techniqueId: T1685.006
+  also: []

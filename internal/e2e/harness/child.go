@@ -28,7 +28,7 @@ var ChildEnvAllowlist = []string{
 	"SCOREBOARD_DB",
 	"ALLOWED_ORIGINS",
 	"CHALLENGES_DIR",
-	"SCENARIO_FILE",
+	"STORY_FILE",
 	"PORTAL_TTYD_SUFFIX",
 	// QUEST_ENABLED is read by the P28 Quest code (ADR-0029 D3: unset = off).
 	// It is passed so that a run is never silently the Quest-off run once that
@@ -60,9 +60,9 @@ type ScoreboardConfig struct {
 	Binary string
 	// WorkDir is a fresh directory: the SQLite files live there.
 	WorkDir string
-	// ChallengesDir and ScenarioFile are the repository's real catalog.
+	// ChallengesDir and StoryFile are the repository's real catalog.
 	ChallengesDir string
-	ScenarioFile  string
+	StoryFile     string
 	// AllowedOrigin is the proxy's origin: the one origin the origin guard
 	// accepts for browser writes.
 	AllowedOrigin string
@@ -91,7 +91,7 @@ func (c ScoreboardConfig) Env() ([]string, error) {
 		"SCOREBOARD_DB=" + filepath.Join(c.WorkDir, "scoreboard.db"),
 		"ALLOWED_ORIGINS=" + c.AllowedOrigin,
 		"CHALLENGES_DIR=" + c.ChallengesDir,
-		"SCENARIO_FILE=" + c.ScenarioFile,
+		"STORY_FILE=" + c.StoryFile,
 		"PORTAL_TTYD_SUFFIX=" + c.TtydSuffix,
 		"QUEST_ENABLED=true",
 		"EXPECTED_EMAIL_DOMAIN=" + IdentityDomain,

@@ -64,10 +64,10 @@ func TestEditionGauge_TheThreeStarts(t *testing.T) {
 			return map[string]string{"CHALLENGES_DIR": practiceTree(t)}
 		}, true, ibZeroRunID},
 		{"no table needed, not the event mode", func(t *testing.T) map[string]string {
-			return map[string]string{"CHALLENGES_DIR": "../../challenges", "SCENARIO_FILE": edTutorial}
+			return map[string]string{"CHALLENGES_DIR": "../../challenges", "STORY_FILE": edTutorial}
 		}, false, "none"},
 		{"no table needed, the event mode", func(t *testing.T) map[string]string {
-			return map[string]string{"CHALLENGES_DIR": "../../challenges", "SCENARIO_FILE": edTutorial, "FLAGS_FILE": writeFlagsFile(t, "03-stealth-read", edFlag03)}
+			return map[string]string{"CHALLENGES_DIR": "../../challenges", "STORY_FILE": edTutorial, "FLAGS_FILE": writeFlagsFile(t, "03-stealth-read", edFlag03)}
 		}, false, "none"},
 	}
 	for _, c := range cases {

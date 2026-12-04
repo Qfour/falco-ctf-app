@@ -1,7 +1,7 @@
 package edition_test
 
 // ADR-0056 V85 (A5d): scripts/check-flag-isolation.sh renders a real scope (values-all, a
-// scenario) that holds an investigate challenge with the names of that challenge's public
+// story) that holds an investigate challenge with the names of that challenge's public
 // practice bundle, <cid>/edition/practice/evidence/ (the same bundle deploy-user.sh's
 // practice path deploys; answers.tsv and digests.tsv beside it are not part of it). Its
 // fixture also writes the two files beside the bundle, to show that they are left out. The

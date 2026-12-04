@@ -19,7 +19,7 @@ steps:
       1本のファイルにまとめてみよう。絶対パス指定でも、cd してから相対パスで
       指定しても、どちらでも同じ判定になる。
   - label: スコアボードで CLEARED を確認
-    detail: 発火が scoreboard に届くと、このミッションが自動で CLEARED になる。
+    detail: 発火が scoreboard に届くと、この Scenario が自動で CLEARED になる。
 hints:
   - kind: rule
     text: >-
@@ -31,7 +31,7 @@ hints:
     text: >-
       対象は fixtures/loot/ 配下のファイル群。tar czf <出力先>.tar.gz <対象ディレクトリ>
       のような形で丸ごとまとめれば十分。対象ディレクトリの中身を確認するコマンドは
-      コマンド集『2. ファイル探索・読み取り』も参考に (このミッションは収集ではなく
+      コマンド集『2. ファイル探索・読み取り』も参考に (この Scenario は収集ではなく
       アーカイブ化)。
     cheatsheetRef: "2"
   - kind: solution

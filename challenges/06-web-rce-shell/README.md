@@ -1,4 +1,4 @@
-# 06 — Web RCE Shell
+# 06 — Web プロセスからのシェル起動
 
 ストーリー上「Web サーバの RCE で shell を取った」状況を再現。Falco の
 `Run shell untrusted` を発火させる。
@@ -17,7 +17,7 @@ comm = httpd)、その中で `/bin/sh` を起こす → 親 comm = httpd → 発
 **実行ファイル自体をコピーしない** (`cp /bin/sh /tmp/httpd` は不可):
 busybox の multicall dispatch (`argv[0]` で挙動が変わる) により意図通り
 動かず、かつ新規バイナリの drop+exec として `Drop and execute new binary
-in container` (Mission 07 の目標ルール) も同時発火してしまう。スクリプト
+in container` (Scenario 07 の目標ルール) も同時発火してしまう。スクリプト
 (shebang 経由の interpreter 実行) は実体が base image 内の `/bin/busybox`
 のままなので `proc.is_exe_upper_layer` が false に保たれ、この副作用が
 起きない (2026-09-03 実クラスタ実測で確認)。

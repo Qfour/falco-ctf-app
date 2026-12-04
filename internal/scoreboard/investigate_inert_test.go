@@ -234,7 +234,7 @@ func TestInvestigateInScope_NoOtherPathSolvesOrTaintsIt(t *testing.T) {
 	// rule solves the trigger challenge as it always does, and neither touches it
 	f.fire(inertRuleForb, ansAlice)
 	f.untouched("after a forbidden-rule fire", ansAlice)
-	// ADR-0003 W2 / ADR-0056 V39 (the reason a course must not put an evade challenge
+	// ADR-0003 W2 / ADR-0056 V39 (the reason a story must not put an evade challenge
 	// after an investigate challenge): the evade challenges that come LATER in this
 	// order are not tainted either, because only the current mission is tainted. This
 	// order is the shape LoadScored refuses; the Handler takes any order, so it is built

@@ -1,6 +1,6 @@
-# 50 — nimbus-desk Triage (調査 A)
+# 50 — 事案調査 — Web から始まった侵入を辿る
 
-防御側シナリオ (モジュール `scenarios/ir-nimbus-desk/`) の最初の調査型の課題
+防御側の Story `stories/ir-nimbus-desk/` の最初の調査型の課題
 (ADR-0056 の `type: investigate`)。参加者は、架空の事案で保全された痕跡
 (`/srv/ir/evidence/`) を読み、portal の回答欄で 4 問に答える。全問正解で solve。
 攻撃の操作はしない。Falco のルールも発火させない。
@@ -76,8 +76,9 @@ block は render が各行の最初の時刻で並べ替え、手がかりの行
 - clue の literal (4 問の答えの行の exec_id) と、それを持つ `process-tree.tsv` の行。囮の exec_id (Q3・Q4 の
   書き手を含む) も全部入れ替える (練習版の exec_id の集合を写さない)。block の外の file の fid も入れ替える。
 - process の id (`process-tree.tsv` の 2 つの列、`alert-procs.tsv`・`file-writes.tsv` の 2 列目、clue) は、
-  script で作った擬似乱数の hex 12 桁にする (手で書かない。手で書いた id は並びに癖が出る = 2026-12-01 に
-  見つかった)。作った後に、clue の列の 21 語で (v1) を数える (階段・連番・共通の接頭辞が無いこと)。
+  擬似乱数の hex 12 桁にする (手で書かない。手で書いた id は並びに癖が出る = 2026-12-01 に
+  見つかった)。clue の列の id は、道具 `scoreboard edition clue-draw` (salt は `edition clue-salt` で作る。
+  ADR-0056 D20) で引く (同じ id のほかの記録の出現も、道具が語の単位で置き換える)。作った後に、clue の列の 21 語で (v1) を数える (階段・連番・共通の接頭辞が無いこと)。
   **値は一様に引いたまま使い、答えの順位を見て選び直さない** (「答えを端や中央に置かない」と決めると、
   それ自体が公開の除外になり、調べずに当てる率が上がる。security-engineer の判断 2026-12-01)。この練習版の
   値は、順位を見て選んだものなので、手本にしない (練習版の答えは公開なので実害は無い)。

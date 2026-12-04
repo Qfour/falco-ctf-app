@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/Qfour/falco-ctf-app/internal/attack"
 	"github.com/Qfour/falco-ctf-app/internal/catalog/challengeid"
 )
 
@@ -43,27 +45,48 @@ func foldASCIIUpper(r rune) rune {
 }
 
 // ErrFlagOverrides wraps every rejection of a flags file, so the caller can
-// tell "the flags file is unusable" apart from a catalog/scenario load error.
+// tell "the flags file is unusable" apart from a catalog/story load error.
 var ErrFlagOverrides = errors.New("flag overrides rejected")
 
-// Scored is the catalog a scoreboard instance scores, plus the scenario it
+// Scored is the catalog a scoreboard instance scores, plus the story it
 // was scoped to.
+//
+// Two scopes (ADR-0057 D4, S5c). What is SCORED (Catalog, Order, the ranking) is the
+// story's ranked lane, `challenges:`. What the SEAT holds (Seat, SeatCatalog) is the
+// ranked lane and then the unranked one, `seat:`: the materials of an unranked
+// challenge are on the seat from the deploy on, so the flags file must carry the
+// flag of every evade challenge of the seat, and the readers of what a seat holds
+// (internal/edition: the evidence, the answers table and the scope digest) read the
+// seat through SeatView. With no story, or a story with no unranked challenge, the
+// two scopes are the same challenges.
 type Scored struct {
 	// Catalog holds only the challenges in scope, with per-event flags
-	// applied when a flags file was given.
+	// applied when a flags file was given. It is the ranked lane: what the
+	// scoreboard scores (the unranked lane's Grader is S7a's).
 	Catalog Catalog
-	// ScenarioID is the pinned scenario's id, "" when none is pinned.
-	ScenarioID string
-	// Order is the mission sequence: the scenario's explicit order, or the
-	// catalog's sorted ids when no scenario is pinned.
+	// StoryID is the pinned story's id, "" when none is pinned.
+	StoryID string
+	// Order is the mission sequence: the story's explicit order, or the
+	// catalog's sorted ids when no story is pinned.
 	Order []string
-	// FullCatalog is every challenge under ChallengesDir, before the scenario
+	// Seat is what the seat holds, in order: the story's seat (Order and then
+	// the unranked lane, ADR-0057 D3), or Order when no story is pinned.
+	Seat []string
+	// SeatCatalog holds the challenges of Seat, with the per-event flags
+	// applied when a flags file was given (the flags file was held complete
+	// for it: an unranked evade challenge's flag is planted on the seat too).
+	// Every challenge of Catalog is in it, with the same value. The ranked
+	// lane's scoring never reads it: it is SeatView's input.
+	SeatCatalog Catalog
+	// FullCatalog is every challenge under ChallengesDir, before the story
 	// restriction, with the repository defaults (no flags file applied): what
 	// catalog.Load returned. It exists for edition.Load, which reads the practice
 	// answers of every challenge of the tree (ADR-0056 D8 (iii), D10 T6, A4a-3), so
 	// that the scope (Catalog) and the tree the practice answers come from are one
 	// value and cannot be two different trees. NOTHING THAT SCORES may read it: the
-	// scoreboard scores Catalog only (a challenge outside the scenario is not scored).
+	// scoreboard scores Catalog only (a challenge outside the story is not scored).
+	// The one other reader is Table (below, in this file): the cards of the ATT&CK table
+	// are the whole tree's (ADR-0057 D7), and it scores nothing.
 	// Every challenge of Catalog is in FullCatalog with the same Type and Dir; only
 	// ExpectedFlag differs when a flags file was given (Catalog's is the event's value,
 	// FullCatalog's the repository default). edition.Load refuses a Scored where that
@@ -74,58 +97,176 @@ type Scored struct {
 	// ChallengesDir is the directory FullCatalog was read from (the challengesDir
 	// LoadScored was given).
 	ChallengesDir string
+	// Story is the pinned story's story.gen.yaml and StoryDef the story.yaml of its
+	// directory, as LoadStory read and checked them against each other (the acts, in
+	// order); both nil when no story is pinned. They are for the display of the story
+	// (ADR-0057 D7: GET /api/story and the journey's act and chapter): its title,
+	// summary, acts, epilogue, time frame and which act shows which ranked challenge.
+	// Nothing that scores reads them (it reads Catalog and Order, which LoadScored
+	// derived from the same file).
+	Story    *Story
+	StoryDef *StoryDef
+}
+
+// Table is the ATT&CK table of s (ADR-0057 D2 / D7, S7b): the card of every challenge of
+// the tree (LoadCards over FullCatalog: the table shows the cards outside the story too, and
+// a card's requires may name one), and the matrix built from them (BuildMatrix), whose
+// columns are covered by the cards of the seat (Seat: the ranked and the unranked
+// challenges; every challenge when no story is pinned). It is display only (GET /api/story,
+// the journey's cards); it reads FullCatalog for the cards and scores nothing. A Scored
+// that LoadScored did not make (no FullCatalog) is refused.
+func (s Scored) Table(tbl *attack.Table) (Cards, Matrix, error) {
+	if s.FullCatalog == nil || s.ChallengesDir == "" {
+		return nil, Matrix{}, errors.New("table: not a Scored that LoadScored made (no FullCatalog or ChallengesDir)")
+	}
+	cards, err := LoadCards(s.ChallengesDir, s.FullCatalog, tbl)
+	if err != nil {
+		return nil, Matrix{}, fmt.Errorf("table: %w", err)
+	}
+	m, err := BuildMatrix(tbl, s.FullCatalog, cards, s.Seat)
+	if err != nil {
+		return nil, Matrix{}, fmt.Errorf("table: %w", err)
+	}
+	return cards, m, nil
 }
 
 // LoadScored builds the catalog the scoreboard scores, in one step: load
-// challengesDir, restrict to scenarioFile's challenges (when set), then apply
-// flagsFile (when set). It is the only entry point for per-event flags, so
-// the scenario restriction and the flag override cannot be wired in the wrong
-// order or against the wrong catalog by a caller.
+// challengesDir, restrict to storyFile's seat (when set), apply flagsFile (when
+// set) to the seat, and take the ranked lane of it as the scored catalog. It is
+// the only entry point for per-event flags, so the story restriction and the flag
+// override cannot be wired in the wrong order or against the wrong catalog by a
+// caller.
+//
+// The flags file is held complete for the SEAT (ADR-0057 D4, S5c): an evade
+// challenge of the unranked lane has its flag planted on the seat from the deploy
+// on, so a file without it is refused here as it is by validate-flags-file.sh
+// (the scope of both is the seat).
 //
 // A flags-file rejection is wrapped in ErrFlagOverrides; a placement rejection
 // (an evade challenge after an investigate challenge in the order, A3b-5 / V39) in
-// ErrEvadeAfterInvestigate; a scenario whose requirements are not the ones its scope
+// ErrEvadeAfterInvestigate; a story whose requirements are not the ones its scope
 // derives (ADR-0055 D6) in ErrRequirementsDiffer.
-func LoadScored(challengesDir, scenarioFile, flagsFile string) (Scored, error) {
+func LoadScored(challengesDir, storyFile, flagsFile string) (Scored, error) {
 	full, err := Load(challengesDir)
 	if err != nil {
 		return Scored{}, fmt.Errorf("catalog load %q: %w", challengesDir, err)
 	}
 	out := Scored{FullCatalog: full, ChallengesDir: challengesDir}
-	var ids []string // nil = every challenge
-	var sc Scenario
-	if scenarioFile != "" {
-		if sc, err = LoadScenario(scenarioFile); err != nil {
-			return Scored{}, fmt.Errorf("scenario load %q: %w", scenarioFile, err)
+	var ids, seatIDs []string // nil = every challenge
+	var sc Story
+	if storyFile != "" {
+		var def StoryDef
+		if sc, def, err = loadStoryAndDef(storyFile); err != nil {
+			return Scored{}, fmt.Errorf("story load %q: %w", storyFile, err)
 		}
-		ids = sc.Challenges
-		out.ScenarioID = sc.ID
+		ids, seatIDs = sc.Challenges, sc.Seat
+		out.StoryID = sc.ID
+		out.Story, out.StoryDef = &sc, &def
 	}
-	if out.Catalog, err = full.scored(ids, flagsFile); err != nil {
+	if out.SeatCatalog, err = full.scored(seatIDs, flagsFile); err != nil {
 		return Scored{}, err
 	}
-	// ADR-0055 D6 (S3a): the scenario's requirements are the ones its scope derives, from the
-	// scope's catalog alone (out.Catalog; flags do not enter the derivation). The platform
-	// reads them from the same file, so a stale block must not start a scoreboard.
-	if scenarioFile != "" {
-		if err := sc.checkRequirements(out.Catalog); err != nil {
-			return Scored{}, fmt.Errorf("scenario %q: %w", scenarioFile, err)
+	// The scored catalog is the ranked lane of the seat's (the same values, flags
+	// applied): with no story it is every challenge, as the seat is.
+	scoredIDs := ids
+	if scoredIDs == nil {
+		scoredIDs = out.SeatCatalog.IDs()
+	}
+	if out.Catalog, err = out.SeatCatalog.Restrict(scoredIDs); err != nil {
+		return Scored{}, err
+	}
+	// ADR-0055 D6 (S3a): the story's requirements are the ones its seat derives (ADR-0057 D3:
+	// the ranked challenges and then the unranked ones), from the seat's catalog alone (flags
+	// do not enter the derivation). The platform reads them from the same file, so a stale
+	// block must not start a scoreboard. The scored catalog stays the ranked lane's (ids).
+	if storyFile != "" {
+		seat, err := full.Restrict(sc.Seat)
+		if err == nil {
+			err = sc.checkRequirements(seat)
+		}
+		if err != nil {
+			return Scored{}, fmt.Errorf("story %q: %w", storyFile, err)
 		}
 	}
 	if ids != nil {
 		out.Order = ids
+		out.Seat = seatIDs
 	} else {
 		out.Order = out.Catalog.IDs()
+		out.Seat = out.Order
 	}
-	// The course placement rule (ADR-0056 A3b-5 / V39), on the order the scoreboard
-	// walks, with or without a scenario: no evade challenge after an investigate one.
+	// The story placement rule (ADR-0056 A3b-5 / V39), on the order the scoreboard
+	// walks, with or without a story: no evade challenge after an investigate one.
 	if err := checkPlacement(out.Catalog, out.Order); err != nil {
-		if scenarioFile != "" {
-			return Scored{}, fmt.Errorf("scenario %q: %w", scenarioFile, err)
+		if storyFile != "" {
+			return Scored{}, fmt.Errorf("story %q: %w", storyFile, err)
 		}
-		return Scored{}, fmt.Errorf("challenges %q (no scenario: the order is the sorted ids): %w", challengesDir, err)
+		return Scored{}, fmt.Errorf("challenges %q (no story: the order is the sorted ids): %w", challengesDir, err)
+	}
+	// The same rule on the unranked lane alone (ADR-0057 D4: lane by lane; the generator
+	// holds it too). The unranked lane is walked after the ranked one is solved, never
+	// with it, so the two lanes are not held as one order.
+	if storyFile != "" {
+		if err := checkPlacement(out.SeatCatalog, sc.Unranked); err != nil {
+			return Scored{}, fmt.Errorf("story %q: the unranked lane: %w", storyFile, err)
+		}
 	}
 	return out, nil
+}
+
+// SeatView is s seen as what its seat holds (ADR-0057 D4, S5c): Catalog is SeatCatalog
+// (the ranked challenges and then the unranked ones, flags applied) and Order is Seat;
+// the other fields are s's. It is for the readers of what a seat holds, which the
+// unranked lane changes: internal/edition's evidence, answers table and scope digest
+// (the edition of an unranked investigate challenge is rendered, checked and loaded
+// with the ranked ones, and ScopeDigest is of the seat). It is NEVER the input of the
+// ranked lane's Grader, journey or ranking: those read s itself.
+//
+// A Scored that LoadScored did not make has no SeatCatalog; its seat is then its
+// Catalog (s is returned as it is), which is what such a value (a test's) means. With
+// no unranked challenge, SeatView has the same ids in the same order as s.
+func (s Scored) SeatView() Scored {
+	if s.SeatCatalog == nil {
+		return s
+	}
+	v := s
+	v.Catalog, v.Order = s.SeatCatalog, s.Seat
+	return v
+}
+
+// UnrankedLane is the unranked lane of s (ADR-0057 D4, S7a): ids is the part of Seat after
+// Order (the story's unranked list, in the story's order) and cat holds the challenges of
+// SeatCatalog that ids names, with the per-event flags applied. Both are empty, not nil, when
+// s has no unranked challenge: no story, a story with none, or a Scored that LoadScored did
+// not make (no SeatCatalog). It is the input of the unranked lane's Grader
+// (scoring.NewUnranked) and of nothing that ranks: the ranked lane reads Catalog and Order.
+//
+// It is fail-closed: a Seat that does not begin with Order, an id of the lane that is in
+// Order or is there twice, and an id that SeatCatalog does not hold are errors (LoadScored
+// makes none of them).
+func (s Scored) UnrankedLane() (cat Catalog, ids []string, err error) {
+	if s.SeatCatalog == nil {
+		return Catalog{}, []string{}, nil
+	}
+	if len(s.Seat) < len(s.Order) || !slices.Equal(s.Seat[:len(s.Order)], s.Order) {
+		return nil, nil, errors.New("unranked lane: the seat does not begin with the ranked order (ADR-0057 D3)")
+	}
+	ids = append([]string{}, s.Seat[len(s.Order):]...)
+	cat = make(Catalog, len(ids))
+	for _, id := range ids {
+		if slices.Contains(s.Order, id) {
+			return nil, nil, fmt.Errorf("unranked lane: %q is a ranked challenge too (ADR-0057 D4)", id)
+		}
+		if _, twice := cat[id]; twice {
+			return nil, nil, fmt.Errorf("unranked lane: %q is listed twice", id)
+		}
+		ch, ok := s.SeatCatalog[id]
+		if !ok {
+			return nil, nil, fmt.Errorf("unranked lane: %q is not in the seat's catalog", id)
+		}
+		cat[id] = ch
+	}
+	return cat, ids, nil
 }
 
 // scored returns a NEW catalog holding the challenges named by ids (nil =
@@ -156,7 +297,10 @@ func LoadScored(challengesDir, scenarioFile, flagsFile string) (Scored, error) {
 //   - an evade challenge in scope has no entry (it would otherwise keep
 //     being scored against the repository default)
 //
-// One event file serves every scenario: an entry for an evade challenge
+// LoadScored gives the seat's ids (ADR-0057 D4), so "in scope" is the seat: the
+// ranked challenges and then the unranked ones.
+//
+// One event file serves every story: an entry for an evade challenge
 // outside ids is validated but not applied.
 //
 // Error messages name challenge ids and line numbers only, never a flag

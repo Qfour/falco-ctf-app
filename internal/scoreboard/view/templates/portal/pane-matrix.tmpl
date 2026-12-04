@@ -1,0 +1,258 @@
+<!-- ===== ATT&CK table pane (portal rebuild S8b; design §2.2, decisions T9 /
+     T10 / T12). One column per Tactic of GET /api/story's matrix: the set and
+     the order are the data's (ATT&CK v19 here), never written in this file.
+     Column states (data-coverage, drawn by the .matrix-* components):
+       covered  = a Scenario of this Story is in it: a full column, the cards
+                  under their Technique;
+       none     = none yet: a narrow column that opens to say so;
+       excluded = out of scope on purpose: narrow, hatched, opens to ONE
+                  sentence why (T9). The sentence is reasonText() below, keyed
+                  by the column's reasonKey; a key not in that table shows a
+                  general sentence, never the key itself.
+     Cards (cardTileHTML, core-util.tmpl): a ranked card and an open Free play
+     card open the Scenario screen (#s/<id>); a closed Free play card and a
+     card outside this Story do not open (CEO decision: outside the Story,
+     only the Story's Free play list is played). No color per Tactic (T12).
+     The card states come from the journey rows pane-story.tmpl already polls
+     (its 'portal:journey' event): this pane makes no poll of its own, so the
+     page keeps one journey poll. Under 720px the table becomes one closed
+     section per Tactic (aria-expanded on its button; the CSS reads it). ===== -->
+<div class="pane p-shell" id="pane-matrix">
+
+  <header>
+    <div class="brand">
+      <h1 class="p-h1"><span class="accent">ATT&amp;CK</span></h1>
+    </div>
+  </header>
+
+  <p class="matrix-lead">MITRE ATT&amp;CK の Tactic (列) ごとに、この CTF の Scenario を Technique の下に並べた表です。札を選ぶと、その Scenario を開きます。</p>
+
+  <div id="pane-matrix-page"><p class="matrix-empty">表を読み込んでいます…</p></div>
+
+<script nonce="{{.Nonce}}">
+(function () {
+  // reasonText(key): the one sentence for an excluded Tactic (T9), by the
+  // column's reasonKey (ADR-0057 D7 (3); the keys of the v19 table). A key not
+  // in this list gets the general sentence: the raw key is never shown.
+  function reasonText(key) {
+    switch (key) {
+      case 'pre-compromise': return '侵入より前の段階 (標的の下調べや攻撃の準備) で、参加者の端末の中では起きないため扱いません。';
+      case 'no-outside-to-enter-from': return '端末は最初から侵入済みのコンテナで、外から入り込む段階が無いため扱いません。';
+      case 'always-root-single-pod': return '端末は最初から root で、1 つの Pod の中で完結するため、権限を上げる段階がありません。';
+      case 'single-pod-nowhere-to-move': return '1 つの Pod の中で完結し、横に移る先が無いため扱いません。';
+      case 'shared-environment-not-destroyed': return '環境はほかの参加者と共有しているため、壊したり止めたりする操作は扱いません。';
+      default: return 'この CTF の環境では扱いません。';
+    }
+  }
+
+  let story = null;        // GET /api/story (storyOnce, core-util.tmpl); null until it arrives
+  let rows = null;         // the caller's journey rows ('portal:journey'); null until the first poll
+  let failedAt = 0;        // when the last /api/story fetch failed (ms since epoch), 0 = it did not
+  let onlyStory = true;    // the filter: hide the cards outside this Story
+  let lastSig = null;      // signature of what is painted (see paint)
+  // opened: what the viewer opened or closed, by tacticId, kept across repaints.
+  // A Map, not an object, so a tacticId such as "__proto__" is just a key.
+  const opened = new Map();
+
+  const narrow = () => {
+    try { return !!(window.matchMedia && window.matchMedia('(max-width: 719.98px)').matches); } catch (_) { return false; }
+  };
+
+  function load() {
+    storyOnce().then((s) => {
+      story = s && typeof s === 'object' ? s : null;
+      failedAt = 0;
+      paint();
+    }).catch(() => {
+      failedAt = Date.now();
+      paint();
+    });
+  }
+
+  function laneOf(c) {
+    return c && (c.lane === 'unranked' || c.lane === 'outside') ? c.lane : 'ranked';
+  }
+
+  function coverageOf(col) {
+    return col && (col.state === 'covered' || col.state === 'excluded') ? col.state : 'none';
+  }
+
+  // chapterOf(id): the Chapter number of a ranked card (the act that lists it), or null.
+  function chapterOf(id) {
+    const acts = story && Array.isArray(story.acts) ? story.acts : [];
+    for (const a of acts) {
+      if (a && Array.isArray(a.challenges) && a.challenges.includes(id)) return Number.isInteger(a.number) ? a.number : null;
+    }
+    return null;
+  }
+
+  // canOpen: ranked opens; Free play opens once the caller's lane is open (its
+  // row says locked: false); outside never opens.
+  function canOpen(c, row) {
+    const lane = laneOf(c);
+    if (lane === 'outside') return false;
+    if (lane === 'unranked') return !!row && row.locked === false;
+    return true;
+  }
+
+  function colHTML(col, i, cards, byRow) {
+    const cov = coverageOf(col);
+    const tactic = String(col.tacticId == null ? '' : col.tacticId);
+    const ids = Array.isArray(col.challenges) ? col.challenges : [];
+    const shown = ids.map((id) => cards.get(id)).filter((c) => c && (!onlyStory || laneOf(c) !== 'outside'));
+    const inStory = shown.filter((c) => laneOf(c) !== 'outside');
+    const solved = inStory.filter((c) => { const r = byRow.get(c.id); return !!r && r.status === 'solved'; }).length;
+    const count = cov === 'excluded' ? '対象外' : cov === 'none' ? '0' : solved + ' / ' + inStory.length + ' 解いた';
+    const isOpen = opened.has(tactic) ? opened.get(tactic) === true : cov === 'covered';
+    // The cards under their Technique, in the order the data lists them.
+    const groups = [];
+    shown.forEach((c) => {
+      const p = c.card && c.card.attack && c.card.attack.primary ? c.card.attack.primary : null;
+      const key = p ? String(p.techniqueId) : '';
+      let g = groups.find((x) => x.key === key);
+      if (!g) { g = { key: key, name: p ? p.techniqueName : '', items: [] }; groups.push(g); }
+      g.items.push(c);
+    });
+    const body = [];
+    if (cov === 'excluded') body.push(`<p class="matrix-reason">${esc(reasonText(col.reasonKey))}</p>`);
+    if (cov === 'none') body.push('<p class="matrix-empty">この Story では、まだ Scenario がありません。</p>');
+    groups.forEach((g) => {
+      body.push(`<h3 class="matrix-tech">${esc(g.key)}${g.name ? ' ' + esc(g.name) : ''}</h3>`);
+      body.push(`<ul class="card-list">${g.items.map((c) => {
+        const r = byRow.get(c.id) || null;
+        const lane = laneOf(c);
+        const closedLane = lane === 'unranked' && !(r && r.locked === false);
+        return `<li data-mission="${esc(c.id)}">${cardTileHTML({ id: c.id, card: c.card, type: c.type, row: r, lane: lane, chapter: lane === 'ranked' ? chapterOf(c.id) : null, open: canOpen(c, r), note: closedLane ? 'Story をすべて解くと開きます' : '' })}</li>`;
+      }).join('')}</ul>`);
+    });
+    return `<li class="matrix-col" data-coverage="${esc(cov)}" data-tactic="${esc(tactic)}">
+        <div class="matrix-col-head">
+          <button type="button" class="matrix-col-toggle" aria-expanded="${isOpen ? 'true' : 'false'}" aria-controls="pane-matrix-col-${esc(i)}" data-tactic="${esc(tactic)}">
+            <span class="matrix-col-name">${esc(col.name)}</span>
+            <span class="matrix-col-id">${esc(tactic)}</span>
+            <span class="matrix-col-count">${esc(count)}</span>
+          </button>
+        </div>
+        <div class="matrix-col-body" id="pane-matrix-col-${esc(i)}">${body.join('')}</div>
+      </li>`;
+  }
+
+  function legendHTML() {
+    return `<ul class="matrix-legend" aria-label="凡例">
+        <li><span class="mark" data-state="solved">解いた</span></li>
+        <li><span class="mark" data-state="current">いま</span></li>
+        <li><span class="mark" data-state="todo">未着手</span></li>
+        <li><span class="mark" data-state="locked">鍵</span></li>
+        <li><span class="mark" data-type="trigger">踏む</span></li>
+        <li><span class="mark" data-type="evade">避ける</span></li>
+        <li><span class="mark" data-type="investigate">調べる</span></li>
+        <li><span class="mark" data-lane="unranked">Free play</span></li>
+      </ul>`;
+  }
+
+  // focused() / refocus(): a repaint replaces the buttons, the checkbox and the
+  // card links, so what had the focus is read before and focused again after
+  // (compared as strings: no selector is built from the data).
+  function focused() {
+    const box = document.getElementById('pane-matrix-page');
+    const a = document.activeElement;
+    if (!box || !a || !box.contains(a)) return null;
+    if (a.id === 'pane-matrix-only') return { kind: 'filter' };
+    if (a.classList && a.classList.contains('matrix-col-toggle')) return { kind: 'col', key: a.dataset.tactic };
+    const li = a.closest ? a.closest('[data-mission]') : null;
+    return li ? { kind: 'card', key: li.dataset.mission } : null;
+  }
+
+  function refocus(f) {
+    if (!f) return;
+    const box = document.getElementById('pane-matrix-page');
+    if (!box) return;
+    if (f.kind === 'filter') {
+      const cb = document.getElementById('pane-matrix-only');
+      if (cb) cb.focus();
+      return;
+    }
+    const sel = f.kind === 'col' ? '.matrix-col-toggle' : '[data-mission]';
+    for (const el of box.querySelectorAll(sel)) {
+      const key = f.kind === 'col' ? el.dataset.tactic : el.dataset.mission;
+      if (key !== f.key) continue;
+      const target = f.kind === 'col' ? el : el.querySelector('a');
+      if (target) target.focus();
+      return;
+    }
+  }
+
+  // paint repaints the table only when what it shows changed: the Story body
+  // arrived (or failed), the filter, or the state of a card. Opening and
+  // closing a column does not repaint (it flips aria-expanded in place).
+  function paint() {
+    const page = document.getElementById('pane-matrix-page');
+    if (!page) return;
+    const rowSig = (rows || []).map((r) => [r && r.id, r && r.status, r && r.locked]);
+    const sig = JSON.stringify([story ? 1 : 0, failedAt ? 1 : 0, onlyStory, rowSig]);
+    if (sig === lastSig) return;
+    lastSig = sig;
+    if (!story) {
+      page.innerHTML = failedAt
+        ? '<p class="matrix-empty">表を読み込めませんでした。しばらくすると、もう一度読み込みます。</p>'
+        : '<p class="matrix-empty">表を読み込んでいます…</p>';
+      return;
+    }
+    const keep = focused();
+    const cards = new Map();
+    (Array.isArray(story.cards) ? story.cards : []).forEach((c) => { if (c && typeof c.id === 'string') cards.set(c.id, c); });
+    const byRow = new Map();
+    (rows || []).forEach((r) => { if (r && typeof r.id === 'string') byRow.set(r.id, r); });
+    const m = story.matrix && typeof story.matrix === 'object' ? story.matrix : {};
+    const cols = (Array.isArray(m.columns) ? m.columns.slice() : []).sort((a, b) => (Number(a && a.order) || 0) - (Number(b && b.order) || 0));
+    const hasOutside = Array.from(cards.values()).some((c) => laneOf(c) === 'outside');
+    page.innerHTML = `<section class="matrix" aria-labelledby="pane-matrix-title">
+        <h2 class="sr-only" id="pane-matrix-title">ATT&amp;CK${m.version ? ' v' + esc(m.version) : ''} の表</h2>
+        <div class="matrix-bar">
+          ${hasOutside ? `<label class="matrix-filter"><input type="checkbox" id="pane-matrix-only"${onlyStory ? ' checked' : ''}> この Story の Scenario だけを表示</label>` : ''}
+          ${legendHTML()}
+        </div>
+        <div class="matrix-scroll">
+          <ul class="matrix-grid">${cols.map((c, i) => colHTML(c, i, cards, byRow)).join('')}</ul>
+        </div>
+      </section>`;
+    refocus(keep);
+  }
+
+  // One delegated listener each on the pane root (never replaced), so the
+  // repaints need no re-wiring.
+  const root = document.getElementById('pane-matrix');
+  root.addEventListener('click', (e) => {
+    const btn = e.target.closest ? e.target.closest('.matrix-col-toggle') : null;
+    if (!btn) return;
+    const col = btn.closest('.matrix-col');
+    // A covered column is always open on a wide screen (the CSS shows it);
+    // its button opens and closes it only in the narrow, one-column layout.
+    if (col && col.dataset.coverage === 'covered' && !narrow()) return;
+    const next = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+    opened.set(String(btn.dataset.tactic || ''), next);
+  });
+  root.addEventListener('change', (e) => {
+    if (!e.target || e.target.id !== 'pane-matrix-only') return;
+    onlyStory = e.target.checked === true;
+    paint();
+  });
+
+  // The journey rows, from pane-story's poll. While the Story body is missing
+  // after a failure, every tenth second at most tries it again.
+  document.addEventListener('portal:journey', (e) => {
+    const d = e && e.detail && typeof e.detail === 'object' ? e.detail : null;
+    if (d && Array.isArray(d.missions)) rows = d.missions;
+    if (!story && failedAt && Date.now() - failedAt >= 10000) {
+      failedAt = Date.now();
+      load();
+    }
+    paint();
+  });
+
+  load();
+})();
+</script>
+
+</div>

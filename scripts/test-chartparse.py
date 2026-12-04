@@ -9,7 +9,7 @@ Three layers, all of which must hold (exit status is the verdict):
      unsupported syntax that must RAISE (fail-closed) instead of being
      skipped.
   2. REAL TREE: `helm template charts/ctf-user` (default values) is read
-     through the reader (also with scenario.missions, whose render carries a
+     through the reader (also with story.missions, whose render carries a
      block scalar) and the container names found must include the expected
      ones; the `missions-scope` command is pinned line by line. An empty /
      short result is a failure of the reader, not "no violations".
@@ -22,7 +22,7 @@ Three layers, all of which must hold (exit status is the verdict):
 A fourth layer pins the seccomp decision itself (`check_pod_spec` in
 scripts/check-seccomp.py): synthetic Pods are read through the shared reader and
 judged, then check-seccomp.py is mutated branch by branch and the same cases must go
-red. Its extra ctf-user renders (scenario.missions, which is where `missions-scope`
+red. Its extra ctf-user renders (story.missions, which is where `missions-scope`
 exists) are pinned with real `helm template` output: the container set includes
 `missions-scope`, and the same render rewritten to carry an Unconfined profile or
 `privileged: true` on it is a FAIL.
@@ -737,8 +737,8 @@ def seccomp_case_explicit_null_security_context_is_a_failure(s):
     assert "(source: pod (inherited))" in out, out
 
 
-# --- extra renders of charts/ctf-user (scenario.missions) -----------------
-# These use real `helm template` output (ctf-user, with scenario.missions), because
+# --- extra renders of charts/ctf-user (story.missions) -----------------
+# These use real `helm template` output (ctf-user, with story.missions), because
 # `missions-scope` only exists there. `s.subprocess` is replaced for the duration
 # of a call so the render check can be fed a rewritten render (the module under
 # test is the only thing patched; the real subprocess module is untouched).
@@ -823,12 +823,12 @@ def extra_specs(s):
 def seccomp_case_missions_render_puts_missions_scope_in_the_checked_containers(s):
     specs, problems = extra_specs(s)
     assert problems == [], problems
-    assert len(specs) >= 2, specs  # the synthetic id + at least one values-scenario file
-    synthetic = [a for d, a in specs if a == ["--set-json", 'scenario.missions=["01-a"]']]
+    assert len(specs) >= 2, specs  # the synthetic id + at least one values-story file
+    synthetic = [a for d, a in specs if a == ["--set-json", 'story.missions=["01-a"]']]
     assert synthetic, specs
     errors = []
     with contextlib.redirect_stdout(io.StringIO()):
-        found = s.check_render("ctf-user", s.CHARTS_DIR / "ctf-user", errors, synthetic[0], 'scenario.missions=["01-a"]', s.EXTRA_REQUIRED)
+        found = s.check_render("ctf-user", s.CHARTS_DIR / "ctf-user", errors, synthetic[0], 'story.missions=["01-a"]', s.EXTRA_REQUIRED)
     assert errors == [], errors
     assert ("initContainers", "missions-scope") in found, sorted(found)
     assert {("containers", "challenge"), ("initContainers", "plant")} <= found, sorted(found)
@@ -841,7 +841,7 @@ def seccomp_case_missions_render_puts_missions_scope_in_the_checked_containers(s
 
 
 def seccomp_case_missions_scope_unconfined_in_the_render_is_a_failure(s):
-    text = inject_into_missions_scope(helm_ctf_user(["--set-json", 'scenario.missions=["01-a"]']), UNCONFINED)
+    text = inject_into_missions_scope(helm_ctf_user(["--set-json", 'story.missions=["01-a"]']), UNCONFINED)
     errors, _ = judge(s, text)
     want_one_error(errors, "initContainers[missions-scope]", "'Unconfined'", "source: container")
     # the extra-render pass applies the same judgement to every extra render
@@ -852,7 +852,7 @@ def seccomp_case_missions_scope_unconfined_in_the_render_is_a_failure(s):
 
 
 def seccomp_case_missions_scope_privileged_in_the_render_is_a_failure(s):
-    text = inject_into_missions_scope(helm_ctf_user(["--set-json", 'scenario.missions=["01-a"]']), PRIVILEGED)
+    text = inject_into_missions_scope(helm_ctf_user(["--set-json", 'story.missions=["01-a"]']), PRIVILEGED)
     errors, _ = judge(s, text)
     want_one_error(errors, "initContainers[missions-scope]", "sets privileged: true")
     errors, _ = extra_errors(s, transform=lambda t: inject_into_missions_scope(t, PRIVILEGED))
@@ -876,25 +876,25 @@ def seccomp_case_extra_render_helm_failure_is_a_failure(s):
         assert "`helm template` failed (exit 1)" in e and e.startswith("ctf-user ("), e
 
 
-def seccomp_case_no_scenario_values_files_is_a_failure(s):
+def seccomp_case_no_story_values_files_is_a_failure(s):
     with tempfile.TemporaryDirectory() as empty:
         specs, problems = s.extra_render_specs(empty)
-        assert len(specs) == 1 and len(problems) == 1 and "values-scenario-*.yaml" in problems[0], (specs, problems)
+        assert len(specs) == 1 and len(problems) == 1 and "values-story-*.yaml" in problems[0], (specs, problems)
         errors = []
         run_with_renders(s, lambda: s.check_extra_renders(errors, empty))
-        assert len(errors) == 1 and "no values-scenario-*.yaml" in errors[0], errors
+        assert len(errors) == 1 and "no values-story-*.yaml" in errors[0], errors
 
 
 # --- investigate challenges (ADR-0056 D11 / A5d) ---------------------------
-# A values-scenario file that marks an investigate challenge renders only with the
+# A values-story file that marks an investigate challenge renders only with the
 # names of its practice bundles, which check-seccomp.py asks of
 # check-flag-isolation.sh --practice-evidence-args (the A5d derivation) and does not
 # derive itself. The real tree holds one such file (ir-nimbus-desk).
 EVIDENCE_MARK = "      evidence: true"
 
 
-def _scenario_values_files(s):
-    return sorted(s.CHALLENGES_DIR.glob("values-scenario-*.yaml"))
+def _story_values_files(s):
+    return sorted(s.CHALLENGES_DIR.glob("values-story-*.yaml"))
 
 
 def _marks_investigate(f):
@@ -914,7 +914,7 @@ def seccomp_case_investigate_values_are_rendered_with_their_practice_names(s):
     specs, problems = extra_specs(s)
     assert problems == [], problems
     investigate = 0
-    for f in _scenario_values_files(s):
+    for f in _story_values_files(s):
         args = [a for d, a in specs if d == f"-f {f.name}"]
         assert len(args) == 1, (f.name, [d for d, _ in specs])
         ev = [a for a in args[0] if a.startswith("evidence.challenges.")]
@@ -928,7 +928,7 @@ def seccomp_case_investigate_values_are_rendered_with_their_practice_names(s):
         else:
             assert ev == [] and len(args[0]) == 2, (f.name, args[0])
     assert investigate >= 1, (
-        "no values-scenario-*.yaml marks an investigate challenge: this case expects the real "
+        "no values-story-*.yaml marks an investigate challenge: this case expects the real "
         "tree to hold one (ir-nimbus-desk, ADR-0056)"
     )
     # ... and with those names every extra render passes (the chart's D11 `fail` is not hit)
@@ -940,7 +940,7 @@ def seccomp_case_investigate_values_are_rendered_with_their_practice_names(s):
 def seccomp_case_investigate_values_without_their_names_are_a_failure(s):
     # Names withheld: the chart refuses the render, and that is an error, not a skip.
     errors, _ = _with_practice_evidence_args(s, lambda: extra_errors(s), lambda v, c: ([], None))
-    marked = [f.name for f in _scenario_values_files(s) if _marks_investigate(f)]
+    marked = [f.name for f in _story_values_files(s) if _marks_investigate(f)]
     assert marked, "no investigate values file in the real tree"
     assert len(errors) == len(marked), (marked, errors)
     for name, e in zip(marked, errors):
@@ -951,7 +951,7 @@ def seccomp_case_investigate_values_without_their_names_are_a_failure(s):
 def seccomp_case_a_practice_evidence_failure_is_a_failure(s):
     # The helper failing: one error per values file, and none of them is rendered.
     errors, out = _with_practice_evidence_args(s, lambda: extra_errors(s), lambda v, c: (None, "boom"))
-    files = _scenario_values_files(s)
+    files = _story_values_files(s)
     assert len(errors) == len(files) >= 1, errors
     for f, e in zip(files, errors):
         assert e == f"ctf-user: -f {f.name}: practice evidence names: boom", e
@@ -978,14 +978,14 @@ def seccomp_case_practice_evidence_args_are_held_to_their_shape(s):
         saved = s.subprocess
         s.subprocess = types.SimpleNamespace(run=run)
         try:
-            args, problem = s.practice_evidence_args(Path("/v/values-scenario-x.yaml"), Path("/c"))
+            args, problem = s.practice_evidence_args(Path("/v/values-story-x.yaml"), Path("/c"))
         finally:
             s.subprocess = saved
         if want_problem is None:
             assert problem is None and args == want_args, (label, args, problem)
         else:
             assert args is None and problem is not None and want_problem in problem, (label, args, problem)
-    want_cmd = ["bash", str(s.FLAG_ISOLATION), "--practice-evidence-args", "/v/values-scenario-x.yaml", "/c"]
+    want_cmd = ["bash", str(s.FLAG_ISOLATION), "--practice-evidence-args", "/v/values-story-x.yaml", "/c"]
     assert seen and all(c == want_cmd for c in seen), seen
     assert s.FLAG_ISOLATION == REPO_ROOT / "scripts" / "check-flag-isolation.sh", s.FLAG_ISOLATION
 
@@ -1158,10 +1158,10 @@ SECCOMP_MUTANTS = [
     ("a Pod spec that is not a mapping is not an error",
      'errors.append(f"{chart}: {label}: pod spec missing or unparsable")',
      'pass'),
-    ("the synthetic scenario.missions render is dropped",
-     "specs = [('scenario.missions=[\"01-a\"]', list(SYNTHETIC_MISSIONS))]",
+    ("the synthetic story.missions render is dropped",
+     "specs = [('story.missions=[\"01-a\"]', list(SYNTHETIC_MISSIONS))]",
      "specs = []"),
-    ("the values-scenario-*.yaml renders are dropped",
+    ("the values-story-*.yaml renders are dropped",
      "    for f in files:",
      "    for f in []:"),
     ("the extra renders' errors are not put in errors",
@@ -1176,8 +1176,8 @@ SECCOMP_MUTANTS = [
     ("a helm template failure of an extra render is not an error",
      'if proc.returncode != 0:',
      'if False:'),
-    ("an empty values-scenario glob is not an error",
-     'problems.append(f"no values-scenario-*.yaml found under {challenges_dir}")',
+    ("an empty values-story glob is not an error",
+     'problems.append(f"no values-story-*.yaml found under {challenges_dir}")',
      'pass'),
     ("a malformed Pod securityContext is not reported",
      'errors.append(f"{chart}: {label}: spec.securityContext is not a mapping")',
@@ -1222,7 +1222,7 @@ MISSIONS_SCOPE_PINS = {
 REAL_RENDERS = (
     ("default values", [],
      {"initContainers": {"plant"}, "containers": {"ttyd", "ttyd-proxy", "challenge"}}, {}),
-    ("with scenario.missions", ["--set-json", 'scenario.missions=["01-a"]'],
+    ("with story.missions", ["--set-json", 'story.missions=["01-a"]'],
      {"initContainers": {"plant", "missions-scope"}, "containers": {"ttyd", "ttyd-proxy", "challenge"}},
      MISSIONS_SCOPE_PINS),
 )

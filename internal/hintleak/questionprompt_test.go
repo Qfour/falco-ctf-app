@@ -41,7 +41,7 @@ func v24Scope(declared int, prompts []string) scopeData {
 	}
 	cat := catalog.Catalog{id: {ID: id, Type: catalog.TypeInvestigate, Investigate: &catalog.Investigate{Questions: qs}}}
 	fixtures := []hintleak.Item{{Source: id + "/fixtures/notes.txt", Text: "see " + v24Hint + " later"}}
-	in, want := scope.Assemble([]string{id}, cat, catalog.Journeys{id: j}, nil, fixtures)
+	in, want := scope.Assemble([]string{id}, nil, cat, catalog.Journeys{id: j}, nil, nil, fixtures)
 	return scopeData{name: "v24", ids: []string{id}, in: in, wantPrompts: want}
 }
 
@@ -166,7 +166,7 @@ func TestQuestionPrompts_CountMustMatchTheQuestions(t *testing.T) {
 	t.Run("a scope with no investigate challenge has 0 and 0 and passes", func(t *testing.T) {
 		const id = "01-synthetic"
 		cat := catalog.Catalog{id: {ID: id, Type: catalog.TypeTrigger}}
-		in, want := scope.Assemble([]string{id}, cat, catalog.Journeys{id: {ChallengeID: id, Title: "synthetic"}}, nil, nil)
+		in, want := scope.Assemble([]string{id}, nil, cat, catalog.Journeys{id: {ChallengeID: id, Title: "synthetic"}}, nil, nil, nil)
 		if got := scope.CountPromptItems(in.Free); want != 0 || got != 0 {
 			t.Fatalf("want 0 and 0, got want=%d got=%d (in.Free=%d)", want, got, len(in.Free))
 		}

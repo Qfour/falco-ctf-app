@@ -1,0 +1,130 @@
+# rename-map.tsv — the data of cmd/rename-story (ADR-0057 D1 and D9, stage S4).
+#
+# One row per line: kind<TAB>a<TAB>b, and an optional fourth column that is a note for the
+# reader (the tool never reads it). `#` lines and blank lines are comments. LF only.
+#
+#   path-file   <old pattern>  <new pattern>  a file; `*` is part of one segment, filled in order
+#   path-dir    <old prefix/>  <new prefix/>  a directory prefix
+#   word        <old>          <new>          case-sensitive, at word boundaries (rewrite.go)
+#   exclude     <glob>         -              listed paths the tool neither moves nor rewrites
+#   generated   <glob>         rewrite|path-only
+#   keep        <glob>         <literal>      the literal stays as it is in that file, and is
+#                                             the one old word --mode check allows there
+#   scope       <glob>         -              the code paths --mode check holds to zero
+#   scope-skip  <glob>         -              not read by --mode check
+#   display     <glob>         -              text the participant reads: the display word
+#                                             `Scenario` / `Scenarios` of a sentence stays as it
+#                                             is (plan / apply do not rewrite it, check allows it;
+#                                             displayword.go). A row that matches no file fails
+#                                             check. A Go file only by a literal row.
+#
+# Paths: the FIRST matching path row wins, so a file row goes before the dir row that holds it
+# (the tool refuses the other order). Words: at each position the LONGEST matching old word
+# wins, whatever its place in this file. A glob's `**` is zero or more whole segments.
+#
+# `module.yaml` and `course.yaml` keep their names in this stage (the model is S5), and the
+# `mission` word is not touched (ADR-0057 D7).
+
+# --- excluded: neither moved nor rewritten ------------------------------------------------
+exclude	docs/adr/**	-	history (ADR-0057 D1)
+exclude	CHANGELOG.md	-	past entries are history; the Unreleased part is fixed by hand in S4e
+exclude	challenges/*/journey.yaml	-	text the participant sees: S6b (content + R1)
+exclude	challenges/*/README.md	-	the same
+exclude	challenges/*/fixtures/**	-	the same (I16, ADR-0026 V8)
+exclude	cmd/rename-story/**	-	the tool and this map name the old word on purpose
+exclude	internal/scoreboard/testdata/compat-0903/**	-	the S3 golden: CoS replaces its two genValues values by hand (sha256, bytes)
+exclude	.github/CODEOWNERS	-	edited by the CEO only (the tool never rewrites it; the check still reads it)
+
+# --- generated: moved and rewritten like any file; S4d regenerates and must see no diff ----
+generated	scenarios/*/scenario.yaml	rewrite	make gen-scenarios -> make gen-stories (cmd/gen-stories)
+generated	challenges/values-scenario-*.yaml	rewrite	challenges/gen-values.sh (make gen-values)
+generated	scenarios/*/attack-coverage.md	rewrite	scripts/gen-attack-layer.py (make gen-attack)
+
+# --- paths ----------------------------------------------------------------------------------
+path-file	scenarios/*/scenario.yaml	stories/*/story.gen.yaml	before the dir row: story.yaml is S5's source name
+path-dir	scenarios/	stories/
+path-dir	cmd/gen-scenarios/	cmd/gen-stories/
+path-file	Dockerfile.gen-scenarios	Dockerfile.gen-stories
+path-file	challenges/values-scenario-*.yaml	challenges/values-story-*.yaml
+path-file	internal/catalog/scenario*.go	internal/catalog/story*.go
+path-file	internal/catalog/testdata/scenario-name-cases.tsv	internal/catalog/testdata/story-name-cases.tsv
+path-file	scripts/test-gen-values-scenarios.sh	scripts/test-gen-values-stories.sh
+
+# --- words: the names of the contract (ADR-0057 D5) ------------------------------------------
+# Each of these is also what the general rows below would give, except scenario.yaml; they are
+# rows of their own so that plan counts them one by one (the contract rows of D5 to review).
+word	SCENARIOS_DIR	STORIES_DIR
+word	SCENARIO_FILE	STORY_FILE	scoreboard env, edition, assert-flag-isolation.sh
+word	SCENARIO_PATTERN	STORY_PATTERN	deploy-user.sh's name grammar
+word	scoreboardScenario	scoreboardStory	platform helmfile key
+word	scenarioFile	storyFile	charts/scoreboard env.scenarioFile
+word	--scenarios-dir	--stories-dir	deploy-user.sh
+word	--scenario	--story	edition render / check
+word	scenario.yaml	story.gen.yaml	the generated file (NOT story.yaml: that is S5's source)
+word	values-scenario-	values-story-	gen-values output
+word	gen-scenarios	gen-stories	make target, cmd, Dockerfile
+word	scenario-name-cases.tsv	story-name-cases.tsv
+word	scenario:	story:	deploy-user.sh mode, the values key, the assert labels
+word	scenario/	story/	the hintleak scope
+
+# --- words: the general rows ---------------------------------------------------------------
+word	Scenarios	Stories
+word	Scenario	Story
+word	scenarios	stories
+word	scenario	story
+word	SCENARIOS	STORIES
+word	SCENARIO	STORY
+
+# --- the code paths --mode check holds to zero (ADR-0057 D1 / V2) ----------------------------
+scope	cmd/**	-
+scope	internal/**	-
+scope	charts/**	-
+scope	scripts/**	-
+scope	stories/**	-
+scope	images/**	-
+scope	.github/**	-
+scope	api/**	-
+scope	auth-policy/**	-
+scope	collector/**	-
+scope	scoreboard/**	-
+scope	Makefile	-
+scope	Dockerfile*	-
+scope	docker-compose.yml	-
+scope	.dockerignore	-
+scope	challenges/**/*.sh	-	the challenges' scripts (gen-values.sh, plant.sh)
+scope-skip	cmd/rename-story/**	-	the tool and this map
+
+# --- display: the text the participant reads (ADR-0057 追補 5, CEO 2026-12-02 C7) -------------
+# The screen calls a single challenge "Scenario". In these paths only, that word of a sentence
+# (capital S, neither neighbour [A-Za-z0-9_$] nor - . / :) is allowed; scenario, SCENARIO and
+# every identifier form ({{.Scenario}}, data-scenario, scenarioFile, Scenario:) still fail.
+# No *_test.go here: a view test reads its expected text from the template, or gets a literal
+# row of its own with the reason.
+display	internal/scoreboard/view/templates/**	-	the portal templates
+display	internal/scoreboard/view/homefragments_gen.go	-	generated from docs-site/docs/*.md and challenges/*/rule-explain.md (make gen-home-fragments)
+display	internal/scoreboard/view/tutorialfragments_gen.go	-	generated from docs-site/docs and docs-site/tutorial per docs-site/tutorial-chapters.yaml (make gen-tutorial-fragments)
+display	stories/*/narrative.yaml	-	the briefing and bridge overlay
+display	stories/*/story.yaml	-	title, summary, outcomes, the acts' title / intro / bridge, epilogue
+display	stories/*/story.gen.yaml	-	the title copied from story.yaml by gen-stories
+display	stories/*/*.md	-	debrief, playbooks, attack-coverage.md
+display	stories/README.md	-
+display	cmd/gen-stories/realtree_test.go	-	the golden of the real stories' titles (a literal row: the test pins the text the participants see)
+display	internal/scoreboard/testdata/story-api/*.golden.json	-	the recorded bodies of GET /api/story and the journey: they hold the titles the participants see
+
+# --- keep: the old names the stop mechanisms of S4f name on purpose (added with S4f) ----------
+keep	cmd/scoreboard/retired.go	"SCENARIO_FILE"
+keep	cmd/scoreboard/retired_test.go	"--scenario"
+keep	charts/scoreboard/templates/retired-values.yaml	"scenarioFile"
+keep	charts/scoreboard/templates/retired-values.yaml	"scoreboardScenario"
+keep	charts/ctf-user/templates/retired-values.yaml	"scenario:"
+keep	charts/ctf-user/templates/retired-values.yaml	"scenario"
+keep	charts/ctf-user/validate-flags-file.sh	scenario:*)
+keep	charts/ctf-user/validate-flags-file.sh	scenario:<name> was renamed to story:<name>
+keep	charts/ctf-user/assert-flag-isolation.sh	scenario:*)
+keep	charts/ctf-user/assert-flag-isolation.sh	scenario:<name> was renamed to story:<name>
+keep	scripts/check-retired-names.sh	'--scenarios-dir'
+keep	scripts/check-retired-names.sh	'scenario:'
+keep	scripts/check-retired-chart-values.sh	'scenarioFile'
+keep	scripts/check-retired-chart-values.sh	'scoreboardScenario'
+keep	scripts/check-retired-chart-values.sh	'scenario'
+keep	scripts/check-retired-chart-values.sh	'scenario:'

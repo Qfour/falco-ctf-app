@@ -1,7 +1,7 @@
 package hintleak_test
 
 // content_test.go assembles hintleak.Input for each scope from the REAL
-// challenges/ and scenarios/ trees (ADR-0026 D5-1 / D5-5). Free-display items
+// challenges/ and stories/ trees (ADR-0026 D5-1 / D5-5). Free-display items
 // come from the production call sequence (catalog.LoadScored -> LoadHintInputs:
 // the journeys, the narrative overrides and the rule excerpts; the one reader
 // cmd/scoreboard/main.go shows and the event validator's B5 checks, ADR-0056
@@ -21,27 +21,34 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/Qfour/falco-ctf-app/internal/attack"
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
 	"github.com/Qfour/falco-ctf-app/internal/hintleak"
 	"github.com/Qfour/falco-ctf-app/internal/hintleak/scope"
 )
 
-// scopeData is one evaluation scope ("full" or "scenario/<name>").
+// scopeData is one evaluation scope ("full" or "story/<name>").
 type scopeData struct {
 	name      string
-	ids       []string        // challenges in scope
-	overrides map[string]bool // ids whose briefing/bridge the scenario's narrative.yaml replaces
+	ids       []string        // challenges in scope (a story's ranked lane)
+	unranked  []string        // a story's unranked lane (ADR-0057 D4): its hints and steps are targets
+	overrides map[string]bool // ids whose briefing/bridge the story's narrative.yaml replaces
 	in        hintleak.Input
 	// wantPrompts: questions declared by the scope's investigate challenges. The
 	// prompt items actually in Free are counted from in.Free (scope.CountPromptItems),
 	// never from a value the assembler kept (ADR-0056 V24 / V35).
 	wantPrompts int
+	// cardLeaks: the cards held to the hints of the scope (scope.CardHintLeaks, fix A-M1):
+	// a card value carrying a hint's n-gram that the hint's challenge does not show for
+	// free without the cards.
+	cardLeaks []hintleak.Violation
 }
 
 func (s scopeData) has(id string) bool {
@@ -144,24 +151,37 @@ func readFixtures(t *testing.T, root string) []hintleak.Item {
 	return items
 }
 
-// loadScope runs the production sequence for one scope (scenarioFile "" = the
+// loadScope runs the production sequence for one scope (storyFile "" = the
 // full catalog) and assembles the D5-1 inputs.
-func loadScope(t *testing.T, chalDir, name, scenarioFile string, fixtures []hintleak.Item) scopeData {
+//
+// The scope of a story (ADR-0057 D4 security boundaries 2 and 3, S5c): the hints
+// checked and the journeys shown for free are the RANKED lane's (scored.Order); the
+// unranked lane's hints and steps are targets next to the fixtures (an unranked text
+// must not carry a ranked hint); the cards of the tree (every challenge's, shown on the
+// ATT&CK table) are free by their field values. cards is loadRepo's (one read of the
+// tree).
+func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintleak.Item, cards catalog.Cards) scopeData {
 	t.Helper()
-	scored, err := catalog.LoadScored(chalDir, scenarioFile, "")
+	scored, err := catalog.LoadScored(chalDir, storyFile, "")
 	if err != nil {
 		t.Fatalf("scope %s: catalog.LoadScored: %v", name, err)
 	}
-	cat := scored.Catalog
+	// What the seat holds: the ranked lane and then the unranked one.
+	seat := scored.SeatView()
+	if len(seat.Order) < len(scored.Order) || !slices.Equal(seat.Order[:len(scored.Order)], scored.Order) {
+		t.Fatalf("scope %s: the seat %v does not begin with the ranked order %v", name, seat.Order, scored.Order)
+	}
+	unranked := seat.Order[len(scored.Order):]
+	cat := seat.Catalog
 	for _, id := range cat.IDs() {
 		if cat[id].Dir() != id {
 			t.Fatalf("challenge %q lives in directory %q: challengeId must equal the directory name (journeys are keyed by directory, so it would silently drop out of this check)", id, cat[id].Dir())
 		}
 	}
-	// The journeys with the scenario's narrative overrides (D5-1: an override REPLACES the
+	// The journeys with the story's narrative overrides (D5-1: an override REPLACES the
 	// briefing, never appends) and the rule excerpts, read by the reader the scoreboard's
 	// start-up and the event validator use (ADR-0056 A4e-2c, V89).
-	shown, err := catalog.LoadHintInputs(chalDir, scenarioFile, cat)
+	shown, err := catalog.LoadHintInputs(chalDir, storyFile, cat)
 	if err != nil {
 		t.Fatalf("scope %s: catalog.LoadHintInputs: %v", name, err)
 	}
@@ -171,8 +191,34 @@ func loadScope(t *testing.T, chalDir, name, scenarioFile string, fixtures []hint
 	}
 
 	ids := scored.Order
-	in, wantPrompts := scope.Assemble(ids, cat, shown.Journeys, shown.Excerpts, fixtures)
-	return scopeData{name: name, ids: ids, overrides: overrides, in: in, wantPrompts: wantPrompts}
+	in, wantPrompts := scope.Assemble(ids, unranked, cat, shown.Journeys, shown.Excerpts, cards, fixtures)
+	cardLeaks, err := scope.CardHintLeaks(ids, unranked, shown.Journeys, shown.Excerpts, cards)
+	if err != nil {
+		t.Fatalf("scope %s: scope.CardHintLeaks: %v", name, err)
+	}
+	return scopeData{name: name, ids: ids, unranked: unranked, overrides: overrides, in: in, wantPrompts: wantPrompts, cardLeaks: cardLeaks}
+}
+
+// loadCards reads the cards of every challenge of the tree (catalog.LoadCards, the one
+// reader, over the full catalog and the pinned ATT&CK table).
+func loadCards(t *testing.T, chalDir string) catalog.Cards {
+	t.Helper()
+	full, err := catalog.Load(chalDir)
+	if err != nil {
+		t.Fatalf("catalog.Load: %v", err)
+	}
+	tbl, err := attack.Enterprise()
+	if err != nil {
+		t.Fatalf("attack.Enterprise: %v", err)
+	}
+	cards, err := catalog.LoadCards(chalDir, full, tbl)
+	if err != nil {
+		t.Fatalf("catalog.LoadCards: %v", err)
+	}
+	if len(cards) == 0 {
+		t.Fatal("no card was read: the cards would add nothing to Free, and that must not read as \"no card text\"")
+	}
+	return cards
 }
 
 // promptCountProblem is ADR-0056 V24's count check on one scope: a call of
@@ -181,21 +227,22 @@ func promptCountProblem(s scopeData) error {
 	return scope.PromptCountProblem(s.name, s.in.Free, s.wantPrompts)
 }
 
-// loadRepo builds every scope (full + each scenarios/*/scenario.yaml, D5-5) of
+// loadRepo builds every scope (full + each stories/*/story.gen.yaml, D5-5) of
 // the tree at root.
 func loadRepo(t *testing.T, root string) repoData {
 	t.Helper()
 	chalDir := filepath.Join(root, "challenges")
 	fixtures := readFixtures(t, root)
+	cards := loadCards(t, chalDir)
 	r := repoData{root: root, fixtureCount: len(fixtures)}
-	r.scopes = append(r.scopes, loadScope(t, chalDir, "full", "", fixtures))
-	manifests, err := filepath.Glob(filepath.Join(root, "scenarios", "*", "scenario.yaml"))
+	r.scopes = append(r.scopes, loadScope(t, chalDir, "full", "", fixtures, cards))
+	manifests, err := filepath.Glob(filepath.Join(root, "stories", "*", "story.gen.yaml"))
 	if err != nil {
-		t.Fatalf("glob scenarios: %v", err)
+		t.Fatalf("glob stories: %v", err)
 	}
 	sort.Strings(manifests)
 	for _, m := range manifests {
-		r.scopes = append(r.scopes, loadScope(t, chalDir, "scenario/"+filepath.Base(filepath.Dir(m)), m, fixtures))
+		r.scopes = append(r.scopes, loadScope(t, chalDir, "story/"+filepath.Base(filepath.Dir(m)), m, fixtures, cards))
 	}
 	return r
 }
@@ -212,12 +259,12 @@ func check(t *testing.T, r repoData, name string) []hintleak.Violation {
 
 // --- mutation helpers: edit a COPY of the tracked files, then run the real loader ---
 
-// copyRepo copies the tracked challenges/ and scenarios/ files into a temp dir.
+// copyRepo copies the tracked challenges/ and stories/ files into a temp dir.
 func copyRepo(t *testing.T) string {
 	t.Helper()
 	src := repoRoot(t)
 	dst := t.TempDir()
-	for _, dir := range []string{"challenges", "scenarios"} {
+	for _, dir := range []string{"challenges", "stories"} {
 		for _, rel := range trackedFiles(t, src, dir) {
 			b, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(rel)))
 			if err != nil {

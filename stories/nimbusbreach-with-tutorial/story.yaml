@@ -1,0 +1,30 @@
+# The story nimbusbreach-with-tutorial (ADR-0057 D3): the 0問目 as the prologue, then the full
+# killchain (01→10), for events that show the 0問目 beside the full arc. Both acts are taken
+# with from (one step): the prologue from onboarding, the main act from nimbusbreach-full, so
+# the challenges and their order are those two acts' and are written once. The titles here are
+# this story's own; the narrative.yaml of nimbusbreach-full is not read for this story
+# (ADR-0057 addendum 2). It has no flags, challenges or hints of its own. story.gen.yaml beside
+# this file is generated from it: edit this file, then run make gen-stories (and make
+# gen-values).
+id: nimbusbreach-with-tutorial
+title: "CTF Company — Full Story + Tutorial (11 Scenarios)"
+summary: >-
+  0問目 (遊び方) で提出・ヒント・進行の流れを確かめてから、CTF Company の 10 の Scenario を
+  正準 01→10 の順にたどる攻撃キルチェーン。
+outcomes:
+  - trigger 課題が Falco ルールの発火で自動クリアになる流れと、段階ヒントの見方を確かめる
+  - trigger 課題で Falco ルールを発火させ、evade 課題でルールを発火させずに目的を達成する
+  - ルールの condition が syscall のフィールド (fd.name / proc.pname / proc.cmdline) に文字列や集合でマッチすることを説明できる
+  - 文字列や単一条件の検知には回避の余地があることを、回避で示せる
+  - 防御はルールを重ね、inode / fd ベースや egress 制限などの多層で攻撃のコストを上げることを説明できる
+acts:
+  - id: tutorial
+    title: "遊び方 (0問目)"
+    kind: prologue
+    from: onboarding/tutorial
+  - id: killchain
+    title: "侵入から持ち出しまで (01→10)"
+    kind: main
+    from: nimbusbreach-full/killchain
+# 170 minutes: intro 30, the 0問目 10, hands-on 100, and the debrief of 30 as the closing.
+timebox: {minutes: 170, introMinutes: 30, closingMinutes: 30}

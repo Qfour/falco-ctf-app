@@ -16,7 +16,8 @@ package edition
 //     digits count (25:99 is a time, the wider side);
 //   - a column of fewer than 2 words is refused (it cannot be one of K+1 >= 2: defensive);
 //   - a column all of whose words are IPv4 addresses is held to the checks of an address column
-//     (clueaddress.go) in place of the ones below;
+//     (clueaddress.go) in place of the ones below; a column that holds an IPv4 address among words
+//     that are not is refused (partAddressFault, fix F-M2: kinds of mixed words);
 //   - an empty variable part (variableParts: the words without the longest prefix all of them
 //     share, then without the longest suffix all of the rests share; a word that is that prefix
 //     and suffix alone, as in a column of one word repeated) is refused: the words do not differ;
@@ -38,15 +39,15 @@ package edition
 //     carry and so are not evenly spaced). It is a function of the column alone: it takes no answer
 //     and no rank (security-engineer's condition, 2026-12-01). A column of random hex ids of m
 //     digits is refused by chance about 2.2e4 x 3 x 16^-m of the time (about 1e-5 for m = 8);
-//   - (4) the answer's kind: in a column of two kinds or more (one kind narrows nothing), the words
-//     of the answer's kind (clueKind: a number, else hex digits, else other), the answer's counted,
-//     are at least 2 x attempts (B19's threshold), as an address
-//     column's groups are (the MED of security's review of the diff of PR 710: 19 names and 2 hex
-//     ids, the answer one of these, is found in 2 tries). The attempts are the question's, so the
-//     bound is CheckClueGroups's (clueGroupFault, called beside CheckBlocksAndClues); here, with no
-//     question (CheckBlocksAndClues, which blockSpreadOf calls alone too), the floor stays: the
-//     answer's variable part is of a kind no other word of the column is of, as one number among
-//     hex ids, one hex word among names, or one name among numbers.
+//   - (4) the kind (clueKind: a number, else hex digits, else other): with the question
+//     (CheckClueGroups, called beside CheckBlocksAndClues: mixedKindsFault), a column of two kinds
+//     or more is refused, whichever kind the answer is of (amendment 37, the CTO's decision of
+//     2026-12-02, which narrowed the MED of security's review of the diff of PR 710: 19 names and 2
+//     hex ids, the answer one of these, is found in 2 tries; but a public bound on the answer's
+//     kind tells a reader which kind to leave out too). One kind narrows nothing, and is not
+//     asked. Here, with no question (CheckBlocksAndClues, which blockSpreadOf calls alone too),
+//     the floor stays: the answer's variable part is of a kind no other word of the column is of,
+//     as one number among hex ids, one hex word among names, or one name among numbers.
 //
 // What it does not see (D12 (v1), (v6), the content's R1): ids with a time in them (UUIDv7, ULID,
 // ObjectId), an outlier of rank (the one value far from the others), an order of the names other
@@ -64,8 +65,8 @@ import (
 	"slices"
 )
 
-// The texts of (e8)'s refusals of a clue column, one per check (msgClueKindAnswerFew is (4) with
-// the question's threshold, CheckClueGroups's).
+// The texts of (e8)'s refusals of a clue column, one per check (msgClueKindMixedKinds is (4) with
+// the question, CheckClueGroups's).
 const (
 	msgClueKindFew        = "a clue column of the block has fewer than two words (E2 (e8): its words are told apart by kind, which one word cannot be)"
 	msgClueKindNoAnswer   = "the answer's clue line is not a line of the clue column of the block (E2 (e8): the column is not looked at without it, fail-closed)"
@@ -78,7 +79,7 @@ const (
 	msgClueKindSameStep   = "the variable parts of a clue column of the block are all hex digits and, read as integers, two pairs of them are the same distance apart (E2 (e8) (3'), the step of the integers: a stair or siblings among the words orders the lines)"
 	msgClueKindSameDigits = "the variable parts of a clue column of the block are all hex digits and two pairs of them of one length differ digit by digit (mod 16) in the same way (E2 (e8) (3'), the step of the digits: a stair written digit by digit orders the lines)"
 	msgClueKindAnswerKind = "the answer's word in a clue column of the block is of a kind (a number, hex digits, or other) that no other word of the column is of (E2 (e8) (4): the kind alone would tell the answer)"
-	msgClueKindAnswerFew  = "the words of a clue column of the block that are of the answer's kind (a number, hex digits, or other), the answer's counted, are fewer than B19's threshold, 2 x attempts (E2 (e8) (4): the kind would leave fewer candidates than the attempts allow)"
+	msgClueKindMixedKinds = "the variable parts of a clue column of the block are of two kinds or more (a number, hex digits, or other) (E2 (e8) (4), amendment 37: a kind of a public rule tells the side of the answer, so a clue column is of one kind)"
 )
 
 // clueColumnWords is the words at clue column col on the clue lines of block bc, in the order of
@@ -129,6 +130,9 @@ func clueColumnFault(words []string, answer, clues int) string {
 		return msgClueKindNoAnswer
 	}
 	if isAddress, msg := addressColumnFault(words, clues); isAddress {
+		return msg
+	}
+	if msg := partAddressFault(words); msg != "" {
 		return msg
 	}
 	vars := variableParts(words)
@@ -427,12 +431,12 @@ func answerKindFault(vars []string, answer int) string {
 	return msgClueKindAnswerKind
 }
 
-// clueGroupFault is the part of (e8) that needs the question's threshold (2 x attempts), for the
-// words of one clue column (answer: the index of the answer's; clues: the number of the clue
-// columns of its block): an address column's groups (addressGroupFault, whatever E2 says of it, as
-// before (4) joined), or, for any other column that E2 passes (clueColumnFault is ""), the words of
-// the answer's kind (answerKindGroupFault). A column that E2 refuses is E2's (one defect, one
-// violation): "" here.
+// clueGroupFault is the part of (e8) that is asked with the question (its threshold, 2 x
+// attempts), for the words of one clue column (answer: the index of the answer's; clues: the
+// number of the clue columns of its block): an address column's groups (addressGroupFault,
+// whatever E2 says of it, as before (4) joined), or, for any other column that E2 passes
+// (clueColumnFault is ""), its kinds (mixedKindsFault). A column that E2 refuses is E2's (one
+// defect, one violation): "" here.
 func clueGroupFault(words []string, answer, clues, threshold int) string {
 	if isAddress, _ := addressColumnFault(words, 1); isAddress {
 		return addressGroupFault(words, answer, threshold)
@@ -440,7 +444,7 @@ func clueGroupFault(words []string, answer, clues, threshold int) string {
 	if clueColumnFault(words, answer, clues) != "" {
 		return ""
 	}
-	return answerKindGroupFault(variableParts(words), answer, threshold)
+	return mixedKindsFault(variableParts(words))
 }
 
 // clueGroupAsked reports whether clueGroupFault asks anything of the column, so whether it needs the
@@ -463,21 +467,17 @@ func clueGroupAsked(words []string, answer, clues int) bool {
 	return false
 }
 
-// answerKindGroupFault is (e8) (4) with the question's threshold: in a column whose variable parts
-// are of two kinds or more, the refusal when fewer than threshold of them are of the answer's kind
-// (vars[answer]'s, clueKind), the answer's counted, or "". A column all of one kind passes: its
-// kind narrows nothing (that a block has fewer lines than 2 x attempts is E1's K and B7's, not
-// (4)'s). vars is not empty and answer is an index of it (clueColumnFault holds both).
-func answerKindGroupFault(vars []string, answer, threshold int) string {
-	k := clueKind(vars[answer])
-	n := 0
+// mixedKindsFault is (e8) (4) with the question (amendment 37): the refusal when the variable parts
+// are of two kinds or more (clueKind), whichever kind the answer's is, or "". A column all of one
+// kind passes: its kind narrows nothing (that a block has fewer lines than 2 x attempts is E1's K
+// and B7's, not (4)'s). The other partition that tells nothing, every word of a kind of its own,
+// needs a column of three words at most, whose answer is then alone of its kind: E2's floor
+// (answerKindFault) refuses it before this is asked, so it is not passed here.
+func mixedKindsFault(vars []string) string {
 	for _, v := range vars {
-		if clueKind(v) == k {
-			n++
+		if clueKind(v) != clueKind(vars[0]) {
+			return msgClueKindMixedKinds
 		}
-	}
-	if n < len(vars) && n < threshold {
-		return msgClueKindAnswerFew
 	}
 	return ""
 }

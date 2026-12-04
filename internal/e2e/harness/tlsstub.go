@@ -21,7 +21,7 @@ import (
 
 // TLSStub stands in for a participant's ttyd: the portal builds the terminal
 // iframe as https://<user>.<suffix> when the page loads (ADR-0031 D1 (b)), so
-// every scenario needs something at that origin or the load becomes an
+// every case needs something at that origin or the load becomes an
 // external request. It serves one fixed page over TLS with a throw-away
 // self-signed key; the browser is told to trust that key's SPKI only
 // (--ignore-certificate-errors-spki-list), never to skip certificate checks in

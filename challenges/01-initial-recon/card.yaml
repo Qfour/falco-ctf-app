@@ -1,0 +1,14 @@
+# Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
+# The type is falco-rule.yaml's.
+title: コンテナからの環境の偵察
+summary: コンテナの中から Kubernetes の API に触れて環境を探る偵察が、Falco にどう検知されるかを確かめる。
+minutes: 6
+level: 1
+requires:
+  challenges: []
+  seatState: []
+attack:
+  primary:
+    tactic: Discovery
+    techniqueId: T1613
+  also: []

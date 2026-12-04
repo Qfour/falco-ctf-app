@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the browser E2E scenarios inside Dockerfile.e2e's `run` stage and leaves
+# Runs the browser E2E cases inside Dockerfile.e2e's `run` stage and leaves
 # the evidence in /verdict. It ALWAYS exits 0: BuildKit exports nothing from a
 # failed RUN, so the result travels as files and scripts/e2e-verdict.py decides
 # (ADR-0031 D1 (b)). A missing or empty file there is itself a failure.

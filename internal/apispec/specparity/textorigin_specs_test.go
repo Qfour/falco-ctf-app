@@ -54,7 +54,11 @@ var participantWords = []string{OriginParticipantInline, OriginParticipantBlock,
 var textOriginPins = map[string]textOriginPin{
 	// 153 -> 156: MissionQuestion's id (token), prompt (operator) and format (enum),
 	// ADR-0056 D4 (MissionDetail.questions). No participant-* node is added.
-	"openapi-scoreboard.yaml": {total: 156, participant: map[string][]string{
+	// 156 -> 187: ADR-0057 D7 (S7b), GET /api/story and the journey rows' new keys:
+	// MissionSummary act / lane (2), Chapter (1), Card (2), CardTechnique (4), Story (5),
+	// StoryAct (6), StoryEpilogue (2), StoryMatrix (1), MatrixColumn (5), StoryCard (3).
+	// All operator / token / enum: no participant-* node is added.
+	"openapi-scoreboard.yaml": {total: 187, participant: map[string][]string{
 		OriginParticipantInline: {
 			"/components/schemas/BoardMessage/properties/authorDisplay",
 			"/components/schemas/BoardSummary/properties/authorDisplay",

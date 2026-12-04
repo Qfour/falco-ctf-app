@@ -1,5 +1,5 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Mission 01 — Initial Recon                         │
+│ CTF Company · Scenario 01 — Initial Recon                        │
 │ Type: TRIGGER · 難易度: ★☆☆☆☆ (入門)                              │
 │ 目標 Falco ルール: "Contact K8S API Server From Container"        │
 └──────────────────────────────────────────────────────────────────┘

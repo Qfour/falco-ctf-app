@@ -28,18 +28,18 @@ import (
 )
 
 // newRealOrderFixture builds a handler over the REAL challenges/ tree and the
-// REAL nimbusbreach-full scenario (the same catalog.LoadScored +
+// REAL nimbusbreach-full story (the same catalog.LoadScored +
 // catalog.LoadJourneys path cmd/scoreboard takes), not newJourneyFixture's
 // 3-mission synthetic catalog. It reuses journeyFixture so req/reqAs/journey
 // behave identically.
 func newRealOrderFixture(t *testing.T) (*journeyFixture, []string) {
 	t.Helper()
-	scored, err := catalog.LoadScored("../../challenges", "../../scenarios/nimbusbreach-full/scenario.yaml", "")
+	scored, err := catalog.LoadScored("../../challenges", "../../stories/nimbusbreach-full/story.gen.yaml", "")
 	if err != nil {
 		t.Fatalf("LoadScored: %v", err)
 	}
 	if len(scored.Order) == 0 {
-		t.Fatal("real scenario order is empty — extraction is broken, not \"nothing to check\"")
+		t.Fatal("real story order is empty — extraction is broken, not \"nothing to check\"")
 	}
 	journeys, err := catalog.LoadJourneys("../../challenges", scored.Catalog)
 	if err != nil {
@@ -158,12 +158,12 @@ func TestJourney_OpenHint_UnknownChallengeIs404(t *testing.T) {
 	}
 }
 
-// TestJourney_OutOfScenarioMission_FallsBackAndRevealIs404 uses the REAL
+// TestJourney_OutOfStoryMission_FallsBackAndRevealIs404 uses the REAL
 // catalog: 11-cloud-cred-hunt exists under challenges/ but is not part of
 // nimbusbreach-full, so the scored catalog does not hold it. The read side
-// falls back to `current` (never to the out-of-scenario mission), and the
+// falls back to `current` (never to the out-of-story mission), and the
 // write side is 404 and records nothing.
-func TestJourney_OutOfScenarioMission_FallsBackAndRevealIs404(t *testing.T) {
+func TestJourney_OutOfStoryMission_FallsBackAndRevealIs404(t *testing.T) {
 	f, order := newRealOrderFixture(t)
 	const outside = "11-cloud-cred-hunt"
 	// The id must really exist under challenges/ — otherwise a rename would
@@ -183,11 +183,11 @@ func TestJourney_OutOfScenarioMission_FallsBackAndRevealIs404(t *testing.T) {
 	m := f.journeyAt("alice", outside)
 	det := m["detail"].(map[string]any)
 	if det["id"] != order[0] || m["current"] != order[0] {
-		t.Fatalf("an out-of-scenario ?mission= must fall back to current (%s), got detail.id=%v current=%v", order[0], det["id"], m["current"])
+		t.Fatalf("an out-of-story ?mission= must fall back to current (%s), got detail.id=%v current=%v", order[0], det["id"], m["current"])
 	}
 	w := f.req("POST", "/api/users/alice/challenges/"+outside+"/hints/1", nil)
 	if w.Code != http.StatusNotFound {
-		t.Fatalf("hint open on an out-of-scenario mission must 404, got %d body=%s", w.Code, w.Body)
+		t.Fatalf("hint open on an out-of-story mission must 404, got %d body=%s", w.Code, w.Body)
 	}
 	if got := f.st.HintViews("alice")[outside]; len(got) != 0 {
 		t.Fatalf("a 404 must record nothing, store has %v", got)

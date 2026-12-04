@@ -281,8 +281,8 @@ paths:
       x-ctf-rate-limit: none
       description: |
         The `auth-url` subrequest for the participant side of the single-origin
-        host (`/portal`, `/api/users/`, `/api/board/`, `/api/challenges/`,
-        `/csp-report`, the static assets). It replaces "any authenticated login"
+        host (`/portal`, `/api/users/`, `/api/board/`, `/api/story`,
+        `/api/challenges/`, `/csp-report`, the static assets). It replaces "any authenticated login"
         with "an identity the roster resolves to a seat" (ADR-0034 C2): with an
         external IdP, authenticated is a much larger set than invited.
 

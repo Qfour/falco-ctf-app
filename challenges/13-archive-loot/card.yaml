@@ -1,0 +1,14 @@
+# Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
+# The type is falco-rule.yaml's.
+title: 集めたデータのアーカイブ
+summary: 集めたファイルを 1 つのアーカイブにまとめる挙動を、Falco に検知させる。
+minutes: 6
+level: 2
+requires:
+  challenges: []
+  seatState: []
+attack:
+  primary:
+    tactic: Collection
+    techniqueId: T1560.001
+  also: []

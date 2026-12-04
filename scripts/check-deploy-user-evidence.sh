@@ -28,7 +28,7 @@
 #              event's digests file of the practice shape are refused with no call.
 #   A5e (V94): with the stub helm letting `helm upgrade` through (that one block only) and
 #              the assert replaced by an argv recorder in a scratch copy of the chart dir,
-#              in all / scenario / single-challenge (with and without a values file) mode:
+#              in all / story / single-challenge (with and without a values file) mode:
 #              the assert runs after helm, its 5th argument is helm's -f file (- for none)
 #              and its <cid>/<name> arguments are helm's names[i] values, as a set.
 #   self-test: copies of deploy-user.sh with ONE guard removed or moved (a limit one too
@@ -56,7 +56,7 @@ ct_init "${REPO_ROOT}"
 ct_init_stubs
 unset FALCO_CTF_REGISTRY FALCO_CTF_IMAGE_TAG
 CDIR="${WORK}/challenges"
-SDIR="${WORK}/scenarios"
+SDIR="${WORK}/stories"
 EVD="${WORK}/evd"
 DG="${WORK}/digests.tsv"
 FLAGS="${WORK}/flags.yaml"
@@ -108,7 +108,7 @@ good_setup() {
   printf 'SENTINEL-AAA\n' > "${EVD}/41-ev/x"
   write_digests
 }
-run_deploy() { ct_run "${DEPLOY}" --challenges-dir "${CDIR}" --scenarios-dir "${SDIR}" ${1+"$@"} -- user1 all; }
+run_deploy() { ct_run "${DEPLOY}" --challenges-dir "${CDIR}" --stories-dir "${SDIR}" ${1+"$@"} -- user1 all; }
 TAB=$'\t'
 
 # --- verdicts (they report through fail and always return 0) -----------------
@@ -722,7 +722,7 @@ a5e_run() {
   rm -f "${A5E_ARGV}"
   export A5E_ARGV
   export CT_HELM_UPGRADE_PASS=1
-  ct_run "${A5E_DEPLOY}" --challenges-dir "${CDIR}" --scenarios-dir "${SDIR}" ${1+"$@"} -- user1 "${cid}"
+  ct_run "${A5E_DEPLOY}" --challenges-dir "${CDIR}" --stories-dir "${SDIR}" ${1+"$@"} -- user1 "${cid}"
   unset CT_HELM_UPGRADE_PASS
 }
 # a5e_check <label>: deploy-user.sh exited 0; the assert was called once helm upgrade had
@@ -777,14 +777,14 @@ case_a5e_assert_args() {
   set_evflags
   a5e_run all "${EVFLAGS[@]}"
   a5e_check "A5e all: the assert gets helm's values-all.yaml and the names"
-  # scenario:<name>: values-scenario-<name>.yaml
+  # story:<name>: values-story-<name>.yaml
   good_setup
   mkdir -p "${SDIR}/sc1"
-  printf 'id: sc1\ntitle: sc1\nchallenges:\n  - 40-ev\n  - 41-ev\n' > "${SDIR}/sc1/scenario.yaml"
-  cp "${CDIR}/values-all.yaml" "${CDIR}/values-scenario-sc1.yaml"
+  printf 'id: sc1\ntitle: sc1\nchallenges:\n  - 40-ev\n  - 41-ev\nunranked: []\nseat:\n  - 40-ev\n  - 41-ev\n' > "${SDIR}/sc1/story.gen.yaml"
+  cp "${CDIR}/values-all.yaml" "${CDIR}/values-story-sc1.yaml"
   set_evflags
-  a5e_run scenario:sc1 "${EVFLAGS[@]}"
-  a5e_check "A5e scenario: the assert gets helm's values-scenario-sc1.yaml and the names"
+  a5e_run story:sc1 "${EVFLAGS[@]}"
+  a5e_check "A5e story: the assert gets helm's values-story-sc1.yaml and the names"
   # one challenge with its values.yaml (40-ev alone; values-all.yaml stays a second candidate)
   good_setup
   rm -rf "${EVD}/41-ev"

@@ -327,7 +327,7 @@ func CountFlagChallenges(cat catalog.Catalog) int { return len(flagValues(cat)) 
 // one that does is a copy of at most maxCorpusFileBytes.
 func checkCorpus(c *collector, tb *Table, in BundleInput) {
 	if len(in.Corpus) == 0 {
-		c.add(newViolation(RuleBundleCorpus, "the image's challenges and scenarios were not supplied, so B9 cannot run", 0, cell{}, nil))
+		c.add(newViolation(RuleBundleCorpus, "the image's challenges and stories were not supplied, so B9 cannot run", 0, cell{}, nil))
 		return
 	}
 	// The per-seat answers of the table, by format. The format is part of the key of a hit:
@@ -374,7 +374,7 @@ func checkCorpus(c *collector, tb *Table, in BundleInput) {
 			continue
 		}
 		if found[answer{q.Format, r.value}] {
-			c.add(newViolation(RuleBundleCorpus, "a per-seat answer appears in a file of the image's challenges or scenarios", r.line, r.c, nil))
+			c.add(newViolation(RuleBundleCorpus, "a per-seat answer appears in a file of the image's challenges or stories", r.line, r.c, nil))
 		}
 	}
 }

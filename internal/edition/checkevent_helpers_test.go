@@ -115,7 +115,7 @@ func newCevFix(t *testing.T, o cevOpts) *cevFix {
 
 	// the renderer's output
 	p := f.tree.Paths()
-	scored, err := catalog.LoadScored(p.Challenges, p.Scenario, p.Flags)
+	scored, err := catalog.LoadScored(p.Challenges, p.Story, p.Flags)
 	if err != nil {
 		t.Fatalf("catalog.LoadScored: %v", err)
 	}
@@ -156,7 +156,7 @@ func newCevFix(t *testing.T, o cevOpts) *cevFix {
 
 	f.in = edition.CheckInput{
 		Challenges:       p.Challenges,
-		ScenarioFile:     p.Scenario,
+		StoryFile:        p.Story,
 		FlagsFile:        p.Flags,
 		AnswersFile:      p.Answers,
 		RenderRecordFile: p.RenderRecord,

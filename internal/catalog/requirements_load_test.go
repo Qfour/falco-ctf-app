@@ -1,12 +1,13 @@
 package catalog_test
 
 // ADR-0055 S3a (D6): the scoreboard's start (LoadScored) derives the requirements again from
-// the catalog restricted to the scenario's challenges and refuses a file whose block differs.
+// the catalog restricted to the story's challenges and refuses a file whose block differs.
 // Each refusal changes one key, either on the file's side (the block a stale or hand-edited
 // file holds) or on the catalog's side (a challenge of the scope changed after generation).
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,8 +39,8 @@ func TestLoadScored_RequirementsMustBeWhatTheScopeDerives(t *testing.T) {
 	// The control, twice: the test's literal block and the helper's derived one both load,
 	// so each refusal below is the changed key's.
 	for name, p := range map[string]string{
-		"literal": catalogtest.WriteScenarioWith(t, t.TempDir(), "sc", derived, reqScope...),
-		"helper":  catalog.WriteScenarioFor(t, t.TempDir(), chal, "sc", reqScope...),
+		"literal": catalogtest.WriteStoryWith(t, t.TempDir(), "sc", derived, reqScope...),
+		"helper":  catalog.WriteStoryFor(t, t.TempDir(), chal, "sc", reqScope...),
 	} {
 		if _, err := catalog.LoadScored(chal, p, ""); err != nil {
 			t.Fatalf("the %s control was refused (the cases below would prove nothing): %v", name, err)
@@ -65,8 +66,8 @@ func TestLoadScored_RequirementsMustBeWhatTheScopeDerives(t *testing.T) {
 			r.Answers = append([]string(nil), derived.Answers...)
 			r.Rules = append([]string(nil), derived.Rules...)
 			c.edit(&r)
-			p := catalogtest.WriteScenarioWith(t, t.TempDir(), "sc", r, reqScope...)
-			if _, err := catalog.LoadScenario(p); err != nil {
+			p := catalogtest.WriteStoryWith(t, t.TempDir(), "sc", r, reqScope...)
+			if _, err := catalog.LoadStory(p); err != nil {
 				t.Fatalf("the decoder refused the changed block, so LoadScored's comparison is not what is tested: %v", err)
 			}
 			wantRefused(t, chal, p, c.key)
@@ -83,7 +84,7 @@ func TestLoadScored_RequirementsMustBeWhatTheScopeDerives(t *testing.T) {
 	for _, c := range catalogCases {
 		t.Run("catalog: "+c.name, func(t *testing.T) {
 			chal := reqTree(t)
-			p := catalog.WriteScenarioFor(t, t.TempDir(), chal, "sc", reqScope...)
+			p := catalog.WriteStoryFor(t, t.TempDir(), chal, "sc", reqScope...)
 			writeChallenge(t, chal, c.cid, c.rule)
 			wantRefused(t, chal, p, c.key)
 		})
@@ -92,7 +93,7 @@ func TestLoadScored_RequirementsMustBeWhatTheScopeDerives(t *testing.T) {
 	// A change outside the scope changes nothing.
 	t.Run("catalog: a rule added to a challenge outside the scope", func(t *testing.T) {
 		chal := reqTree(t)
-		p := catalog.WriteScenarioFor(t, t.TempDir(), chal, "sc", reqScope...)
+		p := catalog.WriteStoryFor(t, t.TempDir(), chal, "sc", reqScope...)
 		writeChallenge(t, chal, "09-out", "type: trigger\nexpectedRules: [r9, r10]\n")
 		if _, err := catalog.LoadScored(chal, p, ""); err != nil {
 			t.Fatalf("a change outside the scope was refused: %v", err)
@@ -110,10 +111,65 @@ func wantRefused(t *testing.T, chal, p, key string) {
 	}
 }
 
-// LoadScored with no scenario has no block to compare (the platform reads the challenges for
+// LoadScored compares the requirements with the seat's (ADR-0057 D3 / D4): with the
+// investigate challenge in the unranked lane, the block names it, the scored catalog and the
+// order stay the ranked lane's (the unranked lane is S7a's to score), and a block derived
+// from the ranked challenges alone is refused.
+func TestLoadScored_TheRequirementsAreTheSeats(t *testing.T) {
+	chal := reqTree(t)
+	cat, err := catalog.Load(chal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	derive := func(ids ...string) catalogtest.Requirements {
+		scope, err := cat.Restrict(ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return catalog.FixtureRequirements(catalog.DeriveRequirements(scope))
+	}
+	seatReq, rankedReq := derive("01-a", "14-ir-demo"), derive("01-a")
+	if len(seatReq.Answers) != 1 || len(rankedReq.Answers) != 0 {
+		t.Fatalf("the fixture: answers %v of the seat and %v of the ranked lane, want one and none", seatReq.Answers, rankedReq.Answers)
+	}
+	dir := filepath.Join(t.TempDir(), "sc")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := catalogtest.Def("sc", "01-a") + "unranked:\n  open: afterStory\n  challenges: [14-ir-demo]\n"
+	if err := os.WriteFile(filepath.Join(dir, catalog.StoryDefFile), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// genWith is the generated file of the story with the requirements req.
+	genWith := func(req catalogtest.Requirements) string {
+		const ranked, lanes = "unranked: []\nseat:\n  - 01-a\n", "unranked:\n  - 14-ir-demo\nseat:\n  - 01-a\n  - 14-ir-demo\n"
+		s := catalogtest.StoryWith("sc", req, "01-a")
+		if strings.Count(s, ranked) != 1 {
+			t.Fatalf("the fixture helper's story has no %q: update the test", ranked)
+		}
+		return strings.Replace(s, ranked, lanes, 1)
+	}
+	p := filepath.Join(dir, catalog.StoryFile)
+	if err := os.WriteFile(p, []byte(genWith(seatReq)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scored, err := catalog.LoadScored(chal, p, "")
+	if err != nil {
+		t.Fatalf("LoadScored: %v", err)
+	}
+	if len(scored.Order) != 1 || scored.Order[0] != "01-a" || len(scored.Catalog) != 1 {
+		t.Fatalf("Order %v, %d challenges scored: want the ranked lane only", scored.Order, len(scored.Catalog))
+	}
+	if err := os.WriteFile(p, []byte(genWith(rankedReq)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantRefused(t, chal, p, "answers")
+}
+
+// LoadScored with no story has no block to compare (the platform reads the challenges for
 // that scope: the contract table's row), and loads the same tree.
-func TestLoadScored_NoScenarioComparesNoRequirements(t *testing.T) {
+func TestLoadScored_NoStoryComparesNoRequirements(t *testing.T) {
 	if _, err := catalog.LoadScored(reqTree(t), "", ""); err != nil {
-		t.Fatalf("LoadScored with no scenario: %v", err)
+		t.Fatalf("LoadScored with no story: %v", err)
 	}
 }

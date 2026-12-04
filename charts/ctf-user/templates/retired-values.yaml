@@ -1,0 +1,18 @@
+{{- /*
+ADR-0057 D1: the values key and the challengeId mode the rename retired refuse to render.
+Helm drops a key no template reads without a word: a values file generated before the rename
+(its missions under the old key) would leave .Values.story.missions empty, which pod.yaml
+reports only as "missions empty" for a story:<name> challengeId and not at all for any other
+one; and an old-mode challengeId would be read as a single challenge id. This says what is
+wrong instead. hasKey, not the value: an empty old key is refused too. The values are not
+echoed (operator input). This file renders nothing.
+The old names are written once each, as the quoted literals below (cmd/rename-story's map
+keeps exactly these; its check fails on any other spelling of the old word under charts/).
+Tested by scripts/check-retired-chart-values.sh (make lint, CI chart-lint).
+*/ -}}
+{{- if hasKey .Values "scenario" }}
+{{- fail (printf "the values key %q was renamed to %q (ADR-0057 D1): this values file was generated before the rename; run make gen-values and pass challenges/values-story-<name>.yaml" "scenario" "story") }}
+{{- end }}
+{{- if hasPrefix "scenario:" (toString .Values.challengeId) }}
+{{- fail (printf "challengeId: the mode %q was renamed to %q (ADR-0057 D1)" "scenario:" "story:") }}
+{{- end }}

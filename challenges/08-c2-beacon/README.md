@@ -1,4 +1,4 @@
-# 08 — C2 Beacon
+# 08 — ネットワークにつながったシェル
 
 C2 (command-and-control) シナリオ。`Redirect STDOUT/STDIN to Network
 Connection in Container` ルールは reverse shell 系の挙動を検知:

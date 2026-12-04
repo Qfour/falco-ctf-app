@@ -5,10 +5,15 @@
 # with stub `helm` / `kubectl` on PATH that only record their invocations.
 #
 #   A. validate-flags-file.sh directly, against this repo's real challenges/
-#      and scenarios/ (plus one fixture challenges dir), for every deploy
+#      and stories/ (plus one fixture challenges dir), for every deploy
 #      mode: complete file accepted; missing / default-valued / reused /
 #      unknown / malformed / duplicate entries rejected; only in-scope
-#      entries are emitted.
+#      entries are emitted. A story's scope is its seat (ADR-0057 D4,
+#      V-C9-3 (i)): an evade challenge in the unranked lane only must have its
+#      flag, and a story file with no readable seat is exit 2 (here and in
+#      deploy-user.sh, part B). A <challenge-id> that is not `all`, `story:<name>`
+#      or an existing challenge id (a variant, a path, an id with no directory,
+#      the empty string) is exit 2 (fix A-M2), with a self-test.
 #   P. the shared cases in internal/catalog/testdata/flags-parity (also run
 #      by internal/catalog/flags_test.go against the scoreboard's reader):
 #      this side must match the `shell` column of cases.tsv, every accepted
@@ -19,7 +24,7 @@
 #      reaches `helm upgrade` carrying exactly the in-scope id=value pairs;
 #      no --flags-file behaves as before (no validation, no challenge.flags
 #      override). A scope of the real tree that holds investigate challenges
-#      (ADR-0056 D11: all, scenario ir-nimbus-desk, a single investigate
+#      (ADR-0056 D11: all, story ir-nimbus-desk, a single investigate
 #      challenge) is an event deploy only with the event's evidence too:
 #      --flags-file alone (or with half of the evidence arguments) exits 2 with
 #      no helm/kubectl call; with a synthetic event bundle built here it reaches
@@ -48,7 +53,7 @@ source "${REPO_ROOT}/charts/ctf-user/evidence-bundle.sh"
 VALIDATE="${REPO_ROOT}/charts/ctf-user/validate-flags-file.sh"
 DEPLOY="${REPO_ROOT}/charts/ctf-user/deploy-user.sh"
 CHALLENGES="${REPO_ROOT}/challenges"
-SCENARIOS="${REPO_ROOT}/scenarios"
+STORIES="${REPO_ROOT}/stories"
 
 ct_init "${REPO_ROOT}"
 
@@ -80,7 +85,7 @@ done
 # instead of being followed. An investigate challenge has no flag (it is scored by its
 # answers table): validate-flags-file.sh never requires one and refuses an entry for one.
 INVESTIGATE_TYPE_RE="^type:[[:space:]]*[\"']?investigate[\"']?[[:space:]]*(#.*)?\$"
-IR_SCENARIO='ir-nimbus-desk'
+IR_STORY='ir-nimbus-desk'
 # investigate_among <id>...: the investigate challenges among the ids, one per line, in order
 investigate_among() {
   local id
@@ -90,33 +95,27 @@ investigate_among() {
     fi
   done
 }
-# scenario_challenges <name>: the `challenges:` list of scenarios/<name>/scenario.yaml (the
-# same reading as validate-flags-file.sh and gen-values.sh's scenario_challenge_ids)
-scenario_challenges() {
-  awk '
-    /^challenges:/ { inblock=1; next }
-    inblock && /^[^[:space:]]/ { inblock=0 }
-    inblock && /^[[:space:]]*-[[:space:]]*/ {
-      line=$0
-      sub(/^[[:space:]]*-[[:space:]]*/, "", line)
-      sub(/[[:space:]]*#.*$/, "", line)
-      gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
-      if (line != "") print line
-    }' "${SCENARIOS}/$1/scenario.yaml"
-}
+# The seat of stories/<name>/story.gen.yaml (ADR-0057 D4): the reading validate-flags-file.sh,
+# deploy-user.sh and gen-values.sh share, story_seat_ids.
+# shellcheck source=../charts/ctf-user/story-seat.sh
+source "${REPO_ROOT}/charts/ctf-user/story-seat.sh"
 ALL_IDS=()
 for d in "${CHALLENGES}"/*/; do
   d="${d%/}"
   ALL_IDS+=("${d##*/}")
 done
 IR_IDS=()
+if ! IR_SEAT="$(story_seat_ids "${STORIES}/${IR_STORY}/story.gen.yaml")"; then
+  echo "FAIL: stories/${IR_STORY}/story.gen.yaml has no seat to read" >&2
+  exit 1
+fi
 while IFS= read -r id; do
   if [[ -n "${id}" ]]; then IR_IDS+=("${id}"); fi
-done < <(scenario_challenges "${IR_SCENARIO}")
+done <<< "${IR_SEAT}"
 ALL_INVESTIGATE="$(investigate_among "${ALL_IDS[@]}")"
 IR_INVESTIGATE="$(investigate_among ${IR_IDS[@]+"${IR_IDS[@]}"})"
 if [[ -z "${ALL_INVESTIGATE}" || -z "${IR_INVESTIGATE}" ]]; then
-  echo "FAIL: no investigate challenge read from challenges/*/falco-rule.yaml (all: [$(printf '%s' "${ALL_INVESTIGATE}" | tr '\n' ' ')], scenario ${IR_SCENARIO}: [$(printf '%s' "${IR_INVESTIGATE}" | tr '\n' ' ')]); the event cases of part B expect the real tree to hold some (ADR-0056)" >&2
+  echo "FAIL: no investigate challenge read from challenges/*/falco-rule.yaml (all: [$(printf '%s' "${ALL_INVESTIGATE}" | tr '\n' ' ')], story ${IR_STORY}: [$(printf '%s' "${IR_INVESTIGATE}" | tr '\n' ' ')]); the event cases of part B expect the real tree to hold some (ADR-0056)" >&2
   exit 1
 fi
 FIRST_INVESTIGATE="${ALL_INVESTIGATE%%$'\n'*}"
@@ -217,20 +216,20 @@ expect_validate reject "all: malformed value" '03-stealth-read: value must match
 expect_validate reject "all: duplicate id" '03-stealth-read: listed more than once' "${DUPLICATE}" "${CHALLENGES}" all
 expect_validate reject "all: empty flags map" 'line 1: malformed entry' "${EMPTY}" "${CHALLENGES}" all
 
-expect_validate accept "scenario nimbusbreach-full: complete file (03/05/10)" '' "${FULL}" "${CHALLENGES}" scenario:nimbusbreach-full "${SCENARIOS}"
-expect_validate reject "scenario nimbusbreach-full: one evade flag missing" '10-final-exfil: no flag supplied' "${NO10}" "${CHALLENGES}" scenario:nimbusbreach-full "${SCENARIOS}"
-expect_validate accept "scenario nimbusbreach-with-tutorial: complete file" '' "${FULL}" "${CHALLENGES}" scenario:nimbusbreach-with-tutorial "${SCENARIOS}"
-expect_validate accept "scenario tutorial-intro: only its own evade flag" '' "${ONLY03}" "${CHALLENGES}" scenario:tutorial-intro "${SCENARIOS}"
-expect_validate accept "scenario tutorial-intro: full event file reused" '' "${FULL}" "${CHALLENGES}" scenario:tutorial-intro "${SCENARIOS}"
-expect_validate reject "scenario tutorial-intro: its evade flag missing" '03-stealth-read: no flag supplied' "${NO03}" "${CHALLENGES}" scenario:tutorial-intro "${SCENARIOS}"
-expect_validate reject "scenario tutorial-intro: out-of-scope entry equals default" '10-final-exfil: value is the same as a repository default' "${OUTSCOPE_DEFAULT10}" "${CHALLENGES}" scenario:tutorial-intro "${SCENARIOS}"
+expect_validate accept "story nimbusbreach-full: complete file (03/05/10)" '' "${FULL}" "${CHALLENGES}" story:nimbusbreach-full "${STORIES}"
+expect_validate reject "story nimbusbreach-full: one evade flag missing" '10-final-exfil: no flag supplied' "${NO10}" "${CHALLENGES}" story:nimbusbreach-full "${STORIES}"
+expect_validate accept "story nimbusbreach-with-tutorial: complete file" '' "${FULL}" "${CHALLENGES}" story:nimbusbreach-with-tutorial "${STORIES}"
+expect_validate accept "story tutorial-intro: only its own evade flag" '' "${ONLY03}" "${CHALLENGES}" story:tutorial-intro "${STORIES}"
+expect_validate accept "story tutorial-intro: full event file reused" '' "${FULL}" "${CHALLENGES}" story:tutorial-intro "${STORIES}"
+expect_validate reject "story tutorial-intro: its evade flag missing" '03-stealth-read: no flag supplied' "${NO03}" "${CHALLENGES}" story:tutorial-intro "${STORIES}"
+expect_validate reject "story tutorial-intro: out-of-scope entry equals default" '10-final-exfil: value is the same as a repository default' "${OUTSCOPE_DEFAULT10}" "${CHALLENGES}" story:tutorial-intro "${STORIES}"
 # onboarding (ADR-0055 S2b-2) holds no evade challenge: no flag is required, and the full
 # event file's entries are out of scope (checked, not applied).
-expect_validate accept "scenario onboarding: no evade challenge, nothing required (full event file)" '' "${FULL}" "${CHALLENGES}" scenario:onboarding "${SCENARIOS}"
+expect_validate accept "story onboarding: no evade challenge, nothing required (full event file)" '' "${FULL}" "${CHALLENGES}" story:onboarding "${STORIES}"
 # ir-nimbus-desk (ADR-0056) holds investigate challenges only: they have no flag, so nothing
 # is required here either; an entry for one is refused like any id that is not an evade
 # challenge (the flags file has no line for 50-/51-*; their evidence is part B's business).
-expect_validate accept "scenario ${IR_SCENARIO}: investigate challenges only, nothing required (full event file)" '' "${FULL}" "${CHALLENGES}" "scenario:${IR_SCENARIO}" "${SCENARIOS}"
+expect_validate accept "story ${IR_STORY}: investigate challenges only, nothing required (full event file)" '' "${FULL}" "${CHALLENGES}" "story:${IR_STORY}" "${STORIES}"
 expect_validate reject "all: entry for an investigate challenge" "${FIRST_INVESTIGATE}: not an evade challenge" "${INVESTIGATE_ENTRY}" "${CHALLENGES}" all
 
 expect_validate accept "single evade challenge: its own flag only" '' "${ONLY03}" "${CHALLENGES}" 03-stealth-read
@@ -248,10 +247,90 @@ if [[ "${status}" -eq 2 ]]; then pass "missing flags file: exit 2"; else fail "m
 
 CASES=$((CASES + 1))
 set +e
-"${VALIDATE}" "${FULL}" "${CHALLENGES}" scenario:no-such-scenario "${SCENARIOS}" >/dev/null 2>&1
+"${VALIDATE}" "${FULL}" "${CHALLENGES}" story:no-such-story "${STORIES}" >/dev/null 2>&1
 status=$?
 set -e
-if [[ "${status}" -eq 2 ]]; then pass "unknown scenario: exit 2"; else fail "unknown scenario: expected exit 2, got ${status}"; fi
+if [[ "${status}" -eq 2 ]]; then pass "unknown story: exit 2"; else fail "unknown story: expected exit 2, got ${status}"; fi
+
+# fix A-M2: a <challenge-id> that is not `all`, `story:<name>` or an existing challenge id is
+# exit 2 with nothing on stdout. Read as a single challenge it would be a scope with no evade
+# challenge, which requires no entry: ONLY05 (no flag of 03-stealth-read) would pass. The
+# controls are above: an existing evade challenge (03-stealth-read) and an existing trigger
+# challenge (01-initial-recon) as a single challenge.
+# expect_usage <label> <stderr-must-contain> <validator> <validator args...>
+expect_usage() {
+  local label="$1" needle="$2" status
+  shift 2
+  CASES=$((CASES + 1))
+  set +e
+  "$@" >"${WORK}/out" 2>"${WORK}/err"
+  status=$?
+  set -e
+  if [[ "${status}" -eq 2 && ! -s "${WORK}/out" ]] && grep -qF -- "${needle}" "${WORK}/err"; then
+    pass "${label}: exit 2, nothing on stdout"
+  else
+    fail "${label}: expected exit 2 with '${needle}', got ${status}: $(tr '\n' ' ' < "${WORK}/err")"
+  fi
+}
+NOT_AN_ID='is not all, story:<name> or a challenge id'
+expect_usage "single: an upper-case variant of an evade challenge id" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" 03-STEALTH-READ
+expect_usage "single: an upper-case variant of all" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" ALL
+expect_usage "single: an upper-case variant of story:<name>" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" Story:tutorial-intro "${STORIES}"
+expect_usage "single: a path that reaches a real challenge directory" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" ../challenges/03-stealth-read
+expect_usage "single: an id with helm's , and =" "${NOT_AN_ID}" "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" '03-stealth-read,x=y'
+expect_usage "single: in the grammar, but no such challenge" 'no such challenge directory' "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" 99-no-such-challenge
+expect_usage "an empty challenge-id" 'the challenge-id argument is empty' "${VALIDATE}" "${ONLY05}" "${CHALLENGES}" ''
+# The grammar is read from deploy-user.sh beside the script (no copy): without it, exit 2,
+# never a check without the grammar.
+LONELY="${WORK}/lonely-chart"
+mkdir -p "${LONELY}"
+cp -p "${REPO_ROOT}/charts/ctf-user/validate-flags-file.sh" "${REPO_ROOT}/charts/ctf-user/story-seat.sh" "${REPO_ROOT}/charts/ctf-user/values.yaml" "${LONELY}/"
+expect_usage "single: no deploy-user.sh beside the script (the grammar cannot be read)" 'could not read CHALLENGE_ID_PATTERN' "${LONELY}/validate-flags-file.sh" "${ONLY03}" "${CHALLENGES}" 03-stealth-read
+
+# Self-test: a copy without the grammar check, or without the directory check, lets the case
+# about it through (exit 0), so those cases are what stop such a change.
+# validate_mutant <label> <line prefix> <replacement line> -> MUT_VALIDATE, a copy of the chart's
+# scripts and values.yaml where the ONE line of validate-flags-file.sh starting with <prefix> is
+# <replacement>; rc 1 (after a fail) when the prefix does not start exactly one line.
+validate_mutant() {
+  local dir="${WORK}/mut-$1" l n=0
+  mkdir -p "${dir}"
+  cp -p "${REPO_ROOT}/charts/ctf-user/"*.sh "${REPO_ROOT}/charts/ctf-user/values.yaml" "${dir}/"
+  while IFS= read -r l || [[ -n "${l}" ]]; do
+    case "${l}" in
+      "$2"*) printf '%s\n' "$3"; n=$((n + 1)) ;;
+      *) printf '%s\n' "${l}" ;;
+    esac
+  done < "${dir}/validate-flags-file.sh" > "${dir}/validate-flags-file.sh.new"
+  mv "${dir}/validate-flags-file.sh.new" "${dir}/validate-flags-file.sh"
+  chmod +x "${dir}/validate-flags-file.sh"
+  MUT_VALIDATE="${dir}/validate-flags-file.sh"
+  if [[ "${n}" -ne 1 ]]; then
+    fail "self-test $1: '$2' starts ${n} line(s) of validate-flags-file.sh, want 1 (the script changed: fix the mutant)"
+    return 1
+  fi
+}
+# expect_mutant_passes <label> <validator args...>: the mutant accepts (exit 0)
+expect_mutant_passes() {
+  local label="$1" status
+  shift
+  CASES=$((CASES + 1))
+  set +e
+  "${MUT_VALIDATE}" "$@" >/dev/null 2>"${WORK}/err"
+  status=$?
+  set -e
+  if [[ "${status}" -eq 0 ]]; then
+    pass "self-test ${label}: the mutant accepts the file (exit 0), so the case above is what stops it"
+  else
+    fail "self-test ${label}: the mutant still exits ${status}, so the case above does not tell it apart: $(tr '\n' ' ' < "${WORK}/err")"
+  fi
+}
+if validate_mutant no-grammar '    if ! (export LC_ALL=C; [[ "${CHALLENGE_ID}" =~ ${CHALLENGE_ID_PATTERN} ]]); then' '    if false; then'; then
+  expect_mutant_passes no-grammar "${ONLY05}" "${CHALLENGES}" ../challenges/03-stealth-read
+fi
+if validate_mutant no-directory '    [[ -d "${CHALLENGES_DIR}/${CHALLENGE_ID}" ]] || die 2' '    :'; then
+  expect_mutant_passes no-directory "${ONLY05}" "${CHALLENGES}" 99-no-such-challenge
+fi
 
 # The chart-default rule on its own: a fixture challenges dir whose repository
 # default differs from charts/ctf-user/values.yaml, so only the chart-default
@@ -283,18 +362,49 @@ expect_stdout() {
 expect_stdout "all: stdout is all three pairs" \
   "$(printf '03-stealth-read\t%s\n05-silent-search\t%s\n10-final-exfil\t%s' "${V03}" "${V05}" "${V10}")" \
   "${FULL}" "${CHALLENGES}" all
-expect_stdout "scenario tutorial-intro, full event file: stdout is its one pair only" \
+expect_stdout "story tutorial-intro, full event file: stdout is its one pair only" \
   "$(printf '03-stealth-read\t%s' "${V03}")" \
-  "${FULL}" "${CHALLENGES}" scenario:tutorial-intro "${SCENARIOS}"
+  "${FULL}" "${CHALLENGES}" story:tutorial-intro "${STORIES}"
 expect_stdout "single evade challenge, full event file: stdout is its one pair only" \
   "$(printf '05-silent-search\t%s' "${V05}")" \
   "${FULL}" "${CHALLENGES}" 05-silent-search
 expect_stdout "single trigger challenge, full event file: stdout is empty" "" \
   "${FULL}" "${CHALLENGES}" 01-initial-recon
-expect_stdout "scenario onboarding, full event file: stdout is empty" "" \
-  "${FULL}" "${CHALLENGES}" scenario:onboarding "${SCENARIOS}"
-expect_stdout "scenario ${IR_SCENARIO}, full event file: stdout is empty" "" \
-  "${FULL}" "${CHALLENGES}" "scenario:${IR_SCENARIO}" "${SCENARIOS}"
+expect_stdout "story onboarding, full event file: stdout is empty" "" \
+  "${FULL}" "${CHALLENGES}" story:onboarding "${STORIES}"
+expect_stdout "story ${IR_STORY}, full event file: stdout is empty" "" \
+  "${FULL}" "${CHALLENGES}" "story:${IR_STORY}" "${STORIES}"
+
+# ADR-0057 V-C9-3 (i) (D4, S5c): the scope of a story is its SEAT. An evade challenge in the
+# unranked lane only is planted on the seat from the deploy on, so its flag must come from the
+# file; a file without it is refused. And a story file without a readable seat is exit 2
+# (never "nothing in scope"). The stories here are synthetic (a dir of this run's own), over
+# the real challenges/.
+SEATSC="${WORK}/seat-stories"
+seat_story() { # <name> <body>
+  mkdir -p "${SEATSC}/$1"
+  printf '%s' "$2" > "${SEATSC}/$1/story.gen.yaml"
+}
+seat_story uv $'id: uv\ntitle: uv\nchallenges:\n  - 01-initial-recon\nunranked:\n  - 03-stealth-read\nseat:\n  - 01-initial-recon\n  - 03-stealth-read\n'
+seat_story noseat $'id: noseat\ntitle: n\nchallenges:\n  - 01-initial-recon\nunranked:\n  - 03-stealth-read\n'
+seat_story rankedseat $'id: rankedseat\ntitle: r\nchallenges:\n  - 01-initial-recon\nunranked:\n  - 03-stealth-read\nseat:\n  - 01-initial-recon\n'
+expect_validate accept "story uv (03 unranked): its unranked evade flag supplied" '' "${ONLY03}" "${CHALLENGES}" story:uv "${SEATSC}"
+expect_validate reject "story uv (03 unranked): the unranked evade flag missing (V-C9-3 (i))" '03-stealth-read: no flag supplied' "${NO03}" "${CHALLENGES}" story:uv "${SEATSC}"
+expect_stdout "story uv, full event file: stdout is the unranked evade challenge's pair" \
+  "$(printf '03-stealth-read\t%s' "${V03}")" \
+  "${FULL}" "${CHALLENGES}" story:uv "${SEATSC}"
+for bad in noseat rankedseat; do
+  CASES=$((CASES + 1))
+  set +e
+  "${VALIDATE}" "${FULL}" "${CHALLENGES}" "story:${bad}" "${SEATSC}" >"${WORK}/out" 2>"${WORK}/err"
+  status=$?
+  set -e
+  if [[ "${status}" -eq 2 && ! -s "${WORK}/out" ]] && grep -qF 'what a seat holds is read from seat:' "${WORK}/err"; then
+    pass "story ${bad}: no readable seat -> exit 2, nothing on stdout"
+  else
+    fail "story ${bad}: expected exit 2 with the seat refusal, got ${status}: $(tr '\n' ' ' < "${WORK}/err")"
+  fi
+done
 
 echo "==> P. shared parity cases (internal/catalog/testdata/flags-parity)"
 PARITY="${REPO_ROOT}/internal/catalog/testdata/flags-parity"
@@ -515,7 +625,7 @@ expect_event_deploy_reaches_helm() {
 make_event_evidence all "${ALL_INVESTIGATE}"
 ALL_EV_DIR="${EV_DIR}"
 ALL_EV_DIGESTS="${EV_DIGESTS}"
-make_event_evidence "${IR_SCENARIO}" "${IR_INVESTIGATE}"
+make_event_evidence "${IR_STORY}" "${IR_INVESTIGATE}"
 IR_EV_DIR="${EV_DIR}"
 IR_EV_DIGESTS="${EV_DIGESTS}"
 make_event_evidence single "${FIRST_INVESTIGATE}"
@@ -531,33 +641,33 @@ expect_deploy_rejected "all: one evade flag missing" '05-silent-search: no flag 
 expect_deploy_rejected "all: value equals the repository default" '03-stealth-read: value is the same as a repository default' --flags-file "${DEFAULT03}" user1 all
 expect_deploy_rejected "all: two challenges share one value" 'every challenge needs its own value' --flags-file "${REUSED}" user1 all
 expect_deploy_rejected "all: comma in a value" '03-stealth-read: value must match' --flags-file "${COMMA}" user1 all
-expect_deploy_rejected "scenario nimbusbreach-full: one evade flag missing" '10-final-exfil: no flag supplied' --flags-file "${NO10}" user1 scenario:nimbusbreach-full
-expect_deploy_rejected "scenario tutorial-intro: its evade flag missing" '03-stealth-read: no flag supplied' --flags-file "${NO03}" user1 scenario:tutorial-intro
+expect_deploy_rejected "story nimbusbreach-full: one evade flag missing" '10-final-exfil: no flag supplied' --flags-file "${NO10}" user1 story:nimbusbreach-full
+expect_deploy_rejected "story tutorial-intro: its evade flag missing" '03-stealth-read: no flag supplied' --flags-file "${NO03}" user1 story:tutorial-intro
 expect_deploy_rejected "single evade challenge: its flag missing" '03-stealth-read: no flag supplied' --flags-file "${ONLY05}" user1 03-stealth-read
 expect_deploy_rejected "flags file does not exist" 'flags file not found' --flags-file "${WORK}/does-not-exist.yaml" user1 all
 # ADR-0034 D10: --display-name is removed, not ignored. Both spellings, with a
 # complete (otherwise valid) flags file so a rejection can only be the flag
 # itself; nothing may reach helm/kubectl.
 expect_deploy_rejected "--display-name (separate value) is removed" '--display-name was removed' --display-name 'Alice' --flags-file "${FULL}" user1 all
-expect_deploy_rejected "--display-name=value is removed" '--display-name was removed' --display-name=Alice --flags-file "${FULL}" user1 scenario:tutorial-intro
-# ADR-0056 D11: a scope of the real tree with investigate challenges (all, scenario
+expect_deploy_rejected "--display-name=value is removed" '--display-name was removed' --display-name=Alice --flags-file "${FULL}" user1 story:tutorial-intro
+# ADR-0056 D11: a scope of the real tree with investigate challenges (all, story
 # ir-nimbus-desk, a single investigate challenge) is an event deploy (--flags-file) only with
 # BOTH --evidence-dir and --evidence-digests. A complete flags file alone, or with one of the
 # two, exits 2 before any helm/kubectl call (and is not the practice edition's path).
 expect_deploy_rejected_exit 2 "all: complete file, no evidence arguments (investigate challenges in scope)" 'both are required' --flags-file "${FULL}" user1 all
 expect_deploy_rejected_exit 2 "all: complete file and --evidence-dir alone" 'go together' --flags-file "${FULL}" --evidence-dir "${ALL_EV_DIR}" user1 all
-expect_deploy_rejected_exit 2 "scenario ${IR_SCENARIO}: flags file, no evidence arguments" 'both are required' --flags-file "${FULL}" user1 "scenario:${IR_SCENARIO}"
+expect_deploy_rejected_exit 2 "story ${IR_STORY}: flags file, no evidence arguments" 'both are required' --flags-file "${FULL}" user1 "story:${IR_STORY}"
 expect_deploy_rejected_exit 2 "single investigate challenge: flags file, no evidence arguments" 'both are required' --flags-file "${FULL}" user1 "${FIRST_INVESTIGATE}"
 
 expect_event_deploy_reaches_helm "all: complete file and the event's evidence" "${ALL_PAIRS}" "${ALL_INVESTIGATE}" "${ALL_EV_DIR}" \
   --flags-file "${FULL}" --evidence-dir "${ALL_EV_DIR}" --evidence-digests "${ALL_EV_DIGESTS}" user1 all
-expect_event_deploy_reaches_helm "scenario ${IR_SCENARIO}: flags file and the event's evidence (no evade flag in scope)" "" "${IR_INVESTIGATE}" "${IR_EV_DIR}" \
-  --flags-file "${FULL}" --evidence-dir "${IR_EV_DIR}" --evidence-digests "${IR_EV_DIGESTS}" user1 "scenario:${IR_SCENARIO}"
+expect_event_deploy_reaches_helm "story ${IR_STORY}: flags file and the event's evidence (no evade flag in scope)" "" "${IR_INVESTIGATE}" "${IR_EV_DIR}" \
+  --flags-file "${FULL}" --evidence-dir "${IR_EV_DIR}" --evidence-digests "${IR_EV_DIGESTS}" user1 "story:${IR_STORY}"
 expect_event_deploy_reaches_helm "single investigate challenge: flags file and its event evidence (no flag)" "" "${FIRST_INVESTIGATE}" "${ONE_EV_DIR}" \
   --flags-file "${FULL}" --evidence-dir "${ONE_EV_DIR}" --evidence-digests "${ONE_EV_DIGESTS}" user1 "${FIRST_INVESTIGATE}"
-expect_deploy_reaches_helm "scenario nimbusbreach-full: complete file" "${ALL_PAIRS}" --flags-file "${FULL}" user1 scenario:nimbusbreach-full
-expect_deploy_reaches_helm "scenario tutorial-intro: only its own flag" "${P03}" --flags-file "${ONLY03}" user1 scenario:tutorial-intro
-expect_deploy_reaches_helm "scenario tutorial-intro, full event file: only its own flag reaches helm" "${P03}" --flags-file "${FULL}" user1 scenario:tutorial-intro
+expect_deploy_reaches_helm "story nimbusbreach-full: complete file" "${ALL_PAIRS}" --flags-file "${FULL}" user1 story:nimbusbreach-full
+expect_deploy_reaches_helm "story tutorial-intro: only its own flag" "${P03}" --flags-file "${ONLY03}" user1 story:tutorial-intro
+expect_deploy_reaches_helm "story tutorial-intro, full event file: only its own flag reaches helm" "${P03}" --flags-file "${FULL}" user1 story:tutorial-intro
 expect_deploy_reaches_helm "single evade challenge: its own flag" "${P03}" --flags-file "${ONLY03}" user1 03-stealth-read
 expect_deploy_reaches_helm "single evade challenge, full event file: only its own flag reaches helm" "${P05}" --flags-file "${FULL}" user1 05-silent-search
 expect_deploy_reaches_helm "single trigger challenge, full event file: no flag reaches helm" "" --flags-file "${FULL}" user1 01-initial-recon
@@ -565,7 +675,11 @@ expect_deploy_reaches_helm "single trigger challenge, full event file: no flag r
 # the practice edition's path, ADR-0056 D11 amendment 9; scripts/check-deploy-user-evidence.sh
 # holds that path. Only the absence of a flag override is held here.)
 expect_deploy_reaches_helm "no --flags-file (local dev): unchanged, no override" "" user1 all
-expect_deploy_reaches_helm "no --flags-file, scenario mode: unchanged, no override" "" user1 scenario:nimbusbreach-full
+expect_deploy_reaches_helm "no --flags-file, story mode: unchanged, no override" "" user1 story:nimbusbreach-full
+# ADR-0057 D4 (S5c): a story file without a readable seat stops deploy-user.sh itself (exit 2,
+# before any helm / kubectl call), with or without --flags-file
+expect_deploy_rejected_exit 2 "story with no seat: no --flags-file" 'has no seat to read' --stories-dir "${SEATSC}" user1 story:noseat
+expect_deploy_rejected_exit 2 "story whose seat is the ranked lane only: with --flags-file" 'has no seat to read' --stories-dir "${SEATSC}" --flags-file "${FULL}" user1 story:rankedseat
 
 echo "==> ${CASES} case(s) run"
 # A run that executed no cases proves nothing.

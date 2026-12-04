@@ -11,7 +11,7 @@
 // A4b is the bundle side of the validator: bundle.go (the tree reader, B2, the
 // bundle digest of D9), bundlecheck.go (CheckBundles: B1, B2, B3, B5, B6, B9),
 // corpus.go (what B9 reads) and digests.go (the digests file, V48's Go side). They
-// read the evidence tree and the image's challenges and scenarios from disk, are
+// read the evidence tree and the image's challenges and stories from disk, are
 // called by the validator (A4e) and by nothing in the scoreboard, and hold no table
 // of their own: the Table they check came from Parse, in Load or in the validator.
 //

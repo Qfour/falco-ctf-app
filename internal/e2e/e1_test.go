@@ -14,7 +14,7 @@ import (
 // locked, yet its hints can be opened, and the cost is shown before the click
 // and named in the dialog.
 //
-// 01-04 are solved, so 05 is current. The scenario opens 06 from the map,
+// 01-04 are solved, so 05 is current. The case opens 06 from the map,
 // checks that the hint-1 button shows the server's penalty, cancels the
 // dialog (no write, nothing opened), then accepts it: exactly one POST
 // .../06-web-rce-shell/hints/1, the hint's text (read from the catalog, never
@@ -101,7 +101,7 @@ func TestE2E_E1_LockedMissionHintOpensWithItsCostShownFirst(t *testing.T) {
 		t.Errorf("accepting the hint dialog wrote %q, want exactly one POST %s", w, hintPath)
 	}
 	if n := len(b.Dialogs()); n != 2 {
-		t.Errorf("the scenario opened %d dialogs, want exactly the two it expected", n)
+		t.Errorf("the case opened %d dialogs, want exactly the two it expected", n)
 	}
 	b.AssertClean(0, []string{"POST " + hintPath})
 }

@@ -199,7 +199,7 @@ func TestMigrate_CanAddAColumn_AndPreservesExistingRows(t *testing.T) {
 // succeeds inside the transaction) before failing later in the SAME
 // migration must leave the database exactly as it was — no advanced
 // user_version, and none of the partially-applied DDL visible. This is the
-// scenario the "schema change + user_version bump in one transaction"
+// case the "schema change + user_version bump in one transaction"
 // design exists to make safe; a two-statement, non-transactional migrator
 // could leave the DB with the new table present but user_version still
 // pointing at the old version (or vice versa), silently corrupting the

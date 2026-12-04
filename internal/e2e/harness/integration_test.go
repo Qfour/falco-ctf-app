@@ -66,7 +66,7 @@ func TestRealBinary_BehindTheProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := buildScoreboard(t, root)
-	plan, err := LoadPlan(filepath.Join(root, "challenges"), filepath.Join(root, "scenarios", "nimbusbreach-full", "scenario.yaml"))
+	plan, err := LoadPlan(filepath.Join(root, "challenges"), filepath.Join(root, "stories", "nimbusbreach-full", "story.gen.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestRealBinary_BehindTheProxy(t *testing.T) {
 	child, err := StartScoreboard(ctx, ScoreboardConfig{
 		Binary: bin, WorkDir: t.TempDir(),
 		ChallengesDir: filepath.Join(root, "challenges"),
-		ScenarioFile:  filepath.Join(root, "scenarios", "nimbusbreach-full", "scenario.yaml"),
+		StoryFile:     filepath.Join(root, "stories", "nimbusbreach-full", "story.gen.yaml"),
 		AllowedOrigin: origin, TtydSuffix: TtydSuffix,
 	})
 	if err != nil {
@@ -201,7 +201,7 @@ func TestStartScoreboard_RefusesAPlantedEnvAndAMissingBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := StartScoreboard(ctx, ScoreboardConfig{
-		Binary: bin, WorkDir: t.TempDir(), ChallengesDir: "/c", ScenarioFile: "/s",
+		Binary: bin, WorkDir: t.TempDir(), ChallengesDir: "/c", StoryFile: "/s",
 		AllowedOrigin: "http://127.0.0.1:1", TtydSuffix: "ctf-event.dev",
 	})
 	if err == nil || !strings.Contains(err.Error(), ".test") {

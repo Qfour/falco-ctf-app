@@ -81,22 +81,33 @@
        role=tabpanel and arrow-key / Home / End movement between tabs. The
        links stay real <a href="#tab"> so a hash deep-link and middle-click
        still work. With scripting off every tab simply stays tabbable. -->
+  <!-- S8b (portal rebuild, design §2.0): the Story screen and the ATT&CK table
+       come first (they are the two ways into a Scenario; the Scenario screen
+       itself is #s/<id>, inside the Story pane). The Terminal tab is gone: the
+       terminal is the dock in the shell below, and #terminal still works (an
+       alias, core-router.tmpl). Home and Tutorial stay until the guide
+       screen (S5) merges them. -->
   <div id="portal-tablist" role="tablist" aria-label="Portal sections">
-  <a class="tab" id="tab-home" role="tab" aria-controls="pane-home" aria-selected="false" data-tab="home" href="#home">Home</a>
-  <a class="tab" id="tab-tutorial" role="tab" aria-controls="pane-tutorial" aria-selected="false" data-tab="tutorial" href="#tutorial">Tutorial</a>
   <a class="tab" id="tab-story" role="tab" aria-controls="pane-story" aria-selected="false" data-tab="story" href="#story">Story</a>
-  <a class="tab" data-tab="scoreboard" href="#scoreboard" id="tab-scoreboard" hidden role="tab" aria-controls="pane-scoreboard" aria-selected="false">Leaderboard</a>
+  <a class="tab" id="tab-matrix" role="tab" aria-controls="pane-matrix" aria-selected="false" data-tab="matrix" href="#matrix">ATT&amp;CK</a>
   <a class="tab" id="tab-me" role="tab" aria-controls="pane-me" aria-selected="false" data-tab="me" href="#me">Scoreboard</a>
-  <a class="tab" id="tab-terminal" role="tab" aria-controls="pane-terminal" aria-selected="false" data-tab="terminal" href="#terminal">Terminal</a>
   <!-- app#292 QA Board Phase 3: replaces P25's separate Queue(admin)/
        Support(participant) tabs with ONE tab for everyone — content inside
        #pane-board differs by role (compose+My Threads+Public Timeline for
        a participant, the moderation queue for an admin), but the tab
        itself is never hidden (no admin-only gate here, unlike Leaderboard
-       above). -->
+       below). -->
   <a class="tab" id="tab-board" role="tab" aria-controls="pane-board" aria-selected="false" data-tab="board" href="#board">Board</a>
+  <a class="tab" id="tab-home" role="tab" aria-controls="pane-home" aria-selected="false" data-tab="home" href="#home">Home</a>
+  <a class="tab" id="tab-tutorial" role="tab" aria-controls="pane-tutorial" aria-selected="false" data-tab="tutorial" href="#tutorial">Tutorial</a>
+  <a class="tab" data-tab="scoreboard" href="#scoreboard" id="tab-scoreboard" hidden role="tab" aria-controls="pane-scoreboard" aria-selected="false">Leaderboard</a>
   </div>
   <span id="portal-identity">
+    <!-- S8a: light / dark theme button. Hidden until core-util.tmpl's script
+         wires it (without script it would do nothing); that script also
+         writes its label. The choice is a per-browser convenience in
+         localStorage; with none, the OS setting (prefers-color-scheme) rules. -->
+    <button type="button" id="portal-theme-toggle" class="theme-toggle" hidden>Theme</button>
     <span id="portal-username"></span>
   </span>
 </nav>
@@ -132,13 +143,25 @@
   const ASSETS = Object.freeze({ avatars: Object.freeze({{.AvatarURLsJSON}}), avatarChoices: Object.freeze({{.AvatarChoicesJSON}}) });
 </script>
 {{template "core-util.tmpl" . -}}
+<!-- S8b (T11): the shell. The panes are in the main column; the terminal
+     dock (pane-terminal.tmpl: its splitter and its aside, with the ONE
+     terminal iframe) is beside it. data-view (work = the Scenario screen, page
+     = any other) is set by the router; data-dock (open / collapsed) by the
+     dock's script. The CSS (.shell-split) lays them out: the dock to the right
+     of the Scenario screen, a band at the bottom elsewhere, stacked under
+     1024px. The iframe never moves in the DOM. -->
+<div class="shell-split" id="portal-shell" data-view="page" data-dock="collapsed">
+<main class="shell-main" id="portal-main">
 {{template "pane-story.tmpl" . -}}
+{{template "pane-matrix.tmpl" . -}}
 {{template "pane-scoreboard.tmpl" . -}}
 {{template "pane-me.tmpl" . -}}
 {{template "pane-board.tmpl" . -}}
 {{template "pane-home.tmpl" . -}}
 {{template "pane-tutorial.tmpl" . -}}
+</main>
 {{template "pane-terminal.tmpl" . -}}
+</div>
 {{template "core-router.tmpl" . -}}
 </body>
 </html>

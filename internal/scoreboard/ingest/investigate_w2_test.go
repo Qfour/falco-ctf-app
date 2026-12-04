@@ -10,10 +10,10 @@ package ingest_test
 // leaves an investigate challenge unsolved (one question left) keeps it current, so
 // while it is current a fire of a rule that a LATER evade challenge forbids taints
 // nobody: not the investigate challenge, not the evade challenge. That is not a
-// defect to fix here (I11, the attempt scope, is not changed); it is why a course
+// defect to fix here (I11, the attempt scope, is not changed); it is why a story
 // must not place an evade challenge after an investigate challenge. catalog.LoadScored
 // refuses such an order (checkPlacement, V39), so the shape below cannot be started
-// with a scenario or without one; it is built here from a literal catalog on purpose.
+// with a story or without one; it is built here from a literal catalog on purpose.
 //
 // Both paths are fixed: the normal path (OnRuleFire) and the overflow path (the
 // scoring bucket is spent, Grader.TaintOnOverflow, app#359). The overflow path with
@@ -35,7 +35,7 @@ const w2Investigate = "01-ir-demo"
 
 // investigateFirstCatalog: the investigate challenge sorts first, so it is every
 // participant's current mission until it is solved (the default order is the sorted
-// ids). 02-evade comes after it (the shape V39 forbids in a course).
+// ids). 02-evade comes after it (the shape V39 forbids in a story).
 func investigateFirstCatalog() catalog.Catalog {
 	c := evadeOnlyCatalog()
 	c[w2Investigate] = catalog.Challenge{ID: w2Investigate, Type: catalog.TypeInvestigate}

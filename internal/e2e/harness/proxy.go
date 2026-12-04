@@ -56,11 +56,11 @@ type Entry struct {
 }
 
 // IsWrite reports whether the request is anything but a GET. ADR-0031 D2: the
-// "write requests" of a scenario are every non-GET request, so a HEAD or an
+// "write requests" of a case are every non-GET request, so a HEAD or an
 // OPTIONS the page starts to send counts too.
 func (e Entry) IsWrite() bool { return e.Method != http.MethodGet }
 
-// Op renders the entry as "METHOD /path" (no query): the form a scenario lists
+// Op renders the entry as "METHOD /path" (no query): the form a case lists
 // the writes it expects in.
 func (e Entry) Op() string { return e.Method + " " + e.Path }
 
@@ -392,7 +392,7 @@ func (p *Proxy) Writes(mark int) []string {
 }
 
 // Wait blocks until pred(log) is true. It is woken by every change to the log,
-// so a scenario waits on what the proxy recorded and never on a clock; ctx is
+// so a case waits on what the proxy recorded and never on a clock; ctx is
 // the deadline (an upper bound on how long a failure takes to show, never a
 // condition for success). pred runs with the proxy's lock held and must not
 // call back into the Proxy.

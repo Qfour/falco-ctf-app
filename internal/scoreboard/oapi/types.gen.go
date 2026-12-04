@@ -123,6 +123,13 @@ const (
 	NotACtfWorkspaceEvent  IngestIgnoredReason = "not a ctf workspace event"
 )
 
+// Defines values for MatrixColumnState.
+const (
+	Covered  MatrixColumnState = "covered"
+	Excluded MatrixColumnState = "excluded"
+	None     MatrixColumnState = "none"
+)
+
 // Defines values for MessageStateRequestState.
 const (
 	MessageStateRequestStateDeleted MessageStateRequestState = "deleted"
@@ -163,6 +170,12 @@ const (
 	Timestamp MissionQuestionFormat = "timestamp"
 )
 
+// Defines values for MissionSummaryLane.
+const (
+	MissionSummaryLaneRanked   MissionSummaryLane = "ranked"
+	MissionSummaryLaneUnranked MissionSummaryLane = "unranked"
+)
+
 // Defines values for MissionSummaryStatus.
 const (
 	MissionSummaryStatusCurrent MissionSummaryStatus = "current"
@@ -172,10 +185,38 @@ const (
 
 // Defines values for MissionSummaryType.
 const (
-	Detect      MissionSummaryType = "detect"
-	Evade       MissionSummaryType = "evade"
-	Investigate MissionSummaryType = "investigate"
-	Trigger     MissionSummaryType = "trigger"
+	MissionSummaryTypeDetect      MissionSummaryType = "detect"
+	MissionSummaryTypeEvade       MissionSummaryType = "evade"
+	MissionSummaryTypeInvestigate MissionSummaryType = "investigate"
+	MissionSummaryTypeTrigger     MissionSummaryType = "trigger"
+)
+
+// Defines values for StoryLanding.
+const (
+	StoryLandingMatrix StoryLanding = "matrix"
+	StoryLandingStory  StoryLanding = "story"
+)
+
+// Defines values for StoryActKind.
+const (
+	Extra    StoryActKind = "extra"
+	Main     StoryActKind = "main"
+	Prologue StoryActKind = "prologue"
+)
+
+// Defines values for StoryCardLane.
+const (
+	StoryCardLaneOutside  StoryCardLane = "outside"
+	StoryCardLaneRanked   StoryCardLane = "ranked"
+	StoryCardLaneUnranked StoryCardLane = "unranked"
+)
+
+// Defines values for StoryCardType.
+const (
+	StoryCardTypeDetect      StoryCardType = "detect"
+	StoryCardTypeEvade       StoryCardType = "evade"
+	StoryCardTypeInvestigate StoryCardType = "investigate"
+	StoryCardTypeTrigger     StoryCardType = "trigger"
 )
 
 // Defines values for SubmitDetectVerdictStatus.
@@ -393,6 +434,49 @@ type BoardThreadAudience string
 // BoardThreadState defines model for BoardThread.State.
 type BoardThreadState string
 
+// Card A challenge's card, `challenges/<id>/card.yaml` (ADR-0057 D2): its
+// public name, summary, declared minutes, level and main ATT&CK
+// technique, the one place of these facts (A9). Public text, the same for
+// every viewer. The challenge's type is not on the card (it is the
+// `type` of the row and of `StoryCard`).
+type Card struct {
+	// Attack the card's ATT&CK technique. **null** for a prologue card; the key
+	// is always present.
+	Attack *CardAttack `json:"attack"`
+
+	// Level the level (the number of stars)
+	Level int `json:"level"`
+
+	// Minutes declared by the card, not measured
+	Minutes int `json:"minutes"`
+
+	// Prologue a prologue card (ADR-0057 T4) is not on the ATT&CK table and has no `attack`
+	Prologue bool   `json:"prologue"`
+	Summary  string `json:"summary"`
+	Title    string `json:"title"`
+}
+
+// CardAttack `primary` places the card in the column of its tactic (the only thing
+// that does); `also` is shown on the card only (`[]` when none).
+type CardAttack struct {
+	Also []CardTechnique `json:"also"`
+
+	// Primary One technique of the pinned ATT&CK table (`internal/attack`) under one
+	// of its tactics. The names are the table's (a sub-technique's is
+	// "<parent>: <own name>").
+	Primary CardTechnique `json:"primary"`
+}
+
+// CardTechnique One technique of the pinned ATT&CK table (`internal/attack`) under one
+// of its tactics. The names are the table's (a sub-technique's is
+// "<parent>: <own name>").
+type CardTechnique struct {
+	TacticId      string `json:"tacticId"`
+	TacticName    string `json:"tacticName"`
+	TechniqueId   string `json:"techniqueId"`
+	TechniqueName string `json:"techniqueName"`
+}
+
 // ChallengeSolver defines model for ChallengeSolver.
 type ChallengeSolver struct {
 	At time.Time `json:"at"`
@@ -432,6 +516,14 @@ type ChallengeStat struct {
 
 // ChallengeStatType defines model for ChallengeStat.Type.
 type ChallengeStatType string
+
+// Chapter A chapter = an act of the story (ADR-0057 D1 / D3), as a row shows it.
+// The prologue act (`kind: prologue`) is number 0; the other acts are
+// numbered 1, 2, ... in the story's order.
+type Chapter struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
 
 // CreateThreadRequest Deliberately has NO `author` / `author_role` property — there is
 // nothing here for a participant to smuggle a role claim through
@@ -652,7 +744,8 @@ type Journey struct {
 
 	// Detail detail for `?mission=` when valid, else for `current`. **null** when
 	// there is no mission to show at all (everything solved and no valid
-	// override) — the key is always present.
+	// override) — the key is always present. A row of the unranked lane is
+	// a valid override only while the lane is open (see the route).
 	Detail      *MissionDetail `json:"detail"`
 	DisplayName string         `json:"display_name"`
 
@@ -729,6 +822,30 @@ type LikeResult struct {
 	Tid BoardID `json:"tid"`
 }
 
+// MatrixColumn One tactic of the table. `state`: `excluded` = this kit leaves the
+// tactic out on purpose (`reasonKey` names why; the sentence is
+// content's); `covered` = a card of the story's seat (its ranked and
+// unranked challenges; every challenge with no story) has its primary
+// technique in this tactic; `none` = neither. `challenges` lists every
+// card in the column, inside the story or not (`StoryCard.lane` tells
+// which).
+type MatrixColumn struct {
+	// Challenges the challenge ids of the cards in this column, by technique id then challenge id
+	Challenges []string `json:"challenges"`
+	Name       string   `json:"name"`
+
+	// Order the 1-based position of the column
+	Order int `json:"order"`
+
+	// ReasonKey set only when `state` is `excluded`; `""` otherwise
+	ReasonKey string            `json:"reasonKey"`
+	State     MatrixColumnState `json:"state"`
+	TacticId  string            `json:"tacticId"`
+}
+
+// MatrixColumnState defines model for MatrixColumn.State.
+type MatrixColumnState string
+
 // Me `GET /api/users/{user}/me`. Self-scoped: `rank`/`score` are the caller's
 // OWN row out of a field-wide computation — no other participant's data is
 // serialized (P23-ME-1).
@@ -802,7 +919,10 @@ type MessageStateResultState string
 // MissionDetail The selected mission's detail block (`Journey.detail`). Static content
 // (brief / steps / Falco rule excerpt) is returned for any status, and
 // so are `hints` and step tick state: those are a function of the store
-// alone, not of `status` (ADR-0027).
+// alone, not of `status` (ADR-0027). For a challenge of the story's
+// unranked lane (selectable only while the lane is open for the caller,
+// ADR-0057 S7c) "the store" is the lane's own Store, `status` is the
+// lane's and `hints.penalty` is 0.
 type MissionDetail struct {
 	Briefing string `json:"briefing"`
 
@@ -923,29 +1043,78 @@ type MissionQuestion struct {
 // is an amendment of the ADR, so a client may switch on it.
 type MissionQuestionFormat string
 
-// MissionSummary one row of the journey mission map
+// MissionSummary One row of the journey mission map. The ranked rows come first, in the
+// progression order (`Journey.total` of them); the rows of the story's
+// unranked lane (ADR-0057 D4) follow, in the lane's order.
+//
+// Two shapes, told apart by `locked` (ADR-0057 D4 boundary 6, D7):
+//   - `locked: false` (every ranked row, and a row of the unranked lane
+//     once the lane is open for the caller): every key below.
+//   - `locked: true` (a row of the unranked lane while the lane is
+//     closed for the caller): ONLY `id`, `card`, `lane`, `ranked` and
+//     `locked`. Nothing of the challenge's journey (title, tagline,
+//     bridge, docs link) and no state (`status`) is returned.
+//
+// `required` is what both shapes carry; read the other keys only when
+// `locked` is false. The first eight keys and their values are the row
+// as it was before ADR-0057 (the six after them were added, S7b).
 type MissionSummary struct {
+	// Act the id of the act (`GET /api/story`, `acts[].id`) that shows this
+	// challenge. `""` on a row of the unranked lane, and on every row
+	// when no story is pinned.
+	Act *string `json:"act,omitempty"`
+
 	// Bridge narrative teaser toward the next mission, shown in the CLEARED overlay (#47)
-	Bridge string `json:"bridge"`
+	Bridge *string `json:"bridge,omitempty"`
+
+	// Card the challenge's card (ADR-0057 D2), the same value `GET /api/story`
+	// has for it in `cards[]`. **null** only on a scoreboard assembled
+	// without its story view (a test's fixture): cmd/scoreboard loads
+	// every challenge's card at start-up and refuses to start without
+	// one. The key is always present.
+	Card *Card `json:"card"`
+
+	// Chapter that act's chapter number and title (as `GET /api/story` has them
+	// in `acts[]`). **null** when `act` is `""`.
+	Chapter *Chapter `json:"chapter"`
 
 	// DocsUrl absolutised against the docs origin when one is configured
-	DocsUrl string `json:"docsUrl"`
+	DocsUrl *string `json:"docsUrl,omitempty"`
 
 	// HasJourney false = no journey.yaml; the UI shows "ブリーフィング準備中" (fail-soft)
-	HasJourney bool   `json:"hasJourney"`
+	HasJourney *bool  `json:"hasJourney,omitempty"`
 	Id         string `json:"id"`
+
+	// Lane `ranked`: the story's challenges (they count for the ranking).
+	// `unranked`: the story's unranked lane (ADR-0057 D4: free play,
+	// recorded in its own Store, never ranked; its hints cost nothing).
+	Lane MissionSummaryLane `json:"lane"`
+
+	// Locked true only on a row of the unranked lane while the lane is closed
+	// for the caller (it opens when every ranked challenge is solved,
+	// ADR-0057 D4). It is not the guidance `status: locked`, which is
+	// about the order of the rows and restricts nothing.
+	Locked bool `json:"locked"`
+
+	// Ranked `lane` is `ranked`
+	Ranked bool `json:"ranked"`
 
 	// Status guided progression: everything after `current` is `locked`. A
 	// guidance label only (ADR-0027): it restricts nothing — locked
 	// missions are readable (free browsing), and their hints and step
 	// ticks follow the store like any other mission's.
-	Status  MissionSummaryStatus `json:"status"`
-	Tagline string               `json:"tagline"`
+	Status  *MissionSummaryStatus `json:"status,omitempty"`
+	Tagline *string               `json:"tagline,omitempty"`
 
 	// Title journey.yaml title, falling back to the challenge id
-	Title string             `json:"title"`
-	Type  MissionSummaryType `json:"type"`
+	Title *string             `json:"title,omitempty"`
+	Type  *MissionSummaryType `json:"type,omitempty"`
 }
+
+// MissionSummaryLane `ranked`: the story's challenges (they count for the ranking).
+// `unranked`: the story's unranked lane (ADR-0057 D4: free play,
+// recorded in its own Store, never ranked; its hints cost nothing).
+type MissionSummaryLane string
 
 // MissionSummaryStatus guided progression: everything after `current` is `locked`. A
 // guidance label only (ADR-0027): it restricts nothing — locked
@@ -1181,6 +1350,135 @@ type StepCheckResult struct {
 	User    string `json:"user"`
 }
 
+// Story `GET /api/story` (ADR-0057 D7). One body for every caller: no seat's
+// state is in it. With no story pinned (no `STORY_FILE`: every challenge
+// of the tree is in play and ranked), `id`, `title` and `summary` are
+// `""`, `acts` and `unranked` are `[]`, `timebox` is zeros, `epilogue`
+// is empty, `landing` is `matrix`, and every card has `lane: ranked`.
+type Story struct {
+	// Acts the story's acts (the chapters), in order
+	Acts []StoryAct `json:"acts"`
+
+	// Cards the card of every challenge the body names: every challenge of the
+	// tree on the ATT&CK table (prologue cards are not on it), and the
+	// prologue challenges of the story. In challenge-id order.
+	Cards []StoryCard `json:"cards"`
+
+	// Epilogue The story's closing text (`story.yaml` `epilogue`); both `""` when it
+	// has none. The story file is public; the portal shows the text once the
+	// ranked lane is finished (the journey's `current` is null).
+	Epilogue StoryEpilogue `json:"epilogue"`
+
+	// Id the story's id (its `stories/<id>/` directory); `""` with no story
+	Id string `json:"id"`
+
+	// Landing the screen to open first (ADR-0057 T10): `story` when a story is
+	// pinned, `matrix` (the ATT&CK table) when none is.
+	Landing StoryLanding `json:"landing"`
+
+	// Matrix The ATT&CK table (ADR-0057 D2, A2), built from the cards. Its columns
+	// are every tactic of the pinned table in the table's order: the set and
+	// the order come from the data, never from a list on a screen.
+	Matrix  StoryMatrix `json:"matrix"`
+	Summary string      `json:"summary"`
+
+	// Timebox the story's time frame in minutes, as declared (zeros with no story)
+	Timebox StoryTimebox `json:"timebox"`
+	Title   string       `json:"title"`
+
+	// Unranked the challenge ids of the story's unranked lane (ADR-0057 D4), in
+	// its order; `[]` when it has none. The same for every caller: whether
+	// the lane is open for the caller is the journey's `locked`.
+	Unranked []string `json:"unranked"`
+}
+
+// StoryLanding the screen to open first (ADR-0057 T10): `story` when a story is
+// pinned, `matrix` (the ATT&CK table) when none is.
+type StoryLanding string
+
+// StoryAct One act of the story = one chapter (ADR-0057 D1 / D3; `story.yaml`
+// `acts[]`).
+type StoryAct struct {
+	// Bridge the text toward the next act; `""` when it has none
+	Bridge string `json:"bridge"`
+
+	// Challenges the ranked challenges the act shows, in order (an act taken with
+	// `from:` shows the challenges of the act it names; a challenge an
+	// earlier act shows is not shown again). The acts' lists, in order,
+	// are the ranked order.
+	Challenges []string `json:"challenges"`
+	Id         string   `json:"id"`
+
+	// Intro the act's opening text; `""` when it has none
+	Intro string `json:"intro"`
+
+	// Kind `extra` is an act for the fast participants; it is ranked like `main`
+	Kind StoryActKind `json:"kind"`
+
+	// Number the chapter number (0 for the prologue act, then 1, 2, ... in order)
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
+
+// StoryActKind `extra` is an act for the fast participants; it is ranked like `main`
+type StoryActKind string
+
+// StoryCard One card the story body names, with where its challenge is in this
+// story. A card is public text; nothing else of a challenge is here.
+type StoryCard struct {
+	// Card A challenge's card, `challenges/<id>/card.yaml` (ADR-0057 D2): its
+	// public name, summary, declared minutes, level and main ATT&CK
+	// technique, the one place of these facts (A9). Public text, the same for
+	// every viewer. The challenge's type is not on the card (it is the
+	// `type` of the row and of `StoryCard`).
+	Card Card   `json:"card"`
+	Id   string `json:"id"`
+
+	// Lane `ranked`: one of the story's challenges. `unranked`: in the story's
+	// unranked lane (ADR-0057 D4). `outside`: neither; it is on the table
+	// only (with no story every card is `ranked`).
+	Lane StoryCardLane `json:"lane"`
+
+	// Ranked `lane` is `ranked`
+	Ranked bool `json:"ranked"`
+
+	// Type the challenge's type (`falco-rule.yaml`), not a field of the card
+	Type StoryCardType `json:"type"`
+}
+
+// StoryCardLane `ranked`: one of the story's challenges. `unranked`: in the story's
+// unranked lane (ADR-0057 D4). `outside`: neither; it is on the table
+// only (with no story every card is `ranked`).
+type StoryCardLane string
+
+// StoryCardType the challenge's type (`falco-rule.yaml`), not a field of the card
+type StoryCardType string
+
+// StoryEpilogue The story's closing text (`story.yaml` `epilogue`); both `""` when it
+// has none. The story file is public; the portal shows the text once the
+// ranked lane is finished (the journey's `current` is null).
+type StoryEpilogue struct {
+	Text  string `json:"text"`
+	Title string `json:"title"`
+}
+
+// StoryMatrix The ATT&CK table (ADR-0057 D2, A2), built from the cards. Its columns
+// are every tactic of the pinned table in the table's order: the set and
+// the order come from the data, never from a list on a screen.
+type StoryMatrix struct {
+	Columns []MatrixColumn `json:"columns"`
+
+	// Version the ATT&CK version the vendored table pins
+	Version string `json:"version"`
+}
+
+// StoryTimebox the story's time frame in minutes, as declared (zeros with no story)
+type StoryTimebox struct {
+	ClosingMinutes int `json:"closingMinutes"`
+	IntroMinutes   int `json:"introMinutes"`
+	Minutes        int `json:"minutes"`
+}
+
 // SubmitDetectRequest defines model for SubmitDetectRequest.
 type SubmitDetectRequest struct {
 	// Condition the Falco condition to grade (<= 4 KiB)
@@ -1291,8 +1589,11 @@ type BoardAdminListThreadsParamsSort string
 
 // GetUserJourneyParams defines parameters for GetUserJourney.
 type GetUserJourneyParams struct {
-	// Mission mission id whose `detail` to return instead of `current`. Any id in
-	// `missions[]` is valid; unknown/blank values fall back to `current`.
+	// Mission mission id whose `detail` to return instead of `current`. Any id of
+	// a ranked row of `missions[]` is valid, and so is the id of a row of
+	// the unranked lane while the lane is open for `{user}`;
+	// unknown/blank values, and the id of a row of the unranked lane
+	// while it is closed, fall back to `current`.
 	Mission *string `form:"mission,omitempty" json:"mission,omitempty"`
 }
 

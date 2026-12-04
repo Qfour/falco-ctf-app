@@ -14,14 +14,14 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/e2e/harness"
 )
 
-// scenarioLimit bounds one whole scenario. It is the time a hung run takes to
+// caseLimit bounds one whole E2E case. It is the time a hung run takes to
 // fail, not a duration any step waits for.
-const scenarioLimit = 4 * time.Minute
+const caseLimit = 4 * time.Minute
 
-// Env is one scenario's world: a fresh scoreboard child (own binary instance,
+// Env is one case's world: a fresh scoreboard child (own binary instance,
 // own SQLite file), the recording proxy in front of it, the ttyd stub, the
 // seeded state, and a browser (ADR-0031 D3: nothing is shared between
-// scenarios, and they run one after another).
+// cases, and they run one after another).
 type Env struct {
 	T      *testing.T
 	Ctx    context.Context
@@ -54,7 +54,7 @@ func NewEnv(t *testing.T, seed string) *Env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), scenarioLimit)
+	ctx, cancel := context.WithTimeout(context.Background(), caseLimit)
 	t.Cleanup(cancel)
 
 	const user = "user1"
@@ -63,8 +63,8 @@ func NewEnv(t *testing.T, seed string) *Env {
 		t.Fatal(err)
 	}
 	challenges := filepath.Join(root, "challenges")
-	scenario := filepath.Join(root, "scenarios", "nimbusbreach-full", "scenario.yaml")
-	plan, err := harness.LoadPlan(challenges, scenario)
+	story := filepath.Join(root, "stories", "nimbusbreach-full", "story.gen.yaml")
+	plan, err := harness.LoadPlan(challenges, story)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func NewEnv(t *testing.T, seed string) *Env {
 
 	child, err := harness.StartScoreboard(ctx, harness.ScoreboardConfig{
 		Binary: bin, WorkDir: t.TempDir(),
-		ChallengesDir: challenges, ScenarioFile: scenario,
+		ChallengesDir: challenges, StoryFile: story,
 		AllowedOrigin: origin, TtydSuffix: harness.TtydSuffix,
 	})
 	if err != nil {
@@ -136,8 +136,18 @@ func (e *Env) Detail(mission string) map[string]any {
 }
 
 // detailText is the visible text of the mission detail (#pane-journey-detail),
-// the one region a scenario reads copy from (ADR-0031 D3).
+// the one region a case reads copy from (ADR-0031 D3).
 const detailText = `(document.getElementById('pane-journey-detail') || {}).textContent || ''`
+
+// storyScreen / detailScreen are the DOM predicates "the Story pane shows its
+// Story screen (#story: the Chapters and their cards)" and "... its detail
+// screen (#s/<id>: one mission, beside the terminal dock)". The portal rebuild
+// (S8b) split the old one-page Story pane into these two views; a card on the
+// Story screen (#pj-map li[data-mission]) opens the detail screen.
+const (
+	storyScreen  = `document.getElementById('pane-journey-page').dataset.mode === 'overview'`
+	detailScreen = `document.getElementById('pane-journey-page').dataset.mode === 'work'`
+)
 
 // missionIs is the DOM predicate "the detail shows mission id".
 func missionIs(id string) string {

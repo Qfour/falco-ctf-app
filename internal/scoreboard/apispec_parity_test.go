@@ -218,8 +218,9 @@ func TestAPISpec_V1_RouteSetMatchesSpec(t *testing.T) {
 	// /api/users/{user}/display-name (setname's collector forward): 30 + 2 - 1 = 31.
 	// ADR-0056 D4 then adds the investigate answer route (POST
 	// /api/users/{user}/challenges/{cid}/questions/{qid}/answer): 31 + 1 = 32.
-	if len(routes) != 32 {
-		t.Errorf("expected 32 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route), got %d: %v", len(routes), routes)
+	// ADR-0057 D7 (S7b) then adds GET /api/story: 32 + 1 = 33.
+	if len(routes) != 33 {
+		t.Errorf("expected 33 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route), got %d: %v", len(routes), routes)
 	}
 }
 
@@ -610,6 +611,8 @@ var v5Coverage = map[string]bool{
 	"POST /api/admin/board/messages/{mid}/state": true, // TestAPISpec_V5_BoardAdminSetMessageStateFieldsMatchSpec
 	// ADR-0056 D4 (the investigate answer route):
 	"POST /api/users/{user}/challenges/{cid}/questions/{qid}/answer": true, // TestAPISpec_V5_AnswerResultFieldsMatchSpec (answer_route_test.go)
+	// ADR-0057 D7 (S7b):
+	"GET /api/story": true, // TestStoryAPI_V15_FieldsMatchSpec (story_api_test.go)
 }
 
 // TestAPISpec_VA1_ResponseObjectCoverageBidirectional is ADR-0009
@@ -647,8 +650,9 @@ func TestAPISpec_VA1_ResponseObjectCoverageBidirectional(t *testing.T) {
 	// because the bidirectional diff above happened to stay empty.
 	// ADR-0034 S1 adds the two profile operations (ProfileResult x2) and drops the participant display-name one: 26.
 	// ADR-0056 D4 adds the answer route's operation (AnswerResult): 27.
-	if len(derived) != 27 {
-		t.Errorf("expected 27 response-object operations (ADR-0009 C2 + Decision A - P25-QA(7) + app#292-Board(10) + boardAdminGetThread(1) + ADR-0034 profile(2) - participant display-name(1) + ADR-0056 answer(1)), got %d: %v", len(derived), derived)
+	// ADR-0057 D7 adds GET /api/story (Story): 28.
+	if len(derived) != 28 {
+		t.Errorf("expected 28 response-object operations (ADR-0009 C2 + Decision A - P25-QA(7) + app#292-Board(10) + boardAdminGetThread(1) + ADR-0034 profile(2) - participant display-name(1) + ADR-0056 answer(1) + ADR-0057 story(1)), got %d: %v", len(derived), derived)
 	}
 }
 

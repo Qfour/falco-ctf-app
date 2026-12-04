@@ -21,7 +21,7 @@ steps:
       syslog のような定番ログ名であれば、パスの場所に関わらず対象になる。
       `>>` (追記) では発火しない — 上書きモードであることが条件。
   - label: スコアボードで CLEARED を確認
-    detail: 発火が scoreboard に届くと、このミッションが自動で CLEARED になる。
+    detail: 発火が scoreboard に届くと、この Scenario が自動で CLEARED になる。
 hints:
   - kind: rule
     text: >-
@@ -33,7 +33,7 @@ hints:
     text: >-
       パスが /var/log 配下でなくても、ファイル名が auth.log / syslog のような定番の
       名前なら検知対象になる (どちらか一方で十分)。ファイル操作の基本はコマンド集
-      『2. ファイル探索・読み取り』も参考に (このミッションは書き込み側の応用)。
+      『2. ファイル探索・読み取り』も参考に (この Scenario は書き込み側の応用)。
     cheatsheetRef: "2"
   - kind: solution
     text: "想定解: echo pwned > /var/log/whatever123.txt — O_TRUNC (上書きモード) での書き込みが条件。追記 (>>) だけでは発火しない。"

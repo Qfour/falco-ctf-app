@@ -9,7 +9,7 @@
 #
 # Cases (every expectation is an exit status plus an exact diagnostic string
 # naming the offending path, never "some output appeared"):
-#   good image                      -> exit 0 (all / single / scenario)
+#   good image                      -> exit 0 (all / single / story)
 #   fixtures' CONTENTS are not opened -> a README.md inside fixtures/ is fine
 #   extra file in <id>/             -> exit != 0   (README.md, .dotfile, name with a space)
 #   extra / missing id              -> exit != 0   (both directions)
@@ -20,11 +20,20 @@
 #   kubectl exec failure            -> exit != 0   (a failing probe is not "clean")
 #   truncated probe output          -> exit != 0   (3-0: no PROBE_END sentinel)
 #   no catalog id in the checkout   -> exit != 0   (an empty expectation never matches)
-#   scenario mode                   -> exactly the scenario's ids; one extra id fails
+#   story mode                   -> exactly the story's ids; one extra id fails
+#   story mode, the seat (ADR-0057 D4, S5c) -> the expected ids are the seat: (ranked, then
+#                                   unranked); a copy of the assert that reads challenges:
+#                                   instead lets a missing unranked challenge through (V9);
+#                                   one case table of story.gen.yaml lists gets the same verdict
+#                                   from the assert's reader and from story-seat.sh (a missing,
+#                                   empty, flow-form or inconsistent seat is exit 2); an
+#                                   unranked investigate challenge's Secret is in the closed set
+#                                   of 3-10 (V-C9-3 (ii)); a values file with an evidence entry
+#                                   off the seat is refused
 #   3-9 / 3-10 (ADR-0056 D11 "3-x" items (1)(2), A5d; V8, V2; item (3) = 3-11 is
 #   the A5e block below): over values that
 #   challenges/gen-values.sh itself generates for two investigate challenges, a
-#   clean root and the expected Secrets pass in all / scenario / single mode, and
+#   clean root and the expected Secrets pass in all / story / single mode, and
 #   the evidence scope the assert reads is the one deploy-user.sh's
 #   evidence_scope_cids reads; a symlink (also a dot one or a dangling one), a
 #   directory, an empty or missing mount directory, a probe that judged fewer
@@ -60,6 +69,10 @@ ASSERT="${REPO_ROOT}/charts/ctf-user/assert-flag-isolation.sh"
 # the assert's own (builtin-only) reader to it
 # shellcheck source=charts/ctf-user/evidence-bundle.sh
 source "${REPO_ROOT}/charts/ctf-user/evidence-bundle.sh"
+# the one shell reader of a story's seat (ADR-0057 D4): the parity cases hold the assert's
+# builtin reader to it, and the committed stories' seats are read through it
+# shellcheck source=charts/ctf-user/story-seat.sh
+source "${REPO_ROOT}/charts/ctf-user/story-seat.sh"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
@@ -165,14 +178,30 @@ for id in 01-alpha 02-beta 03-gamma; do
   mkdir -p "${CH}/${id}"
   printf 'challengeId: %s\n' "${id}" >"${CH}/${id}/falco-rule.yaml"
 done
-SC="${WORK}/scenarios"
+SC="${WORK}/stories"
 mkdir -p "${SC}/two"
-printf 'name: two\nchallenges:\n  - 01-alpha\n  - 02-beta\n' >"${SC}/two/scenario.yaml"
+# story_gen <ranked ids, space-separated> <unranked ids, space-separated or ''> -> a
+# story.gen.yaml's lists in the form cmd/gen-stories writes (ADR-0057 D3): challenges:,
+# unranked: ([] when empty) and seat: (the two lanes, in order)
+story_gen() {
+  local id
+  printf 'challenges:\n'
+  for id in $1; do printf '  - %s\n' "${id}"; done
+  if [[ -z "$2" ]]; then
+    printf 'unranked: []\n'
+  else
+    printf 'unranked:\n'
+    for id in $2; do printf '  - %s\n' "${id}"; done
+  fi
+  printf 'seat:\n'
+  for id in $1 $2; do printf '  - %s\n' "${id}"; done
+}
+{ printf 'name: two\n'; story_gen '01-alpha 02-beta' ''; } >"${SC}/two/story.gen.yaml"
 # The values file of the scope (3-9 / 3-10 read its evidence entries; deploy-user.sh gives
 # it to helm). No investigate challenge here, so the only Secret expected is ctf-flags.
 NOEV_VALUES=$'plant:\n  seedScript: [sh, -c, "true"]\n  mounts: []\n'
 printf '%s' "${NOEV_VALUES}" >"${CH}/values-all.yaml"
-printf '%s' "${NOEV_VALUES}" >"${CH}/values-scenario-two.yaml"
+printf '%s' "${NOEV_VALUES}" >"${CH}/values-story-two.yaml"
 
 # newroot <name> [ids...] -> $WORK/<name>, a good fake image root holding ids
 newroot() {
@@ -200,12 +229,12 @@ ASSERT_NAMES=()
 values_for() { # <challenges-dir> <challenge-id> -> the values file path, or -
   case "$2" in
     all) printf '%s' "$1/values-all.yaml" ;;
-    scenario:*) printf '%s' "$1/values-scenario-${2#scenario:}.yaml" ;;
+    story:*) printf '%s' "$1/values-story-${2#story:}.yaml" ;;
     *) if [[ -f "$1/$2/values.yaml" ]]; then printf '%s' "$1/$2/values.yaml"; else printf '%s' -; fi ;;
   esac
 }
 
-# expect <accept|reject> <label> <needle> <root> <challenges-dir> <challenge-id> [scenarios-dir]
+# expect <accept|reject> <label> <needle> <root> <challenges-dir> <challenge-id> [stories-dir]
 expect() {
   local verdict="$1" label="$2" needle="$3" root="$4" chdir="$5" cid="$6" scdir="${7:-}"
   local out="${WORK}/out.$$" rc vf
@@ -386,35 +415,131 @@ r="$(newroot evidence-src-file 01-alpha 02-beta 03-gamma)"
 : >"${r}/opt/ctf/evidence-src"
 expect reject "all: /opt/ctf/evidence-src is a plain file in challenge (still visible)" '3-4: the evidence source root' "$r" "${CH}" all
 
-echo "==> 3-8 (ADR-0026 V4): scenario mode"
+echo "==> 3-8 (ADR-0026 V4): story mode"
 r="$(newroot sc-good 01-alpha 02-beta)"
-expect accept "scenario:two: exactly the scenario's ids" '' "$r" "${CH}" scenario:two "${SC}"
+expect accept "story:two: exactly the story's ids" '' "$r" "${CH}" story:two "${SC}"
 
 r="$(newroot sc-full 01-alpha 02-beta 03-gamma)"
-expect reject "scenario:two: an out-of-scenario id is reachable" 'expected exactly [01-alpha 02-beta]' "$r" "${CH}" scenario:two "${SC}"
+expect reject "story:two: an out-of-story id is reachable" 'expected exactly [01-alpha 02-beta]' "$r" "${CH}" story:two "${SC}"
 
 r="$(newroot sc-extra 01-alpha 02-beta)"
 : >"$(M "$r")/01-alpha/README.md"
-expect reject "scenario:two: README.md beside fixtures/" '01-alpha/README.md' "$r" "${CH}" scenario:two "${SC}"
+expect reject "story:two: README.md beside fixtures/" '01-alpha/README.md' "$r" "${CH}" story:two "${SC}"
 
 r="$(newroot sc-short 01-alpha)"
-expect reject "scenario:two: a scenario id is missing" 'expected exactly [01-alpha 02-beta]' "$r" "${CH}" scenario:two "${SC}"
+expect reject "story:two: a story id is missing" 'expected exactly [01-alpha 02-beta]' "$r" "${CH}" story:two "${SC}"
+
+echo "==> 3-8, story mode: the scope is the story's seat (ADR-0057 D4, S5c)"
+# An unranked challenge's materials are on the seat from the deploy on: the expected id set
+# is the ranked challenges and then the unranked ones.
+mkdir -p "${SC}/ur"
+{ printf 'name: ur\n'; story_gen '01-alpha' '02-beta'; } >"${SC}/ur/story.gen.yaml"
+printf '%s' "${NOEV_VALUES}" >"${CH}/values-story-ur.yaml"
+r="$(newroot ur-good 01-alpha 02-beta)"
+expect accept "story:ur: the seat is the ranked challenge and then the unranked one" '' "$r" "${CH}" story:ur "${SC}"
+r="$(newroot ur-ranked-only 01-alpha)"
+expect reject "story:ur: the unranked challenge's materials are missing" 'expected exactly [01-alpha 02-beta]' "$r" "${CH}" story:ur "${SC}"
+# ADR-0057 V9: a copy of the assert that reads challenges: (the ranked lane) instead of the
+# seat lets the case above through, so that case is what stops such a reader
+MUT_SEAT="${WORK}/mut-seat"
+mkdir -p "${MUT_SEAT}"
+ms_src="$(<"${ASSERT}")"
+ms_old='  collect_story_seat "${STORY_FILE}"'
+# (the function's name is spelled in two parts: scripts/check-story-seat-readers.sh refuses a
+# call of the assert's builtin list reader in any other file)
+ms_new='  collect_story_''list "${STORY_FILE}" challenges; STORY_CHALLENGE_IDS=("${STORY_LIST_IDS[@]}")'
+ms_rest="${ms_src#*"${ms_old}"}"
+CASES=$((CASES + 1))
+if [[ "${ms_rest}" == "${ms_src}" || "${ms_rest}" == *"${ms_old}"* ]]; then
+  fail "mutant (reads challenges:): the call of collect_story_seat is not in the assert exactly once (the assert changed: update the mutant)"
+else
+  printf '%s\n' "${ms_src%%"${ms_old}"*}${ms_new}${ms_rest}" >"${MUT_SEAT}/assert-flag-isolation.sh"
+  chmod +x "${MUT_SEAT}/assert-flag-isolation.sh"
+  r="$(newroot ur-mutant 01-alpha)"
+  set +e
+  PATH="${WORK}/bin:${PATH}" FAKE_ROOT="$r" \
+    "${MUT_SEAT}/assert-flag-isolation.sh" ns-test "${CH}" story:ur "${SC}" "${CH}/values-story-ur.yaml" >"${WORK}/out.$$" 2>&1
+  ms_rc=$?
+  set -e
+  if [[ "${ms_rc}" -eq 0 ]]; then
+    pass "mutant (reads challenges:): the missing unranked materials pass on it, so the story:ur case is what goes red"
+  else
+    fail "mutant (reads challenges:): the run still fails (rc=${ms_rc}), so the story:ur case does not tell a ranked-only reader apart: $(tr '\n' ' ' <"${WORK}/out.$$")"
+  fi
+fi
+
+# story_seat_cases: one table of story.gen.yaml lists, read by the assert's builtin reader
+# (collect_story_seat) and by charts/ctf-user/story-seat.sh's story_seat_ids (deploy-user.sh,
+# validate-flags-file.sh, gen-values.sh): both must give the same verdict on every row. A
+# refusal is the lib's rc 2 and the assert's exit 2 (with its seat message) before kubectl; an
+# accepted row's root holds exactly the row's seat, so the assert's clean exit 0 shows the
+# seat it read is that one.
+# <name> | <verdict> | <the seat, space-separated (accepted rows)> | <body, \n escapes>
+story_seat_cases='s-ok|accept|01-alpha|challenges:\n  - 01-alpha\nunranked: []\nseat:\n  - 01-alpha\n
+s-ur|accept|01-alpha 02-beta|challenges:\n  - 01-alpha\nunranked:\n  - 02-beta\nseat:\n  - 01-alpha\n  - 02-beta\n
+s-noseat|reject||challenges:\n  - 01-alpha\nunranked: []\n
+s-nounranked|reject||challenges:\n  - 01-alpha\nseat:\n  - 01-alpha\n
+s-noranked|reject||unranked: []\nseat:\n  - 01-alpha\n
+s-emptyseat|reject||challenges:\n  - 01-alpha\nunranked: []\nseat: []\n
+s-emptyranked|reject||challenges: []\nunranked:\n  - 01-alpha\nseat:\n  - 01-alpha\n
+s-flowseat|reject||challenges:\n  - 01-alpha\nunranked: []\nseat: [01-alpha]\n
+s-flowunranked|reject||challenges:\n  - 01-alpha\nunranked: [02-beta]\nseat:\n  - 01-alpha\n  - 02-beta\n
+s-seatranked|reject||challenges:\n  - 01-alpha\nunranked:\n  - 02-beta\nseat:\n  - 01-alpha\n
+s-seatorder|reject||challenges:\n  - 01-alpha\nunranked:\n  - 02-beta\nseat:\n  - 02-beta\n  - 01-alpha\n
+s-seatextra|reject||challenges:\n  - 01-alpha\nunranked: []\nseat:\n  - 01-alpha\n  - 03-gamma\n
+s-seattwice|reject||challenges:\n  - 01-alpha\nunranked: []\nseat:\n  - 01-alpha\nseat:\n  - 01-alpha\n
+s-seatcomment|reject||challenges:\n  - 01-alpha\nunranked: []\nseat: # the seat\n  - 01-alpha\n'
+ss_rows=0
+while IFS='|' read -r ss_name ss_verdict ss_seat ss_body; do
+  [[ -n "${ss_name}" ]] || continue
+  ss_rows=$((ss_rows + 1))
+  mkdir -p "${SC}/${ss_name}"
+  { printf 'name: %s\n' "${ss_name}"; printf '%b' "${ss_body}"; } >"${SC}/${ss_name}/story.gen.yaml"
+  printf '%s' "${NOEV_VALUES}" >"${CH}/values-story-${ss_name}.yaml"
+  CASES=$((CASES + 1))
+  ss_lib=accept
+  if ! story_seat_ids "${SC}/${ss_name}/story.gen.yaml" >/dev/null 2>"${WORK}/lib-err.$$"; then
+    ss_lib=reject
+  fi
+  # shellcheck disable=SC2086  # the seat column is a space-separated id list on purpose
+  r="$(newroot "seat-${ss_name}" ${ss_seat:-01-alpha})"
+  set +e
+  PATH="${WORK}/bin:${PATH}" FAKE_ROOT="$r" \
+    "${ASSERT}" ns-test "${CH}" "story:${ss_name}" "${SC}" "${CH}/values-story-${ss_name}.yaml" >"${WORK}/out.$$" 2>&1
+  ss_rc=$?
+  set -e
+  if [[ "${ss_rc}" -eq 0 ]] && grep -qF 'OK — 3-1..3-11 clean' "${WORK}/out.$$"; then
+    ss_assert=accept
+  elif [[ "${ss_rc}" -eq 2 ]] && grep -qF 'ADR-0057 D3 / D4: what a seat holds is read from seat:' "${WORK}/out.$$"; then
+    ss_assert=reject
+  else
+    ss_assert="exit ${ss_rc}"
+  fi
+  if [[ "${ss_lib}" != "${ss_verdict}" || "${ss_assert}" != "${ss_verdict}" ]]; then
+    fail "seat reader parity, ${ss_name}: want ${ss_verdict}, story-seat.sh says ${ss_lib}, the assert says ${ss_assert}: $(tr '\n' ' ' <"${WORK}/out.$$") $(tr '\n' ' ' <"${WORK}/lib-err.$$")"
+  else
+    pass "seat reader parity, ${ss_name}: both ${ss_verdict}"
+  fi
+done <<<"${story_seat_cases}"
+if [[ "${ss_rows}" -lt 14 ]]; then
+  fail "seat reader parity: ${ss_rows} row(s) read, want 14 (the table was not read)"
+fi
 
 echo "==> 3-8 hardening: duplicate ids, probe charset"
-# Duplicate id in the scenario's list: refused before comparing anything (a
+# Duplicate id in the story's list: refused before comparing anything (a
 # duplicate would let a missing id hide behind a repeated one).
 mkdir -p "${SC}/dup"
-printf 'name: dup\nchallenges:\n  - 01-alpha\n  - 01-alpha\n  - 02-beta\n' >"${SC}/dup/scenario.yaml"
+printf 'name: dup\nchallenges:\n  - 01-alpha\n  - 01-alpha\n  - 02-beta\nunranked: []\nseat:\n  - 01-alpha\n  - 01-alpha\n  - 02-beta\n' >"${SC}/dup/story.gen.yaml"
 r="$(newroot dup-img 01-alpha 02-beta)"
-expect reject "scenario: duplicate id in challenges: is refused" 'duplicate id "01-alpha"' "$r" "${CH}" scenario:dup "${SC}"
+expect reject "story: duplicate id in challenges: is refused" 'duplicate id "01-alpha"' "$r" "${CH}" story:dup "${SC}"
 r="$(newroot dup-img-3 01-alpha 03-gamma)"
-expect reject "scenario: duplicate id is refused even when the image lacks 02-beta" 'duplicate id' "$r" "${CH}" scenario:dup "${SC}"
+expect reject "story: duplicate id is refused even when the image lacks 02-beta" 'duplicate id' "$r" "${CH}" story:dup "${SC}"
 
 # An expected id outside the probe's character set is refused.
 mkdir -p "${SC}/oddid"
-printf 'name: oddid\nchallenges:\n  - 01-alpha\n  - 02-b*ta\n' >"${SC}/oddid/scenario.yaml"
+printf 'name: oddid\nchallenges:\n  - 01-alpha\n  - 02-b*ta\nunranked: []\nseat:\n  - 01-alpha\n  - 02-b*ta\n' >"${SC}/oddid/story.gen.yaml"
 r="$(newroot odd-img 01-alpha 02-beta)"
-expect reject "scenario: id with a glob character is refused" 'character outside [A-Za-z0-9._-]' "$r" "${CH}" scenario:oddid "${SC}"
+expect reject "story: id with a glob character is refused" 'character outside [A-Za-z0-9._-]' "$r" "${CH}" story:oddid "${SC}"
 
 # A fake `sh` (or tampered probe) that prints values outside the character set:
 # glob characters / escape sequences must become 3-0 and never be echoed.
@@ -439,7 +564,7 @@ echo "==> 3-9 / 3-10 (ADR-0056 D11 \"3-x\", A5d): evidence mount directories (V8
 # the prefix the stub rewrites), so the form the assert reads is the generator's.
 EVFX="${WORK}/evfx"
 EVCH="${WORK}/ev-challenges"
-EVSC="${WORK}/ev-scenarios"
+EVSC="${WORK}/ev-stories"
 mkdir -p "${EVFX}" "${EVCH}" "${EVSC}/one"
 EVFX_OK=1
 if ! "${REPO_ROOT}/challenges/gen-values.sh" --emit-evidence-fixture "${EVFX}" >/dev/null 2>&1; then
@@ -490,7 +615,7 @@ ev_name() {
     *) printf 'x.log' ;;
   esac
 }
-# expect_ev <verdict> <label> <needle> <secrets listing> <root> <challenges-dir> <challenge-id> [scenarios-dir]
+# expect_ev <verdict> <label> <needle> <secrets listing> <root> <challenges-dir> <challenge-id> [stories-dir]
 # The <cid>/<name> arguments (as deploy-user.sh passes them) and the keys the stub serves
 # for each ctf-evidence-<cid> follow from the investigate challenges of the values file
 # the case gives the assert: one name per challenge (ev_name), its Secret holding exactly
@@ -532,8 +657,18 @@ ev_tree() {
 
 if [[ "${EVFX_OK}" -eq 1 ]]; then
   ev_tree "${EVCH}" "$(cat "${EVFX}/values.yaml")"$'\n'
-  printf 'name: one\nchallenges:\n  - 01-alpha\n  - 40-ev\n' >"${EVSC}/one/scenario.yaml"
-  ev_values "${EV_DIR_A}" 40-ev >"${EVCH}/values-scenario-one.yaml"
+  { printf 'name: one\n'; story_gen '01-alpha 40-ev' ''; } >"${EVSC}/one/story.gen.yaml"
+  ev_values "${EV_DIR_A}" 40-ev >"${EVCH}/values-story-one.yaml"
+  # ADR-0057 V-C9-3 (ii): the investigate challenge in the UNRANKED lane only is on the seat,
+  # so its Secret ctf-evidence-<cid> is in the closed set of 3-10 (security boundary 5)
+  mkdir -p "${EVSC}/uev"
+  { printf 'name: uev\n'; story_gen '01-alpha' '40-ev'; } >"${EVSC}/uev/story.gen.yaml"
+  ev_values "${EV_DIR_A}" 40-ev >"${EVCH}/values-story-uev.yaml"
+  # a values file with an evidence entry for a challenge that is not on the seat (another
+  # story's file, or a hand-edited one) is refused before the probe
+  mkdir -p "${EVSC}/offseat"
+  { printf 'name: offseat\n'; story_gen '01-alpha 40-ev' ''; } >"${EVSC}/offseat/story.gen.yaml"
+  ev_values "${EV_DIR_A}" 40-ev "${EV_DIR_B}" 41-ev >"${EVCH}/values-story-offseat.yaml"
   ev_values "${EV_DIR_A}" 40-ev >"${EVCH}/40-ev/values.yaml"
   TAB=$'\t'
   LF=$'\n'
@@ -557,7 +692,12 @@ if [[ "${EVFX_OK}" -eq 1 ]]; then
   fi
 
   r="$(evroot ev-sc 01-alpha 40-ev)"
-  expect_ev accept "scenario:one: its one investigate challenge" '' "${SEC_A}" "$r" "${EVCH}" scenario:one "${EVSC}"
+  expect_ev accept "story:one: its one investigate challenge" '' "${SEC_A}" "$r" "${EVCH}" story:one "${EVSC}"
+  r="$(evroot ev-uev 01-alpha 40-ev)"
+  expect_ev accept "story:uev: the unranked investigate challenge's Secret is in the closed set (V-C9-3 (ii))" '' "${SEC_A}" "$r" "${EVCH}" story:uev "${EVSC}"
+  expect_ev reject "story:uev: its ctf-evidence-<cid> missing (the unranked challenge is counted, V-C9-3 (ii))" '3-10: the Opaque Secrets of ns-test are' "ctf-flags${TAB}Opaque${LF}${SEC_HELM}" "$r" "${EVCH}" story:uev "${EVSC}"
+  r="$(evroot ev-offseat 01-alpha 40-ev)"
+  expect_ev reject "story:offseat: an evidence entry for a challenge not on the seat" 'which is not on the seat of' "${SEC_ALL}" "$r" "${EVCH}" story:offseat "${EVSC}"
   r="$(evroot ev-single "${EV_IDS[@]}")"
   expect_ev accept "single mission 40-ev: its own values file" '' "${SEC_A}" "$r" "${EVCH}" 40-ev
 
@@ -613,8 +753,8 @@ if [[ "${EVFX_OK}" -eq 1 ]]; then
   rm -f "${WORK}/ev-novalues/values-all.yaml"
   expect_ev reject "all: the values file given does not exist" 'the values file given is not a file' "${SEC_ALL}" "$r" "${WORK}/ev-novalues" all
   mkdir -p "${EVSC}/nov"
-  printf 'name: nov\nchallenges:\n  - 01-alpha\n' >"${EVSC}/nov/scenario.yaml"
-  expect_ev reject "scenario:nov: the values file given does not exist" 'the values file given is not a file' "${SEC_ALL}" "$r" "${EVCH}" scenario:nov "${EVSC}"
+  { printf 'name: nov\n'; story_gen '01-alpha' ''; } >"${EVSC}/nov/story.gen.yaml"
+  expect_ev reject "story:nov: the values file given does not exist" 'the values file given is not a file' "${SEC_ALL}" "$r" "${EVCH}" story:nov "${EVSC}"
   ev_tree "${WORK}/ev-quoted" "$(ev_values "${EV_DIR_A}" 40-ev | sed 's/evidence: true/evidence: "true"/')"$'\n'
   expect_ev reject "all: an evidence entry not in gen-values.sh's form" 'an evidence key that is not' "${SEC_ALL}" "$r" "${WORK}/ev-quoted" all
   ev_tree "${WORK}/ev-nochallenge" "$(ev_values "${EV_DIR_A}" 40-ev "${EV_DIR_B}" 41-ev | sed '/challenge: 40-ev/d')"$'\n'
@@ -644,10 +784,10 @@ if [[ "${EVFX_OK}" -eq 1 ]]; then
   ASSERT_VALUES=-
   expect_ev accept "V94: - (no values file) in single mode, only ctf-flags" '' "ctf-flags${TAB}Opaque${LF}${SEC_HELM}" "$r" "${EVCH}" 01-alpha
   ASSERT_VALUES=""
-  # `-` where deploy-user.sh always gives helm a file (all, scenario): exit 2
+  # `-` where deploy-user.sh always gives helm a file (all, story): exit 2
   ASSERT_VALUES=-
   expect_ev reject "V94: - in all mode (deploy-user.sh always gives values-all.yaml there)" 'challenge-id all is always deployed with a values file, but - (none) was given' "ctf-flags${TAB}Opaque" "$r" "${EVCH}" all
-  expect_ev reject "V94: - in scenario mode" 'challenge-id scenario:one is always deployed with a values file, but - (none) was given' "ctf-flags${TAB}Opaque" "$r" "${EVCH}" scenario:one "${EVSC}"
+  expect_ev reject "V94: - in story mode" 'challenge-id story:one is always deployed with a values file, but - (none) was given' "ctf-flags${TAB}Opaque" "$r" "${EVCH}" story:one "${EVSC}"
   ASSERT_VALUES=""
   # no 5th argument: exit 2, nothing defaulted. One command line (a checkout with no
   # investigate challenge, so a defaulted values-all.yaml WOULD pass), run here against
@@ -779,7 +919,7 @@ for want_line in \
   '  SCOPE_VALUES_FILE="${VALUES_ARGS[1]}"' \
   '  ${VALUES_ARGS:+"${VALUES_ARGS[@]}"} \' \
   '    ASSERT_NAME_ARGS+=("${cid}/${name}")' \
-  '"${CHART_DIR}/assert-flag-isolation.sh" "${NS}" "${CHALLENGES_DIR}" "${CHALLENGE_ID}" "${SCENARIOS_DIR}" "${SCOPE_VALUES_FILE:--}" ${ASSERT_NAME_ARGS[@]+"${ASSERT_NAME_ARGS[@]}"}'
+  '"${CHART_DIR}/assert-flag-isolation.sh" "${NS}" "${CHALLENGES_DIR}" "${CHALLENGE_ID}" "${STORIES_DIR}" "${SCOPE_VALUES_FILE:--}" ${ASSERT_NAME_ARGS[@]+"${ASSERT_NAME_ARGS[@]}"}'
 do
   CASES=$((CASES + 1))
   n="$(grep -cxF -- "${want_line}" "${DU}" || true)"
@@ -827,7 +967,7 @@ secrets_for() {
   for c in ${cids}; do s="${s}${LF}ctf-evidence-${c}${TAB}Opaque"; done
   printf '%s' "${s}"
 }
-# assert_scope_verdict <checkout> <challenge-id> <scenarios-dir or ''> <root> <secrets> <values file>
+# assert_scope_verdict <checkout> <challenge-id> <stories-dir or ''> <root> <secrets> <values file>
 #   -> "accept [<cids>]" (exit 0), "reject" (the reader refused: its own message, "the
 #      evidence entries must be in the form gen-values.sh writes ... 3-9 / 3-10 / 3-11"),
 #      or "error: ..." (anything else: the case is broken, not a verdict)
@@ -934,7 +1074,7 @@ parity_stricter "an evidence entry without its own '- path:'" "${HEAD_LINES[@]}"
 parity_stricter "a mount directory with a quote" "${HEAD_LINES[@]}" "    - path: /opt/fx/a'b" "${EVT}" "${C40}"
 
 # The committed values files: both readers read the same scope from values-all.yaml and
-# from every values-scenario-*.yaml (no investigate challenge in the repo yet, so today
+# from every values-story-*.yaml (no investigate challenge in the repo yet, so today
 # that scope is empty, and that is held too).
 RCH="${WORK}/parity-real"
 mkdir -p "${RCH}"
@@ -961,7 +1101,7 @@ real_root() {
   done <<<"${prl_dirs}"
   printf '%s' "${r}"
 }
-# parity_real <label> <values file> <challenge-id> <scenarios-dir or ''> <ids...>
+# parity_real <label> <values file> <challenge-id> <stories-dir or ''> <ids...>
 parity_real() {
   local label="$1" vf="$2" cid="$3" scd="$4" d a r
   shift 4
@@ -983,31 +1123,26 @@ else
   cp "${REPO_ROOT}/challenges/values-all.yaml" "${RCH}/values-all.yaml"
   parity_real "values-all.yaml" "${RCH}/values-all.yaml" all '' "${prl_ids[@]}"
   prl_n=0
-  for sv in "${REPO_ROOT}"/challenges/values-scenario-*.yaml; do
+  for sv in "${REPO_ROOT}"/challenges/values-story-*.yaml; do
     [[ -f "${sv}" ]] || continue
-    sname="${sv##*/values-scenario-}"
+    sname="${sv##*/values-story-}"
     sname="${sname%.yaml}"
-    [[ -f "${REPO_ROOT}/scenarios/${sname}/scenario.yaml" ]] || { fail "parity, committed ${sv##*/}: no scenarios/${sname}/scenario.yaml"; continue; }
+    [[ -f "${REPO_ROOT}/stories/${sname}/story.gen.yaml" ]] || { fail "parity, committed ${sv##*/}: no stories/${sname}/story.gen.yaml"; continue; }
     cp "${sv}" "${RCH}/${sv##*/}"
     sids=()
+    # the story's seat (ADR-0057 D4), through the one shell reader
+    if ! sseat="$(story_seat_ids "${REPO_ROOT}/stories/${sname}/story.gen.yaml")"; then
+      fail "parity, committed ${sv##*/}: stories/${sname}/story.gen.yaml has no seat to read"
+      continue
+    fi
     while IFS= read -r x; do
       [[ -n "${x}" ]] && sids+=("${x}")
-    done < <(awk '
-      /^challenges:/ { inblock=1; next }
-      inblock && /^[^[:space:]]/ { inblock=0 }
-      inblock && /^[[:space:]]*-[[:space:]]*/ {
-        line=$0
-        sub(/^[[:space:]]*-[[:space:]]*/, "", line)
-        sub(/[[:space:]]*#.*$/, "", line)
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
-        if (line != "") print line
-      }
-    ' "${REPO_ROOT}/scenarios/${sname}/scenario.yaml")
-    parity_real "${sv##*/}" "${RCH}/${sv##*/}" "scenario:${sname}" "${REPO_ROOT}/scenarios" "${sids[@]}"
+    done <<<"${sseat}"
+    parity_real "${sv##*/}" "${RCH}/${sv##*/}" "story:${sname}" "${REPO_ROOT}/stories" "${sids[@]}"
     prl_n=$((prl_n + 1))
   done
   if [[ "${prl_n}" -lt 1 ]]; then
-    fail "parity, committed values: no challenges/values-scenario-*.yaml was compared"
+    fail "parity, committed values: no challenges/values-story-*.yaml was compared"
   fi
 fi
 

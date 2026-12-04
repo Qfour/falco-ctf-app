@@ -626,7 +626,7 @@ func TestE2EServePublishDetector_CatchesPlantedViolations(t *testing.T) {
 // --- V5 / D1 (b): the e2e image runs its tests offline and is not an I5 image ---
 
 // e2eRunNetworkViolations checks Dockerfile.e2e: every RUN that executes
-// scripts/e2e-run.sh carries --network=none among its RUN flags (the scenarios
+// scripts/e2e-run.sh carries --network=none among its RUN flags (the E2E cases
 // can then reach nothing but loopback), and there is at least one such RUN.
 func e2eRunNetworkViolations(dockerfile string) []string {
 	joined := strings.ReplaceAll(dockerfile, "\\\n", " ")
@@ -648,7 +648,7 @@ func e2eRunNetworkViolations(dockerfile string) []string {
 			}
 		}
 		if !offline {
-			out = append(out, "the RUN that executes the scenarios has no --network=none: "+l)
+			out = append(out, "the RUN that executes the E2E cases has no --network=none: "+l)
 		}
 	}
 	if n == 0 {
@@ -704,7 +704,7 @@ func TestE2EImageDetectors_CatchPlantedViolations(t *testing.T) {
 		"no --network flag":          strings.Replace(goodDF, "--network=none ", "", 1),
 		"network default":            strings.Replace(goodDF, "--network=none", "--network=default", 1),
 		"the flag after the command": strings.Replace(strings.Replace(goodDF, "--network=none ", "", 1), "./scripts/e2e-run.sh", "./scripts/e2e-run.sh --network=none", 1),
-		"no RUN of the scenarios":    "FROM x\nRUN true\n",
+		"no RUN of the E2E cases":    "FROM x\nRUN true\n",
 	} {
 		if v := e2eRunNetworkViolations(df); len(v) == 0 {
 			t.Errorf("planted %q not flagged", name)

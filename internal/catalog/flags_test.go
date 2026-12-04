@@ -52,12 +52,12 @@ func flagsBody(pairs ...string) string {
 }
 
 // applyTo runs the same code path LoadScored uses after loading: restrict the
-// full fixture catalog to scenario (nil = no scenario pinned) and apply the
+// full fixture catalog to story (nil = no story pinned) and apply the
 // flags file. It returns the scored catalog and the untouched full catalog.
-func applyTo(t *testing.T, scenario []string, flagsPath string) (scored, full Catalog, err error) {
+func applyTo(t *testing.T, story []string, flagsPath string) (scored, full Catalog, err error) {
 	t.Helper()
 	full = newFullCatalog()
-	scored, err = full.scored(scenario, flagsPath)
+	scored, err = full.scored(story, flagsPath)
 	return scored, full, err
 }
 
@@ -81,70 +81,70 @@ func TestScored_MissingFileFailsClosed(t *testing.T) {
 }
 
 func TestScored(t *testing.T) {
-	fullScenario := []string{"01-initial-recon", "03-stealth-read", "05-silent-search", "10-final-exfil"}
-	tutorialScenario := []string{"00-tutorial", "01-initial-recon", "03-stealth-read"}
-	triggerOnlyScenario := []string{"00-tutorial", "01-initial-recon"}
+	fullStory := []string{"01-initial-recon", "03-stealth-read", "05-silent-search", "10-final-exfil"}
+	tutorialStory := []string{"00-tutorial", "01-initial-recon", "03-stealth-read"}
+	triggerOnlyStory := []string{"00-tutorial", "01-initial-recon"}
 	all3 := func(a, b, c string) string {
 		return flagsBody("03-stealth-read", a, "05-silent-search", b, "10-final-exfil", c)
 	}
 
 	tests := []struct {
-		name     string
-		scenario []string // nil = no scenario pinned
-		body     string
-		wantErr  string            // substring; "" = must succeed
-		want     map[string]string // expected ExpectedFlag per in-scope id on success
+		name    string
+		story   []string // nil = no story pinned
+		body    string
+		wantErr string            // substring; "" = must succeed
+		want    map[string]string // expected ExpectedFlag per in-scope id on success
 	}{
 		{
-			name: "no scenario, all three evade flags supplied: all overridden",
+			name: "no story, all three evade flags supplied: all overridden",
 			body: all3(evStealth, evSilent, evExfil),
 			want: map[string]string{"03-stealth-read": evStealth, "05-silent-search": evSilent, "10-final-exfil": evExfil},
 		},
 		{
-			name:    "no scenario, one evade flag missing: rejected",
+			name:    "no story, one evade flag missing: rejected",
 			body:    flagsBody("03-stealth-read", evStealth, "10-final-exfil", evExfil),
 			wantErr: "in scope: 05-silent-search",
 		},
 		{
-			name:    "no scenario, two evade flags missing: both named",
+			name:    "no story, two evade flags missing: both named",
 			body:    flagsBody("03-stealth-read", evStealth),
 			wantErr: "05-silent-search, 10-final-exfil",
 		},
 		{
-			name:     "full scenario, all three supplied: all overridden",
-			scenario: fullScenario,
-			body:     all3(evStealth, evSilent, evExfil),
-			want:     map[string]string{"03-stealth-read": evStealth, "05-silent-search": evSilent, "10-final-exfil": evExfil},
+			name:  "full story, all three supplied: all overridden",
+			story: fullStory,
+			body:  all3(evStealth, evSilent, evExfil),
+			want:  map[string]string{"03-stealth-read": evStealth, "05-silent-search": evSilent, "10-final-exfil": evExfil},
 		},
 		{
-			name:     "full scenario, one evade flag missing: rejected",
-			scenario: fullScenario,
-			body:     flagsBody("03-stealth-read", evStealth, "05-silent-search", evSilent),
-			wantErr:  "in scope: 10-final-exfil",
+			name:    "full story, one evade flag missing: rejected",
+			story:   fullStory,
+			body:    flagsBody("03-stealth-read", evStealth, "05-silent-search", evSilent),
+			wantErr: "in scope: 10-final-exfil",
 		},
 		{
-			name:     "subset scenario, only its own evade flag supplied: accepted",
-			scenario: tutorialScenario,
-			body:     flagsBody("03-stealth-read", evStealth),
-			want:     map[string]string{"03-stealth-read": evStealth},
+			name:  "subset story, only its own evade flag supplied: accepted",
+			story: tutorialStory,
+			body:  flagsBody("03-stealth-read", evStealth),
+			want:  map[string]string{"03-stealth-read": evStealth},
 		},
 		{
-			name:     "subset scenario, full event file reused: accepted, out-of-scope entries not applied",
-			scenario: tutorialScenario,
-			body:     all3(evStealth, evSilent, evExfil),
-			want:     map[string]string{"03-stealth-read": evStealth},
+			name:  "subset story, full event file reused: accepted, out-of-scope entries not applied",
+			story: tutorialStory,
+			body:  all3(evStealth, evSilent, evExfil),
+			want:  map[string]string{"03-stealth-read": evStealth},
 		},
 		{
-			name:     "subset scenario, its evade flag missing while others are supplied: rejected",
-			scenario: tutorialScenario,
-			body:     flagsBody("05-silent-search", evSilent, "10-final-exfil", evExfil),
-			wantErr:  "in scope: 03-stealth-read",
+			name:    "subset story, its evade flag missing while others are supplied: rejected",
+			story:   tutorialStory,
+			body:    flagsBody("05-silent-search", evSilent, "10-final-exfil", evExfil),
+			wantErr: "in scope: 03-stealth-read",
 		},
 		{
-			name:     "trigger-only scenario, full event file: accepted, nothing to cover",
-			scenario: triggerOnlyScenario,
-			body:     all3(evStealth, evSilent, evExfil),
-			want:     map[string]string{},
+			name:  "trigger-only story, full event file: accepted, nothing to cover",
+			story: triggerOnlyStory,
+			body:  all3(evStealth, evSilent, evExfil),
+			want:  map[string]string{},
 		},
 		{
 			name:    "value equals that challenge's repository default: rejected",
@@ -157,10 +157,10 @@ func TestScored(t *testing.T) {
 			wantErr: "repository default",
 		},
 		{
-			name:     "out-of-scope entry equals a repository default: still rejected",
-			scenario: tutorialScenario,
-			body:     flagsBody("03-stealth-read", evStealth, "10-final-exfil", defExfil),
-			wantErr:  "repository default",
+			name:    "out-of-scope entry equals a repository default: still rejected",
+			story:   tutorialStory,
+			body:    flagsBody("03-stealth-read", evStealth, "10-final-exfil", defExfil),
+			wantErr: "repository default",
 		},
 		{
 			name:    "two challenges share one value: rejected",
@@ -168,10 +168,10 @@ func TestScored(t *testing.T) {
 			wantErr: "every challenge needs its own value",
 		},
 		{
-			name:     "out-of-scope entry shares a value with an in-scope one: still rejected",
-			scenario: tutorialScenario,
-			body:     flagsBody("03-stealth-read", evStealth, "10-final-exfil", evStealth),
-			wantErr:  "every challenge needs its own value",
+			name:    "out-of-scope entry shares a value with an in-scope one: still rejected",
+			story:   tutorialStory,
+			body:    flagsBody("03-stealth-read", evStealth, "10-final-exfil", evStealth),
+			wantErr: "every challenge needs its own value",
 		},
 		{
 			name:    "same challengeId twice: rejected (not left to the YAML decoder's defaults)",
@@ -266,7 +266,7 @@ func TestScored(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			c, full, err := applyTo(t, tc.scenario, writeFlags(t, tc.body))
+			c, full, err := applyTo(t, tc.story, writeFlags(t, tc.body))
 
 			// The source catalog always keeps its repository defaults.
 			for id, ch := range newFullCatalog() {
@@ -356,9 +356,9 @@ func TestScored_FlagCharacterSet(t *testing.T) {
 	}
 }
 
-// LoadScored is what cmd/scoreboard calls. With a scenario pinned, the flags
+// LoadScored is what cmd/scoreboard calls. With a story pinned, the flags
 // from the file must end up in the catalog that is actually scored.
-func TestLoadScored_RealCatalogAndScenarios(t *testing.T) {
+func TestLoadScored_RealCatalogAndStories(t *testing.T) {
 	const challengesDir = "../../challenges"
 	full, err := Load(challengesDir)
 	if err != nil {
@@ -379,28 +379,28 @@ func TestLoadScored_RealCatalogAndScenarios(t *testing.T) {
 	incomplete := writeFlags(t, flagsBody(pairs[2:]...)) // drops the first evade id
 	droppedID := pairs[0]
 
-	scenarioFiles, err := filepath.Glob("../../scenarios/*/scenario.yaml")
+	storyFiles, err := filepath.Glob("../../stories/*/story.gen.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(scenarioFiles) == 0 {
-		t.Fatal("no scenarios found; test would prove nothing")
+	if len(storyFiles) == 0 {
+		t.Fatal("no stories found; test would prove nothing")
 	}
-	for _, scenarioFile := range append([]string{""}, scenarioFiles...) {
-		name := scenarioFile
+	for _, storyFile := range append([]string{""}, storyFiles...) {
+		name := storyFile
 		if name == "" {
-			name = "(no scenario)"
+			name = "(no story)"
 		}
 		t.Run(name, func(t *testing.T) {
-			got, err := LoadScored(challengesDir, scenarioFile, complete)
+			got, err := LoadScored(challengesDir, storyFile, complete)
 			if err != nil {
 				t.Fatalf("complete event flags file rejected: %v", err)
 			}
 			if len(got.Order) != len(got.Catalog) {
 				t.Fatalf("Order has %d ids, catalog has %d", len(got.Order), len(got.Catalog))
 			}
-			if (scenarioFile == "") != (got.ScenarioID == "") {
-				t.Fatalf("ScenarioID = %q for scenario file %q", got.ScenarioID, scenarioFile)
+			if (storyFile == "") != (got.StoryID == "") {
+				t.Fatalf("StoryID = %q for story file %q", got.StoryID, storyFile)
 			}
 			evade := 0
 			for id, ch := range got.Catalog {
@@ -412,12 +412,12 @@ func TestLoadScored_RealCatalogAndScenarios(t *testing.T) {
 					t.Fatalf("%s: scored catalog does not carry the flag from the file", id)
 				}
 			}
-			if scenarioFile == "" && evade != len(event) {
+			if storyFile == "" && evade != len(event) {
 				t.Fatalf("scored %d evade challenges, want %d", evade, len(event))
 			}
 
 			// Without a flags file: same scope, repository defaults.
-			plain, err := LoadScored(challengesDir, scenarioFile, "")
+			plain, err := LoadScored(challengesDir, storyFile, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -429,7 +429,7 @@ func TestLoadScored_RealCatalogAndScenarios(t *testing.T) {
 
 			// A file missing an evade id is rejected exactly when that id
 			// is in scope.
-			_, err = LoadScored(challengesDir, scenarioFile, incomplete)
+			_, err = LoadScored(challengesDir, storyFile, incomplete)
 			_, inScope := got.Catalog[droppedID]
 			if inScope && !errors.Is(err, ErrFlagOverrides) {
 				t.Fatalf("%s is in scope but a file without it was accepted (err=%v)", droppedID, err)

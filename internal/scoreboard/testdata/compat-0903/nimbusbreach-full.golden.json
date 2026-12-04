@@ -1,0 +1,1700 @@
+{
+ "genValues": {
+  "bytes": 11448,
+  "flagEnvs": [
+   "CTF_FLAG_03_STEALTH_READ",
+   "CTF_FLAG_05_SILENT_SEARCH",
+   "CTF_FLAG_10_FINAL_EXFIL"
+  ],
+  "missions": [
+   "01-initial-recon",
+   "02-credential-files",
+   "03-stealth-read",
+   "04-key-search",
+   "05-silent-search",
+   "06-web-rce-shell",
+   "07-persist",
+   "08-c2-beacon",
+   "09-hidden-cache",
+   "10-final-exfil"
+  ],
+  "mounts": [
+   {
+    "path": "/opt/nimbus/vault",
+    "readOnly": true
+   },
+   {
+    "path": "/root/.ssh",
+    "readOnly": true
+   }
+  ],
+  "scriptNoCommentSHA256": "a6af155337aea4f19225cb94ddab07fbafe0b0f3b80378ffa70cb37ab7d10381",
+  "sha256": "fac48f91402b8a2a46d007b5a513ee6e213c8d32b860e99b5f573344bee6484a"
+ },
+ "order": [
+  "01-initial-recon",
+  "02-credential-files",
+  "03-stealth-read",
+  "04-key-search",
+  "05-silent-search",
+  "06-web-rce-shell",
+  "07-persist",
+  "08-c2-beacon",
+  "09-hidden-cache",
+  "10-final-exfil"
+ ],
+ "participants": {
+  "alice": {
+   "current": "",
+   "dirty": {},
+   "events": 5,
+   "exfil": [
+    "10-final-exfil"
+   ],
+   "hints": {},
+   "me": {
+    "events": 5,
+    "next_unsolved": null,
+    "rank": 1,
+    "score": 1000,
+    "solved_count": 10,
+    "total_challenges": 10
+   },
+   "proof": [
+    "05-silent-search",
+    "10-final-exfil"
+   ],
+   "solved": [
+    {
+     "at": "2026-09-03T01:00:10Z",
+     "challenge": "01-initial-recon"
+    },
+    {
+     "at": "2026-09-03T01:00:12Z",
+     "challenge": "02-credential-files"
+    },
+    {
+     "at": "2026-09-03T01:00:14Z",
+     "challenge": "03-stealth-read"
+    },
+    {
+     "at": "2026-09-03T01:00:17Z",
+     "challenge": "04-key-search"
+    },
+    {
+     "at": "2026-09-03T01:00:25Z",
+     "challenge": "05-silent-search"
+    },
+    {
+     "at": "2026-09-03T01:00:53Z",
+     "challenge": "06-web-rce-shell"
+    },
+    {
+     "at": "2026-09-03T01:00:54Z",
+     "challenge": "07-persist"
+    },
+    {
+     "at": "2026-09-03T01:00:55Z",
+     "challenge": "08-c2-beacon"
+    },
+    {
+     "at": "2026-09-03T01:00:56Z",
+     "challenge": "09-hidden-cache"
+    },
+    {
+     "at": "2026-09-03T01:00:59Z",
+     "challenge": "10-final-exfil"
+    }
+   ]
+  },
+  "bob": {
+   "current": "06-web-rce-shell",
+   "dirty": {},
+   "events": 0,
+   "exfil": [],
+   "hints": {
+    "03-stealth-read": [
+     1,
+     2,
+     3
+    ]
+   },
+   "me": {
+    "events": 0,
+    "next_unsolved": "06-web-rce-shell",
+    "rank": 4,
+    "score": 410,
+    "solved_count": 5,
+    "total_challenges": 10
+   },
+   "proof": [
+    "05-silent-search"
+   ],
+   "solved": [
+    {
+     "at": "2026-09-03T01:00:13Z",
+     "challenge": "01-initial-recon"
+    },
+    {
+     "at": "2026-09-03T01:00:15Z",
+     "challenge": "02-credential-files"
+    },
+    {
+     "at": "2026-09-03T01:00:28Z",
+     "challenge": "03-stealth-read"
+    },
+    {
+     "at": "2026-09-03T01:00:29Z",
+     "challenge": "04-key-search"
+    },
+    {
+     "at": "2026-09-03T01:00:37Z",
+     "challenge": "05-silent-search"
+    }
+   ]
+  },
+  "carol": {
+   "current": "05-silent-search",
+   "dirty": {},
+   "events": 0,
+   "exfil": [
+    "10-final-exfil"
+   ],
+   "hints": {},
+   "me": {
+    "events": 0,
+    "next_unsolved": "05-silent-search",
+    "rank": 3,
+    "score": 900,
+    "solved_count": 9,
+    "total_challenges": 10
+   },
+   "proof": [
+    "10-final-exfil"
+   ],
+   "solved": [
+    {
+     "at": "2026-09-03T01:00:11Z",
+     "challenge": "06-web-rce-shell"
+    },
+    {
+     "at": "2026-09-03T01:00:16Z",
+     "challenge": "01-initial-recon"
+    },
+    {
+     "at": "2026-09-03T01:00:18Z",
+     "challenge": "02-credential-files"
+    },
+    {
+     "at": "2026-09-03T01:00:38Z",
+     "challenge": "04-key-search"
+    },
+    {
+     "at": "2026-09-03T01:00:39Z",
+     "challenge": "07-persist"
+    },
+    {
+     "at": "2026-09-03T01:00:40Z",
+     "challenge": "08-c2-beacon"
+    },
+    {
+     "at": "2026-09-03T01:00:41Z",
+     "challenge": "09-hidden-cache"
+    },
+    {
+     "at": "2026-09-03T01:00:51Z",
+     "challenge": "10-final-exfil"
+    },
+    {
+     "at": "2026-09-03T01:00:52Z",
+     "challenge": "03-stealth-read"
+    }
+   ]
+  },
+  "dave": {
+   "current": "",
+   "dirty": {},
+   "events": 10,
+   "exfil": [
+    "10-final-exfil"
+   ],
+   "hints": {},
+   "me": {
+    "events": 10,
+    "next_unsolved": null,
+    "rank": 2,
+    "score": 1000,
+    "solved_count": 10,
+    "total_challenges": 10
+   },
+   "proof": [
+    "05-silent-search",
+    "10-final-exfil"
+   ],
+   "solved": [
+    {
+     "at": "2026-09-03T01:01:20Z",
+     "challenge": "01-initial-recon"
+    },
+    {
+     "at": "2026-09-03T01:01:21Z",
+     "challenge": "02-credential-files"
+    },
+    {
+     "at": "2026-09-03T01:01:22Z",
+     "challenge": "03-stealth-read"
+    },
+    {
+     "at": "2026-09-03T01:01:23Z",
+     "challenge": "04-key-search"
+    },
+    {
+     "at": "2026-09-03T01:01:25Z",
+     "challenge": "05-silent-search"
+    },
+    {
+     "at": "2026-09-03T01:01:26Z",
+     "challenge": "06-web-rce-shell"
+    },
+    {
+     "at": "2026-09-03T01:01:27Z",
+     "challenge": "07-persist"
+    },
+    {
+     "at": "2026-09-03T01:01:28Z",
+     "challenge": "08-c2-beacon"
+    },
+    {
+     "at": "2026-09-03T01:01:29Z",
+     "challenge": "09-hidden-cache"
+    },
+    {
+     "at": "2026-09-03T01:01:38Z",
+     "challenge": "10-final-exfil"
+    }
+   ]
+  },
+  "erin": {
+   "current": "04-key-search",
+   "dirty": {},
+   "events": 4,
+   "exfil": [],
+   "hints": {},
+   "me": {
+    "events": 4,
+    "next_unsolved": "04-key-search",
+    "rank": 6,
+    "score": 300,
+    "solved_count": 3,
+    "total_challenges": 10
+   },
+   "proof": [],
+   "solved": [
+    {
+     "at": "2026-09-03T01:01:01Z",
+     "challenge": "01-initial-recon"
+    },
+    {
+     "at": "2026-09-03T01:01:06Z",
+     "challenge": "02-credential-files"
+    },
+    {
+     "at": "2026-09-03T01:01:07Z",
+     "challenge": "03-stealth-read"
+    }
+   ]
+  },
+  "frank": {
+   "current": "01-initial-recon",
+   "dirty": {},
+   "events": 1,
+   "exfil": [],
+   "hints": {},
+   "me": {
+    "events": 1,
+    "next_unsolved": "01-initial-recon",
+    "rank": 0,
+    "score": 0,
+    "solved_count": 0,
+    "total_challenges": 10
+   },
+   "proof": [],
+   "solved": []
+  },
+  "gina": {
+   "current": "02-credential-files",
+   "dirty": {},
+   "events": 0,
+   "exfil": [],
+   "hints": {
+    "01-initial-recon": [
+     1,
+     2
+    ]
+   },
+   "me": {
+    "events": 0,
+    "next_unsolved": "02-credential-files",
+    "rank": 8,
+    "score": 60,
+    "solved_count": 1,
+    "total_challenges": 10
+   },
+   "proof": [],
+   "solved": [
+    {
+     "at": "2026-09-03T01:00:08Z",
+     "challenge": "01-initial-recon"
+    }
+   ]
+  },
+  "henry": {
+   "current": "04-key-search",
+   "dirty": {},
+   "events": 2,
+   "exfil": [],
+   "hints": {},
+   "me": {
+    "events": 2,
+    "next_unsolved": "04-key-search",
+    "rank": 5,
+    "score": 300,
+    "solved_count": 3,
+    "total_challenges": 10
+   },
+   "proof": [],
+   "solved": [
+    {
+     "at": "2026-09-03T01:01:02Z",
+     "challenge": "01-initial-recon"
+    },
+    {
+     "at": "2026-09-03T01:01:04Z",
+     "challenge": "02-credential-files"
+    },
+    {
+     "at": "2026-09-03T01:01:05Z",
+     "challenge": "03-stealth-read"
+    }
+   ]
+  },
+  "ivan": {
+   "current": "03-stealth-read",
+   "dirty": {
+    "03-stealth-read": [
+     "Read sensitive file untrusted"
+    ]
+   },
+   "events": 402,
+   "exfil": [],
+   "hints": {},
+   "me": {
+    "events": 402,
+    "next_unsolved": "03-stealth-read",
+    "rank": 7,
+    "score": 300,
+    "solved_count": 3,
+    "total_challenges": 10
+   },
+   "proof": [],
+   "solved": [
+    {
+     "at": "2026-09-03T01:01:40Z",
+     "challenge": "01-initial-recon"
+    },
+    {
+     "at": "2026-09-03T01:01:41Z",
+     "challenge": "02-credential-files"
+    },
+    {
+     "at": "2026-09-03T01:01:42Z",
+     "challenge": "06-web-rce-shell"
+    }
+   ]
+  }
+ },
+ "scopeDigest": "c3090f5c04a3a555a7b7ae127a14628df81f8d549b167c4f2e70e32294ff6e7a",
+ "state": {
+  "challenges": [
+   {
+    "first_solver": "gina",
+    "id": "01-initial-recon",
+    "solved_count": 8,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:08Z",
+      "user": "gina"
+     },
+     {
+      "at": "2026-09-03T01:00:10Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:00:13Z",
+      "user": "bob"
+     },
+     {
+      "at": "2026-09-03T01:00:16Z",
+      "user": "carol"
+     },
+     {
+      "at": "2026-09-03T01:01:01Z",
+      "user": "erin"
+     },
+     {
+      "at": "2026-09-03T01:01:02Z",
+      "user": "henry"
+     },
+     {
+      "at": "2026-09-03T01:01:20Z",
+      "user": "dave"
+     },
+     {
+      "at": "2026-09-03T01:01:40Z",
+      "user": "ivan"
+     }
+    ],
+    "type": "trigger"
+   },
+   {
+    "first_solver": "alice",
+    "id": "02-credential-files",
+    "solved_count": 7,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:12Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:00:15Z",
+      "user": "bob"
+     },
+     {
+      "at": "2026-09-03T01:00:18Z",
+      "user": "carol"
+     },
+     {
+      "at": "2026-09-03T01:01:04Z",
+      "user": "henry"
+     },
+     {
+      "at": "2026-09-03T01:01:06Z",
+      "user": "erin"
+     },
+     {
+      "at": "2026-09-03T01:01:21Z",
+      "user": "dave"
+     },
+     {
+      "at": "2026-09-03T01:01:41Z",
+      "user": "ivan"
+     }
+    ],
+    "type": "trigger"
+   },
+   {
+    "first_solver": "alice",
+    "id": "03-stealth-read",
+    "solved_count": 6,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:14Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:00:28Z",
+      "user": "bob"
+     },
+     {
+      "at": "2026-09-03T01:00:52Z",
+      "user": "carol"
+     },
+     {
+      "at": "2026-09-03T01:01:05Z",
+      "user": "henry"
+     },
+     {
+      "at": "2026-09-03T01:01:07Z",
+      "user": "erin"
+     },
+     {
+      "at": "2026-09-03T01:01:22Z",
+      "user": "dave"
+     }
+    ],
+    "type": "evade"
+   },
+   {
+    "first_solver": "alice",
+    "id": "04-key-search",
+    "solved_count": 4,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:17Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:00:29Z",
+      "user": "bob"
+     },
+     {
+      "at": "2026-09-03T01:00:38Z",
+      "user": "carol"
+     },
+     {
+      "at": "2026-09-03T01:01:23Z",
+      "user": "dave"
+     }
+    ],
+    "type": "trigger"
+   },
+   {
+    "first_solver": "alice",
+    "id": "05-silent-search",
+    "solved_count": 3,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:25Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:00:37Z",
+      "user": "bob"
+     },
+     {
+      "at": "2026-09-03T01:01:25Z",
+      "user": "dave"
+     }
+    ],
+    "type": "evade"
+   },
+   {
+    "first_solver": "carol",
+    "id": "06-web-rce-shell",
+    "solved_count": 4,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:11Z",
+      "user": "carol"
+     },
+     {
+      "at": "2026-09-03T01:00:53Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:01:26Z",
+      "user": "dave"
+     },
+     {
+      "at": "2026-09-03T01:01:42Z",
+      "user": "ivan"
+     }
+    ],
+    "type": "trigger"
+   },
+   {
+    "first_solver": "carol",
+    "id": "07-persist",
+    "solved_count": 3,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:39Z",
+      "user": "carol"
+     },
+     {
+      "at": "2026-09-03T01:00:54Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:01:27Z",
+      "user": "dave"
+     }
+    ],
+    "type": "trigger"
+   },
+   {
+    "first_solver": "carol",
+    "id": "08-c2-beacon",
+    "solved_count": 3,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:40Z",
+      "user": "carol"
+     },
+     {
+      "at": "2026-09-03T01:00:55Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:01:28Z",
+      "user": "dave"
+     }
+    ],
+    "type": "trigger"
+   },
+   {
+    "first_solver": "carol",
+    "id": "09-hidden-cache",
+    "solved_count": 3,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:41Z",
+      "user": "carol"
+     },
+     {
+      "at": "2026-09-03T01:00:56Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:01:29Z",
+      "user": "dave"
+     }
+    ],
+    "type": "trigger"
+   },
+   {
+    "first_solver": "carol",
+    "id": "10-final-exfil",
+    "solved_count": 3,
+    "solver_details": [
+     {
+      "at": "2026-09-03T01:00:51Z",
+      "user": "carol"
+     },
+     {
+      "at": "2026-09-03T01:00:59Z",
+      "user": "alice"
+     },
+     {
+      "at": "2026-09-03T01:01:38Z",
+      "user": "dave"
+     }
+    ],
+    "type": "evade"
+   }
+  ],
+  "leaderboard": [
+   {
+    "earliest": "2026-09-03T01:00:59Z",
+    "events": 5,
+    "rank": 1,
+    "score": 1000,
+    "solved": 10,
+    "user": "alice"
+   },
+   {
+    "earliest": "2026-09-03T01:01:38Z",
+    "events": 10,
+    "rank": 2,
+    "score": 1000,
+    "solved": 10,
+    "user": "dave"
+   },
+   {
+    "earliest": "2026-09-03T01:00:52Z",
+    "events": 0,
+    "rank": 3,
+    "score": 900,
+    "solved": 9,
+    "user": "carol"
+   },
+   {
+    "earliest": "2026-09-03T01:00:37Z",
+    "events": 0,
+    "rank": 4,
+    "score": 410,
+    "solved": 5,
+    "user": "bob"
+   },
+   {
+    "earliest": "2026-09-03T01:01:05Z",
+    "events": 2,
+    "rank": 5,
+    "score": 300,
+    "solved": 3,
+    "user": "henry"
+   },
+   {
+    "earliest": "2026-09-03T01:01:07Z",
+    "events": 4,
+    "rank": 6,
+    "score": 300,
+    "solved": 3,
+    "user": "erin"
+   },
+   {
+    "earliest": "2026-09-03T01:01:42Z",
+    "events": 402,
+    "rank": 7,
+    "score": 300,
+    "solved": 3,
+    "user": "ivan"
+   },
+   {
+    "earliest": "2026-09-03T01:00:08Z",
+    "events": 0,
+    "rank": 8,
+    "score": 60,
+    "solved": 1,
+    "user": "gina"
+   },
+   {
+    "earliest": "9999",
+    "events": 1,
+    "rank": 0,
+    "score": 0,
+    "solved": 0,
+    "user": "frank"
+   }
+  ],
+  "stats": {
+   "challenges": 10,
+   "events": 424,
+   "solves": 44,
+   "users": 9
+  }
+ },
+ "steps": [
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 1,
+   "op": "fire alice 00-tutorial/expected/0",
+   "solves": 0,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 2,
+   "op": "fire bob 00-tutorial/expected/0",
+   "solves": 0,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 3,
+   "op": "fire dave 00-tutorial/expected/0",
+   "solves": 0,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 4,
+   "op": "fire ivan 00-tutorial/expected/0",
+   "solves": 0,
+   "status": 200
+  },
+  {
+   "n": 5,
+   "op": "hint gina 00-tutorial 1",
+   "solves": 0,
+   "status": 404
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 6,
+   "op": "fire gina 00-tutorial/expected/0",
+   "solves": 0,
+   "status": 200
+  },
+  {
+   "bools": {
+    "newly": true,
+    "ok": true
+   },
+   "n": 7,
+   "op": "hint gina 01-initial-recon 1",
+   "solves": 0,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 8,
+   "op": "fire gina 01-initial-recon/expected/0",
+   "solves": 1,
+   "status": 200
+  },
+  {
+   "bools": {
+    "newly": true,
+    "ok": true
+   },
+   "n": 9,
+   "op": "hint gina 01-initial-recon 2",
+   "solves": 1,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 10,
+   "op": "fire alice 01-initial-recon/expected/0",
+   "solves": 2,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 11,
+   "op": "fire carol 06-web-rce-shell/expected/0",
+   "solves": 3,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 12,
+   "op": "fire alice 02-credential-files/expected/0",
+   "solves": 4,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 13,
+   "op": "fire bob 01-initial-recon/expected/0",
+   "solves": 5,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 14,
+   "op": "submit alice 03-stealth-read correct",
+   "solves": 6,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 15,
+   "op": "fire bob 02-credential-files/expected/0",
+   "solves": 7,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 16,
+   "op": "fire carol 01-initial-recon/expected/0",
+   "solves": 8,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 17,
+   "op": "fire alice 04-key-search/expected/0",
+   "solves": 9,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 18,
+   "op": "fire carol 02-credential-files/expected/0",
+   "solves": 10,
+   "status": 200
+  },
+  {
+   "bools": {
+    "newly": true,
+    "ok": true
+   },
+   "n": 19,
+   "op": "hint bob 03-stealth-read 1",
+   "solves": 10,
+   "status": 200
+  },
+  {
+   "bools": {
+    "newly": true,
+    "ok": true
+   },
+   "n": 20,
+   "op": "hint bob 03-stealth-read 2",
+   "solves": 10,
+   "status": 200
+  },
+  {
+   "bools": {
+    "newly": false,
+    "ok": true
+   },
+   "n": 21,
+   "op": "hint bob 03-stealth-read 1",
+   "solves": 10,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 22,
+   "op": "fire bob 02-credential-files/expected/0",
+   "solves": 10,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": false
+   },
+   "n": 23,
+   "op": "submit bob 03-stealth-read correct",
+   "solves": 10,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 24,
+   "op": "fire alice 05-silent-search/expected/0",
+   "solves": 10,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 25,
+   "op": "submit alice 05-silent-search correct",
+   "solves": 11,
+   "status": 200
+  },
+  {
+   "bools": {
+    "dirty": false,
+    "ok": true
+   },
+   "n": 26,
+   "op": "reset bob 03-stealth-read",
+   "solves": 11,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": false
+   },
+   "n": 27,
+   "op": "submit bob 03-stealth-read wrong",
+   "solves": 11,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 28,
+   "op": "submit bob 03-stealth-read correct",
+   "solves": 12,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 29,
+   "op": "fire bob 04-key-search/expected/0",
+   "solves": 13,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 30,
+   "op": "fire bob 04-key-search/expected/0",
+   "solves": 13,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": false
+   },
+   "n": 31,
+   "op": "submit bob 05-silent-search correct",
+   "solves": 13,
+   "status": 200
+  },
+  {
+   "bools": {
+    "dirty": false,
+    "ok": true
+   },
+   "n": 32,
+   "op": "reset bob 05-silent-search",
+   "solves": 13,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "proven": false
+   },
+   "n": 33,
+   "op": "submit bob 05-silent-search correct",
+   "solves": 13,
+   "status": 200
+  },
+  {
+   "n": 34,
+   "op": "hint bob 04-key-search 2",
+   "solves": 13,
+   "status": 409
+  },
+  {
+   "bools": {
+    "newly": true,
+    "ok": true
+   },
+   "n": 35,
+   "op": "hint bob 03-stealth-read 3",
+   "solves": 13,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 36,
+   "op": "fire bob 05-silent-search/expected/0",
+   "solves": 13,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 37,
+   "op": "submit bob 05-silent-search correct",
+   "solves": 14,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 38,
+   "op": "fire carol 04-key-search/expected/0",
+   "solves": 15,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 39,
+   "op": "fire carol 07-persist/expected/0",
+   "solves": 16,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 40,
+   "op": "fire carol 08-c2-beacon/expected/0",
+   "solves": 17,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 41,
+   "op": "fire carol 09-hidden-cache/expected/0",
+   "solves": 18,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 42,
+   "op": "fire carol 10-final-exfil/forbidden/3",
+   "solves": 18,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 43,
+   "op": "fire carol 10-final-exfil/forbidden/0",
+   "solves": 18,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "proven": false
+   },
+   "n": 44,
+   "op": "submit carol 10-final-exfil correct",
+   "solves": 18,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 45,
+   "op": "fire carol 10-final-exfil/expected/0",
+   "solves": 18,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "exfiltrated": false
+   },
+   "n": 46,
+   "op": "submit carol 10-final-exfil correct",
+   "solves": 18,
+   "status": 200
+  },
+  {
+   "bools": {
+    "received": true
+   },
+   "n": 47,
+   "op": "exfil carol 10-final-exfil wrong",
+   "solves": 18,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "exfiltrated": false
+   },
+   "n": 48,
+   "op": "submit carol 10-final-exfil correct",
+   "solves": 18,
+   "status": 200
+  },
+  {
+   "bools": {
+    "received": true
+   },
+   "n": 49,
+   "op": "exfil carol 10-final-exfil correct",
+   "solves": 18,
+   "status": 200
+  },
+  {
+   "n": 50,
+   "op": "restart",
+   "solves": 18
+  },
+  {
+   "n": 51,
+   "op": "sweep",
+   "solves": 19
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 52,
+   "op": "submit carol 03-stealth-read correct",
+   "solves": 20,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 53,
+   "op": "fire alice 06-web-rce-shell/expected/0",
+   "solves": 21,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 54,
+   "op": "fire alice 07-persist/expected/0",
+   "solves": 22,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 55,
+   "op": "fire alice 08-c2-beacon/expected/0",
+   "solves": 23,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 56,
+   "op": "fire alice 09-hidden-cache/expected/0",
+   "solves": 24,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 57,
+   "op": "fire alice 10-final-exfil/expected/0",
+   "solves": 24,
+   "status": 200
+  },
+  {
+   "bools": {
+    "received": true
+   },
+   "n": 58,
+   "op": "exfil alice 10-final-exfil correct",
+   "solves": 24,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 59,
+   "op": "submit alice 10-final-exfil correct",
+   "solves": 25,
+   "status": 200
+  },
+  {
+   "n": 60,
+   "op": "sweep",
+   "solves": 25
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 61,
+   "op": "fire erin 01-initial-recon/expected/0",
+   "solves": 26,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 62,
+   "op": "fire henry 01-initial-recon/expected/0",
+   "solves": 27,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 63,
+   "op": "fire erin 01-initial-recon/expected/0",
+   "solves": 27,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 64,
+   "op": "fire henry 02-credential-files/expected/0",
+   "solves": 28,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 65,
+   "op": "submit henry 03-stealth-read correct",
+   "solves": 29,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 66,
+   "op": "fire erin 02-credential-files/expected/0",
+   "solves": 30,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 67,
+   "op": "submit erin 03-stealth-read correct",
+   "solves": 31,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 68,
+   "op": "submit erin 03-stealth-read correct",
+   "solves": 31,
+   "status": 200
+  },
+  {
+   "n": 69,
+   "op": "submit erin 01-initial-recon correct",
+   "solves": 31,
+   "status": 400
+  },
+  {
+   "n": 70,
+   "op": "submit erin 12-cover-tracks correct",
+   "solves": 31,
+   "status": 404
+  },
+  {
+   "n": 71,
+   "op": "submit erin 00-tutorial correct",
+   "solves": 31,
+   "status": 404
+  },
+  {
+   "n": 72,
+   "op": "exfil erin 03-stealth-read correct",
+   "solves": 31,
+   "status": 400
+  },
+  {
+   "n": 73,
+   "op": "submit Erin X 03-stealth-read correct",
+   "solves": 31,
+   "status": 400
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 74,
+   "op": "fire erin 12-cover-tracks/expected/0",
+   "solves": 31,
+   "status": 200
+  },
+  {
+   "bools": {
+    "ignored": true
+   },
+   "n": 75,
+   "op": "fire frank 02-credential-files/expected/0 foreign-ns",
+   "solves": 31,
+   "status": 200
+  },
+  {
+   "bools": {
+    "ignored": true
+   },
+   "n": 76,
+   "op": "fire frank 02-credential-files/expected/0 other-pod",
+   "solves": 31,
+   "status": 200
+  },
+  {
+   "bools": {
+    "ignored": true
+   },
+   "n": 77,
+   "op": "fire frank 02-credential-files/expected/0 other-image",
+   "solves": 31,
+   "status": 200
+  },
+  {
+   "bools": {
+    "ignored": true
+   },
+   "n": 78,
+   "op": "fire frank 02-credential-files/expected/0 low-priority",
+   "solves": 31,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 79,
+   "op": "fire frank unscored",
+   "solves": 31,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 80,
+   "op": "fire dave 01-initial-recon/expected/0",
+   "solves": 32,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 81,
+   "op": "fire dave 02-credential-files/expected/0",
+   "solves": 33,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 82,
+   "op": "submit dave 03-stealth-read correct",
+   "solves": 34,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 83,
+   "op": "fire dave 04-key-search/expected/0",
+   "solves": 35,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 84,
+   "op": "fire dave 05-silent-search/expected/0",
+   "solves": 35,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 85,
+   "op": "submit dave 05-silent-search correct",
+   "solves": 36,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 86,
+   "op": "fire dave 06-web-rce-shell/expected/0",
+   "solves": 37,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 87,
+   "op": "fire dave 07-persist/expected/0",
+   "solves": 38,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 88,
+   "op": "fire dave 08-c2-beacon/expected/0",
+   "solves": 39,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 89,
+   "op": "fire dave 09-hidden-cache/expected/0",
+   "solves": 40,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 90,
+   "op": "fire dave 10-final-exfil/expected/0",
+   "solves": 40,
+   "status": 200
+  },
+  {
+   "bools": {
+    "received": true
+   },
+   "n": 91,
+   "op": "exfil dave 10-final-exfil correct",
+   "solves": 40,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 92,
+   "op": "fire dave 10-final-exfil/forbidden/1",
+   "solves": 40,
+   "status": 200
+  },
+  {
+   "n": 93,
+   "op": "sweep",
+   "solves": 40
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": false
+   },
+   "n": 94,
+   "op": "submit dave 10-final-exfil correct",
+   "solves": 40,
+   "status": 200
+  },
+  {
+   "bools": {
+    "dirty": false,
+    "ok": true
+   },
+   "n": 95,
+   "op": "reset dave 10-final-exfil",
+   "solves": 40,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "exfiltrated": false
+   },
+   "n": 96,
+   "op": "submit dave 10-final-exfil correct",
+   "solves": 40,
+   "status": 200
+  },
+  {
+   "bools": {
+    "received": true
+   },
+   "n": 97,
+   "op": "exfil dave 10-final-exfil correct",
+   "solves": 40,
+   "status": 200
+  },
+  {
+   "n": 98,
+   "op": "sweep",
+   "solves": 41
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": true,
+    "solved": true
+   },
+   "n": 99,
+   "op": "submit dave 10-final-exfil correct",
+   "solves": 41,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 100,
+   "op": "fire ivan 01-initial-recon/expected/0",
+   "solves": 42,
+   "status": 200
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 101,
+   "op": "fire ivan 02-credential-files/expected/0",
+   "solves": 43,
+   "status": 200
+  },
+  {
+   "n": 102,
+   "op": "burst ivan 06-web-rce-shell/expected/0 x405",
+   "solves": 44,
+   "statuses": {
+    "200": 405
+   }
+  },
+  {
+   "bools": {
+    "accepted": true
+   },
+   "n": 103,
+   "op": "fire ivan 02-credential-files/expected/0 same-instant",
+   "solves": 44,
+   "status": 200
+  },
+  {
+   "bools": {
+    "correct": true,
+    "evaded": false
+   },
+   "n": 104,
+   "op": "submit ivan 03-stealth-read correct",
+   "solves": 44,
+   "status": 200
+  }
+ ]
+}

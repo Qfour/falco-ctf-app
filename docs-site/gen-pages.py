@@ -103,7 +103,7 @@ def page(nn, title, welcome_path, readme_path, rule_path, explain_path=None):
         rule = open(rule_path, encoding="utf-8").read().strip("\n")
     # rule-explain.md — participant-safe prose that explains how to read the
     # Falco rule (condition/output/fields), why an evade slips past it, and how a
-    # managed Sysdig ruleset would still cover the scenario. Rendered right after
+    # managed Sysdig ruleset would still cover the technique. Rendered right after
     # the rule block in both modes (no solution commands — concept level only).
     explain = ""
     if explain_path and os.path.isfile(explain_path):

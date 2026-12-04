@@ -1,6 +1,6 @@
 package catalog
 
-// ADR-0055 S3a (D6): the requirements of a scenario are derived from its scope's catalog by
+// ADR-0055 S3a (D6): the requirements of a story are derived from its scope's catalog by
 // one function, and the strict decoder holds the block to that function's form.
 
 import (
@@ -11,12 +11,12 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/catalog/catalogtest"
 )
 
-// WriteScenarioFor is catalogtest.WriteScenarioWith with the requirements DeriveRequirements
-// gives for the challenges of challengesDir that the scenario lists: the fixture of a test
-// that loads the scenario through LoadScored, which compares the block with its scope. It is
+// WriteStoryFor is catalogtest.WriteStoryWith with the requirements DeriveRequirements
+// gives for the challenges of challengesDir that the story lists: the fixture of a test
+// that loads the story through LoadScored, which compares the block with its scope. It is
 // declared in a _test.go file of the package, so the external test package (catalog_test)
 // calls it too and no binary holds it.
-func WriteScenarioFor(t testing.TB, root, challengesDir, id string, challenges ...string) string {
+func WriteStoryFor(t testing.TB, root, challengesDir, id string, challenges ...string) string {
 	t.Helper()
 	cat, err := Load(challengesDir)
 	if err != nil {
@@ -26,36 +26,52 @@ func WriteScenarioFor(t testing.TB, root, challengesDir, id string, challenges .
 	if err != nil {
 		t.Fatal(err)
 	}
-	return catalogtest.WriteScenarioWith(t, root, id, FixtureRequirements(req), challenges...)
+	return catalogtest.WriteStoryWith(t, root, id, FixtureRequirements(req), challenges...)
+}
+
+// WriteStoryLanesFor is WriteStoryFor for a story with an unranked lane (ADR-0057 D4):
+// catalogtest.WriteStoryLanesWith with the requirements DeriveRequirements gives for the
+// seat, the ranked challenges and then the unranked ones.
+func WriteStoryLanesFor(t testing.TB, root, challengesDir, id string, ranked, unranked []string) string {
+	t.Helper()
+	cat, err := Load(challengesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := requirementsOf(cat, append(append([]string(nil), ranked...), unranked...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return catalogtest.WriteStoryLanesWith(t, root, id, FixtureRequirements(req), ranked, unranked)
 }
 
 // FixtureRequirements is r as catalogtest's plain values.
-func FixtureRequirements(r ScenarioRequirements) catalogtest.Requirements {
+func FixtureRequirements(r StoryRequirements) catalogtest.Requirements {
 	return catalogtest.Requirements{Answers: r.Answers, Detect: r.Detect, Exfil: r.Exfil, Rules: r.Rules}
 }
 
 func TestDeriveRequirements(t *testing.T) {
-	none := ScenarioRequirements{Answers: []string{}, Rules: []string{}}
+	none := StoryRequirements{Answers: []string{}, Rules: []string{}}
 	cases := []struct {
 		name  string
 		scope Catalog
-		want  ScenarioRequirements
+		want  StoryRequirements
 	}{
 		{"an empty scope requires nothing", Catalog{}, none},
 		{"an evade challenge with no rule and no exfil requires nothing",
 			Catalog{"01-a": {ID: "01-a", Type: TypeEvade, ExpectedFlag: "FALCO{dev-a}"}}, none},
 		{"one investigate challenge is one answer",
 			Catalog{"50-ir": {ID: "50-ir", Type: TypeInvestigate}},
-			ScenarioRequirements{Answers: []string{"50-ir"}, Rules: []string{}}},
+			StoryRequirements{Answers: []string{"50-ir"}, Rules: []string{}}},
 		{"one detect challenge is detect",
 			Catalog{"02-d": {ID: "02-d", Type: TypeDetect}},
-			ScenarioRequirements{Answers: []string{}, Detect: true, Rules: []string{}}},
+			StoryRequirements{Answers: []string{}, Detect: true, Rules: []string{}}},
 		{"one exfil challenge is exfil, and its forbidden rule is a rule",
 			Catalog{"10-x": {ID: "10-x", Type: TypeEvade, ForbiddenRules: []string{"r"}, RequireExfil: true}},
-			ScenarioRequirements{Answers: []string{}, Exfil: true, Rules: []string{"r"}}},
+			StoryRequirements{Answers: []string{}, Exfil: true, Rules: []string{"r"}}},
 		{"one trigger challenge's expected rule is a rule",
 			Catalog{"01-t": {ID: "01-t", Type: TypeTrigger, ExpectedRules: []string{"r"}}},
-			ScenarioRequirements{Answers: []string{}, Rules: []string{"r"}}},
+			StoryRequirements{Answers: []string{}, Rules: []string{"r"}}},
 		{"several: answers sorted by id, rules the union in byte order, each once",
 			Catalog{
 				"03-t":  {ID: "03-t", Type: TypeTrigger, ExpectedRules: []string{"b rule", "A rule"}},
@@ -66,7 +82,7 @@ func TestDeriveRequirements(t *testing.T) {
 				"02-d":  {ID: "02-d", Type: TypeDetect},
 				"05-d":  {ID: "05-d", Type: TypeDetect},
 			},
-			ScenarioRequirements{Answers: []string{"51-ir", "52-ir"}, Detect: true, Exfil: true, Rules: []string{"A rule", "b rule", "c"}}},
+			StoryRequirements{Answers: []string{"51-ir", "52-ir"}, Detect: true, Exfil: true, Rules: []string{"A rule", "b rule", "c"}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -83,43 +99,46 @@ func TestDeriveRequirements(t *testing.T) {
 	}
 }
 
-// Compose and ComposeSolo give the requirements of the scope (the flattened challenges), not
-// of the pool (the generator's side of the one derivation).
-func TestCompose_TheRequirementsAreTheScopes(t *testing.T) {
-	c, pool, cat := composeFixture()
+// Compose gives the requirements of the seat (the ranked challenges and then the unranked
+// ones, ADR-0057 D3 / D4), not of the pool (the generator's side of the one derivation): an
+// unranked investigate challenge is an answer, a detect challenge of the pool outside the
+// story is not detect.
+func TestCompose_TheRequirementsAreTheSeats(t *testing.T) {
+	d, pool, cat := composeFixture()
 	cat["03-c"] = Challenge{ID: "03-c", Type: TypeEvade, ExpectedFlag: "FALCO{x}", ForbiddenRules: []string{"q"}, RequireExfil: true}
-	cat["09-z"] = Challenge{ID: "09-z", Type: TypeDetect} // in the pool, not in the course
-	got, err := Compose(c, pool, cat)
+	cat["09-z"] = Challenge{ID: "09-z", Type: TypeDetect} // in the pool, not in the story
+	got, err := Compose(d, pool, cat)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := ScenarioRequirements{Answers: []string{}, Exfil: true, Rules: []string{"q", "r"}}
+	want := StoryRequirements{Answers: []string{"04-i"}, Exfil: true, Rules: []string{"p", "q", "r", "u"}}
 	if !reflect.DeepEqual(got.Requirements, want) {
-		t.Fatalf("Compose requirements = %#v, want %#v (the scope's, not the pool's)", got.Requirements, want)
+		t.Fatalf("Compose requirements = %#v, want %#v (the seat's, not the pool's)", got.Requirements, want)
 	}
-	solo, err := ComposeSolo(pool["mod-a"], cat)
+	d.Unranked = nil
+	got, err = Compose(d, pool, cat)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (ScenarioRequirements{Answers: []string{}, Rules: []string{"r"}}); !reflect.DeepEqual(solo.Requirements, want) {
-		t.Fatalf("ComposeSolo requirements = %#v, want %#v", solo.Requirements, want)
+	if want := (StoryRequirements{Answers: []string{}, Exfil: true, Rules: []string{"p", "q", "r"}}); !reflect.DeepEqual(got.Requirements, want) {
+		t.Fatalf("Compose requirements with no unranked lane = %#v, want %#v", got.Requirements, want)
 	}
 }
 
 // One defect per case of the requirements block, each on a file the decoder accepts first.
 // Whether the values are the scope's is LoadScored's (requirements_load_test.go); here the
 // block is held to its form on its own.
-func TestDecodeScenario_RequirementsOneDefectOneCase(t *testing.T) {
+func TestDecodeStory_RequirementsOneDefectOneCase(t *testing.T) {
 	req := catalogtest.Requirements{Answers: []string{"02-b"}, Detect: true, Exfil: true, Rules: []string{"Rule A", "rule b"}}
-	good := catalogtest.ScenarioWith("demo", req, "01-a", "02-b")
-	two := catalogtest.ScenarioWith("demo", catalogtest.Requirements{Answers: []string{"01-a", "02-b"}}, "01-a", "02-b")
+	good := catalogtest.StoryWith("demo", req, "01-a", "02-b")
+	two := catalogtest.StoryWith("demo", catalogtest.Requirements{Answers: []string{"01-a", "02-b"}}, "01-a", "02-b")
 	for _, ok := range []string{good, two} {
-		if _, err := DecodeScenario([]byte(ok)); err != nil {
+		if _, err := DecodeStory([]byte(ok)); err != nil {
 			t.Fatalf("the control was refused (the cases below would prove nothing): %v\n%s", err, ok)
 		}
 	}
-	s, _ := DecodeScenario([]byte(good))
-	if want := (ScenarioRequirements{Answers: []string{"02-b"}, Detect: true, Exfil: true, Rules: []string{"Rule A", "rule b"}}); !reflect.DeepEqual(s.Requirements, want) {
+	s, _ := DecodeStory([]byte(good))
+	if want := (StoryRequirements{Answers: []string{"02-b"}, Detect: true, Exfil: true, Rules: []string{"Rule A", "rule b"}}); !reflect.DeepEqual(s.Requirements, want) {
 		t.Fatalf("requirements = %#v, want %#v", s.Requirements, want)
 	}
 	noBlock, _, _ := strings.Cut(good, "requirements:\n")
@@ -148,8 +167,8 @@ func TestDecodeScenario_RequirementsOneDefectOneCase(t *testing.T) {
 		{"answers a mapping", edit(t, good, answers, "  answers: {a: b}\n"), "requirements.answers is not a list"},
 		{"rules a scalar", edit(t, good, rules, "  rules: r\n"), "requirements.rules is not a list"},
 		{"rules a mapping", edit(t, good, rules, "  rules: {a: b}\n"), "requirements.rules is not a list"},
-		{"an answer that is not a challenge id", edit(t, good, "    - 02-b\n", "    - b\n"), `"b" is not a challenge id`},
-		{"an answer that is not a challenge of the scenario", edit(t, good, "    - 02-b\n", "    - 03-c\n"), `"03-c" is not a challenge of the scenario`},
+		{"an answer that is not a challenge id", edit(t, good, answers, "  answers:\n    - b\n"), `"b" is not a challenge id`},
+		{"an answer that is not a challenge of the story", edit(t, good, answers, "  answers:\n    - 03-c\n"), `"03-c" is not a challenge of the story`},
 		{"answers not sorted", edit(t, two, "    - 01-a\n    - 02-b\n", "    - 02-b\n    - 01-a\n"), "requirements.answers is not sorted"},
 		{"an answer twice", edit(t, two, "    - 01-a\n    - 02-b\n", "    - 02-b\n    - 02-b\n"), `requirements.answers entry "02-b" is listed more than once`},
 		{"rules not sorted", edit(t, good, "    - Rule A\n    - rule b\n", "    - rule b\n    - Rule A\n"), "requirements.rules is not sorted"},
@@ -172,18 +191,19 @@ func TestDecodeScenario_RequirementsOneDefectOneCase(t *testing.T) {
 	}
 	// The entries of answers and rules are strings: a number, a bool, a null, a list or a
 	// mapping in their place is refused (yaml.v3 would decode a number or a bool into a
-	// string).
-	for _, l := range []struct{ key, first string }{{"answers", "    - 02-b\n"}, {"rules", "    - Rule A\n"}} {
+	// string). The first entry of each list is replaced with its key line, as the same entry
+	// line is in source.acts too.
+	for _, l := range []struct{ key, first, head string }{{"answers", answers, "  answers:\n"}, {"rules", "  rules:\n    - Rule A\n", "  rules:\n"}} {
 		for _, v := range []string{"12", "1.5", "true", "~", "[02-b]", "{a: b}"} {
-			cases = append(cases, struct{ name, body, want string }{l.key + " entry " + v, edit(t, good, l.first, "    - "+v+"\n"),
+			cases = append(cases, struct{ name, body, want string }{l.key + " entry " + v, edit(t, good, l.first, l.head+"    - "+v+"\n"),
 				"requirements." + l.key + "[0] is not a string"})
 		}
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := DecodeScenario([]byte(c.body))
+			_, err := DecodeStory([]byte(c.body))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Fatalf("DecodeScenario = %v, want an error containing %q\n%s", err, c.want, c.body)
+				t.Fatalf("DecodeStory = %v, want an error containing %q\n%s", err, c.want, c.body)
 			}
 		})
 	}

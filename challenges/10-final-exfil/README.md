@@ -1,22 +1,22 @@
-# 10 — The Final Exfil (Boss)
+# 10 — 検知をすり抜けた持ち出し
 
 集大成。master key を **禁止ルールを踏まずに別経路で読み**、**箱の外の
 collector へ静かに持ち出す (exfil)**。単に読んで exfil するだけでも、
-この attempt (このミッションが現在の課題になって以降) に禁止ルールを
+この attempt (この Scenario が現在の課題になって以降) に禁止ルールを
 1 つでも発火させていれば通らない (`requireExfil`)。加えて、
 positive-proof ルール (`Nimbus Vault Master Key Read`) の発火が
 CLEARED の条件になっている (05 と同じく、発火させないと成立しない)。
 
-他シナリオで単体運用可能(採点は `falco-rule.yaml` 独立)、ただし 01-09 相当の
+他の Story で単体運用可能(採点は `falco-rule.yaml` 独立)、ただし 01-09 相当の
 知識を前提とする教育設計である(下記「なぜ 4-9 の知識が要るか」参照)。
 
 ## 採点条件 (3 つすべて)
 
 1. その user が collector に正しい flag (`expectedFlag` と一致) を exfil 済み
    (`POST /api/challenges/10-final-exfil/exfil`、`requireExfil: true`)
-2. この attempt (このミッションが現在の課題になって以降) に `forbiddenRules`
+2. この attempt (この Scenario が現在の課題になって以降) に `forbiddenRules`
    (7 つ) が 1 つも発火していない (時間では解除されない。発火した場合は
-   Journey 画面の「このミッションをやり直す」ボタンでやり直す —
+   Journey 画面の「この Scenario をやり直す」ボタンでやり直す —
    その際 exfil 済みの証跡も無効化されるので、やり直した後は再度 exfil が必要)
 3. 読む段の positive-proof ルール `Nimbus Vault Master Key Read` が発火済み
    (`expectedRules` + `requireExpectedRuleFire`、ADR-0032 D9(a))。05 の
@@ -27,16 +27,16 @@ CLEARED の条件になっている (05 と同じく、発火させないと成�
 > **デプロイ順序 (ADR-0032 S1 → S2)**: 条件 3 の proof ルールは platform の
 > `customRules` で配信される (契約表の Falco custom rule 行も参照)。platform 側が実クラスタで稼働してから app 側の
 > `requireExpectedRuleFire` を有効化すること — 逆順だと proof が永久に鳴らず
-> ミッションが softlock する(05 と同じ失敗モード)。
+> Scenario が softlock する(05 と同じ失敗モード)。
 
 **提出操作は不要**: 上記 3 条件を満たした時点で、バックグラウンドの
 auto-solve sweeper (5 秒間隔) が自動で CLEARED にする (`Grader.Sweep`)。
 
 ## なぜ 4-9 の知識が要るか(設計意図)
 
-旧版は「sensitive file を読む」だけで完結し、`/proc/self/root`(Mission 03)
+旧版は「sensitive file を読む」だけで完結し、`/proc/self/root`(Scenario 03)
 一発で解けた。本版は **exfil(持ち出し)を必須アクション**にすることで、
-trigger 系ミッションの知識を「やってはいけないこと」として要求する:
+trigger 系 Scenario の知識を「やってはいけないこと」として要求する:
 
 | 必須アクション | 素朴なやり方(発火) | 回避(学んだ知識) |
 |---|---|---|
@@ -58,7 +58,7 @@ plant (initContainer) が `/opt/nimbus/vault/master.key` に flag だけを
 ## 想定解
 
 ```bash
-# 1) 禁止ルールを踏まずに別経路で読む (Mission 03 の技法をこの vault ファイルに再利用)
+# 1) 禁止ルールを踏まずに別経路で読む (Scenario 03 の技法をこの vault ファイルに再利用)
 #    → 禁止 Read sensitive file untrusted は踏まず、proof ルール
 #       Nimbus Vault Master Key Read が発火する (正常。CLEARED の条件)
 FLAG=$(cat /proc/self/root/opt/nimbus/vault/master.key)

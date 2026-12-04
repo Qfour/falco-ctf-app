@@ -1,0 +1,19 @@
+# Scenario card (ADR-0057 D2). title / summary are public: no hint, no answer, no flag.
+# The type is falco-rule.yaml's.
+# An investigate scenario: on the ATT&CK table, not in the Navigator layer (ADR-0057 D8).
+# level = the ★ of fixtures/welcome.txt (the one written value; the product brief's table
+# had one more).
+# attack: the technique the preserved evidence records for the stage the scenario is about
+# (D8); why this one, and why also stays empty: the comment at the end of falco-rule.yaml.
+title: 事案調査 — 拒否された送信の行き先
+summary: 保全された通信の記録を突き合わせ、拒否された送信の行き先を特定する。
+minutes: 15
+level: 3
+requires:
+  challenges: []
+  seatState: []
+attack:
+  primary:
+    tactic: Exfiltration
+    techniqueId: T1048
+  also: []

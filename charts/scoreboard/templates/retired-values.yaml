@@ -1,0 +1,15 @@
+{{- /*
+ADR-0057 D1: a value under a name the rename retired refuses to render. Helm drops a value
+no template reads without a word, so an old values file would otherwise start the scoreboard
+with env.storyFile empty, that is with every challenge in scope (the shape of ADR-0055 C3).
+hasKey, not the value: an empty old value is refused too. This file renders nothing.
+The old names are written once each, as the quoted literals below (cmd/rename-story's map
+keeps exactly these; its check fails on any other spelling of the old word under charts/).
+Tested by scripts/check-retired-chart-values.sh (make lint, CI chart-lint).
+*/ -}}
+{{- if hasKey (.Values.env | default dict) "scenarioFile" }}
+{{- fail (printf "env.%s was renamed to env.storyFile (ADR-0057 D1): set env.storyFile (empty = every challenge) and remove env.%s" "scenarioFile" "scenarioFile") }}
+{{- end }}
+{{- if hasKey .Values "scoreboardScenario" }}
+{{- fail (printf "%s is the old name of the platform helmfile's scoreboardStory, which reaches this chart as env.storyFile (ADR-0057 D1): remove %s" "scoreboardScenario" "scoreboardScenario") }}
+{{- end }}

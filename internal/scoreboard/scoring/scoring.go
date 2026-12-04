@@ -280,6 +280,11 @@ type Grader struct {
 	answers   AnswerStore
 	judge     AnswerJudge
 	answerLog *slog.Logger
+	// sweepAdmits, when set, is asked for each stored receipt's user before Sweep
+	// evaluates it: a receipt of a user it refuses is skipped. Only the unranked lane
+	// sets it (unranked.go: the lane must be open for the user, ADR-0057 D4); nil, the
+	// ranked Grader's, admits every user, so the ranked Sweep is as it was.
+	sweepAdmits func(user string) bool
 }
 
 // New builds a Grader. `now` is injected (WithNow pattern) so tests drive a
@@ -386,7 +391,7 @@ func (g *Grader) Points() PointsPolicy { return g.points.normalise() }
 func (g *Grader) HintPenaltyFor(idx int) int { return g.points.normalise().penaltyFor(idx) }
 
 // WithOrder sets the mission progression order (ADR-0003 A1: attempt scope) —
-// the SAME order the Journey UI walks (scenario order when SCENARIO_FILE is
+// the SAME order the Journey UI walks (story order when STORY_FILE is
 // pinned, else sorted catalog ids; see cmd/scoreboard/main.go and
 // api.JourneyConfig.Order). Returns the same *Grader for chaining at wiring
 // time, matching WithPoints.
@@ -441,6 +446,15 @@ func (g *Grader) currentMission(user string) string {
 	})
 }
 
+// Finished reports whether user has solved every challenge of g's order: the
+// participant's current mission is "" (CurrentMission, the one definition, over the
+// order the taint gate walks). It is the open condition of the unranked lane (ADR-0057
+// D4): asked of the ranked Grader, it is true exactly when the ranked lane can no
+// longer move. It reads the store; it writes nothing.
+func (g *Grader) Finished(user string) bool {
+	return g.currentMission(user) == ""
+}
+
 // UserScore computes `user`'s current score: the base award per solved
 // challenge minus the per-hint-index schedule penalty for every hint the user
 // self-revealed, clamped at 0 (see ComputeScore). `solvedCount` is supplied by
@@ -452,7 +466,7 @@ func (g *Grader) currentMission(user string) string {
 // Revealed hint indices are collected ONLY over challenges that are still in
 // the active catalog (g.cat), symmetric with how the caller filters
 // solvedCount. Without this filter a stale hint_views row for a
-// since-removed challenge (e.g. a scenario reshuffle) would keep deducting the
+// since-removed challenge (e.g. a story reshuffle) would keep deducting the
 // penalty forever, over-penalising a user for a challenge they can no longer
 // even see — an unfair asymmetry with the catalog-filtered solve side. Each
 // hint is counted once (RecordHintView is idempotent per (user, challenge,
@@ -1049,6 +1063,9 @@ func (g *Grader) Sweep() ([]SweepResult, error) {
 			// (fail-closed); counted once at boot (CountNonSlugStoredUsers),
 			// not on every tick.
 			continue
+		}
+		if g.sweepAdmits != nil && !g.sweepAdmits(r.User) {
+			continue // the unranked lane is closed for this user (ADR-0057 D4)
 		}
 		ch, ok := g.cat[r.Challenge]
 		if !ok {

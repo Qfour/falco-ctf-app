@@ -1,0 +1,62 @@
+# MITRE ATT&CK Enterprise: the tactics (all of them, in the order of the matrix) and the
+# techniques this repo's challenge cards use (ADR-0057 D2). Read by internal/attack (go:embed)
+# and by scripts/gen-attack-layer.py. How to add a technique: internal/attack/README.md.
+#
+# source: MITRE ATT&CK Enterprise v19 (released 2026-04-28; the version ADR-0024 adopted).
+#   Kept pinned at v19 (architect + CTO acting, 2026-12-04). Moving to v20 is a PR of its
+#   own, an amendment of ADR-0024.
+# retrieved: no file of MITRE's data was downloaded. Written on 2026-12-03 by the S6a stage
+#   from the repo's own mapping (ADR-0024: the 14 techniqueIds of 00-13 and their v19
+#   tactics, re-verified against attack.mitre.org on 2026-08-31) and from the author's
+#   knowledge for the rest.
+# verified: against the site and the change log, not against MITRE's v19 data file:
+#   - the 15 tactic rows (ids, names, order) = the Enterprise tactics listed on
+#     attack.mitre.org. Checked by the CoS on 2026-12-03; the site is at v20.1 and the
+#     v20 release record has no tactic change.
+#   - the technique rows: the architect read the v20.1 change record on 2026-12-04; the
+#     techniques this file holds have patch / minor changes only, none renamed or
+#     deprecated. T1685.006 and T1027.010 match the site's current values.
+#   - NOT done: comparing the rows with the v19.x STIX file and its sha256. Left for the
+#     ADR-0024 amendment that moves to v20 (record the file name and its sha256 then).
+#
+# Format: one row per line, fields separated by one TAB, no trailing space.
+#   version   <ATT&CK version>                               exactly one row
+#   tactic    <TAxxxx> <name>                                order of the rows = order of the columns
+#   technique <Txxxx or Txxxx.yyy> <name> <TAxxxx[,TAxxxx...]>
+# A sub-technique's <name> is its own name ("Unix Shell"); the name shown is
+# "<parent name>: <own name>", so the parent technique has a row of its own.
+version	19
+tactic	TA0043	Reconnaissance
+tactic	TA0042	Resource Development
+tactic	TA0001	Initial Access
+tactic	TA0002	Execution
+tactic	TA0003	Persistence
+tactic	TA0004	Privilege Escalation
+tactic	TA0005	Stealth
+tactic	TA0112	Defense Impairment
+tactic	TA0006	Credential Access
+tactic	TA0007	Discovery
+tactic	TA0008	Lateral Movement
+tactic	TA0009	Collection
+tactic	TA0011	Command and Control
+tactic	TA0010	Exfiltration
+tactic	TA0040	Impact
+technique	T1003	OS Credential Dumping	TA0006
+technique	T1003.008	/etc/passwd and /etc/shadow	TA0006
+technique	T1027	Obfuscated Files or Information	TA0005
+technique	T1027.010	Command Obfuscation	TA0005
+technique	T1041	Exfiltration Over C2 Channel	TA0010
+technique	T1048	Exfiltration Over Alternative Protocol	TA0010
+technique	T1059	Command and Scripting Interpreter	TA0002
+technique	T1059.004	Unix Shell	TA0002
+technique	T1095	Non-Application Layer Protocol	TA0011
+technique	T1204	User Execution	TA0002
+technique	T1204.002	Malicious File	TA0002
+technique	T1552	Unsecured Credentials	TA0006
+technique	T1552.001	Credentials In Files	TA0006
+technique	T1560	Archive Collected Data	TA0009
+technique	T1560.001	Archive via Utility	TA0009
+technique	T1564	Hide Artifacts	TA0005
+technique	T1613	Container and Resource Discovery	TA0007
+technique	T1685	Disable or Modify Tools	TA0112
+technique	T1685.006	Clear Linux or Mac System Logs	TA0112

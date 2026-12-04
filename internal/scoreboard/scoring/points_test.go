@@ -124,16 +124,16 @@ func TestUserScore_DefaultPolicyWhenUnset(t *testing.T) {
 // TestUserScore_IgnoresStaleHintViewsOutsideCatalog is the #40 R2 regression:
 // UserScore must sum hint reveals ONLY over challenges still in the active
 // catalog, symmetric with the caller's catalog-filtered solvedCount. A stale
-// hint_views row for a since-removed challenge (e.g. a scenario reshuffle) must
+// hint_views row for a since-removed challenge (e.g. a story reshuffle) must
 // NOT keep deducting the penalty — otherwise a user is over-penalised for a
 // challenge they can no longer see. Verified at the score-value level.
 func TestUserScore_IgnoresStaleHintViewsOutsideCatalog(t *testing.T) {
 	f := newFakeStore()
 	f.hintViews = map[string]map[string][]int{
 		"alice": {
-			"01-trigger":  {1, 2}, // HINT1+HINT2 = 40 — IN catalog (counted)
-			"99-removed":  {1, 2}, // NOT in catalog (must be ignored)
-			"88-scenario": {1},    // NOT in catalog (must be ignored)
+			"01-trigger": {1, 2}, // HINT1+HINT2 = 40 — IN catalog (counted)
+			"99-removed": {1, 2}, // NOT in catalog (must be ignored)
+			"88-story":   {1},    // NOT in catalog (must be ignored)
 		},
 	}
 	g := scoring.New(testCatalog(), f, nil).

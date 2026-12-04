@@ -1,27 +1,38 @@
-<!-- ===== Terminal pane (P23-4): iframe embed of the caller's own ttyd.
-     src comes ONLY from the server-injected window.__PORTAL_TTYD_URL__ (see
-     view.renderPortal / portal.ttydURLFor) — this pane never reads a
-     header/query/param to pick the host. Cross-origin cookie delivery into
-     the iframe additionally requires the platform's oauth2-proxy cookie to
-     be SameSite=None+Secure (P23-4 platform half, implemented in
-     falco-ctf-platform in parallel — see that repo's PR for status); until
-     both halves are live the iframe may render an in-ttyd login prompt
-     instead of a live shell, which is expected and not a regression here.
-     Per-user isolation (I8) is enforced independently by auth-policy's
+<!-- ===== Terminal dock (portal rebuild S8b, decision T11): the ONE terminal
+     iframe of the portal. It sits in the shell (portal.tmpl's #portal-shell),
+     beside the panes, to the right of the Scenario screen; on the other
+     screens it is a band at the bottom that opens on request. It is rendered
+     once, at load, and never moved or rebuilt: a move between tabs and screens
+     only changes #portal-shell's data-view / data-dock (the CSS lays it out),
+     so the shell session inside the iframe survives (moving an iframe in the
+     DOM reloads it). The old Terminal tab is gone; its hash #terminal opens
+     the current Scenario with this dock open (core-router.tmpl).
+     The splitter width and the open / closed choice on the Scenario screen are
+     per-viewer conveniences in localStorage (every access in try / catch).
+     iframe (P23-4, unchanged by S8b): src comes ONLY from the server-injected
+     window.__PORTAL_TTYD_URL__ (see view.renderPortal / portal.ttydURLFor) —
+     this partial never reads a header/query/param to pick the host.
+     Cross-origin cookie delivery into the iframe additionally requires the
+     platform's oauth2-proxy cookie to be SameSite=None+Secure (P23-4 platform
+     half); until both halves are live the iframe may render an in-ttyd login
+     prompt instead of a live shell, which is expected and not a regression
+     here. Per-user isolation (I8) is enforced independently by auth-policy's
      `/check-workspace?host=<user>` on the ttyd Ingress itself (the roster is
      one table; the caller's canonical `<seat>@<EXPECTED_EMAIL_DOMAIN>` must
      match the host's seat exactly), regardless of what src ends up in this
      iframe. ===== -->
-<div class="pane p-shell" id="pane-terminal">
-
-  <header>
-    <div class="brand">
-      <h1 class="p-h1"><span class="accent">Terminal</span></h1>
-    </div>
-  </header>
-
-  <div id="pane-terminal-page"></div>
-</div>
+<div class="shell-splitter" id="pane-terminal-splitter" role="separator" aria-orientation="vertical" aria-label="端末の幅" aria-controls="pane-terminal" aria-valuemin="20" aria-valuemax="70" aria-valuenow="42" tabindex="0"></div>
+<aside class="shell-dock" id="pane-terminal" aria-label="Terminal">
+  <div class="shell-dock-bar">
+    <span class="shell-dock-title">Terminal</span>
+    <span class="shell-dock-actions">
+      <button type="button" class="p-btn" id="pane-terminal-toggle" aria-expanded="false" aria-controls="pane-terminal-page">端末を開く</button>
+      <button type="button" class="p-btn" id="pane-terminal-popout" hidden>Pop out</button>
+    </span>
+  </div>
+  <div class="shell-dock-well" id="pane-terminal-page"></div>
+  <div class="shell-dock-ticker" id="pane-terminal-ticker"></div>
+</aside>
 
 <script nonce="{{.Nonce}}">
 (function () {
@@ -34,65 +45,143 @@
   // cmd/scoreboard/main.go), in which case we render the fail-safe
   // "not configured" placeholder instead of an iframe.
   const ttydURL = window.__PORTAL_TTYD_URL__ || '';
+  const shell = document.getElementById('portal-shell');
+  const toggle = document.getElementById('pane-terminal-toggle');
+  const splitter = document.getElementById('pane-terminal-splitter');
+  const KEY_OPEN = 'falco-portal-dock';
+  const KEY_WIDTH = 'falco-portal-dock-width';
+  const MIN_WIDTH = 20, MAX_WIDTH = 70, STEP = 5;
+  const read = (k) => { try { return window.localStorage.getItem(k); } catch (_) { return null; } };
+  const write = (k, v) => { try { window.localStorage.setItem(k, v); } catch (_) { /* kept for this page view only */ } };
+
+  // workOpen: is the dock open on the Scenario screen (default open; the
+  // viewer's choice is remembered). pageOpen: on the other screens (default
+  // closed; not remembered). work: is the Scenario screen on (the router says
+  // so with the 'portal:view' event, core-router.tmpl).
+  let workOpen = read(KEY_OPEN) !== 'collapsed';
+  let pageOpen = false;
+  let work = false;
+  let width = 42;
 
   function render() {
     const page = document.getElementById('pane-terminal-page');
     if (!page) return;
     if (!ttydURL) {
-      // #9: the outer pane already carries the shared <header><h1 class="p-h1">
-      // chrome (added alongside #pane-story/#pane-home above), so this inner
-      // card only needs Story's OWN card language — .mission/.mission-head/
-      // .mission-body (background/border/radius + kicker line), reusing
-      // #pane-story's classes verbatim rather than the old bespoke
-      // .term-head/.term-placeholder pair. Logic (the fail-safe placeholder
-      // itself) is unchanged.
       page.innerHTML = `
-        <div class="mission">
-          <div class="mission-head"><div class="kicker">SESSION</div></div>
-          <div class="mission-body term-placeholder">
-            <p>
-              Your in-portal terminal is not configured for this deployment yet
-              (PORTAL_TTYD_SUFFIX unset, or your username could not be
-              determined). Use your workspace terminal at its usual address
-              instead (ask the operator if unsure).
-            </p>
-          </div>
+        <div class="term-placeholder">
+          <p>
+            Your in-portal terminal is not configured for this deployment yet
+            (PORTAL_TTYD_SUFFIX unset, or your username could not be
+            determined). Use your workspace terminal at its usual address
+            instead (ask the operator if unsure).
+          </p>
         </div>`;
       return;
     }
     // ttydURL is server-generated and already validated (json-escaped by
     // html/template on the way in); esc() here is defense-in-depth so a
     // future change to how this value is produced can't reopen an
-    // attribute-breakout XSS.
+    // attribute-breakout XSS. The size comes from the dock's CSS
+    // (.shell-dock-well iframe), not an inline style.
     const safeURL = esc(ttydURL);
-    // #9: same .mission/.mission-head/.mission-body card chrome as the
-    // placeholder branch above (and as #pane-story's mission detail cards) —
-    // only the iframe/Pop-out FUNCTIONALITY inside is terminal-specific.
-    page.innerHTML = `
-      <div class="mission">
-        <div class="mission-head">
-          <div class="kicker">SESSION</div>
-          <button type="button" id="pane-terminal-popout" class="p-btn">⤢ Pop out</button>
-        </div>
-        <div class="mission-body">
-          <div class="term-frame">
-            <iframe id="pane-terminal-iframe" src="${safeURL}" title="Terminal"
-              style="width:100%;height:70vh;border:0;display:block;background:var(--ink-black);"
-              allow="clipboard-read; clipboard-write"></iframe>
-          </div>
-        </div>
-      </div>`;
+    page.innerHTML = `<iframe id="pane-terminal-iframe" src="${safeURL}" title="Terminal"
+        allow="clipboard-read; clipboard-write"></iframe>`;
     const popout = document.getElementById('pane-terminal-popout');
     if (popout) {
       // Full-screen pop-out (CEO decision ④): opens the SAME server-generated
       // URL in a new tab/window rather than a synthetic full-viewport overlay,
       // so paste/resize/focus behave exactly like visiting ttyd directly (no
       // iframe quirks to work around).
+      popout.hidden = false;
       popout.addEventListener('click', () => { window.open(ttydURL, '_blank', 'noopener'); });
     }
   }
 
+  // apply() lays the dock out for the screen that is on: data-dock on the shell
+  // (the CSS reads it) and the toggle's state and word.
+  function apply() {
+    if (!shell) return;
+    const open = work ? workOpen : pageOpen;
+    shell.dataset.dock = open ? 'open' : 'collapsed';
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggle.textContent = open ? '端末を畳む' : '端末を開く';
+    }
+  }
+
+  // setWidth(pct, keep): the dock's share of the shell's width, MIN_WIDTH to
+  // MAX_WIDTH percent (--shell-dock-width, read by .shell-split), and the
+  // splitter's value. keep = remember it for this viewer.
+  function setWidth(pct, keep) {
+    width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(pct)));
+    if (shell) shell.style.setProperty('--shell-dock-width', width + '%');
+    if (splitter) splitter.setAttribute('aria-valuenow', String(width));
+    if (keep) write(KEY_WIDTH, String(width));
+  }
+
   render();
+  const saved = parseInt(read(KEY_WIDTH) || '', 10);
+  if (Number.isFinite(saved)) setWidth(saved, false);
+
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      if (work) {
+        workOpen = !workOpen;
+        write(KEY_OPEN, workOpen ? 'open' : 'collapsed');
+      } else {
+        pageOpen = !pageOpen;
+      }
+      apply();
+    });
+  }
+
+  // The splitter: a vertical separator between the screen and the dock. Arrow
+  // keys move it by STEP percent (left = a wider dock), Home / End go to the
+  // ends; a pointer drag moves it with the pointer.
+  if (splitter && shell) {
+    splitter.addEventListener('keydown', (e) => {
+      let next = null;
+      switch (e.key) {
+        case 'ArrowLeft': next = width + STEP; break;
+        case 'ArrowRight': next = width - STEP; break;
+        case 'Home': next = MAX_WIDTH; break;
+        case 'End': next = MIN_WIDTH; break;
+        default: return;
+      }
+      e.preventDefault();
+      setWidth(next, true);
+    });
+    splitter.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      try { splitter.setPointerCapture(e.pointerId); } catch (_) { /* the drag still follows while over the splitter */ }
+      const move = (ev) => {
+        const r = shell.getBoundingClientRect();
+        if (r.width > 0) setWidth((r.right - ev.clientX) / r.width * 100, false);
+      };
+      const up = () => {
+        splitter.removeEventListener('pointermove', move);
+        splitter.removeEventListener('pointerup', up);
+        splitter.removeEventListener('pointercancel', up);
+        write(KEY_WIDTH, String(width));
+      };
+      splitter.addEventListener('pointermove', move);
+      splitter.addEventListener('pointerup', up);
+      splitter.addEventListener('pointercancel', up);
+    });
+  }
+
+  // The router (core-router.tmpl) says which screen is on after every hash
+  // change. terminal = the old #terminal address: the participant asked for
+  // the terminal, so the dock opens.
+  document.addEventListener('portal:view', (e) => {
+    const d = e && e.detail && typeof e.detail === 'object' ? e.detail : {};
+    work = d.work === true;
+    if (d.terminal === true) workOpen = true;
+    apply();
+  });
+
+  apply();
 })();
 </script>
 

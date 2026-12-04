@@ -100,9 +100,9 @@ func TestLoadJourneys_MissingDirNoError(t *testing.T) {
 func TestLoadJourneys_RestrictedOutChallengeIsSkipped(t *testing.T) {
 	dir := t.TempDir()
 	// RESTRICT-OUT case: a challenge directory whose name (= its id) is not in
-	// the active, scenario-restricted catalog. Its declared challengeId MATCHES
+	// the active, story-restricted catalog. Its declared challengeId MATCHES
 	// its directory name (so it is NOT a typo) — it is simply outside the active
-	// scenario. It must be silently skipped, not treated as an error, and a
+	// story. It must be silently skipped, not treated as an error, and a
 	// valid in-catalog journey alongside it must still load.
 	writeJourney(t, dir, "99-ghost", `
 challengeId: 99-ghost

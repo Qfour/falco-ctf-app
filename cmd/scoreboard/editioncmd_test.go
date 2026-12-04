@@ -40,8 +40,8 @@ func ecSpec() string { return editiontest.GoodSpec() }
 
 func ecTemplate() string { return editiontest.GoodTemplate() }
 
-// ecScope is the scope digest of the fixture's scenario (the evade challenge, then the
-// investigate one: the order of the scenario file).
+// ecScope is the scope digest of the fixture's story (the evade challenge, then the
+// investigate one: the order of the story file).
 func ecScope() string { return edition.ScopeDigest([]string{ecEvade, ecCID}) }
 
 // ecRecord is a render record of the second form (v2) with the run id run and the scope digest
@@ -80,7 +80,7 @@ func newEcFix(t *testing.T) *ecFix {
 		t.Fatal(err)
 	}
 	p := f.tree.Paths()
-	scored, err := catalog.LoadScored(p.Challenges, p.Scenario, p.Flags)
+	scored, err := catalog.LoadScored(p.Challenges, p.Story, p.Flags)
 	if err != nil {
 		t.Fatalf("catalog.LoadScored: %v", err)
 	}
@@ -124,7 +124,7 @@ func (f *ecFix) args() []string {
 	p := f.tree.Paths()
 	return []string{
 		"--challenges", p.Challenges,
-		"--scenario", p.Scenario,
+		"--story", p.Story,
 		"--flags-file", p.Flags,
 		"--answers", p.Answers,
 		"--render-record", p.RenderRecord,
@@ -270,7 +270,7 @@ func TestEditionCheck_APreviousDigestsFileInsteadOfNoPrevious(t *testing.T) {
 func TestEditionCheck_UsageErrorsAreExit2(t *testing.T) {
 	f := newEcFix(t)
 	good := f.args()
-	required := []string{"--challenges", "--scenario", "--flags-file", "--answers", "--render-record", "--evidence-root", "--seats", "--edition-root", "--corpus", "--digests-out"}
+	required := []string{"--challenges", "--story", "--flags-file", "--answers", "--render-record", "--evidence-root", "--seats", "--edition-root", "--corpus", "--digests-out"}
 	type tc struct {
 		name string
 		args []string
@@ -317,7 +317,7 @@ func TestEditionCheck_UsageErrorsAreExit2(t *testing.T) {
 // `--name=value` is the same as `--name value`.
 func TestParseCheckArgs_EqualsForm(t *testing.T) {
 	args := []string{
-		"--challenges=a=b", "--scenario=s", "--flags-file=f", "--answers=an", "--render-record=r",
+		"--challenges=a=b", "--story=s", "--flags-file=f", "--answers=an", "--render-record=r",
 		"--evidence-root=e", "--seats=se", "--edition-root=er", "--previous-digests=p",
 		"--corpus=c1", "--corpus", "c2", "--digests-out=o",
 	}
@@ -348,7 +348,7 @@ func TestEditionCheck_AnExistingDigestsOutIsExit2(t *testing.T) {
 // is printed).
 func TestEditionCheck_NoInvestigateChallengeIsExit2AndB4IsNotCalled(t *testing.T) {
 	f := newEcFix(t)
-	args := append(without(f.args(), "--scenario"), "--scenario", f.tree.PutScenario("evade-only", ecEvade))
+	args := append(without(f.args(), "--story"), "--story", f.tree.PutStory("evade-only", ecEvade))
 	code, stdout, stderr := runEd(append([]string{"check"}, args...)...)
 	if code != exitUsage || stdout != "" || strings.Contains(stderr, "B4 overlap") {
 		t.Errorf("exit %d, stdout %q, stderr %q; want exit 2 and nothing of B4", code, stdout, stderr)

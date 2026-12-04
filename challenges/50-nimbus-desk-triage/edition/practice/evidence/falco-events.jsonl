@@ -1,17 +1,17 @@
-{"time":"2026-10-21T16:18:07Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"9c1e5b7a3d20","fd.name":"198.51.100.41:38812->192.0.2.206:443"}
-{"time":"2026-10-21T16:30:33Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"5f07c2e9a1b4","fd.name":"198.51.100.41:38990->192.0.2.206:443"}
-{"time":"2026-10-21T17:01:00Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"e2a94d07b3c6","fd.name":"198.51.100.41:39304->192.0.2.206:443"}
-{"time":"2026-10-21T17:05:24Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"1b8c6f3e0d92","fd.name":"198.51.100.41:39377->192.0.2.206:443"}
-{"time":"2026-10-21T17:44:19Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"a7d05e1c9f38","fd.name":"198.51.100.41:40122->192.0.2.206:443"}
+{"time":"2026-10-21T16:18:07Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"9c1e5b7a3d20","fd.name":"198.51.100.41:38812->192.0.2.152:443"}
+{"time":"2026-10-21T16:30:33Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"5f07c2e9a1b4","fd.name":"198.51.100.41:38990->192.0.2.152:443"}
+{"time":"2026-10-21T17:01:00Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"e2a94d07b3c6","fd.name":"198.51.100.41:39304->192.0.2.152:443"}
+{"time":"2026-10-21T17:05:24Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"1b8c6f3e0d92","fd.name":"198.51.100.41:39377->192.0.2.152:443"}
+{"time":"2026-10-21T17:44:19Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-a","alert_id":"a7d05e1c9f38","fd.name":"198.51.100.41:40122->192.0.2.152:443"}
 {"time":"2026-10-21T16:25:30Z","rule":"Read sensitive file untrusted","priority":"Warning","hostname":"node-a","alert_id":"3e61b9a0d4f7","fd.name":"/etc/shadow"}
 {"time":"2026-10-21T16:37:55Z","rule":"Clear Log Activities","priority":"Warning","hostname":"node-b","alert_id":"c94f2a7e10b5","fd.name":"/var/log/desk/access.log.1"}
 {"time":"2026-10-21T17:03:09Z","rule":"Clear Log Activities","priority":"Warning","hostname":"node-b","alert_id":"0d8e3b6f5a21","fd.name":"/var/log/desk/access.log.1"}
 {"time":"2026-10-21T17:34:10Z","rule":"Clear Log Activities","priority":"Warning","hostname":"node-b","alert_id":"7a2c9e4d1b60","fd.name":"/var/log/desk/access.log.1"}
-{"time":"2026-10-21T16:05:09Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"f15b0d8a3e74","fd.name":"198.51.100.42:41870->192.0.2.206:443"}
-{"time":"2026-10-21T16:48:33Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"4c7e1a9d6f03","fd.name":"198.51.100.42:42031->192.0.2.206:443"}
-{"time":"2026-10-21T17:09:36Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"b80f3c6e2a95","fd.name":"198.51.100.42:42177->192.0.2.206:443"}
-{"time":"2026-10-21T17:15:32Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"2e9d7a0c4b18","fd.name":"198.51.100.23:51820->192.0.2.206:443"}
-{"time":"2026-10-21T17:40:27Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"96a3e5f1c07d","fd.name":"198.51.100.42:42609->192.0.2.206:443"}
+{"time":"2026-10-21T16:05:09Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"f15b0d8a3e74","fd.name":"198.51.100.42:41870->192.0.2.152:443"}
+{"time":"2026-10-21T16:48:33Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"4c7e1a9d6f03","fd.name":"198.51.100.42:42031->192.0.2.152:443"}
+{"time":"2026-10-21T17:09:36Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"b80f3c6e2a95","fd.name":"198.51.100.42:42177->192.0.2.152:443"}
+{"time":"2026-10-21T17:15:32Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"2e9d7a0c4b18","fd.name":"198.51.100.23:51820->192.0.2.152:443"}
+{"time":"2026-10-21T17:40:27Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-b","alert_id":"96a3e5f1c07d","fd.name":"198.51.100.42:42609->192.0.2.152:443"}
 {"time":"2026-10-21T16:22:40Z","rule":"Read sensitive file untrusted","priority":"Warning","hostname":"node-b","alert_id":"d27f8b0a5e13","fd.name":"/srv/nimbus-desk/conf/desk.yaml"}
 {"time":"2026-10-21T17:18:44Z","rule":"Read sensitive file untrusted","priority":"Warning","hostname":"node-b","alert_id":"60b4d9e2f8a7","fd.name":"/srv/nimbus-desk/conf/desk.yaml"}
 {"time":"2026-10-21T17:19:07Z","rule":"Read sensitive file untrusted","priority":"Warning","hostname":"node-b","alert_id":"bf295168bbf0","fd.name":"/srv/nimbus-desk/private/prod/audit-sink.token"}
@@ -61,9 +61,9 @@
 {"time":"2026-10-21T17:11:48Z","rule":"Run shell untrusted","priority":"Notice","hostname":"node-b","alert_id":"a46e2f9c0b81","fd.name":null}
 {"time":"2026-10-21T17:14:07Z","rule":"Run shell untrusted","priority":"Notice","hostname":"node-b","alert_id":"5b9a1e7d3c04","fd.name":null}
 {"time":"2026-10-21T17:36:02Z","rule":"Run shell untrusted","priority":"Notice","hostname":"node-b","alert_id":"e0c7a3b5f962","fd.name":null}
-{"time":"2026-10-21T16:26:30Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-c","alert_id":"3d0f8a6c1e47","fd.name":"198.51.100.43:43355->192.0.2.206:443"}
-{"time":"2026-10-21T16:58:18Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-c","alert_id":"c6e24b9f0a1d","fd.name":"198.51.100.43:43518->192.0.2.206:443"}
-{"time":"2026-10-21T17:50:48Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-c","alert_id":"79b1d5e0a3f6","fd.name":"198.51.100.43:43902->192.0.2.206:443"}
+{"time":"2026-10-21T16:26:30Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-c","alert_id":"3d0f8a6c1e47","fd.name":"198.51.100.43:43355->192.0.2.152:443"}
+{"time":"2026-10-21T16:58:18Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-c","alert_id":"c6e24b9f0a1d","fd.name":"198.51.100.43:43518->192.0.2.152:443"}
+{"time":"2026-10-21T17:50:48Z","rule":"Contact K8S API Server From Container","priority":"Notice","hostname":"node-c","alert_id":"79b1d5e0a3f6","fd.name":"198.51.100.43:43902->192.0.2.152:443"}
 {"time":"2026-10-21T16:10:44Z","rule":"Drop and execute new binary in container","priority":"Critical","hostname":"node-c","alert_id":"0e4b7c2a9d58","fd.name":null}
 {"time":"2026-10-21T17:07:08Z","rule":"Drop and execute new binary in container","priority":"Critical","hostname":"node-c","alert_id":"f7a03e6d2b19","fd.name":null}
 {"time":"2026-10-21T17:29:05Z","rule":"Drop and execute new binary in container","priority":"Critical","hostname":"node-c","alert_id":"2c8f5a1e07d3","fd.name":null}

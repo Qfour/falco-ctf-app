@@ -1,5 +1,5 @@
 site_name: !ENV [DOCS_SITE_NAME, "Falco CTF — 課題ドキュメント"]
-site_description: CTF Company — 課題ごとのミッションブリーフ
+site_description: CTF Company — Scenario ごとのブリーフ
 docs_dir: docs
 use_directory_urls: true
 
@@ -13,7 +13,7 @@ nav:
   - ストーリー: story.md
   - チートシート: cheatsheet.md
   - 参考資料: references.md
-  - ミッション:
+  - Scenario:
       - missions/index.md
       - missions/00-tutorial.md
       - missions/01-initial-recon.md

@@ -1,19 +1,24 @@
-// Package catalogtest writes the scenario fixtures of tests: a scenarios/<id>/ directory in
-// the form catalog.LoadScenario accepts since ADR-0055 S2c (a module.yaml, and the
-// scenario.yaml cmd/gen-scenarios writes from it, whose id is the directory's name). It is the
-// one helper for that, shared by the tests of internal/catalog, internal/edition (through
-// editiontest) and cmd/scoreboard, so a fixture cannot drift from what the loader requires
-// one copy at a time.
+// Package catalogtest writes the story fixtures of tests: a stories/<id>/ directory in
+// the form catalog.LoadStory accepts (ADR-0057 D3: a story.yaml, and the story.gen.yaml
+// cmd/gen-stories writes from it, whose id is the directory's name). It is the one helper
+// for that, shared by the tests of internal/catalog, internal/edition (through editiontest)
+// and cmd/scoreboard, so a fixture cannot drift from what the loader requires one copy at a
+// time.
 //
-// It imports nothing of the module (internal/catalog's own tests import it), so the names of
-// the two files are spelled here; catalog's tests load what it writes, which is what holds
-// them to catalog.ModuleFile and catalog.ScenarioFile. Every value is a placeholder.
+// It imports nothing of the Go module (internal/catalog's own tests import it), so the names
+// of the two files are spelled here; catalog's tests load what it writes, which is what holds
+// them to catalog.StoryDefFile and catalog.StoryFile. Every value is a placeholder.
 //
-// Since S3a a scenario.yaml has a requirements block (D6) that catalog.LoadScored compares
-// with what the scope's catalog derives. This package cannot derive it (it does not import
-// catalog), so the block is given (Requirements): a test that loads the scenario through
-// LoadScored gives the derived value (internal/catalog's WriteScenarioFor, editiontest's
-// PutScenario), and Scenario / WriteScenario write the zero block.
+// A fixture story has one act, of id main and kind main, that lists the challenges, and no
+// unranked challenge: its seat is its challenges. DefLanes / StoryLanesWith /
+// WriteStoryLanesWith add an unranked lane (ADR-0057 D4): the seat is then the ranked
+// challenges and then the unranked ones.
+//
+// Since S3a a story.gen.yaml has a requirements block (D6) that catalog.LoadScored compares
+// with what the seat's catalog derives. This package cannot derive it (it does not import
+// catalog), so the block is given (Requirements): a test that loads the story through
+// LoadScored gives the derived value (internal/catalog's WriteStoryFor, editiontest's
+// PutStory), and Story / WriteStory write the zero block.
 package catalogtest
 
 import (
@@ -24,11 +29,11 @@ import (
 	"testing"
 )
 
-// Requirements is the requirements block (ADR-0055 D6) of a fixture scenario, in plain values:
-// what catalog.DeriveRequirements gives for the scope's challenges (sorted lists, nothing
-// twice). The zero value is the block of a scope with no rule, no exfil, no detect and no
+// Requirements is the requirements block (ADR-0055 D6) of a fixture story, in plain values:
+// what catalog.DeriveRequirements gives for the seat's challenges (sorted lists, nothing
+// twice). The zero value is the block of a seat with no rule, no exfil, no detect and no
 // investigate challenge. The values are written plain, so a fixture uses names that YAML
-// reads plain as themselves (the generator quotes the others; TestRender_IsTheFixtureHelpersScenario
+// reads plain as themselves (the generator quotes the others; TestRender_IsTheFixtureHelpersStory
 // holds the two to the same bytes).
 type Requirements struct {
 	Answers       []string
@@ -36,7 +41,7 @@ type Requirements struct {
 	Rules         []string
 }
 
-// text is the block as cmd/gen-scenarios writes it: the four keys in order, an empty list as
+// text is the block as cmd/gen-stories writes it: the four keys in order, an empty list as
 // "[]", a list as one "    - <value>" line per value.
 func (r Requirements) text() string {
 	var b strings.Builder
@@ -58,51 +63,95 @@ func (r Requirements) text() string {
 	return b.String()
 }
 
-// Module is the module.yaml of the module id (ADR-0055 D3), version 1, whose missions are
-// missions, in that order: one or more ids, none twice (the module is invalid otherwise).
-func Module(id string, missions ...string) string {
-	return "id: " + id + "\ntitle: Title " + id + "\nsummary: A placeholder module of a test.\n" +
-		"outcomes: [a, b, c]\nversion: 1\nlevel: 1\nduration: {handsOnMinutes: 10, debriefMinutes: 5}\n" +
-		"missions:\n  - " + strings.Join(missions, "\n  - ") + "\n"
+// Def is the story.yaml of the story id (ADR-0057 D3) whose one act lists challenges, in
+// that order: one or more ids, none twice (the story is invalid otherwise).
+func Def(id string, challenges ...string) string {
+	return "id: " + id + "\ntitle: Title " + id + "\nsummary: A placeholder story of a test.\n" +
+		"outcomes: [a, b, c]\ntimebox: {minutes: 60, introMinutes: 0, closingMinutes: 0}\n" +
+		"acts:\n  - id: main\n    title: Main\n    kind: main\n    challenges:\n      - " +
+		strings.Join(challenges, "\n      - ") + "\n"
 }
 
-// Scenario is ScenarioWith(id, Requirements{}, challenges...): the zero requirements block.
-func Scenario(id string, challenges ...string) string {
-	return ScenarioWith(id, Requirements{}, challenges...)
+// Story is StoryWith(id, Requirements{}, challenges...): the zero requirements block.
+func Story(id string, challenges ...string) string {
+	return StoryWith(id, Requirements{}, challenges...)
 }
 
-// ScenarioWith is the scenario.yaml cmd/gen-scenarios writes for Module(id, challenges...)
-// alone (D5, source kind module) over a scope whose requirements are req: the header, id,
-// title, the block list challenges, source and requirements.
-func ScenarioWith(id string, req Requirements, challenges ...string) string {
-	return "# GENERATED by gen-scenarios from scenarios/" + id + "/module.yaml — DO NOT EDIT\n" +
-		"# Edit the source, not this file, then run make gen-scenarios.\n" +
-		"id: " + id + "\ntitle: Title " + id + "\nchallenges:\n  - " + strings.Join(challenges, "\n  - ") + "\n" +
-		"source:\n  kind: module\n  modules:\n    - id: " + id + "\n      version: 1\n" +
-		req.text()
+// StoryWith is the story.gen.yaml cmd/gen-stories writes for Def(id, challenges...) over a
+// seat whose requirements are req: the header, id, title, the block list challenges, source
+// (the one act), requirements, unranked (empty) and seat (the challenges).
+func StoryWith(id string, req Requirements, challenges ...string) string {
+	return StoryLanesWith(id, req, challenges, nil)
 }
 
-// WriteScenario is WriteScenarioWith(t, root, id, Requirements{}, challenges...): for a test
-// that does not load the scenario through catalog.LoadScored, or whose scope requires nothing.
-func WriteScenario(t testing.TB, root, id string, challenges ...string) string {
-	t.Helper()
-	return WriteScenarioWith(t, root, id, Requirements{}, challenges...)
+// DefLanes is Def(id, ranked...) with the unranked lane unranked (ADR-0057 D4: open
+// afterStory; nothing is added when unranked is empty).
+func DefLanes(id string, ranked, unranked []string) string {
+	def := Def(id, ranked...)
+	if len(unranked) > 0 {
+		def += "unranked:\n  open: afterStory\n  challenges: [" + strings.Join(unranked, ", ") + "]\n"
+	}
+	return def
 }
 
-// WriteScenarioWith writes <root>/<id>/module.yaml, then <root>/<id>/scenario.yaml
-// (ScenarioWith), of the challenges in that order (replacing the files when they are there),
-// and returns the path of the scenario.yaml. root is a directory the test owns (t.TempDir()),
-// never scenarios/.
-func WriteScenarioWith(t testing.TB, root, id string, req Requirements, challenges ...string) string {
+// StoryLanesWith is the story.gen.yaml cmd/gen-stories writes for DefLanes(id, ranked,
+// unranked) over a seat whose requirements are req: challenges is the ranked lane, unranked
+// the unranked one ("[]" when empty) and seat the two in order (ADR-0057 D3). req is the
+// seat's (ranked and unranked) derivation.
+func StoryLanesWith(id string, req Requirements, ranked, unranked []string) string {
+	lanes := "unranked: []\n"
+	if len(unranked) > 0 {
+		lanes = "unranked:\n  - " + strings.Join(unranked, "\n  - ") + "\n"
+	}
+	seat := append(append([]string(nil), ranked...), unranked...)
+	return "# GENERATED by gen-stories from stories/" + id + "/story.yaml — DO NOT EDIT\n" +
+		"# Edit the source, not this file, then run make gen-stories.\n" +
+		"id: " + id + "\ntitle: Title " + id + "\nchallenges:\n  - " + strings.Join(ranked, "\n  - ") + "\n" +
+		"source:\n  acts:\n    - id: main\n      kind: main\n      challenges:\n        - " +
+		strings.Join(ranked, "\n        - ") + "\n" +
+		req.text() +
+		lanes +
+		"seat:\n  - " + strings.Join(seat, "\n  - ") + "\n"
+}
+
+// WriteStoryLanesWith writes <root>/<id>/story.yaml (DefLanes) and <root>/<id>/story.gen.yaml
+// (StoryLanesWith) of a story with an unranked lane, and returns the path of the
+// story.gen.yaml. root is a directory the test owns, never stories/.
+func WriteStoryLanesWith(t testing.TB, root, id string, req Requirements, ranked, unranked []string) string {
 	t.Helper()
 	dir := filepath.Join(root, id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range [][2]string{{"module.yaml", Module(id, challenges...)}, {"scenario.yaml", ScenarioWith(id, req, challenges...)}} {
+	for _, f := range [][2]string{{"story.yaml", DefLanes(id, ranked, unranked)}, {"story.gen.yaml", StoryLanesWith(id, req, ranked, unranked)}} {
 		if err := os.WriteFile(filepath.Join(dir, f[0]), []byte(f[1]), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return filepath.Join(dir, "scenario.yaml")
+	return filepath.Join(dir, "story.gen.yaml")
+}
+
+// WriteStory is WriteStoryWith(t, root, id, Requirements{}, challenges...): for a test
+// that does not load the story through catalog.LoadScored, or whose seat requires nothing.
+func WriteStory(t testing.TB, root, id string, challenges ...string) string {
+	t.Helper()
+	return WriteStoryWith(t, root, id, Requirements{}, challenges...)
+}
+
+// WriteStoryWith writes <root>/<id>/story.yaml (Def), then <root>/<id>/story.gen.yaml
+// (StoryWith), of the challenges in that order (replacing the files when they are there),
+// and returns the path of the story.gen.yaml. root is a directory the test owns (t.TempDir()),
+// never stories/.
+func WriteStoryWith(t testing.TB, root, id string, req Requirements, challenges ...string) string {
+	t.Helper()
+	dir := filepath.Join(root, id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range [][2]string{{"story.yaml", Def(id, challenges...)}, {"story.gen.yaml", StoryWith(id, req, challenges...)}} {
+		if err := os.WriteFile(filepath.Join(dir, f[0]), []byte(f[1]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return filepath.Join(dir, "story.gen.yaml")
 }

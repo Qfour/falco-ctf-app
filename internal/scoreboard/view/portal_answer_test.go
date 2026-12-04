@@ -445,7 +445,7 @@ func TestPortalAnswer_OutcomesComeFromTheStatusAndTheFourFields(t *testing.T) {
 		has     string
 	}
 	for name, w := range map[string]want{
-		"correctSolved": {"ok", true, true, "ミッションクリア"},
+		"correctSolved": {"ok", true, true, "全問正解"},
 		"correctOpen":   {"ok", false, true, "残りの設問"},
 		"incorrect2":    {"err", false, true, "残り 2 回"},
 		"incorrect4":    {"err", false, true, "残り 4 回"}, // the response's number, not "the last one minus one"
@@ -484,7 +484,7 @@ func TestPortalAnswer_SubmitPath(t *testing.T) {
 	const wantURL = "/api/users/u1/challenges/c1/questions/q1/answer"
 	for _, k := range []string{"empty", "incorrect", "correctOpen", "correctSolved", "alreadyOpen", "exhausted", "e400", "e403", "e404", "e429", "e500", "e502", "down", "busy"} {
 		if _, ok := sub[k]; !ok {
-			t.Fatalf("%s: the scenario did not finish", k)
+			t.Fatalf("%s: the case did not finish", k)
 		}
 	}
 	inc := sub["incorrect"]

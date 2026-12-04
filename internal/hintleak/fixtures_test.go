@@ -38,15 +38,17 @@ func independentFixtureCount(t *testing.T, root string) int {
 
 // TestFixtures_CarryNoHintOnlyNgrams is ADR-0026 V5 (the second sentence of the
 // Hard Invariant I16, ADR-0026 D4; promoted in conventions 2026-10-14): in every scope — the full catalog and each
-// scenarios/*/scenario.yaml — no challenges/*/fixtures/** file contains a
+// stories/*/story.gen.yaml — no challenges/*/fixtures/** file contains a
 // 10-rune n-gram that appears in a hint but in no free-display text of that
 // scope. A violation is fixed by rewording the fixture; there is no exclusion
-// list.
+// list. In the same scopes, no card value (title, summary, ATT&CK values: free in
+// every scope) carries a hint's n-gram that the hint's challenge does not show for
+// free without the cards (scope.CardHintLeaks, fix A-M1).
 func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 	root := repoRoot(t)
 	r := loadRepo(t, root)
 	if len(r.scopes) < 2 {
-		t.Fatalf("scanned %d scope(s); want the full catalog plus at least one scenarios/*/scenario.yaml", len(r.scopes))
+		t.Fatalf("scanned %d scope(s); want the full catalog plus at least one stories/*/story.gen.yaml", len(r.scopes))
 	}
 	want := independentFixtureCount(t, root)
 	if r.fixtureCount == 0 || r.fixtureCount != want {
@@ -66,6 +68,12 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 			if len(vs) > 0 {
 				t.Fatalf("%d (fixture file, distinct n-gram) violation(s) in scope %s — reword the fixture (ADR-0026 D5; no exclusions):\n%s",
 					len(vs), s.name, describe(vs))
+			}
+			// The cards are free in every scope; a card must not make free what only a hint
+			// says (fix A-M1). Not a reason to reword the hint: reword the card.
+			if len(s.cardLeaks) > 0 {
+				t.Fatalf("%d (card value, distinct n-gram) violation(s) in scope %s — a card carries a hint's words that the hint's challenge does not show for free without the cards; reword the card (no exclusions):\n%s",
+					len(s.cardLeaks), s.name, describe(s.cardLeaks))
 			}
 		})
 	}

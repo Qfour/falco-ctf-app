@@ -1,7 +1,7 @@
 package catalog
 
 // hintinputs.go is the ONE reader of what a participant is shown of a scope's journeys and
-// rules (ADR-0056 A4e-2c, V89): the journeys of the scope (LoadJourneys), the scenario's
+// rules (ADR-0056 A4e-2c, V89): the journeys of the scope (LoadJourneys), the story's
 // narrative overrides applied to them (LoadNarrative and ApplyNarrativeOverrides, ADR-0014),
 // and the excerpts of the Falco rules (LoadRuleExcerpts). Three callers read them through
 // LoadHintInputs and through nothing else:
@@ -50,37 +50,37 @@ func (e *HintInputsError) Unwrap() error { return e.Err }
 
 // HintInputs is what LoadHintInputs read for a scope.
 type HintInputs struct {
-	// Journeys are the journeys of the scope, with the scenario's narrative overrides applied:
+	// Journeys are the journeys of the scope, with the story's narrative overrides applied:
 	// what the participant is shown.
 	Journeys Journeys
 	// Excerpts are the excerpts of the Falco rules of the scope (the Story tab's panel).
 	Excerpts FalcoRuleExcerpts
-	// NarrativeFile is the narrative file that was looked for, beside the scenario file; it
-	// is "" when there is no scenario (the full catalog), and then nothing was overridden.
+	// NarrativeFile is the narrative file that was looked for, beside the story file; it
+	// is "" when there is no story (the full catalog), and then nothing was overridden.
 	NarrativeFile string
 	// Overridden are the ids of the challenges whose briefing and bridge the narrative
 	// replaced, in byte order.
 	Overridden []string
 }
 
-// narrativeFileOf is scenarios/<name>/narrative.yaml, beside the scenario file.
-func narrativeFileOf(scenarioFile string) string {
-	return filepath.Join(filepath.Dir(scenarioFile), "narrative.yaml")
+// narrativeFileOf is stories/<name>/narrative.yaml, beside the story file.
+func narrativeFileOf(storyFile string) string {
+	return filepath.Join(filepath.Dir(storyFile), "narrative.yaml")
 }
 
 // LoadHintInputs reads the journeys of cat from challengesDir, applies the narrative overrides
-// of the scenario (the narrative.yaml beside scenarioFile; scenarioFile "" is the full catalog,
+// of the story (the narrative.yaml beside storyFile; storyFile "" is the full catalog,
 // which has no narrative, and an absent narrative file is no override) and reads the excerpts
 // of the Falco rules of cat, in that order, and stops at the first step that fails, with a
 // *HintInputsError that names the step and the path it read.
-func LoadHintInputs(challengesDir, scenarioFile string, cat Catalog) (HintInputs, error) {
+func LoadHintInputs(challengesDir, storyFile string, cat Catalog) (HintInputs, error) {
 	journeys, err := LoadJourneys(challengesDir, cat)
 	if err != nil {
 		return HintInputs{}, &HintInputsError{Stage: HintStageJourneys, Path: challengesDir, Err: err}
 	}
 	out := HintInputs{Journeys: journeys}
-	if scenarioFile != "" {
-		out.NarrativeFile = narrativeFileOf(scenarioFile)
+	if storyFile != "" {
+		out.NarrativeFile = narrativeFileOf(storyFile)
 		narrative, err := LoadNarrative(out.NarrativeFile)
 		if err != nil {
 			return HintInputs{}, &HintInputsError{Stage: HintStageNarrative, Path: out.NarrativeFile, Err: err}

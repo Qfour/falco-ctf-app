@@ -20,7 +20,7 @@ import (
 //   - in internal/edition/load.go, Load is (catalog.Scored, string, bool), and
 //     practiceJudge and loadPractice take (catalog.Scored) alone; no function of
 //     package edition has a parameter named challengesDir;
-//   - Scored.FullCatalog (the tree before the scenario restriction: it is for the
+//   - Scored.FullCatalog (the tree before the story restriction: it is for the
 //     practice answers, and nothing that scores may read it) is named in two files
 //     only: internal/catalog/flags.go (the field and LoadScored's value) and
 //     internal/edition/load.go (read in loadPractice, and looked at by checkScored,

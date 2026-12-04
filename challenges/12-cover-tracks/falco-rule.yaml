@@ -2,7 +2,7 @@ challengeId: 12-cover-tracks
 type: trigger
 expectedRules:
   - Clear Log Activities
-# ATT&CK mapping — canonical source for docs/Navigator layer (make gen-attack).
+# ATT&CK mapping: in card.yaml (ADR-0057 D2, the one place). Why that technique:
 # T1070.002 (previous mapping) was retired in ATT&CK v19 (2026-04-28) — the
 # URL now 302s to T1685.006 and the T1070 parent's current sub-technique list
 # no longer includes .001/.002 (verified attack.mitre.org, ADR-0024). Remapped
@@ -10,7 +10,3 @@ expectedRules:
 # (tactic: Defense Impairment / TA0112, platform: Linux/macOS) — same
 # definition (clearing /var/log to hide intrusion evidence), same fit for the
 # rule's open_write+O_TRUNC-against-known-log-path condition.
-attack:
-  tactic: "Defense Impairment"
-  techniqueId: "T1685.006"
-  techniqueName: "Disable or Modify Tools: Clear Linux or Mac System Logs"

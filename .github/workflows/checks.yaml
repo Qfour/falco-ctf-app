@@ -131,7 +131,9 @@ jobs:
   #   1. oapi 生成 (make gen 相当) 後の内部 oapi types が spec と一致するか
   #   2. go mod tidy (make tidy 相当) 後の go.mod / go.sum が最新か
   #   3. ATT&CK Navigator layer / coverage table (make gen-attack 相当) が
-  #      challenges/*/falco-rule.yaml の attack: ブロックと一致するか
+  #      challenges/*/card.yaml の attack.primary と internal/attack/*.tsv と一致するか
+  #      (ADR-0057 D2。Story ごとの stories/*/attack-coverage.md も別 step で見る。
+  #      layer は required の test (internal/catalog) でも card と照合する)
   #   4. Portal Home/Tutorial タブの embed fragment (make gen-home-fragments /
   #      make gen-tutorial-fragments 相当) が docs-site の源泉と一致するか
   #      (app#155 follow-up — P23-5/P24 で生成物 CI diff-check が無かったギャップ)
@@ -177,6 +179,13 @@ jobs:
           set -eu
           if ! git diff --exit-code -- internal/ go.mod go.sum challenges/attack-navigator-layer.json challenges/ATTACK-COVERAGE.md; then
             echo "::error::generated artifacts are stale. Run 'make gen', 'make tidy', and 'make gen-attack', then commit." >&2
+            exit 1
+          fi
+      - name: fail on per-story ATT&CK coverage drift (make gen-attack)
+        run: |
+          set -eu
+          if ! git diff --exit-code -- 'stories/*/attack-coverage.md'; then
+            echo "::error::stories/*/attack-coverage.md is stale. Run 'make gen-attack', then commit." >&2
             exit 1
           fi
 

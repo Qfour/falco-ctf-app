@@ -7,6 +7,7 @@
 //	POST /internal/exfil/{cid}   (collector-only sink; see exfilInternal)
 //	GET  /api/users/{user}/me
 //	GET  /api/users/{user}/journey
+//	GET  /api/story                                                  (story.go)
 //	POST /api/users/{user}/challenges/{cid}/steps/{idx}/check
 //	POST /api/users/{user}/challenges/{cid}/hints/{idx}
 //	POST /api/users/{user}/challenges/{cid}/reset-dirty
@@ -261,7 +262,7 @@ type JourneyConfig struct {
 	// risk. (Hints are not status-gated either since ADR-0027: they are a
 	// function of what the participant has opened; see missionDetail.)
 	FalcoRules catalog.FalcoRuleExcerpts
-	Order      []string // mission sequence (scenario order or catalog ids)
+	Order      []string // mission sequence (story order or catalog ids)
 	// DocsBaseURL is the participant docs-site origin (e.g. https://docs.<suffix>).
 	// When non-empty, each mission's relative docsUrl is rewritten to an absolute
 	// URL under this origin. Empty = keep the relative path.
@@ -316,6 +317,21 @@ type Handler struct {
 	falcoRules  catalog.FalcoRuleExcerpts
 	order       []string
 	docsBaseURL string // docs-site origin for absolutising docsUrl; "" = relative
+
+	// unranked is the story's unranked lane, unrankedJourneys its challenges' journeys
+	// and unrankedRules their rule excerpts (ADR-0057 D4, S7a / S7c; WithUnranked,
+	// unranked.go). nil = no lane. Only the routing functions of unranked.go and the
+	// write routes (submit, exfil, answer, admin reset) read them; the ranked readers
+	// (state, me, journey, the leaderboard) never do
+	// (internal/scoreboard/unranked_door_test.go).
+	unranked         *scoring.Unranked
+	unrankedJourneys catalog.Journeys
+	unrankedRules    catalog.FalcoRuleExcerpts
+
+	// story is GET /api/story's body and the journey rows' card, act and chapter (ADR-0057
+	// D7, S7b; WithStory, story.go), built once at start-up and the same for every caller.
+	// nil = a handler assembled without it (a test's fixture).
+	story *StoryView
 
 	// detect challenge grading (nil when no runner is configured — then
 	// /submit-detect returns 503). detectInflight is a buffered channel used as a
@@ -659,6 +675,19 @@ func (h *Handler) Routes() []apispec.Route {
 			Audience: apispec.AudienceParticipant, Authz: apispec.AuthzSelfOrAdmin,
 			OriginGuarded: false, CollectorForward: false, RateLimit: "none",
 			Handler: http.HandlerFunc(h.journey),
+		},
+		{
+			// ADR-0057 D7 (S7b): the story, its chapters and the ATT&CK table (story.go).
+			// The SAME body for every caller: nothing in it is a seat's state (the
+			// caller's own state, including whether the unranked lane is open, is the
+			// journey's, self-or-admin above), so there is no {user} to self-match and
+			// the gate is authenticated (any proven identity; no header -> 403), like
+			// the board's reads. A read: no origin guard, no rate limit, never in the
+			// collector's forward allowlist.
+			Method: "GET", Pattern: "/api/story",
+			Audience: apispec.AudienceParticipant, Authz: apispec.AuthzAuthenticated,
+			OriginGuarded: false, CollectorForward: false, RateLimit: "none",
+			Handler: http.HandlerFunc(h.getStory),
 		},
 		{
 			// The most destructive route in this service — the origin guard's
@@ -1173,14 +1202,50 @@ func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusForbidden, map[string]any{"error": "admin only"})
 		return
 	}
-	n, err := h.store.Reset()
+	// ADR-0057 D4: the admin reset wipes both Stores, in resetInOrder's order (the lane,
+	// the ranked Store, the lane again). Any failure is a 500 that asks for a retry (the
+	// reset is idempotent). cleared_solves is the ranked count, as before; the lane's count
+	// (both passes) is in the log.
+	n, unrankedCleared, err := resetInOrder(h.resetUnranked, h.store.Reset)
 	if err != nil {
 		h.logger.Error("reset failed", "err", err)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgResetFailed})
 		return
 	}
+	if h.unranked != nil {
+		h.logger.Info("unranked lane reset", "by", email, "cleared_solves", unrankedCleared)
+	}
 	h.logger.Info("scoreboard reset", "by", email, "cleared_solves", n)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "cleared_solves": n})
+}
+
+// resetInOrder is the admin reset's order of the two Stores (ADR-0057 D4, amendment 7 (6)):
+//
+//  1. the unranked lane first: if it fails, nothing is wiped;
+//  2. then the ranked Store: if it fails, the lane is empty and the ranked Store is as it
+//     was, so no participant whose lane is closed is left with lane results;
+//  3. then the lane again (fix B-L2): between 1 and 2 the lane was still open for a
+//     participant who had solved the ranked challenges, so a write of theirs could land in
+//     the lane after it was wiped. Once the ranked Store is empty the lane is open for no one
+//     (its entries refuse with ErrUnrankedClosed and write nothing; ingest sends such an
+//     event to the ranked lane), so this pass leaves no lane row behind.
+//
+// It returns the ranked count and the lane's (both passes), or the error of the step that
+// failed (the later steps are not run).
+func resetInOrder(wipeLane, wipeRanked func() (int, error)) (ranked, lane int, err error) {
+	first, err := wipeLane()
+	if err != nil {
+		return 0, 0, fmt.Errorf("the unranked lane: %w", err)
+	}
+	ranked, err = wipeRanked()
+	if err != nil {
+		return 0, first, fmt.Errorf("the ranked store: %w", err)
+	}
+	second, err := wipeLane()
+	if err != nil {
+		return ranked, first, fmt.Errorf("the unranked lane, second pass: %w", err)
+	}
+	return ranked, first + second, nil
 }
 
 // zeroWidthJoiner (U+200D) is the one Cf character displayNameHasForbidden
@@ -1354,6 +1419,14 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 	// verdict is the Grader's (SubmitEvade returns the same statuses). We peek
 	// the catalog for the pre-body guards, then hand the full decision to the
 	// Grader once we have user+flag.
+	//
+	// A cid outside the ranked scope may be one of the story's unranked lane (ADR-0057
+	// D4): submitUnranked takes it only when the lane is open for the body's user and
+	// the flag is the challenge's; in every other case it has written nothing and the
+	// answer below is the one of a cid outside the scope, byte for byte.
+	if !found && h.submitUnranked(w, r, cid) {
+		return
+	}
 	if !found {
 		metrics.SubmissionsTotal.WithLabelValues(label, "unknown_challenge").Inc()
 		auditLog("unknown_challenge")
@@ -1419,13 +1492,26 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "could not record solve"})
 		return
 	}
+	h.writeEvadeOutcome(w, cid, label, user, outcome, auditLog, true)
+}
+
+// writeEvadeOutcome writes the response to a graded evade submission, and its audit
+// line. ranked is the lane (ADR-0057 D4): the ranked lane counts the submission in
+// SubmissionsTotal and the solve in SolvesTotal; the unranked lane (submitUnranked)
+// counts no submission and its solve in UnrankedSolvesTotal only, so no ranked family
+// moves for it. The response is the same for both lanes.
+func (h *Handler) writeEvadeOutcome(w http.ResponseWriter, cid, label, user string, outcome scoring.EvadeOutcome, auditLog func(string, ...any), ranked bool) {
 	switch outcome.Status {
 	case scoring.EvadeWrongFlag:
-		metrics.SubmissionsTotal.WithLabelValues(label, "wrong_flag").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "wrong_flag").Inc()
+		}
 		auditLog("wrong_flag", "user", user)
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"correct": false, "reason": "flag mismatch"})
 	case scoring.EvadeForbiddenFired:
-		metrics.SubmissionsTotal.WithLabelValues(label, "not_evaded").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "not_evaded").Inc()
+		}
 		auditLog("not_evaded", "user", user, "offending_rules", outcome.Offending)
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"correct": true,
@@ -1454,7 +1540,9 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 		// between EvadeForbiddenFired and EvadeExfilRequired to mirror
 		// evaluateClean's gate order (dirty -> expectedRuleFire -> exfil ->
 		// solve).
-		metrics.SubmissionsTotal.WithLabelValues(label, "not_proven").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "not_proven").Inc()
+		}
 		auditLog("not_proven", "user", user)
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"correct": true,
@@ -1468,7 +1556,9 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 			),
 		})
 	case scoring.EvadeExfilRequired:
-		metrics.SubmissionsTotal.WithLabelValues(label, "not_exfiltrated").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "not_exfiltrated").Inc()
+		}
 		auditLog("not_exfiltrated", "user", user)
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"correct":     true,
@@ -1481,10 +1571,15 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 			),
 		})
 	case scoring.EvadeSolved:
-		if outcome.Newly {
+		switch {
+		case !ranked && outcome.Newly:
+			metrics.UnrankedSolvesTotal.WithLabelValues(label).Inc()
+		case ranked && outcome.Newly:
 			metrics.SolvesTotal.WithLabelValues(label, "evade").Inc()
 		}
-		metrics.SubmissionsTotal.WithLabelValues(label, "solved").Inc()
+		if ranked {
+			metrics.SubmissionsTotal.WithLabelValues(label, "solved").Inc()
+		}
 		auditLog("solved", "user", user, "newly", outcome.Newly, "display_name", h.store.DisplayName(user))
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"correct":      true,
@@ -1721,6 +1816,13 @@ func (h *Handler) exfilInternal(w http.ResponseWriter, r *http.Request) {
 	// Pre-body guards (unknown challenge / exfil not accepted) gate whether we
 	// read the body at all, matching the prior order. Their verdict is the
 	// Grader's — RecordExfil re-applies the same guards before recording.
+	//
+	// The unranked lane (ADR-0057 D4) is exfilUnranked's, on the same terms as
+	// submitUnranked: when it does not take the request it has written nothing, and the
+	// answer is the 404 of a cid outside the scope.
+	if !found && h.exfilUnranked(w, r, cid) {
+		return
+	}
 	if !found {
 		auditLog("unknown_challenge")
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": errMsgUnknownChallenge})
@@ -1770,14 +1872,19 @@ func (h *Handler) exfilInternal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditLog("received", "user", user)
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, exfilReceivedBody(user))
+}
+
+// exfilReceivedBody is the 200 body of a recorded collector receipt (both lanes).
+func exfilReceivedBody(user string) map[string]any {
+	return map[string]any{
 		"received": true,
 		"user":     user,
 		// App-H2: no time window anymore — "clean" means no forbidden rule has
 		// EVER fired for this pair since the last explicit reset.
 		"note": "collector received the data. Now submit the flag (the run must still be clean — " +
 			"no forbidden rule may have fired since your last reset).",
-	})
+	}
 }
 
 // refuseGraderUser answers a Grader entry that refused the body's user with
@@ -1804,6 +1911,10 @@ func (h *Handler) refuseGraderUser(w http.ResponseWriter, r *http.Request, entry
 // selfOrAdmin (header REQUIRED, self-or-admin). Unlike /submit there is no
 // claimed-identity branch: this route is browser-only (origin-guarded).
 //
+// A challenge of the story's unranked lane (ADR-0057 D4, S7c) is found only
+// while the lane is open for {user} (resolve; closed, it is the 404 of a cid
+// outside the scope), and its tick goes to the lane's Store, never the ranked one.
+//
 // Body:  {"checked": true}
 // Route: POST /api/users/{user}/challenges/{cid}/steps/{idx}/check
 func (h *Handler) stepCheck(w http.ResponseWriter, r *http.Request) {
@@ -1816,11 +1927,15 @@ func (h *Handler) stepCheck(w http.ResponseWriter, r *http.Request) {
 	if !h.selfOrAdmin(w, r, user) {
 		return
 	}
-	if _, _, ok := h.challenge(cid); !ok {
+	// ADR-0057 D4 (S7c): a challenge of the unranked lane is found only while the lane is
+	// open for {user} (closed = the 404 of a cid outside the scope), and its tick is
+	// recorded in the lane's Store only.
+	_, _, unranked, ok := h.resolve(user, cid)
+	if !ok {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": errMsgUnknownChallenge})
 		return
 	}
-	j, ok := h.journeys[cid]
+	j, ok := h.journeyOf(unranked, cid)
 	if !ok {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": "no journey content for " + cid})
 		return
@@ -1842,7 +1957,7 @@ func (h *Handler) stepCheck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	at := h.now().UTC().Format(time.RFC3339Nano)
-	if err := h.store.SetStepCheck(user, cid, idx, req.Checked, at); err != nil {
+	if err := h.setStepCheckOf(unranked, user, cid, idx, req.Checked, at); err != nil {
 		h.logger.Error("set step check", "err", err, "user", user, "cid", cid, "idx", idx)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "could not record step check"})
 		return
@@ -1872,11 +1987,14 @@ func (h *Handler) openHint(w http.ResponseWriter, r *http.Request) {
 	if !h.selfOrAdmin(w, r, user) {
 		return
 	}
-	if _, _, ok := h.challenge(cid); !ok {
+	// ADR-0057 D4: a challenge of the unranked lane is found only while the lane is open
+	// for {user}; closed, it is a cid outside the scope (the same 404).
+	_, _, unranked, ok := h.resolve(user, cid)
+	if !ok {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": errMsgUnknownChallenge})
 		return
 	}
-	j, ok := h.journeys[cid]
+	j, ok := h.journeyOf(unranked, cid)
 	if !ok || len(j.Hints) == 0 {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": "no hints for " + cid})
 		return
@@ -1890,7 +2008,7 @@ func (h *Handler) openHint(w http.ResponseWriter, r *http.Request) {
 	// Enforce in-order reveal: opening idx N requires N-1 already open.
 	if idx > 1 {
 		opened := make(map[int]struct{})
-		for _, o := range h.store.HintViews(user)[cid] {
+		for _, o := range h.hintViewsOf(unranked, user)[cid] {
 			opened[o] = struct{}{}
 		}
 		if _, prevOpen := opened[idx-1]; !prevOpen {
@@ -1902,7 +2020,7 @@ func (h *Handler) openHint(w http.ResponseWriter, r *http.Request) {
 	}
 
 	at := h.now().UTC().Format(time.RFC3339Nano)
-	newly, err := h.store.RecordHintView(user, cid, idx, at)
+	newly, err := h.recordHintView(unranked, user, cid, idx, at)
 	if err != nil {
 		h.logger.Error("record hint view", "err", err, "user", user, "cid", cid, "idx", idx)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "could not record hint view"})
@@ -1981,7 +2099,10 @@ func (h *Handler) resetDirty(w http.ResponseWriter, r *http.Request) {
 	if !h.selfOrAdmin(w, r, user) {
 		return
 	}
-	ch, _, ok := h.challenge(cid)
+	// ADR-0057 D4: an unranked challenge is found only while the lane is open for
+	// {user} (closed = the 404 of a cid outside the scope), and is reset in the lane's
+	// Store only.
+	ch, _, unranked, ok := h.resolve(user, cid)
 	if !ok {
 		httpx.WriteJSON(w, http.StatusNotFound, map[string]any{"error": errMsgUnknownChallenge})
 		return
@@ -1991,7 +2112,7 @@ func (h *Handler) resetDirty(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.store.ResetDirty(user, cid); err != nil {
+	if err := h.resetDirtyOf(unranked, user, cid); err != nil {
 		h.logger.Error("reset dirty", "err", err, "user", user, "cid", cid)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "could not reset"})
 		return
@@ -2133,7 +2254,7 @@ func (h *Handler) userMe(w http.ResponseWriter, r *http.Request) {
 // the ordered mission map (solved / current / locked), the current mission's
 // briefing + steps (with per-step self-check state) + progressive hints
 // (opened text vs locked count), and the docs link. Progression order comes
-// from the scenario (or catalog ids); "current" is the first unsolved mission
+// from the story (or catalog ids); "current" is the first unsolved mission
 // and later missions render as locked (guided progression is the only mode).
 // This is display-only — solves are never blocked here (trigger challenges
 // still auto-solve via Falco).
@@ -2158,6 +2279,16 @@ func (h *Handler) userMe(w http.ResponseWriter, r *http.Request) {
 // An invalid/unknown `?mission=` value is ignored (falls back to `current`)
 // rather than erroring — this is a display convenience, not an API contract
 // participants depend on for scoring.
+//
+// The story's unranked lane (ADR-0057 D4 / D7, S7b / S7c): the response is the
+// ranked projection (rankedJourney, which never reads the lane) with the lane's
+// rows (laneRows, unranked.go) after the ranked rows of `missions`, and, when
+// `?mission=` names a challenge of the lane while the lane is open for {user},
+// that challenge's detail (laneRows again) as `detail`. Then the ranked
+// projection's detail is null: the lane is open only when every ranked
+// challenge is solved (current is ""), and `?mission=` named no ranked row.
+// This function is the only place the two meet, and it reaches the lane
+// through laneRows alone (internal/scoreboard/unranked_door_test.go holds both).
 func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 	user := strings.TrimSpace(r.PathValue("user"))
 	if !identity.ValidSeat(user) {
@@ -2167,13 +2298,67 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 	if !h.selfOrAdmin(w, r, user) {
 		return
 	}
-	selectedMission := strings.TrimSpace(r.URL.Query().Get("mission"))
+	selected := strings.TrimSpace(r.URL.Query().Get("mission"))
+	body, missions, failed, err := h.rankedJourney(user, selected)
+	var lane []any
+	var laneDetail map[string]any
+	if err == nil {
+		lane, laneDetail, failed, err = h.laneRows(user, selected)
+	}
+	if err != nil {
+		// Only an investigate mission can get here (its questions are the one read of
+		// the store that can fail, ADR-0056 D4). The body is fixed text, because err
+		// can name a table; the Error line is the operator's. A wrong `remaining` is
+		// never shown instead: the response is a refusal, not a guess. failed is a
+		// catalog id, so it is safe as a log field.
+		h.logger.Error("journey: could not read the mission's questions", "err", err, "cid", failed, "remote_addr", r.RemoteAddr)
+		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgJourneyFailed})
+		return
+	}
+	body["missions"] = append(missions, lane...)
+	if laneDetail != nil {
+		body["detail"] = laneDetail
+	}
+	httpx.WriteJSON(w, http.StatusOK, body)
+}
 
+// missionView is one row of the journey's mission map (MissionSummary). The first
+// eight fields are the row as it was before ADR-0057, in the same order, so their
+// bytes are unchanged; the six after them are S7b's (D7). A row of the unranked
+// lane while the lane is closed is closedRow (unranked.go), not this.
+type missionView struct {
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	Tagline    string `json:"tagline"`
+	Type       string `json:"type"`
+	Status     string `json:"status"` // solved | current | locked
+	HasJourney bool   `json:"hasJourney"`
+	// Bridge is the mission's narrative teaser toward the next one (#47).
+	// The UI shows it in the CLEARED overlay when this mission flips to
+	// solved. Empty for missions without a bridge (fail-soft, display-only).
+	Bridge  string `json:"bridge"`
+	DocsURL string `json:"docsUrl"`
+	// Card is the challenge's card (null only without a story view); Act and
+	// Chapter the act that shows it ("" / null in no act); Lane, Ranked and
+	// Locked where the row is (Locked is false on this shape).
+	Card    *oapi.Card    `json:"card"`
+	Act     string        `json:"act"`
+	Chapter *oapi.Chapter `json:"chapter"`
+	Lane    string        `json:"lane"`
+	Ranked  bool          `json:"ranked"`
+	Locked  bool          `json:"locked"`
+}
+
+// rankedJourney is the journey's ranked projection for user: every key of the
+// response, with `missions` (the ranked rows) returned apart for journey to add
+// the lane's rows to. It never reads the unranked lane (V-C9-5). On an error (an
+// investigate mission's questions could not be read) failed is the mission.
+func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]any, missions []any, failed string, err error) {
 	snap := h.store.Snapshot()
 	stepChecks := h.store.StepChecks(user)
 	hintViews := h.store.HintViews(user)
 
-	// Order filtered to catalog membership (a scenario id could reference a
+	// Order filtered to catalog membership (a story id could reference a
 	// challenge that isn't loaded; skip rather than emit a phantom mission).
 	order := make([]string, 0, len(h.order))
 	for _, id := range h.order {
@@ -2202,20 +2387,7 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 		return done
 	})
 
-	type missionView struct {
-		ID         string `json:"id"`
-		Title      string `json:"title"`
-		Tagline    string `json:"tagline"`
-		Type       string `json:"type"`
-		Status     string `json:"status"` // solved | current | locked
-		HasJourney bool   `json:"hasJourney"`
-		// Bridge is the mission's narrative teaser toward the next one (#47).
-		// The UI shows it in the CLEARED overlay when this mission flips to
-		// solved. Empty for missions without a bridge (fail-soft, display-only).
-		Bridge  string `json:"bridge"`
-		DocsURL string `json:"docsUrl"`
-	}
-	missions := make([]missionView, 0, len(order))
+	missions = make([]any, 0, len(order))
 	// statusOf mirrors the missionView.Status computation below, keyed by id —
 	// needed again after the loop to resolve the free-browsing `?mission=`
 	// selection's own status (reported as detail.status) without re-deriving
@@ -2239,6 +2411,7 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 			status = "locked"
 		}
 		statusOf[id] = status
+		row := h.story.rowOf(id)
 		missions = append(missions, missionView{
 			ID:         id,
 			Title:      title,
@@ -2248,6 +2421,11 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 			HasJourney: hasJourney,
 			Bridge:     j.Bridge,
 			DocsURL:    h.docsURL(j.DocsURL),
+			Card:       row.card,
+			Act:        row.act,
+			Chapter:    row.chapter,
+			Lane:       laneRanked,
+			Ranked:     true,
 		})
 	}
 
@@ -2282,16 +2460,10 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 	// to show at all — every mission solved AND no valid ?mission= override).
 	var detail any
 	if viewMission != "" {
-		d, err := h.missionDetail(user, viewMission, statusOf[viewMission], leadIn, stepChecks[viewMission], hintViews[viewMission])
-		if err != nil {
-			// Only an investigate mission can get here (its questions are the one read of
-			// the store that can fail, ADR-0056 D4). The body is fixed text, because err
-			// can name a table; the Error line is the operator's. A wrong `remaining` is
-			// never shown instead: the response is a refusal, not a guess. viewMission is
-			// a catalog id, so it is safe as a log field.
-			h.logger.Error("journey: could not read the mission's questions", "err", err, "cid", viewMission, "remote_addr", r.RemoteAddr)
-			httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgJourneyFailed})
-			return
+		d, derr := h.missionDetail(h.rankedDetailSource(viewMission), user, viewMission, statusOf[viewMission], leadIn, stepChecks[viewMission], hintViews[viewMission])
+		if derr != nil {
+			// journey answers 500 with fixed text (see there).
+			return nil, nil, viewMission, derr
 		}
 		detail = d
 	}
@@ -2308,7 +2480,7 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 	// Score (#40): the Grader's arithmetic; the handler only projects it. Uses
 	// the catalog-filtered solved count so score and solved_count agree.
 	score := h.grader.UserScore(user, len(solvedSet))
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"user":         user,
 		"display_name": displayName,
 		"avatar":       avatar.Resolve(snap.Avatars[user], user),
@@ -2324,7 +2496,7 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 		// actually renders.
 		"hint_penalty": h.grader.HintPenaltyFor(1),
 		"now":          h.now().UTC().Format(time.RFC3339Nano),
-	})
+	}, missions, "", nil
 }
 
 // docsURL absolutises a mission's relative docsUrl (e.g. "/missions/01-x/")
@@ -2343,6 +2515,49 @@ func (h *Handler) docsURL(rel string) string {
 		rel = "/" + rel
 	}
 	return h.docsBaseURL + rel
+}
+
+// progressReads are the reads of one participant's state in ONE lane's Store
+// that a mission's detail projects (ADR-0057 S7c). *store.Store is the ranked
+// lane's; *scoring.Unranked is the unranked lane's (its own Store, empty while
+// the lane is closed). missionDetail and missionQuestions read the Store
+// through this and nothing else.
+type progressReads interface {
+	HasExfilAny(user, challenge string) bool
+	HasExpectedRuleFire(user, challenge string) bool
+	RecentFiresMatching(user string, rules []string, now float64, windowSeconds int) []string
+	DirtyRules(user, challenge string) []string
+	AnswerAttempts(user, challenge string) (map[string]store.AnswerState, error)
+}
+
+// detailSource is what one mission's detail is read from (missionDetail): the
+// challenge, its journey and Falco rule excerpt, the cost of hint idx, and the
+// Store of its lane.
+type detailSource struct {
+	ch         catalog.Challenge
+	journey    catalog.Journey
+	hasJourney bool
+	rule       catalog.FalcoRuleExcerpt
+	hasRule    bool
+	penaltyFor func(idx int) int
+	reads      progressReads
+}
+
+// rankedDetailSource is cid's detailSource in the ranked lane: the ranked
+// catalog, journeys and rule excerpts, the Grader's hint schedule and the
+// ranked Store. It never reads the unranked lane (V-C9-5).
+func (h *Handler) rankedDetailSource(cid string) detailSource {
+	j, hasJourney := h.journeys[cid]
+	rule, hasRule := h.falcoRules[cid]
+	return detailSource{
+		ch:         h.cat[cid],
+		journey:    j,
+		hasJourney: hasJourney,
+		rule:       rule,
+		hasRule:    hasRule,
+		penaltyFor: h.grader.HintPenaltyFor,
+		reads:      h.store,
+	}
 }
 
 // missionDetail builds a mission's detail block: briefing, per-step self-check
@@ -2369,9 +2584,16 @@ func (h *Handler) docsURL(rel string) string {
 // The error is the one store read here that can fail: an investigate
 // mission's questions (missionQuestions). Every other key is read from memory
 // or from the catalog.
-func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, openedHints []int) (map[string]any, error) {
-	ch := h.cat[cid]
-	j, hasJourney := h.journeys[cid]
+//
+// src is what the detail is read from (ADR-0057 S7c): the challenge, its
+// journey and rule excerpt, the cost of a hint and the participant's state in
+// ONE lane's Store. The ranked projection hands it rankedDetailSource; the
+// unranked lane's open rows hand it the lane's (laneRows, unranked.go). This
+// function reads nothing of the handler's catalogs or Stores itself, so it
+// cannot reach a Store it was not handed.
+func (h *Handler) missionDetail(src detailSource, user, cid, status, leadIn string, checkedSteps, openedHints []int) (map[string]any, error) {
+	ch := src.ch
+	j, hasJourney := src.journey, src.hasJourney
 
 	// Step ticks are the participant's own data and have no scoring effect (a
 	// tick never affects the solve verdict); they are projected as stored,
@@ -2431,7 +2653,7 @@ func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, 
 	// on the solve verdict (the sweeper / manual submit still gate on the exact
 	// flag + clean window), so it is safe to expose without the flag value.
 	requireExfil := ch.Type == "evade" && ch.RequireExfil
-	exfilReceived := requireExfil && h.store.HasExfilAny(user, cid)
+	exfilReceived := requireExfil && src.reads.HasExfilAny(user, cid)
 
 	// requireExpectedRuleFire / expectedRuleFired (ADR-0008): the positive-proof
 	// gate's read-only projection, symmetric with requireExfil/exfilReceived
@@ -2440,7 +2662,7 @@ func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, 
 	// true forever once the participant has demonstrated the technique once,
 	// across any number of subsequent resets of THIS mission's dirty taint.
 	requireExpectedRuleFire := ch.Type == "evade" && ch.RequireExpectedRuleFire
-	expectedRuleFired := requireExpectedRuleFire && h.store.HasExpectedRuleFire(user, cid)
+	expectedRuleFired := requireExpectedRuleFire && src.reads.HasExpectedRuleFire(user, cid)
 
 	// Trigger-solve live feedback (#39): a trigger challenge auto-solves when the
 	// participant's action makes Falco emit one of expectedRules. Before this the
@@ -2468,7 +2690,7 @@ func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, 
 		// so a detected rule here means the mission is already (or about to be, on
 		// the next 2s poll) solved. RecentFiresMatching returns a sorted set, which
 		// is fine for UI display.
-		detectedRules = h.store.RecentFiresMatching(
+		detectedRules = src.reads.RecentFiresMatching(
 			user, expectedRules, float64(h.now().Unix()), triggerDetectWindowSeconds,
 		)
 	}
@@ -2490,7 +2712,7 @@ func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, 
 	// challenge with no rule.yaml simply yields the zero-value excerpt (three
 	// non-nil empty slices), and hasFalcoRule is false so the UI can omit the
 	// panel entirely rather than render three empty sections.
-	falcoRule, hasFalcoRule := h.falcoRules[cid]
+	falcoRule, hasFalcoRule := src.rule, src.hasRule
 	if !hasFalcoRule {
 		falcoRule = catalog.FalcoRuleExcerpt{
 			Lists:  []catalog.FalcoListItem{},
@@ -2509,7 +2731,7 @@ func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, 
 	// invariant (ADR-0003 A1) a not-yet-current evade mission can never be
 	// dirty, so there is nothing here a participant could read ahead of time
 	// to game a later mission.
-	dirtyRules := h.store.DirtyRules(user, cid)
+	dirtyRules := src.reads.DirtyRules(user, cid)
 	if dirtyRules == nil {
 		dirtyRules = []string{}
 	}
@@ -2517,7 +2739,7 @@ func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, 
 	// questions (ADR-0056 D4): an investigate challenge's questions with the
 	// caller's own remaining / correct; [] for every other type. ONE store read
 	// per call: this is on the journey's 2 s polling path.
-	questions, err := h.missionQuestions(user, cid, ch, j)
+	questions, err := h.missionQuestions(src.reads, user, cid, ch, j)
 	if err != nil {
 		return nil, err
 	}
@@ -2565,7 +2787,7 @@ func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, 
 				if ch.NoHintPenalty {
 					return 0
 				}
-				return h.grader.HintPenaltyFor(nextHint)
+				return src.penaltyFor(nextHint)
 			}(),
 		},
 		"questions": questions,
@@ -2589,12 +2811,15 @@ func (h *Handler) missionDetail(user, cid, status, leadIn string, checkedSteps, 
 // A failed read is returned, not defaulted: showing remaining = attempts for a
 // row that could not be read would invite the participant to spend attempts
 // the budget has already taken. The caller answers 500 with fixed text.
-func (h *Handler) missionQuestions(user, cid string, ch catalog.Challenge, j catalog.Journey) ([]oapi.MissionQuestion, error) {
+//
+// reads is the Store of the challenge's lane (missionDetail's src.reads): the
+// ranked Store, or the unranked lane's, whose Grader keeps that lane's budget.
+func (h *Handler) missionQuestions(reads progressReads, user, cid string, ch catalog.Challenge, j catalog.Journey) ([]oapi.MissionQuestion, error) {
 	out := []oapi.MissionQuestion{}
 	if ch.Type != catalog.TypeInvestigate || ch.Investigate == nil || len(ch.Investigate.Questions) == 0 {
 		return out, nil
 	}
-	rows, err := h.store.AnswerAttempts(user, cid)
+	rows, err := reads.AnswerAttempts(user, cid)
 	if err != nil {
 		return nil, fmt.Errorf("answer attempts of %s: %w", cid, err)
 	}

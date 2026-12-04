@@ -205,7 +205,13 @@ paths:
               `investigate` (ADR-0056 D5) is counted once per solve, on the
               answer that recorded it, however many answers follow.
               challenge_id in the catalog's ids, plus the single value
-              `_unknown` (see the `Cid` parameter).
+              `_unknown` (see the `Cid` parameter). The ranked lane only.
+          - `scoreboard_unranked_solves_total{challenge_id}` (ADR-0057 D4)
+              the solves of the story's unranked lane (recorded, never
+              ranked). challenge_id in the lane's ids: each has a series at 0
+              from the start; a story without an unranked lane has none.
+              Playing the lane moves no solve or submission family; the
+              per-request ingest and HTTP families count its requests as any.
           - `scoreboard_api_submissions_total{challenge_id, outcome}`
               outcome in {solved, wrong_flag, not_evaded, not_exfiltrated,
                           unknown_challenge, not_evade, not_detect,
@@ -885,6 +891,28 @@ paths:
         `status` is a guidance label ("not reached yet"), not an access
         control; the write routes never consulted it.
 
+        The story's unranked lane (ADR-0057 D4, D7): after the ranked rows,
+        `missions[]` carries one row per challenge of the lane, in the lane's
+        order. While the lane is closed for `{user}` (some ranked challenge is
+        unsolved) such a row is its card and its lane only (`locked: true`;
+        see MissionSummary). Once it is open, the row has every key, with the
+        lane's own `status` (its Store, not the ranked one). `total`,
+        `solved_count`, `current` and `score` stay the ranked lane's.
+
+        `?mission=` and the unranked lane (ADR-0057 S7c, 追補 9): while the lane
+        is open for `{user}`, the id of a row of the lane selects it, and
+        `detail` is that challenge's MissionDetail (the same keys): its own
+        journey (briefing, steps, hints), rule excerpt and type, with every
+        per-participant value (step ticks, opened hints, exfil receipt, proof,
+        live cue, taint, attempt budget) read from the lane's Store, never the
+        ranked one; `hints.penalty` is 0 (the lane is not ranked); `status` is
+        the lane's; `leadIn` is the bridge of the lane's challenge before it.
+        While the lane is closed (some ranked challenge is unsolved), the id of
+        a row of the lane is treated as an id outside the scope: it falls back
+        to `current`, and the response is the one an unknown id gets. With no
+        `?mission=`, `detail` is the ranked lane's (null once every ranked
+        challenge is solved, which is when the lane is open).
+
         Authorization is identical to `/api/users/{user}/me` (self-or-admin,
         fail-closed on a missing header).
       parameters:
@@ -894,8 +922,11 @@ paths:
           required: false
           schema: { type: string, x-ctf-text-origin: participant-opaque }
           description: |
-            mission id whose `detail` to return instead of `current`. Any id in
-            `missions[]` is valid; unknown/blank values fall back to `current`.
+            mission id whose `detail` to return instead of `current`. Any id of
+            a ranked row of `missions[]` is valid, and so is the id of a row of
+            the unranked lane while the lane is open for `{user}`;
+            unknown/blank values, and the id of a row of the unranked lane
+            while it is closed, fall back to `current`.
       responses:
         "200":
           description: the caller's own journey projection
@@ -925,6 +956,62 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/story:
+    get:
+      summary: The pinned story, its chapters and the ATT&CK table (one body for every caller)
+      operationId: getStory
+      tags: [participant]
+      x-ctf-audience: participant
+      x-ctf-authz: authenticated
+      x-ctf-origin-guard: false
+      x-ctf-collector-forward: false
+      x-ctf-rate-limit: none
+      description: |
+        ADR-0057 D7 (S7b). The story this scoreboard was started with
+        (`STORY_FILE`): its title and summary, its acts (the chapters) with the
+        challenges each shows, the epilogue and the time frame, the unranked
+        lane's challenge ids, the screen to open first (`landing`), and the
+        ATT&CK table (`matrix`: every tactic of the pinned ATT&CK version as a
+        column with its state) with the card of every challenge on it
+        (`cards`). Built once at start-up from the generated story file, its
+        `story.yaml`, every challenge's `card.yaml` and the vendored ATT&CK
+        table; a request reads nothing else.
+
+        The SAME body for every caller. Nothing in it is a seat's state: which
+        rows are solved, current or locked, and whether the caller's unranked
+        lane is open, are in `GET /api/users/{user}/journey` (self-or-admin).
+        That is why this route has no `{user}` and is `authenticated` (any
+        proven identity, like the board's reads; no identity header -> 403)
+        rather than self-or-admin. A card is public text (ADR-0057 D2); a
+        challenge outside the story is on the table with its card and
+        `lane: outside`, and nothing else of it is here (no briefing, steps,
+        hints or questions: ADR-0057 D4 boundary 6, A10).
+
+        Not here on purpose: the time left (the event's start is not a
+        contract the scoreboard has), the caller's rank (`me.rank` is the one
+        place), and the evidence files of an investigate challenge.
+      responses:
+        "200":
+          description: the story, its chapters and the ATT&CK table
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Story" }
+        "403":
+          description: no proven identity (the identity header is absent or blank)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: |
+            the scoreboard was assembled without its story view (a test's
+            fixture). cmd/scoreboard builds it at start-up and refuses to
+            start when a card or the ATT&CK table cannot be read, so a started
+            scoreboard never answers this. The body is the fixed text
+            `the story is not loaded`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/users/{user}/challenges/{cid}/steps/{idx}/check:
     post:
       summary: Tick or clear one journey step (self-check)
@@ -947,6 +1034,12 @@ paths:
         Authz is `self-or-admin` (identity header REQUIRED, 403 without it —
         the identity rate limiter and the handler gate both enforce this);
         no claimed-identity fallback exists for this route.
+
+        The story's unranked lane (ADR-0057 D4, S7c): a challenge of the lane
+        is found only while the lane is open for `{user}`, and its tick is
+        recorded in the lane's Store (never the ranked one). While the lane is
+        closed, its challenge is a `cid` outside the scope: the same 404 and
+        body as an unknown id. The response is the same shape either way.
       parameters:
         - $ref: "#/components/parameters/User"
         - $ref: "#/components/parameters/Cid"
@@ -1016,6 +1109,12 @@ paths:
         Origin-guarded for the same reason as steps/check, plus a second one:
         the 409/200 distinction is a cross-user oracle if an unauthenticated
         caller can drive it.
+
+        The story's unranked lane (ADR-0057 D4, S7a / S7c): a challenge of the
+        lane is found only while the lane is open for `{user}` (closed, it is
+        the 404 of an unknown id). The order rule is the same; the reveal is
+        recorded in the lane's Store and costs nothing (the lane's
+        `Journey.detail.hints.penalty` is 0). The response is the same shape.
       parameters:
         - $ref: "#/components/parameters/User"
         - $ref: "#/components/parameters/Cid"
@@ -2690,8 +2789,22 @@ components:
 
     MissionSummary:
       type: object
-      description: one row of the journey mission map
-      required: [id, title, tagline, type, status, hasJourney, bridge, docsUrl]
+      description: |
+        One row of the journey mission map. The ranked rows come first, in the
+        progression order (`Journey.total` of them); the rows of the story's
+        unranked lane (ADR-0057 D4) follow, in the lane's order.
+
+        Two shapes, told apart by `locked` (ADR-0057 D4 boundary 6, D7):
+          * `locked: false` (every ranked row, and a row of the unranked lane
+            once the lane is open for the caller): every key below.
+          * `locked: true` (a row of the unranked lane while the lane is
+            closed for the caller): ONLY `id`, `card`, `lane`, `ranked` and
+            `locked`. Nothing of the challenge's journey (title, tagline,
+            bridge, docs link) and no state (`status`) is returned.
+        `required` is what both shapes carry; read the other keys only when
+        `locked` is false. The first eight keys and their values are the row
+        as it was before ADR-0057 (the six after them were added, S7b).
+      required: [id, card, lane, ranked, locked]
       properties:
         id: { type: string, x-ctf-text-origin: token }
         title:
@@ -2723,6 +2836,116 @@ components:
           type: string
           x-ctf-text-origin: operator
           description: absolutised against the docs origin when one is configured
+        card:
+          description: |
+            the challenge's card (ADR-0057 D2), the same value `GET /api/story`
+            has for it in `cards[]`. **null** only on a scoreboard assembled
+            without its story view (a test's fixture): cmd/scoreboard loads
+            every challenge's card at start-up and refuses to start without
+            one. The key is always present.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Card"
+        act:
+          type: string
+          x-ctf-text-origin: token
+          description: |
+            the id of the act (`GET /api/story`, `acts[].id`) that shows this
+            challenge. `""` on a row of the unranked lane, and on every row
+            when no story is pinned.
+        chapter:
+          description: |
+            that act's chapter number and title (as `GET /api/story` has them
+            in `acts[]`). **null** when `act` is `""`.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Chapter"
+        lane:
+          type: string
+          x-ctf-text-origin: enum
+          enum: [ranked, unranked]
+          description: |
+            `ranked`: the story's challenges (they count for the ranking).
+            `unranked`: the story's unranked lane (ADR-0057 D4: free play,
+            recorded in its own Store, never ranked; its hints cost nothing).
+        ranked:
+          type: boolean
+          description: "`lane` is `ranked`"
+        locked:
+          type: boolean
+          description: |
+            true only on a row of the unranked lane while the lane is closed
+            for the caller (it opens when every ranked challenge is solved,
+            ADR-0057 D4). It is not the guidance `status: locked`, which is
+            about the order of the rows and restricts nothing.
+
+    Chapter:
+      type: object
+      description: |
+        A chapter = an act of the story (ADR-0057 D1 / D3), as a row shows it.
+        The prologue act (`kind: prologue`) is number 0; the other acts are
+        numbered 1, 2, ... in the story's order.
+      required: [number, title]
+      properties:
+        number: { type: integer, minimum: 0 }
+        title: { type: string, x-ctf-text-origin: operator }
+
+    Card:
+      type: object
+      description: |
+        A challenge's card, `challenges/<id>/card.yaml` (ADR-0057 D2): its
+        public name, summary, declared minutes, level and main ATT&CK
+        technique, the one place of these facts (A9). Public text, the same for
+        every viewer. The challenge's type is not on the card (it is the
+        `type` of the row and of `StoryCard`).
+      required: [title, summary, minutes, level, prologue, attack]
+      properties:
+        title: { type: string, x-ctf-text-origin: operator }
+        summary: { type: string, x-ctf-text-origin: operator }
+        minutes:
+          type: integer
+          minimum: 1
+          description: declared by the card, not measured
+        level:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: the level (the number of stars)
+        prologue:
+          type: boolean
+          description: a prologue card (ADR-0057 T4) is not on the ATT&CK table and has no `attack`
+        attack:
+          description: |
+            the card's ATT&CK technique. **null** for a prologue card; the key
+            is always present.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/CardAttack"
+
+    CardAttack:
+      type: object
+      description: |
+        `primary` places the card in the column of its tactic (the only thing
+        that does); `also` is shown on the card only (`[]` when none).
+      required: [primary, also]
+      properties:
+        primary: { $ref: "#/components/schemas/CardTechnique" }
+        also:
+          type: array
+          items: { $ref: "#/components/schemas/CardTechnique" }
+
+    CardTechnique:
+      type: object
+      description: |
+        One technique of the pinned ATT&CK table (`internal/attack`) under one
+        of its tactics. The names are the table's (a sub-technique's is
+        "<parent>: <own name>").
+      required: [tacticId, tacticName, techniqueId, techniqueName]
+      properties:
+        tacticId: { type: string, x-ctf-text-origin: token }
+        tacticName: { type: string, x-ctf-text-origin: operator }
+        techniqueId: { type: string, x-ctf-text-origin: token }
+        techniqueName: { type: string, x-ctf-text-origin: operator }
 
     Step:
       type: object
@@ -2883,7 +3106,10 @@ components:
         The selected mission's detail block (`Journey.detail`). Static content
         (brief / steps / Falco rule excerpt) is returned for any status, and
         so are `hints` and step tick state: those are a function of the store
-        alone, not of `status` (ADR-0027).
+        alone, not of `status` (ADR-0027). For a challenge of the story's
+        unranked lane (selectable only while the lane is open for the caller,
+        ADR-0057 S7c) "the store" is the lane's own Store, `status` is the
+        lane's and `hints.penalty` is 0.
       required:
         [id, status, title, tagline, briefing, leadIn, type, docsUrl,
          hasJourney, requireExfil, exfilReceived, requireExpectedRuleFire,
@@ -3001,7 +3227,8 @@ components:
           description: |
             detail for `?mission=` when valid, else for `current`. **null** when
             there is no mission to show at all (everything solved and no valid
-            override) — the key is always present.
+            override) — the key is always present. A row of the unranked lane is
+            a valid override only while the lane is open (see the route).
           nullable: true
           allOf:
             - $ref: "#/components/schemas/MissionDetail"
@@ -3010,6 +3237,179 @@ components:
           type: integer
           description: representative HINT1 cost; the per-mission figure is `detail.hints.penalty`
         now: { type: string, format: date-time, x-ctf-text-origin: token }
+
+    Story:
+      type: object
+      description: |
+        `GET /api/story` (ADR-0057 D7). One body for every caller: no seat's
+        state is in it. With no story pinned (no `STORY_FILE`: every challenge
+        of the tree is in play and ranked), `id`, `title` and `summary` are
+        `""`, `acts` and `unranked` are `[]`, `timebox` is zeros, `epilogue`
+        is empty, `landing` is `matrix`, and every card has `lane: ranked`.
+      required: [id, title, summary, landing, acts, epilogue, timebox, unranked, matrix, cards]
+      properties:
+        id:
+          type: string
+          x-ctf-text-origin: token
+          description: the story's id (its `stories/<id>/` directory); `""` with no story
+        title: { type: string, x-ctf-text-origin: operator }
+        summary: { type: string, x-ctf-text-origin: operator }
+        landing:
+          type: string
+          x-ctf-text-origin: enum
+          enum: [story, matrix]
+          description: |
+            the screen to open first (ADR-0057 T10): `story` when a story is
+            pinned, `matrix` (the ATT&CK table) when none is.
+        acts:
+          type: array
+          description: the story's acts (the chapters), in order
+          items: { $ref: "#/components/schemas/StoryAct" }
+        epilogue: { $ref: "#/components/schemas/StoryEpilogue" }
+        timebox: { $ref: "#/components/schemas/StoryTimebox" }
+        unranked:
+          type: array
+          description: |
+            the challenge ids of the story's unranked lane (ADR-0057 D4), in
+            its order; `[]` when it has none. The same for every caller: whether
+            the lane is open for the caller is the journey's `locked`.
+          items: { type: string, x-ctf-text-origin: token }
+        matrix: { $ref: "#/components/schemas/StoryMatrix" }
+        cards:
+          type: array
+          description: |
+            the card of every challenge the body names: every challenge of the
+            tree on the ATT&CK table (prologue cards are not on it), and the
+            prologue challenges of the story. In challenge-id order.
+          items: { $ref: "#/components/schemas/StoryCard" }
+
+    StoryAct:
+      type: object
+      description: |
+        One act of the story = one chapter (ADR-0057 D1 / D3; `story.yaml`
+        `acts[]`).
+      required: [id, number, title, kind, intro, bridge, challenges]
+      properties:
+        id: { type: string, x-ctf-text-origin: token }
+        number:
+          type: integer
+          minimum: 0
+          description: the chapter number (0 for the prologue act, then 1, 2, ... in order)
+        title: { type: string, x-ctf-text-origin: operator }
+        kind:
+          type: string
+          x-ctf-text-origin: enum
+          enum: [prologue, main, extra]
+          description: "`extra` is an act for the fast participants; it is ranked like `main`"
+        intro:
+          type: string
+          x-ctf-text-origin: operator
+          description: the act's opening text; `""` when it has none
+        bridge:
+          type: string
+          x-ctf-text-origin: operator
+          description: the text toward the next act; `""` when it has none
+        challenges:
+          type: array
+          description: |
+            the ranked challenges the act shows, in order (an act taken with
+            `from:` shows the challenges of the act it names; a challenge an
+            earlier act shows is not shown again). The acts' lists, in order,
+            are the ranked order.
+          items: { type: string, x-ctf-text-origin: token }
+
+    StoryEpilogue:
+      type: object
+      description: |
+        The story's closing text (`story.yaml` `epilogue`); both `""` when it
+        has none. The story file is public; the portal shows the text once the
+        ranked lane is finished (the journey's `current` is null).
+      required: [title, text]
+      properties:
+        title: { type: string, x-ctf-text-origin: operator }
+        text: { type: string, x-ctf-text-origin: operator }
+
+    StoryTimebox:
+      type: object
+      description: the story's time frame in minutes, as declared (zeros with no story)
+      required: [minutes, introMinutes, closingMinutes]
+      properties:
+        minutes: { type: integer, minimum: 0 }
+        introMinutes: { type: integer, minimum: 0 }
+        closingMinutes: { type: integer, minimum: 0 }
+
+    StoryMatrix:
+      type: object
+      description: |
+        The ATT&CK table (ADR-0057 D2, A2), built from the cards. Its columns
+        are every tactic of the pinned table in the table's order: the set and
+        the order come from the data, never from a list on a screen.
+      required: [version, columns]
+      properties:
+        version:
+          type: string
+          x-ctf-text-origin: token
+          description: the ATT&CK version the vendored table pins
+        columns:
+          type: array
+          items: { $ref: "#/components/schemas/MatrixColumn" }
+
+    MatrixColumn:
+      type: object
+      description: |
+        One tactic of the table. `state`: `excluded` = this kit leaves the
+        tactic out on purpose (`reasonKey` names why; the sentence is
+        content's); `covered` = a card of the story's seat (its ranked and
+        unranked challenges; every challenge with no story) has its primary
+        technique in this tactic; `none` = neither. `challenges` lists every
+        card in the column, inside the story or not (`StoryCard.lane` tells
+        which).
+      required: [tacticId, name, order, state, reasonKey, challenges]
+      properties:
+        tacticId: { type: string, x-ctf-text-origin: token }
+        name: { type: string, x-ctf-text-origin: operator }
+        order:
+          type: integer
+          minimum: 1
+          description: the 1-based position of the column
+        state:
+          type: string
+          x-ctf-text-origin: enum
+          enum: [covered, none, excluded]
+        reasonKey:
+          type: string
+          x-ctf-text-origin: token
+          description: set only when `state` is `excluded`; `""` otherwise
+        challenges:
+          type: array
+          description: the challenge ids of the cards in this column, by technique id then challenge id
+          items: { type: string, x-ctf-text-origin: token }
+
+    StoryCard:
+      type: object
+      description: |
+        One card the story body names, with where its challenge is in this
+        story. A card is public text; nothing else of a challenge is here.
+      required: [id, type, lane, ranked, card]
+      properties:
+        id: { type: string, x-ctf-text-origin: token }
+        type:
+          type: string
+          x-ctf-text-origin: enum
+          enum: [trigger, evade, detect, investigate]
+          description: the challenge's type (`falco-rule.yaml`), not a field of the card
+        lane:
+          type: string
+          x-ctf-text-origin: enum
+          enum: [ranked, unranked, outside]
+          description: |
+            `ranked`: one of the story's challenges. `unranked`: in the story's
+            unranked lane (ADR-0057 D4). `outside`: neither; it is on the table
+            only (with no story every card is `ranked`).
+        ranked:
+          type: boolean
+          description: "`lane` is `ranked`"
+        card: { $ref: "#/components/schemas/Card" }
 
     LeaderboardEntry:
       type: object

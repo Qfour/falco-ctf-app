@@ -220,7 +220,7 @@ t_caller_red() {
   local label="$1" caller="$2" from="$3" to="$4" marker="$5" root="${WORK}/caller-${1}" rc
   mkdir -p "${root}"
   cp -R "${REPO_ROOT}/scripts" "${root}/scripts"
-  for d in charts internal challenges scenarios; do ln -s "${REPO_ROOT}/${d}" "${root}/${d}"; done
+  for d in charts internal challenges stories; do ln -s "${REPO_ROOT}/${d}" "${root}/${d}"; done
   if ! t_replace_once "${root}/scripts/lib/deploy-user-harness.sh" "${from}" "${to}"; then
     fail "caller mutant ${label}: '${from}' is not on exactly one line of the harness"
     return 0

@@ -1,0 +1,27 @@
+# The story tutorial-intro (ADR-0057 D3, T4): the 「遊び方」 introduction, a short story of the
+# 0問目 (00) as its prologue and two example challenges, a trigger (01) and an evade (03), in
+# the order 00→01→03. It is separate from the scored nimbusbreach-full. story.gen.yaml beside
+# this file is generated from it: edit this file, then run make gen-stories (and make
+# gen-values).
+id: tutorial-intro
+title: "遊び方チュートリアル — 導入の Story (0問目 + 例題)"
+summary: >-
+  「遊び方」を掴むための導入の Story。0問目 (00) と例題 (01・03) で、
+  trigger と evade の両方の流れを体験する。
+outcomes:
+  - trigger 課題が Falco ルールの発火で自動クリアになる流れを体験する
+  - 段階ヒント (気付き → 概要 → 解答) を順に開いて進める
+  - evade 課題で flag を取り出し、提出フォームから提出する流れを体験する
+acts:
+  - id: tutorial
+    title: "遊び方 (0問目)"
+    kind: prologue
+    challenges:
+      - 00-tutorial
+  - id: examples
+    title: "例題 (trigger と evade)"
+    kind: main
+    challenges:
+      - 01-initial-recon
+      - 03-stealth-read
+timebox: {minutes: 30, introMinutes: 0, closingMinutes: 0}

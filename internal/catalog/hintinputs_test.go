@@ -1,8 +1,8 @@
 package catalog_test
 
-// ADR-0056 A4e-2c: catalog.LoadHintInputs, the one reader of the journeys, the scenario's
+// ADR-0056 A4e-2c: catalog.LoadHintInputs, the one reader of the journeys, the story's
 // narrative overrides and the rule excerpts (what the scoreboard shows and what the event
-// validator's B5 checks). The cases: the override is applied and reported, no scenario reads
+// validator's B5 checks). The cases: the override is applied and reported, no story reads
 // no narrative, and each step's failure names its step and the path it read (the start-up logs
 // the record of that step with that path: cmd/scoreboard/main.go, logHintInputsFailure).
 
@@ -17,8 +17,8 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
 )
 
-// hiTree is a challenges directory with two journeys and a scenario directory beside it; it
-// returns the challenges directory, the scenario file (not written: only its directory is
+// hiTree is a challenges directory with two journeys and a story directory beside it; it
+// returns the challenges directory, the story file (not written: only its directory is
 // used) and the catalog.
 func hiTree(t *testing.T) (string, string, catalog.Catalog) {
 	t.Helper()
@@ -26,28 +26,28 @@ func hiTree(t *testing.T) (string, string, catalog.Catalog) {
 	dir := filepath.Join(root, "challenges")
 	writeJourney(t, dir, "01-initial-recon", "challengeId: 01-initial-recon\ntitle: t1\nbriefing: \"local briefing one\"\nbridge: \"local bridge one\"\n")
 	writeJourney(t, dir, "03-stealth-read", "challengeId: 03-stealth-read\ntitle: t3\nbriefing: \"local briefing three\"\n")
-	if err := os.MkdirAll(filepath.Join(root, "scenario"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "story"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cat := catalog.Catalog{
 		"01-initial-recon": {ID: "01-initial-recon", Type: "trigger", ExpectedRules: []string{"r"}},
 		"03-stealth-read":  {ID: "03-stealth-read", Type: "evade", ExpectedFlag: "FALCO{x}"},
 	}
-	return dir, filepath.Join(root, "scenario", "scenario.yaml"), cat
+	return dir, filepath.Join(root, "story", "story.gen.yaml"), cat
 }
 
 func TestLoadHintInputs_AppliesTheNarrativeAndSaysWhatItOverrode(t *testing.T) {
-	dir, scenarioFile, cat := hiTree(t)
-	narrativeFile := filepath.Join(filepath.Dir(scenarioFile), "narrative.yaml")
-	writeNarrative(t, narrativeFile, "overrides:\n  03-stealth-read:\n    briefing: \"scenario briefing three\"\n  01-initial-recon:\n    briefing: \"scenario briefing one\"\n")
-	shown, err := catalog.LoadHintInputs(dir, scenarioFile, cat)
+	dir, storyFile, cat := hiTree(t)
+	narrativeFile := filepath.Join(filepath.Dir(storyFile), "narrative.yaml")
+	writeNarrative(t, narrativeFile, "overrides:\n  03-stealth-read:\n    briefing: \"story briefing three\"\n  01-initial-recon:\n    briefing: \"story briefing one\"\n")
+	shown, err := catalog.LoadHintInputs(dir, storyFile, cat)
 	if err != nil {
 		t.Fatalf("LoadHintInputs: %v", err)
 	}
-	if got := shown.Journeys["03-stealth-read"].Briefing; got != "scenario briefing three" {
+	if got := shown.Journeys["03-stealth-read"].Briefing; got != "story briefing three" {
 		t.Errorf("03's briefing = %q; want the narrative's", got)
 	}
-	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "scenario briefing one" || got.Bridge != "" || got.Title != "t1" {
+	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "story briefing one" || got.Bridge != "" || got.Title != "t1" {
 		t.Errorf("01 = %+v; want the narrative's briefing, the bridge cleared (no partial merge) and the title kept", got)
 	}
 	if want := []string{"01-initial-recon", "03-stealth-read"}; !slices.Equal(shown.Overridden, want) {
@@ -61,13 +61,13 @@ func TestLoadHintInputs_AppliesTheNarrativeAndSaysWhatItOverrode(t *testing.T) {
 	}
 }
 
-// The full catalog (no scenario) has no narrative: none is looked for and nothing is
+// The full catalog (no story) has no narrative: none is looked for and nothing is
 // overridden.
-func TestLoadHintInputs_NoScenarioReadsNoNarrative(t *testing.T) {
+func TestLoadHintInputs_NoStoryReadsNoNarrative(t *testing.T) {
 	dir, _, cat := hiTree(t)
 	shown, err := catalog.LoadHintInputs(dir, "", cat)
 	if err != nil {
-		t.Fatalf("LoadHintInputs with no scenario: %v", err)
+		t.Fatalf("LoadHintInputs with no story: %v", err)
 	}
 	if shown.NarrativeFile != "" || len(shown.Overridden) != 0 {
 		t.Errorf("NarrativeFile %q, Overridden %v; want none", shown.NarrativeFile, shown.Overridden)
@@ -82,7 +82,7 @@ func TestLoadHintInputs_NoScenarioReadsNoNarrative(t *testing.T) {
 func TestLoadHintInputs_EachStepsFailureNamesItsStepAndPath(t *testing.T) {
 	cases := []struct {
 		name      string
-		brk       func(t *testing.T, dir, scenarioFile string)
+		brk       func(t *testing.T, dir, storyFile string)
 		stage     catalog.HintInputsStage
 		pathIsDir bool // the path is the challenges directory (else the narrative file)
 		inMessage string
@@ -90,11 +90,11 @@ func TestLoadHintInputs_EachStepsFailureNamesItsStepAndPath(t *testing.T) {
 		{"a journey that does not parse", func(t *testing.T, dir, _ string) {
 			writeJourney(t, dir, "01-initial-recon", "challengeId: [unclosed\n")
 		}, catalog.HintStageJourneys, true, "journeys: "},
-		{"a narrative that does not parse", func(t *testing.T, _, scenarioFile string) {
-			writeNarrative(t, filepath.Join(filepath.Dir(scenarioFile), "narrative.yaml"), "overrides: [this, is, not, a, map]")
+		{"a narrative that does not parse", func(t *testing.T, _, storyFile string) {
+			writeNarrative(t, filepath.Join(filepath.Dir(storyFile), "narrative.yaml"), "overrides: [this, is, not, a, map]")
 		}, catalog.HintStageNarrative, false, "narrative: "},
-		{"an override of a challenge that is not in the scope", func(t *testing.T, _, scenarioFile string) {
-			writeNarrative(t, filepath.Join(filepath.Dir(scenarioFile), "narrative.yaml"), "overrides:\n  99-ghost:\n    briefing: \"x\"\n")
+		{"an override of a challenge that is not in the scope", func(t *testing.T, _, storyFile string) {
+			writeNarrative(t, filepath.Join(filepath.Dir(storyFile), "narrative.yaml"), "overrides:\n  99-ghost:\n    briefing: \"x\"\n")
 		}, catalog.HintStageNarrativeOverrides, false, "narrative overrides: "},
 		{"a rule.yaml that does not parse", func(t *testing.T, dir, _ string) {
 			if err := os.WriteFile(filepath.Join(dir, "03-stealth-read", "rule.yaml"), []byte("- rule: [unclosed\n"), 0o644); err != nil {
@@ -104,14 +104,14 @@ func TestLoadHintInputs_EachStepsFailureNamesItsStepAndPath(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			dir, scenarioFile, cat := hiTree(t)
-			c.brk(t, dir, scenarioFile)
-			shown, err := catalog.LoadHintInputs(dir, scenarioFile, cat)
+			dir, storyFile, cat := hiTree(t)
+			c.brk(t, dir, storyFile)
+			shown, err := catalog.LoadHintInputs(dir, storyFile, cat)
 			var he *catalog.HintInputsError
 			if !errors.As(err, &he) {
 				t.Fatalf("err = %v (%T); want a *HintInputsError", err, err)
 			}
-			want := filepath.Join(filepath.Dir(scenarioFile), "narrative.yaml")
+			want := filepath.Join(filepath.Dir(storyFile), "narrative.yaml")
 			if c.pathIsDir {
 				want = dir
 			}

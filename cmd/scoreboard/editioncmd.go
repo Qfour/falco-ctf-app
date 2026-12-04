@@ -25,6 +25,10 @@ package main
 // `edition render --practice` (A4e-3b) has the same codes: 0 = the challenge's practice/ is the
 // new render (an earlier practice/ moved aside that could not be removed is printed), 1 and 2 as
 // above, 3 = practice/ was not replaced and is as it was (or the name that holds it is printed).
+// `edition clue-salt` and `edition clue-draw` (amendment 36, the tool (4h), at the end of this
+// file) are a content author's, not platform's, and have the same codes: 0 = the salt file or the
+// --out tree is in place, 1 = E2 refused the input of the draw or every draw up to the limit, 2 and
+// 3 as above.
 
 import (
 	"errors"
@@ -61,10 +65,10 @@ const (
 	allChallengesFlag = "--all-challenges"
 )
 
-// scenarioFlag is the scope of a scenario file; exactly one of it and allChallengesFlag (every
-// challenge: catalog.LoadScored with no scenario, as a scoreboard whose SCENARIO_FILE is empty)
+// storyFlag is the scope of a story file; exactly one of it and allChallengesFlag (every
+// challenge: catalog.LoadScored with no story, as a scoreboard whose STORY_FILE is empty)
 // is given to `edition check` and `edition render` (ADR-0056 amendment 18, A4e-5).
-const scenarioFlag = "--scenario"
+const storyFlag = "--story"
 
 // checkSwitches and renderSwitches are the arguments of `edition check` and of `edition render`
 // that take no value, practiceSwitches that of `edition render --practice`.
@@ -78,7 +82,7 @@ var (
 // returns the exit code and starts nothing.
 func runEdition(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: scoreboard edition check|render ... (every argument is required; see ADR-0056 D20)")
+		fmt.Fprintln(stderr, "usage: scoreboard edition check|render|clue-salt|clue-draw ... (see ADR-0056 D20)")
 		return exitUsage
 	}
 	switch args[0] {
@@ -86,15 +90,19 @@ func runEdition(args []string, stdout, stderr io.Writer) int {
 		return runEditionCheck(args[1:], stdout, stderr)
 	case subcommandRender:
 		return runEditionRender(args[1:], stdout, stderr)
+	case subcommandClueSalt:
+		return runEditionClueSalt(args[1:], stdout, stderr)
+	case subcommandClueDraw:
+		return runEditionClueDraw(args[1:], stdout, stderr)
 	}
-	fmt.Fprintln(stderr, "unknown subcommand of edition (want check or render)")
+	fmt.Fprintln(stderr, "unknown subcommand of edition (want check, render, clue-salt or clue-draw)")
 	return exitUsage
 }
 
 // checkFlags are the arguments of `edition check` that take one value; --corpus takes a
 // value and may be given again, checkSwitches take none.
 var checkFlags = []string{
-	"--challenges", scenarioFlag, "--flags-file", "--answers", "--render-record",
+	"--challenges", storyFlag, "--flags-file", "--answers", "--render-record",
 	"--evidence-root", "--seats", "--edition-root", "--previous-digests", "--digests-out",
 }
 
@@ -164,18 +172,18 @@ func isArgName(name string, names []string) bool {
 }
 
 // scopeArgErr is the usage error of the scope (ADR-0056 amendment 18): exactly one of
-// --scenario <file> and --all-challenges. An empty --scenario is refused before, by
+// --story <file> and --all-challenges. An empty --story is refused before, by
 // readEditionArgs (an empty value is never "every challenge").
 func scopeArgErr(w editionArgs) error {
-	if _, hasScenario := w.values[scenarioFlag]; hasScenario == w.flags[allChallengesFlag] {
-		return errors.New("exactly one of " + scenarioFlag + " and " + allChallengesFlag + " is required")
+	if _, hasStory := w.values[storyFlag]; hasStory == w.flags[allChallengesFlag] {
+		return errors.New("exactly one of " + storyFlag + " and " + allChallengesFlag + " is required")
 	}
 	return nil
 }
 
 // parseCheckArgs reads the arguments of `edition check` into a CheckInput. A missing argument,
 // a repeated one, an unknown one, a value that is missing, a positional argument,
-// `--scenario` with `--all-challenges` (or neither), `--previous-digests` with `--no-previous`
+// `--story` with `--all-challenges` (or neither), `--previous-digests` with `--no-previous`
 // (or neither) and no `--corpus` are errors.
 func parseCheckArgs(args []string) (edition.CheckInput, error) {
 	var in edition.CheckInput
@@ -187,7 +195,7 @@ func parseCheckArgs(args []string) (edition.CheckInput, error) {
 	in.AllChallenges = w.flags[allChallengesFlag]
 	in.CorpusDirs = w.repeated
 	for _, name := range checkFlags {
-		if _, ok := w.values[name]; !ok && name != "--previous-digests" && name != scenarioFlag {
+		if _, ok := w.values[name]; !ok && name != "--previous-digests" && name != storyFlag {
 			return in, errors.New(name + " is required")
 		}
 	}
@@ -202,7 +210,7 @@ func parseCheckArgs(args []string) (edition.CheckInput, error) {
 		return in, errors.New("exactly one of --previous-digests and --no-previous is required")
 	}
 	in.Challenges = w.values["--challenges"]
-	in.ScenarioFile = w.values[scenarioFlag]
+	in.StoryFile = w.values[storyFlag]
 	in.FlagsFile = w.values["--flags-file"]
 	in.AnswersFile = w.values["--answers"]
 	in.RenderRecordFile = w.values["--render-record"]
@@ -452,17 +460,17 @@ func holdsJoin(err error) bool {
 // ---- edition render (the event's; ADR-0056 D20, D19 A4e-3a) ----
 
 // renderFlags are the arguments of `edition render` that take one value; renderSwitches take
-// none. Every one is required, but exactly one of --scenario and --all-challenges, and exactly
+// none. Every one is required, but exactly one of --story and --all-challenges, and exactly
 // one of --previous-seats and --no-previous. The key is given as a file and only as a file
 // (--key-file): no argument and no environment variable carries its value.
 var renderFlags = []string{
-	"--challenges", scenarioFlag, "--flags-file", "--edition-root", "--seats",
+	"--challenges", storyFlag, "--flags-file", "--edition-root", "--seats",
 	"--previous-seats", "--key-file", "--out",
 }
 
 // parseRenderArgs reads the arguments of `edition render` into a RenderEventInput. A missing
 // argument, a repeated one, an unknown one, a value that is missing, a positional argument,
-// `--scenario` with `--all-challenges` (or neither) and `--previous-seats` with `--no-previous`
+// `--story` with `--all-challenges` (or neither) and `--previous-seats` with `--no-previous`
 // (or neither) are errors.
 func parseRenderArgs(args []string) (edition.RenderEventInput, error) {
 	var in edition.RenderEventInput
@@ -471,7 +479,7 @@ func parseRenderArgs(args []string) (edition.RenderEventInput, error) {
 		return in, err
 	}
 	for _, name := range renderFlags {
-		if _, ok := w.values[name]; !ok && name != "--previous-seats" && name != scenarioFlag {
+		if _, ok := w.values[name]; !ok && name != "--previous-seats" && name != storyFlag {
 			return in, errors.New(name + " is required")
 		}
 	}
@@ -483,7 +491,7 @@ func parseRenderArgs(args []string) (edition.RenderEventInput, error) {
 		return in, errors.New("exactly one of --previous-seats and --no-previous is required")
 	}
 	in.Challenges = w.values["--challenges"]
-	in.ScenarioFile = w.values[scenarioFlag]
+	in.StoryFile = w.values[storyFlag]
 	in.AllChallenges = w.flags[allChallengesFlag]
 	in.FlagsFile = w.values["--flags-file"]
 	in.EditionRoot = w.values["--edition-root"]
@@ -547,7 +555,7 @@ func hasPracticeArg(args []string) bool {
 
 // parsePracticeArgs reads the arguments of `edition render --practice`: the challenges tree and
 // the challenge id. An argument of the event's render (a key, the seats, the previous seats or
-// --no-previous, the event edition, the scenario, the flags or --out) is refused by name, and so
+// --no-previous, the event edition, the story, the flags or --out) is refused by name, and so
 // is anything readEditionArgs refuses (a missing, repeated or unknown argument, a value that is
 // missing, --practice with a value or twice, a positional word).
 func parsePracticeArgs(args []string) (challenges, cid string, err error) {
@@ -594,5 +602,91 @@ func runEditionRenderPractice(args []string, stdout, stderr io.Writer) int {
 	}
 	printLeftWarning(stderr, "edition render --practice", left)
 	fmt.Fprintf(stdout, "ok practice cid=%s\n", cid)
+	return exitAccepted
+}
+
+// ---- edition clue-salt and edition clue-draw (ADR-0056 amendment 36, the tool (4h), PR 4h-2) ----
+
+// The content author's subcommands of amendment 36: the salt of a draw (edition.MakeClueSalt) and
+// the draw of the words of the clue columns of an edition (edition.DrawClues). They are not a
+// contract of platform's: the contract table quotes check and render, and names these two in prose
+// only (internal/contracttable's edAuthoringHandlers). The salt is given as a file and only as a
+// file (--salt-file): no argument, no environment variable and no line printed carries it, and
+// nothing printed holds a word of an edition (the output tree and its map are the answers). What is
+// printed is counts: the draws, and per column its place, its kind and how many words were drawn
+// and replaced.
+const (
+	subcommandClueSalt = "clue-salt"
+	subcommandClueDraw = "clue-draw"
+	alsoFlag           = "--also"
+)
+
+// clueSaltFlags and clueDrawFlags are the arguments of the two that take one value, every one
+// required; --also (clue-draw's) takes one value and may be given again, or not at all. Neither
+// takes an argument without a value.
+var (
+	clueSaltFlags  = []string{"--salt-file", "--challenges"}
+	clueDrawFlags  = []string{"--challenges", "--edition-root", "--cid", "--salt-file", "--out"}
+	clueNoSwitches = []string{}
+)
+
+// readClueArgs is readEditionArgs with every name of valued required.
+func readClueArgs(args, valued []string, repeated string) (editionArgs, error) {
+	w, err := readEditionArgs(args, valued, repeated, clueNoSwitches)
+	if err != nil {
+		return w, err
+	}
+	for _, name := range valued {
+		if _, ok := w.values[name]; !ok {
+			return w, errors.New(name + " is required")
+		}
+	}
+	return w, nil
+}
+
+// runEditionClueSalt is `scoreboard edition clue-salt --salt-file <file> --challenges <dir>`: a new
+// salt in a new file (never over a path that exists, never in a git worktree or in the challenges
+// tree: fix F-M1) and one line of success that holds nothing of it.
+func runEditionClueSalt(args []string, stdout, stderr io.Writer) int {
+	w, err := readClueArgs(args, clueSaltFlags, "")
+	if err != nil {
+		fmt.Fprintln(stderr, "edition clue-salt: "+err.Error())
+		return exitUsage
+	}
+	left, err := edition.MakeClueSalt(w.values["--salt-file"], w.values["--challenges"])
+	if err != nil {
+		fmt.Fprintln(stderr, "edition clue-salt: no salt was written")
+		return finishRefusal(stderr, err)
+	}
+	printLeftWarning(stderr, "edition clue-salt", left)
+	fmt.Fprintln(stdout, "ok clue-salt")
+	return exitAccepted
+}
+
+// runEditionClueDraw is `scoreboard edition clue-draw --challenges <dir> --edition-root <dir> --cid
+// <cid> --salt-file <file> --out <dir> [--also <cid>]...`: when the output is in place, a line per
+// column and the line of success (counts only); otherwise the draws made and the refusal.
+func runEditionClueDraw(args []string, stdout, stderr io.Writer) int {
+	w, err := readClueArgs(args, clueDrawFlags, alsoFlag)
+	if err != nil {
+		fmt.Fprintln(stderr, "edition clue-draw: "+err.Error())
+		return exitUsage
+	}
+	rep, err := edition.DrawClues(edition.ClueDrawInput{
+		Challenges:  w.values["--challenges"],
+		EditionRoot: w.values["--edition-root"],
+		CID:         w.values["--cid"],
+		SaltFile:    w.values["--salt-file"],
+		Out:         w.values["--out"],
+		Also:        w.repeated,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "edition clue-draw: nothing was put at --out (draws=%d)\n", rep.Draws)
+		return finishRefusal(stderr, err)
+	}
+	for _, c := range rep.Columns {
+		fmt.Fprintf(stdout, "column blocks[%d] word=%d kind=%s drawn=%d replaced=%d\n", c.Block, c.Word, c.Kind, c.Words, c.Places)
+	}
+	fmt.Fprintf(stdout, "ok clue-draw draws=%d columns=%d\n", rep.Draws, len(rep.Columns))
 	return exitAccepted
 }

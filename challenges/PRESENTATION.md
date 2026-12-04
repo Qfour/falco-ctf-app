@@ -41,7 +41,7 @@ style: |
 
 <br>
 
-ミッションの説明とヒント: ポータルの Story タブ / 端末内の目的と提出方法: `/opt/ctf/missions/<NN>-<slug>/fixtures/welcome.txt`
+Scenario の説明とヒント: ポータルの Story タブ / 端末内の目的と提出方法: `/opt/ctf/missions/<NN>-<slug>/fixtures/welcome.txt`
 
 > speaker: 今日の流れ — まず 25 分で **「Falco とは何か / なぜ要るか /
 > ルールはどう書かれているか」** を話します。その後すぐにワークスペースに
@@ -87,7 +87,7 @@ scan も admission も **「ビルド時 / 起動時に正しいことを保証�
 
 ## 起動後に何が起きるか — 攻撃の現実
 
-**典型シナリオ**:
+**典型的な攻撃の流れ**:
 
 1. Web アプリの SSRF / RCE 脆弱性で初期侵入
 2. コンテナ内で **`/etc/shadow` や `~/.aws/credentials` を読む**
@@ -324,7 +324,7 @@ CTF で扱う 7 ルール、それぞれ判定に使うフィールド:
 
 ---
 
-## CTF Company — 10 missions
+## CTF Company — 10 scenarios
 
 > あなたは CTF Company の本番 K8s クラスタに潜入したペンテスター。
 > 目標は本番 DB の master credential を盗み出すこと。
@@ -332,18 +332,18 @@ CTF で扱う 7 ルール、それぞれ判定に使うフィールド:
 
 ATT&CK のキルチェーン順 + trigger/evade の対 (5 ペア):
 
-| # | Mission | 種類 | Falco rule | 想定難易度 |
+| # | Scenario | 種類 | Falco rule | 想定難易度 |
 |---|---|---|---|---|
-| 01 | Initial Recon | trigger | Contact K8S API Server From Container | ★☆☆☆☆ |
-| 02 | Credential Files | trigger | Read sensitive file untrusted | ★☆☆☆☆ |
-| **03** | **Stealth Read** | **evade** | (02 の回避) | ★★☆☆☆ |
-| 04 | Key Search | trigger | Search Private Keys or Passwords | ★★☆☆☆ |
-| **05** | **Silent Search** | **evade** | (04 の回避) | ★★★☆☆ |
-| 06 | Web RCE Shell | trigger | Run shell untrusted | ★★★☆☆ |
-| 07 | Persist | trigger | Drop and execute new binary in container | ★★★☆☆ |
-| 08 | C2 Beacon | trigger | Redirect STDOUT/STDIN to Network Connection | ★★★★☆ |
-| 09 | Hidden Cache | trigger | Create Hardlink Over Sensitive Files | ★★★★☆ |
-| **10** | **The Final Exfil ★BOSS★** | **evade** | **上記 7 ルールを同時回避** | ★★★★★ |
+| 01 | コンテナからの環境の偵察 | trigger | Contact K8S API Server From Container | ★☆☆☆☆ |
+| 02 | 認証情報ファイルの読み取り | trigger | Read sensitive file untrusted | ★☆☆☆☆ |
+| **03** | **監視の目を外れた認証情報の読み取り** | **evade** | (02 の回避) | ★★☆☆☆ |
+| 04 | ファイルに残る秘密鍵の捜索 | trigger | Search Private Keys or Passwords | ★★☆☆☆ |
+| **05** | **気づかれない秘密鍵の捜索** | **evade** | (04 の回避) | ★★★☆☆ |
+| 06 | Web プロセスからのシェル起動 | trigger | Run shell untrusted | ★★★☆☆ |
+| 07 | 持ち込んだバイナリの実行 | trigger | Drop and execute new binary in container | ★★★☆☆ |
+| 08 | ネットワークにつながったシェル | trigger | Redirect STDOUT/STDIN to Network Connection | ★★★★☆ |
+| 09 | hardlink による機密ファイルの退避 | trigger | Create Hardlink Over Sensitive Files | ★★★★☆ |
+| **10** | **検知をすり抜けた持ち出し (BOSS)** | **evade** | **上記 7 ルールを同時回避** | ★★★★★ |
 
 10 を解いた段階で、次の問い:
 **「もし自分が運用者なら、このバイパスをどう塞ぐか?」**
@@ -368,14 +368,14 @@ ATT&CK のキルチェーン順 + trigger/evade の対 (5 ペア):
 2. **Web ターミナル (ttyd)** が開く
 
 3. 最初の画面 — ログイン時に出るのはポータルの **Scoreboard タブ › Profile** (表示名と絵柄の設定) への案内だけ。
-   ミッションの説明は Story タブで読む。端末では目的と提出方法を確認できる:
+   Scenario の説明は Story タブで読む。端末では目的と提出方法を確認できる:
    ```bash
    cat /opt/ctf/missions/01-initial-recon/fixtures/welcome.txt
    ```
-   10 ミッション全部が同じワークスペースに既に展開済み。
+   10 の Scenario 全部が同じワークスペースに既に展開済み。
 
 4. trigger 課題: コマンド実行 → 自動 solve
-5. evade 課題: `source /opt/ctf/submit.sh && submit <mission-id> 'FALCO{...}'`
+5. evade 課題: `source /opt/ctf/submit.sh && submit <scenario-id> 'FALCO{...}'`
 
 詰まったら Journey UI でヒントを段階解放 (気付き → 概要 → 解答)。
 
@@ -385,12 +385,12 @@ ATT&CK のキルチェーン順 + trigger/evade の対 (5 ペア):
 
 ```bash
 $FALCO_CTF_USER          # 自分のユーザ名
-ls /opt/ctf/missions/    # 10 ミッション一覧
+ls /opt/ctf/missions/    # 10 の Scenario の一覧
 cat /opt/ctf/missions/<NN>-<slug>/fixtures/welcome.txt   # 目的・種類・提出方法
 
 # evade の提出
 source /opt/ctf/submit.sh
-submit <mission-id> 'FALCO{...}'
+submit <scenario-id> 'FALCO{...}'
 ```
 
 `PARTICIPANT-HANDBOOK.md` と `REFERENCE.md` は事前配布版。

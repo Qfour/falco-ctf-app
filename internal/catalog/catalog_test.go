@@ -332,13 +332,13 @@ func TestLoad_Detect_MissingDetectBlock(t *testing.T) {
 // attack-mission count stays at 10.
 //
 // The tutorial is a real trigger challenge so it exercises the normal solve
-// path, but it is deliberately EXCLUDED from the scored scenario
+// path, but it is deliberately EXCLUDED from the scored story
 // (nimbusbreach-full) so it never affects the scoring denominator. That
-// contract is asserted in TestScoredScenario_ExcludesTutorial below — keep the
+// contract is asserted in TestScoredStory_ExcludesTutorial below — keep the
 // two in sync: adding a challenge here that should be scored must also be added
-// to scenarios/nimbusbreach-full/scenario.yaml. The 11-cloud-cred-hunt,
+// to stories/nimbusbreach-full/story.gen.yaml. The 11-cloud-cred-hunt,
 // 12-cover-tracks, and 13-archive-loot bonuses are likewise not part of the
-// nimbusbreach-full scenario (each launched standalone).
+// nimbusbreach-full story (each launched standalone).
 func TestLoad_RealChallenges(t *testing.T) {
 	cat, err := catalog.Load("../../challenges")
 	if err != nil {
@@ -360,9 +360,9 @@ func TestLoad_RealChallenges(t *testing.T) {
 		"12-cover-tracks",
 		"13-archive-loot",
 		// ADR-0056 A7: the first investigate challenge, in the 50+ band (it sorts
-		// after every evade challenge, V45), scenario ir-nimbus-desk only.
+		// after every evade challenge, V45), story ir-nimbus-desk only.
 		"50-nimbus-desk-triage",
-		// ADR-0056: the second investigate challenge of the module ir-nimbus-desk (調査 B).
+		// ADR-0056: the second investigate challenge of the story ir-nimbus-desk (調査 B).
 		"51-nimbus-desk-egress",
 	}
 	// ADR-0026 interpretation 1 (app#320): challengeId == directory name for every
@@ -383,48 +383,50 @@ func TestLoad_RealChallenges(t *testing.T) {
 	}
 }
 
-// TestScoredScenario_ExcludesTutorial pins the scoring-non-impact contract for
-// the 00-tutorial 0問目: the production scored scenario (nimbusbreach-full) must
+// TestScoredStory_ExcludesTutorial pins the scoring-non-impact contract for
+// the 00-tutorial 0問目: the production scored story (nimbusbreach-full) must
 // select exactly the 10 scored missions and must NOT include 00-tutorial. The
-// scoreboard runs with SCENARIO_FILE pinned to this scenario, so Restrict
+// scoreboard runs with STORY_FILE pinned to this story, so Restrict
 // (fail-closed) drops the tutorial from scoring, /api/state, totals and the
 // leaderboard. If this fails the tutorial has leaked into the scored set.
-func TestScoredScenario_ExcludesTutorial(t *testing.T) {
+func TestScoredStory_ExcludesTutorial(t *testing.T) {
 	cat, err := catalog.Load("../../challenges")
 	if err != nil {
 		t.Fatalf("load catalog: %v", err)
 	}
-	sc, err := catalog.LoadScenario("../../scenarios/nimbusbreach-full/scenario.yaml")
+	sc, err := catalog.LoadStory("../../stories/nimbusbreach-full/story.gen.yaml")
 	if err != nil {
-		t.Fatalf("load scored scenario: %v", err)
+		t.Fatalf("load scored story: %v", err)
 	}
 	scored, err := cat.Restrict(sc.Challenges)
 	if err != nil {
-		t.Fatalf("restrict to scored scenario: %v", err)
+		t.Fatalf("restrict to scored story: %v", err)
 	}
 	if _, leaked := scored["00-tutorial"]; leaked {
-		t.Fatal("scoring leak: 00-tutorial is present in the scored scenario nimbusbreach-full")
+		t.Fatal("scoring leak: 00-tutorial is present in the scored story nimbusbreach-full")
 	}
 	if len(scored) != 10 {
-		t.Fatalf("scored scenario must stay at 10 challenges, got %d: %v", len(scored), scored.IDs())
+		t.Fatalf("scored story must stay at 10 challenges, got %d: %v", len(scored), scored.IDs())
 	}
 }
 
 // TestEvadeForbiddenRules_IntersectPriorTriggerExpectedRules is ADR-0003
 // Verification (a)'s catalog-side contract test — "the required condition for
 // I11's candidate promotion". It reads the REAL challenges/ tree and EVERY
-// REAL scenarios/*/scenario.yaml order (not a synthetic fixture; ADR-0055
+// REAL stories/*/story.gen.yaml order (not a synthetic fixture; ADR-0055
 // (drafting) S1 widened it from nimbusbreach-full alone, so a new or reordered
-// scenario cannot take a shared fire past review) and, for every evade
-// challenge in each scenario's progression, computes:
+// story cannot take a shared fire past review) and, for every evade
+// challenge in each story's progression, computes:
 //
 //	forbiddenRules ∩ (expectedRules of every trigger challenge EARLIER in the
 //	                   progression order)
 //
-// and requires it to equal the pin in evadePins (scenario_guard_test.go): one
-// row per scenario, no default. A scenario with no row, an evade challenge with
+// and requires it to equal the pin in evadePins (story_guard_test.go): one
+// row per story, no default. A story with no row, an evade challenge with
 // no entry, and a stale row all fail; the helpers' negative cases are in that
-// file. A NON-EMPTY intersection is normal and expected (ADR-0003 C2's "twin
+// file. The pin is per lane (ADR-0057 D4): the ranked lane (challenges:) is
+// pinned in evadePins and the unranked lane (unranked:) in unrankedEvadePins,
+// each as its own order; a pair that crosses the lanes is not counted. A NON-EMPTY intersection is normal and expected (ADR-0003 C2's "twin
 // mission" structure: 02's required rule fire IS 03's forbidden rule; same
 // for 04/05, and 10 forbids all seven of 01/02/04/06/07/08/09's expected
 // rules). The test's job is not to assert emptiness — it is to PIN the exact
@@ -434,38 +436,28 @@ func TestScoredScenario_ExcludesTutorial(t *testing.T) {
 // preceding trigger REQUIRES firing the very rule the evade forbids). Adding
 // a new challenge that changes this intersection must fail here until the
 // author confirms attempt scope (ADR-0003 §A1) still exempts the shared fire
-// and updates the scenario's row in evadePins.
+// and updates the story's row in evadePins (or unrankedEvadePins).
 func TestEvadeForbiddenRules_IntersectPriorTriggerExpectedRules(t *testing.T) {
 	cat, err := catalog.Load("../../challenges")
 	if err != nil {
 		t.Fatalf("load catalog: %v", err)
 	}
-	scenarios, err := catalog.LoadScenarios("../../scenarios")
+	stories, err := catalog.LoadStories("../../stories")
 	if err != nil {
-		t.Fatalf("load scenarios: %v", err)
+		t.Fatalf("load stories: %v", err)
 	}
-	if len(scenarios) < 3 {
-		t.Fatalf("loaded %d scenarios, want at least 3: the root is wrong or the tree moved", len(scenarios))
+	if len(stories) < 3 {
+		t.Fatalf("loaded %d stories, want at least 3: the root is wrong or the tree moved", len(stories))
 	}
-	seen := make(map[string]bool, len(scenarios))
-	for _, sc := range scenarios {
-		seen[sc.ID] = true
-		t.Run(sc.ID, func(t *testing.T) {
-			got, err := evadeIntersections(cat, sc.Challenges)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, problem := range diffEvadePins(sc.ID, got, evadePins) {
-				t.Error(problem)
-			}
-		})
+	// lanePinProblems also reports a row of either table whose story is gone
+	// (stale, not harmless: it would silently excuse a future story that
+	// reuses the id).
+	problems, err := lanePinProblems(cat, stories, evadePins, unrankedEvadePins)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// A pin row whose scenario is gone is stale, not harmless: it would
-	// silently excuse a future scenario that reuses the id.
-	for id := range evadePins {
-		if !seen[id] {
-			t.Errorf("evadePins has a row for scenario %q, but scenarios/ has no such scenario", id)
-		}
+	for _, problem := range problems {
+		t.Error(problem)
 	}
 }
 

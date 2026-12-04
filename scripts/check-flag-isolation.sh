@@ -31,7 +31,7 @@
 #   ./scripts/check-flag-isolation.sh --practice-evidence-args <values file> <challenges root>
 #       Prints (one per line) the helm arguments of a real scope's practice
 #       evidence names (scope_practice_evidence) and renders nothing; for
-#       scripts/check-seccomp.py's renders of the values-scenario-*.yaml files.
+#       scripts/check-seccomp.py's renders of the values-story-*.yaml files.
 #
 # ADR-0056 D11 / V2 / V43 (A5b): the evidence bundles' Secrets
 # `ctf-evidence-<cid>` (one per investigate challenge). Two things are checked
@@ -43,7 +43,7 @@
 #     /opt/ctf/evidence-src/<cid>, and named nowhere else (assert_evidence_scope).
 #     The repo's scopes reference none (no investigate challenge exists yet), so
 #     there it is "no such Secret, no such mount". Once a real scope (values-all, a
-#     scenario) holds an investigate challenge (A5d), it is rendered with the names of
+#     story) holds an investigate challenge (A5d), it is rendered with the names of
 #     that challenge's public practice bundle and the Secrets it must reference are
 #     ctf-evidence-<cid> of exactly the scope's investigate challenges
 #     (scope_practice_evidence). V50 (a bundle's content never
@@ -78,11 +78,11 @@ cd "$(git rev-parse --show-toplevel)"
 CHART_DIR="${CHECK_FLAG_ISOLATION_CHART_DIR:-charts/ctf-user}"
 PROBE_FLAG='FALCO{dev-probe}'
 RC=0
-# P27-1: set by the scenario-scope loop below, immediately before each
-# run_scope() call, to the scenario's own space-joined challenge-id list.
+# P27-1: set by the story-scope loop below, immediately before each
+# run_scope() call, to the story's own space-joined challenge-id list.
 # Read by assert_missions_scope() inside run_scope(); empty (the default)
-# in every non-scenario scope, which makes that assert a no-op there.
-EXPECTED_SCENARIO_MISSIONS=""
+# in every non-story scope, which makes that assert a no-op there.
+EXPECTED_STORY_MISSIONS=""
 # ADR-0056 A5b. challenges/gen-values.sh is asked, not sourced (see above).
 GEN_VALUES="challenges/gen-values.sh"
 # ADR-0056 A5d: the reader of a values file's investigate scope (evidence_scope_cids) and
@@ -90,6 +90,10 @@ GEN_VALUES="challenges/gen-values.sh"
 # helpers it sources; scope_practice_evidence below uses them and writes neither rule again.
 # shellcheck source=charts/ctf-user/evidence-bundle.sh
 source charts/ctf-user/evidence-bundle.sh
+# ADR-0057 D4 (S5c): a story's seat (what its seat Pod holds) is read by the one shell
+# reader, story_seat_ids, never by a copy of a parse here.
+# shellcheck source=charts/ctf-user/story-seat.sh
+source charts/ctf-user/story-seat.sh
 # The practice edition's layout (internal/edition/practicelayout.go: EditionDirName,
 # PracticeDirName, PracticeEvidenceDirName, PracticeAnswersFileName, PracticeDigestsFileName).
 # internal/edition/practice_flagisolation_layout_test.go (V85) holds these five literals to
@@ -609,29 +613,29 @@ assert_no_overlay_noop() { # 1-20 (recommended). Only "bites" when challenge
 }
 
 assert_missions_scope() { # P27-1, render-time equivalent of assert-flag-isolation.sh's
-  # cluster-side 3-8. Reads the global EXPECTED_SCENARIO_MISSIONS (set by the
-  # scenario-scope loop below, immediately before each run_scope() call that
+  # cluster-side 3-8. Reads the global EXPECTED_STORY_MISSIONS (set by the
+  # story-scope loop below, immediately before each run_scope() call that
   # needs it) — a no-op in every scope where that's empty (the 5 fixed
   # scopes above never set it). Found missing by 5x review R2: this script
-  # asserted flag isolation (1-1..1-21) for scenario scope but had NOTHING
+  # asserted flag isolation (1-1..1-21) for story scope but had NOTHING
   # checking that the `missions-scope` initContainer / `missions-seed`
   # mount charts/ctf-user/templates/pod.yaml renders for content isolation
   # (see that file's P27-1 comments) actually exist — a `{{- if false }}`
   # mutation over the challenge volumeMount rendered clean here while
   # failing cluster-side 3-8. This closes that CI-visible gap.
   local pod_doc="$1" challenge_block="$2"
-  [ -n "${EXPECTED_SCENARIO_MISSIONS}" ] || return 0
+  [ -n "${EXPECTED_STORY_MISSIONS}" ] || return 0
 
   local scope_block
   scope_block="$(extract_named_block "$pod_doc" "    - name: missions-scope")"
   if [ -z "$scope_block" ]; then
-    violation P27-1a "scenario.missions is set but no 'missions-scope' initContainer is in the rendered Pod (content isolation is not applied — /opt/ctf/missions/ stays the full image-baked tree)"
+    violation P27-1a "story.missions is set but no 'missions-scope' initContainer is in the rendered Pod (content isolation is not applied — /opt/ctf/missions/ stays the full image-baked tree)"
     return
   fi
   ok P27-1a "'missions-scope' initContainer is present"
 
   local id missing=()
-  for id in ${EXPECTED_SCENARIO_MISSIONS}; do
+  for id in ${EXPECTED_STORY_MISSIONS}; do
     if ! grep -qF "mkdir -p \"/missions-seed/${id}\"" <<<"$scope_block" \
       || ! grep -qF "cp -a \"/opt/ctf/missions/${id}/.\"" <<<"$scope_block"
     then
@@ -639,9 +643,9 @@ assert_missions_scope() { # P27-1, render-time equivalent of assert-flag-isolati
     fi
   done
   if [ "${#missing[@]}" -gt 0 ]; then
-    violation P27-1b "'missions-scope' initContainer command has no mkdir/cp for: ${missing[*]} (expected: ${EXPECTED_SCENARIO_MISSIONS})"
+    violation P27-1b "'missions-scope' initContainer command has no mkdir/cp for: ${missing[*]} (expected: ${EXPECTED_STORY_MISSIONS})"
   else
-    ok P27-1b "'missions-scope' initContainer command covers every expected mission id (${EXPECTED_SCENARIO_MISSIONS})"
+    ok P27-1b "'missions-scope' initContainer command covers every expected mission id (${EXPECTED_STORY_MISSIONS})"
   fi
 
   # The challenge container's volumeMounts entry that actually shadows
@@ -654,7 +658,7 @@ assert_missions_scope() { # P27-1, render-time equivalent of assert-flag-isolati
   if grep -A1 -F -- '- name: missions-seed' <<<"$vm_block" | grep -qF -- 'mountPath: /opt/ctf/missions'; then
     ok P27-1c "challenge container mounts missions-seed at /opt/ctf/missions"
   else
-    violation P27-1c "challenge container has no missions-seed volumeMount at /opt/ctf/missions (scenario.missions is set but /opt/ctf/missions/ is not shadowed in the challenge container)"
+    violation P27-1c "challenge container has no missions-seed volumeMount at /opt/ctf/missions (story.missions is set but /opt/ctf/missions/ is not shadowed in the challenge container)"
   fi
 }
 
@@ -917,7 +921,7 @@ assert_evidence_copy() { # $1=label $2=the plant container's block
   esac
 }
 
-# ADR-0056 A5d: a real scope (values-all, a scenario) whose values file marks an
+# ADR-0056 A5d: a real scope (values-all, a story) whose values file marks an
 # investigate challenge is rendered with the names of that challenge's PUBLIC practice
 # bundle, the bundle deploy-user.sh's practice path deploys:
 # <root>/<cid>/<edition>/<practice>/<evidence>/ (the literals above; answers.tsv and
@@ -1474,7 +1478,7 @@ if [ "${1:-}" = "--scope" ]; then
   exit "$RC"
 fi
 
-echo "ADR-0001 Verification 1 — render matrix (5 fixed scopes + P27-1 scenario scopes)"
+echo "ADR-0001 Verification 1 — render matrix (5 fixed scopes + P27-1 story scopes)"
 echo
 
 # 1. all-missions (production default). ADR-0056 A5d: an investigate challenge of the
@@ -1508,45 +1512,39 @@ run_scope "no overlay (challengeId=02-credential-files, trigger-only)" \
   --set challengeId=02-credential-files
 echo
 
-# 6+. scenario-scope mode (P27-1): one scope per scenarios/<name>/scenario.yaml,
-# fed the GENERATED challenges/values-scenario-<name>.yaml
+# 6+. story-scope mode (P27-1): one scope per stories/<name>/story.gen.yaml,
+# fed the GENERATED challenges/values-story-<name>.yaml
 # (challenges/gen-values.sh) — same ADR-0001 assertions must hold for a
 # filtered mission-id list, not just "all"/single-mission. challengeId is
-# "scenario:<name>" (charts/ctf-user/templates/ctf-flags-secret.yaml's
-# hasPrefix "scenario:" branch / deploy-user.sh). Discovered dynamically
-# (not hardcoded to today's 2 scenarios) so a new scenarios/<name>/ directory
+# "story:<name>" (charts/ctf-user/templates/ctf-flags-secret.yaml's
+# hasPrefix "story:" branch / deploy-user.sh). Discovered dynamically
+# (not hardcoded to today's 2 stories) so a new stories/<name>/ directory
 # is covered automatically once `make gen-values` has generated its values
 # file — same "derive from repo content, don't hardcode a second copy"
 # discipline as plant_mount_dir_allowlist() above.
-for sfile in scenarios/*/scenario.yaml; do
+for sfile in stories/*/story.gen.yaml; do
   [ -e "$sfile" ] || continue
   sname="$(basename "$(dirname "$sfile")")"
-  svalues="challenges/values-scenario-${sname}.yaml"
+  svalues="challenges/values-story-${sname}.yaml"
   if [ ! -f "$svalues" ]; then
-    violation RENDER "scenario '${sname}': ${svalues} not generated (run 'make gen-values')"
+    violation RENDER "story '${sname}': ${svalues} not generated (run 'make gen-values')"
     continue
   fi
-  # Parse the scenario's own `challenges:` list once (same restrained awk
-  # shape challenges/gen-values.sh's scenario_challenge_ids() uses) — this
-  # feeds BOTH the PROBE_FLAG overrides below (evade ids only) AND
-  # EXPECTED_SCENARIO_MISSIONS (every id, read by assert_missions_scope()).
+  # Read the story's seat once (ADR-0057 D4: the ranked challenges and then the
+  # unranked ones, through story_seat_ids, the reader gen-values.sh generated the
+  # values file from) — this feeds BOTH the PROBE_FLAG overrides below (evade ids
+  # only) AND EXPECTED_STORY_MISSIONS (every id, read by assert_missions_scope()).
+  if ! seat_out="$(story_seat_ids "$sfile")"; then
+    violation RENDER "story '${sname}': ${sfile} has no seat to read (ADR-0057 D4)"
+    continue
+  fi
   all_ids=()
   while IFS= read -r cid; do
     [ -z "$cid" ] && continue
     all_ids+=("$cid")
-  done < <(awk '
-    /^challenges:/ { inblock=1; next }
-    inblock && /^[^[:space:]]/ { inblock=0 }
-    inblock && /^[[:space:]]*-[[:space:]]*/ {
-      line=$0
-      sub(/^[[:space:]]*-[[:space:]]*/, "", line)
-      sub(/[[:space:]]*#.*$/, "", line)
-      gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
-      if (line != "") print line
-    }
-  ' "$sfile")
+  done <<< "$seat_out"
 
-  # PROBE_FLAG overrides only for evade ids THIS scenario actually lists
+  # PROBE_FLAG overrides only for evade ids on THIS story's seat
   # (same "don't leak an unrelated mission's probe flag into this Secret"
   # discipline the single-mission scopes above use).
   flag_args=()
@@ -1555,21 +1553,21 @@ for sfile in scenarios/*/scenario.yaml; do
     flag_args+=(--set-string "challenge.flags.${cid}=${PROBE_FLAG}")
   done
 
-  # EXPECTED_SCENARIO_MISSIONS (global, read by assert_missions_scope() via
-  # run_scope): every id this scenario lists, space-joined. A challenge id
+  # EXPECTED_STORY_MISSIONS (global, read by assert_missions_scope() via
+  # run_scope): every id of this story's seat, space-joined. A challenge id
   # never contains whitespace (see assert-flag-isolation.sh's own probe),
   # so this is a safe wire format.
-  EXPECTED_SCENARIO_MISSIONS="${all_ids[*]}"
-  # ADR-0056 A5d: the scenario's investigate challenges, as for values-all above
+  EXPECTED_STORY_MISSIONS="${all_ids[*]}"
+  # ADR-0056 A5d: the story's investigate challenges, as for values-all above
   if scope_practice_evidence "$svalues" challenges; then
-    run_scope "scenario (challengeId=scenario:${sname})" \
-      -f "$svalues" --set "challengeId=scenario:${sname}" \
+    run_scope "story (challengeId=story:${sname})" \
+      -f "$svalues" --set "challengeId=story:${sname}" \
       ${flag_args:+"${flag_args[@]}"} \
       ${SCOPE_EVIDENCE_ARGS[@]+"${SCOPE_EVIDENCE_ARGS[@]}"}
   fi
   SCOPE_EVIDENCE_ARGS=()
   EXPECTED_EVIDENCE_SECRETS=""
-  EXPECTED_SCENARIO_MISSIONS=""
+  EXPECTED_STORY_MISSIONS=""
   echo
 done
 
@@ -1581,7 +1579,7 @@ assert_1_13
 
 echo
 if [ "$RC" -eq 0 ]; then
-  echo "OK: Verification 1 (1-1..1-21) passes for all render-matrix scopes (5 fixed + P27-1 scenario scopes)."
+  echo "OK: Verification 1 (1-1..1-21) passes for all render-matrix scopes (5 fixed + P27-1 story scopes)."
 else
   echo "FAIL: Verification 1 violated — see FAIL lines above." >&2
 fi

@@ -7,7 +7,7 @@ import (
 )
 
 // checkPlacement (ADR-0056 A3b-5 / V39) on literal catalogs. The real-tree and
-// scenario-file cases, through LoadScored, are in scenario_guard_test.go.
+// story-file cases, through LoadScored, are in story_guard_test.go.
 func TestCheckPlacement(t *testing.T) {
 	cat := Catalog{
 		"01-t":  {ID: "01-t", Type: TypeTrigger},

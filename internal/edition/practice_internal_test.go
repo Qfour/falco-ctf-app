@@ -24,7 +24,7 @@ investigate:
       params: {length: 12}
 `
 
-// treeScored is the catalog.Scored of the whole tree at dir with no scenario (the
+// treeScored is the catalog.Scored of the whole tree at dir with no story (the
 // scope is the tree), as catalog.LoadScored returns it (A4a-3).
 func treeScored(t *testing.T, dir string) catalog.Scored {
 	t.Helper()

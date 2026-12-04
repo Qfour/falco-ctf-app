@@ -1,878 +1,905 @@
 <style>
-  /* ===== Portal shell chrome (tabs + layout) — new for P23-1 ===== */
+  /* ===== Portal CSS (S8a: role tokens, light / dark, no glow) =====
+     Every color here is a section-5 role token of static/tokens.css
+     (--ui-NAME). No hex, no rgba() literal, no local re-declaration of the
+     old palette names per pane. The theme (light / dark) is decided in
+     tokens.css alone: nothing in this file knows which one is on.
+     Floors kept throughout: no text under 13px (--ui-fs-xs), no text-shadow,
+     no glowing box-shadow, no animation that repeats. One-shot highlights
+     (a fresh row, a just-unlocked mission, the CLEARED card) remain and are
+     cut to their end state by the reduced-motion block in css-a11y.tmpl.
+     The components the next stage builds on (marks, Scenario card, ATT&CK
+     matrix, Chapter heading and track, the shell split with the terminal
+     dock, the theme button) are at the END of this file; their class names
+     and how to use them: docs/portal-ui-design.md.
+     Class, id and data-attribute names of the existing panes are unchanged
+     (the pane scripts and the browser E2E select on them). */
+
+  /* ===== Shell chrome (tabs + layout) ===== */
   * { box-sizing: border-box; }
+  html { color-scheme: var(--ui-color-scheme); }
   html, body {
     margin: 0; padding: 0; min-height: 100vh;
-    background: var(--p-bg);
-    color: var(--p-text);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-family: var(--ui-font-body);
   }
-  /* ===== Unified header bar (portal-header-refine) =====
-     Single top-of-page bar: brand logo (left) + tab nav (immediately right
-     of the logo) + user identity (right-aligned). Replaces the old
-     per-pane "FALCO CTF" <h1> brand headings — those now show just the tab
-     name (see each pane's header markup below) since the brand lives here,
-     once. */
+  /* Compat (S8a): a few pane scripts still write a legacy token name into an
+     inline style attribute (pane-me --text-mute, pane-story --danger,
+     pane-scoreboard --warn). Mapped onto the role tokens here so those
+     inline styles follow the theme. Remove together with those inline
+     styles in the next stage. */
+  .pane { --text-mute: var(--ui-text-3); --danger: var(--ui-danger); --warn: var(--ui-state-caution); }
+
+  /* Unified header bar: brand (left) + tab nav + identity (right). */
   #portal-tabs {
-    display: flex; align-items: center; gap: 0.25rem; padding: 0.75rem 1.5rem 0;
-    background: var(--p-bg-elev); border-bottom: 1px solid var(--p-border);
+    display: flex; align-items: center; gap: var(--ui-space-1); padding: var(--ui-space-2) var(--ui-space-6) 0;
+    background: var(--ui-bg-elev); border-bottom: 1px solid var(--ui-border);
     position: sticky; top: 0; z-index: 100; flex-wrap: wrap;
   }
   #portal-brand {
-    font-family: 'Chakra Petch', sans-serif; font-size: 1rem; font-weight: 700;
-    letter-spacing: 0.04em; text-transform: uppercase; color: var(--p-text);
-    margin: 0 1.25rem 0.5rem 0; align-self: center; white-space: nowrap;
+    font-family: var(--ui-font-display); font-size: var(--ui-fs-md); font-weight: 700;
+    letter-spacing: 0.04em; text-transform: uppercase; color: var(--ui-text);
+    margin: 0 var(--ui-space-5) var(--ui-space-2) 0; align-self: center; white-space: nowrap;
   }
-  #portal-brand .accent { color: var(--p-accent); text-shadow: 0 0 14px rgba(0,203,226,0.35); }
+  #portal-brand .accent { color: var(--ui-accent); }
   #portal-tabs .tab {
-    font-family: 'Chakra Petch', sans-serif; font-size: 0.8rem; font-weight: 600;
-    letter-spacing: 0.08em; text-transform: uppercase; color: var(--p-text-dim);
+    font-family: var(--ui-font-body); font-size: var(--ui-fs-sm); font-weight: 600;
+    letter-spacing: 0.02em; color: var(--ui-text-2);
     background: transparent; border: none; border-bottom: 2px solid transparent;
-    padding: 0.65rem 1rem; cursor: pointer; text-decoration: none;
+    padding: 0.7rem 0.9rem; cursor: pointer; text-decoration: none;
+    transition: color var(--ui-dur-fast) var(--ui-ease), border-color var(--ui-dur-fast) var(--ui-ease);
   }
-  #portal-tabs .tab:hover { color: var(--p-text); }
-  #portal-tabs .tab.active { color: var(--p-accent); border-bottom-color: var(--p-accent); }
+  #portal-tabs .tab:hover { color: var(--ui-text); }
+  #portal-tabs .tab.active { color: var(--ui-accent); border-bottom-color: var(--ui-accent); }
   #portal-tabs .tab[hidden] { display: none; }
-  /* Right-aligned identity cluster: username only (portal-ui-polish:
-     removed the secondary role badge — see applyRole()'s doc in the
-     router script below for why the role STRING itself is still read,
-     just no longer rendered as a visible badge). */
+  /* Right-aligned identity cluster: theme button + username. */
   #portal-identity {
-    margin-left: auto; align-self: center; margin-bottom: 0.5rem;
-    display: flex; align-items: center; gap: 0.55rem;
+    margin-left: auto; align-self: center; margin-bottom: var(--ui-space-2);
+    display: flex; align-items: center; gap: var(--ui-space-3);
   }
   #portal-username {
-    font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.8rem;
-    font-weight: 600; color: var(--p-text); letter-spacing: 0.02em;
+    font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm);
+    font-weight: 600; color: var(--ui-text); letter-spacing: 0.02em;
   }
   .pane { display: none; }
   .pane.active { display: block; }
 
-  /* ===== Shared pane component classes (P23 portal-redesign) =====
-     Extracted from the near-identical rules #pane-scoreboard / #pane-story /
-     #pane-me / #pane-terminal each used to define locally (values taken
-     from #pane-scoreboard, the reference design — see the --p-* tokens in
-     static/tokens.css, app#116; served under a content-hash name, ADR-0028).
-     Each pane's OWN CSS (below) now carries only its
-     pane-specific delta, if any, on top of these; the HTML for each pane
-     was NOT rewritten to reference these classes explicitly (pane markup
-     keeps its existing .panel/.panel-header/.btn/.badge/etc class names —
-     see the "Scoped pane styles" section below, which now targets these
-     SAME class names but scoped per-pane only for the deltas that remain).
-     Pane-specific complex structures (podium, leaderboard table, mission
-     map, terminal iframe frame) are intentionally left pane-scoped below —
-     only the small, truly-repeated primitives are hoisted here. */
+  /* ===== Shared pane primitives ===== */
   .p-shell {
-    background:
-      radial-gradient(at 15% -10%, rgba(0, 203, 226, 0.10) 0px, transparent 45%),
-      radial-gradient(at 90% 0%, rgba(183, 140, 255, 0.06) 0px, transparent 40%),
-      var(--p-bg);
-    background-attachment: fixed;
-    color: var(--p-text);
-    font-family: var(--p-font-body);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-family: var(--ui-font-body);
     min-height: 100vh;
-    padding: var(--p-page-padding);
-    line-height: 1.5;
+    padding: var(--ui-space-6) var(--ui-space-6) 3rem;
+    line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     position: relative;
   }
-  .p-shell::before {
-    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background-image:
-      linear-gradient(rgba(0, 203, 226, 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(0, 203, 226, 0.035) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(ellipse at 50% 0%, var(--ink-black) 30%, transparent 80%);
-  }
-  .p-shell > * { position: relative; z-index: 1; }
+  .p-shell > * { position: relative; }
 
-  .p-h1 { font-family: var(--p-font-display); font-size: var(--p-h1); font-weight: 700; letter-spacing: 0.01em; text-transform: uppercase; line-height: 1; }
-  .p-h1 .accent { color: var(--p-accent); text-shadow: 0 0 18px var(--p-accent-glow), 0 0 40px rgba(0,203,226,0.25); }
-  .p-h1 .light { color: var(--p-text-mute); font-weight: 500; font-size: 0.85rem; letter-spacing: var(--p-tracking-wider); margin-left: 0.6rem; text-transform: uppercase; }
+  .p-h1 { font-family: var(--ui-font-display); font-size: var(--ui-fs-2xl); font-weight: 700; letter-spacing: 0.01em; text-transform: uppercase; line-height: 1.1; margin: 0; }
+  .p-h1 .accent { color: var(--ui-accent); }
+  .p-h1 .light { color: var(--ui-text-3); font-weight: 500; font-size: var(--ui-fs-sm); letter-spacing: var(--ui-tracking-label); margin-left: 0.6rem; text-transform: uppercase; }
 
-  .p-btn { font-family: var(--p-font-display); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; font-weight: 700; padding: 0.45rem 0.9rem; border-radius: 6px; border: 1px solid var(--p-border-strong); background: transparent; color: var(--p-text-dim); cursor: pointer; transition: all 0.15s; }
-  .p-btn:hover { color: var(--p-accent); border-color: var(--p-accent); box-shadow: 0 0 12px var(--p-accent-glow); }
+  .p-btn { font-family: var(--ui-font-body); letter-spacing: 0.02em; font-size: var(--ui-fs-sm); font-weight: 600; min-height: 2.25rem; padding: 0.4rem 0.9rem; border-radius: var(--ui-radius-md); border: 1px solid var(--ui-border-strong); background: transparent; color: var(--ui-text); cursor: pointer; transition: color var(--ui-dur-fast) var(--ui-ease), border-color var(--ui-dur-fast) var(--ui-ease), background-color var(--ui-dur-fast) var(--ui-ease); }
+  .p-btn:hover { color: var(--ui-accent); border-color: var(--ui-accent); background: var(--ui-accent-subtle); }
 
-  .p-live { display: flex; align-items: center; gap: 0.5rem; color: var(--p-success); font-size: var(--p-micro); text-transform: uppercase; letter-spacing: 0.2em; font-weight: 700; justify-content: flex-end; }
-  .p-live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--p-success); box-shadow: 0 0 12px var(--p-success-glow); animation: p-pulse 1.6s ease-in-out infinite; }
-  @keyframes p-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.25); } }
+  /* The "LIVE" label: a quiet line of text. No dot, no pulse (WCAG 2.2.2). */
+  .p-live { display: flex; align-items: center; gap: var(--ui-space-2); color: var(--ui-text-2); font-size: var(--ui-fs-xs); letter-spacing: var(--ui-tracking-label); text-transform: uppercase; font-weight: 600; justify-content: flex-end; }
 
-  /* ===== Scoped pane styles (mechanically namespaced from the legacy
-     index/journey/me templates) ===== */
+  /* ===== Scoped pane styles ===== */
 
-  #pane-scoreboard {
-    /* Unified design tokens (P23 portal-redesign) — see the root --p-*
-       tokens in static/tokens.css (app#116, ADR-0028). Pane-local aliases kept so
-       the ~120 rules below (which reference --falco/--accent/--bg/etc
-       extensively) don't all need renaming; only the DEFINITIONS moved to
-       the shared :root layer. */
-    --falco: var(--p-accent);
-    --falco-2: var(--p-accent-2);
-    --bg: var(--p-bg);
-    --bg-elev: var(--p-bg-elev);
-    --surface: var(--p-surface);
-    --surface-2: var(--p-surface-2);
-    --border: var(--p-border);
-    --border-strong: var(--p-border-strong);
-    --text: var(--p-text);
-    --text-dim: var(--p-text-dim);
-    --text-mute: var(--p-text-mute);
-    --accent: var(--falco);
-    --accent-2: var(--falco-2);
-    --accent-glow: var(--p-accent-glow);
-    --success: var(--p-success);
-    --success-glow: var(--p-success-glow);
-    --warn: var(--p-warn);
-    --evade: var(--p-evade);        /* evade = violet, for game-y type contrast */
-    --evade-glow: var(--p-evade-glow);
-    --trigger: var(--p-accent);
-    --gold: var(--p-gold); --gold-glow: var(--p-gold-glow);
-    --silver: var(--p-silver);
-    --bronze: var(--p-bronze);
-    --danger: var(--p-danger);
-  }
-
+  /* ---- Leaderboard (operator only; id stays #pane-scoreboard) ---- */
   #pane-scoreboard * { box-sizing: border-box; margin: 0; padding: 0; }
   #pane-scoreboard { font-size: 16px; }
-  /* background/padding/grid-overlay/position now come from the shared
-     .p-shell class on this pane's outer <div> (P23 portal-redesign) — see
-     the .p-shell rule above. */
-  #pane-scoreboard .mono { font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace; }
-  #pane-scoreboard .display { font-family: 'Chakra Petch', sans-serif; letter-spacing: 0.02em; }
-  #pane-scoreboard code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.875em; background: var(--surface-2); padding: 1px 6px; border-radius: 3px; color: var(--accent); }
-  #pane-scoreboard a { color: var(--accent); text-decoration: none; }
+  #pane-scoreboard .mono { font-family: var(--ui-font-mono); }
+  #pane-scoreboard .display { font-family: var(--ui-font-display); letter-spacing: 0.02em; }
+  #pane-scoreboard code { font-family: var(--ui-font-mono); font-size: 0.875em; background: var(--ui-surface-2); padding: 1px 6px; border-radius: var(--ui-radius-sm); color: var(--ui-accent); }
+  #pane-scoreboard a { color: var(--ui-accent); text-decoration: none; }
 
-  /* ===== Header ===== */
-  #pane-scoreboard header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 1.75rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--border); position: relative; }
-  #pane-scoreboard header::after { content: ''; position: absolute; left: 0; bottom: -1px; width: 160px; height: 2px; background: linear-gradient(90deg, var(--accent), transparent); box-shadow: 0 0 12px var(--accent-glow); }
-  /* .brand h1 / .live now come from the shared .p-h1 / .p-live classes
-     (P23 portal-redesign) on the markup below — see those rules above. */
-  #pane-scoreboard .updated { color: var(--text-mute); font-size: 0.7rem; margin-top: 0.3rem; text-align: right; font-family: 'JetBrains Mono', monospace; }
-  #pane-scoreboard .reset-btn { margin-top: 0.5rem; padding: 0.32rem 0.75rem; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-mute); background: transparent; border: 1px solid var(--border-strong); border-radius: 6px; cursor: pointer; transition: all 0.15s; }
-  #pane-scoreboard .reset-btn:hover { opacity: 1; color: var(--danger); border-color: var(--danger); box-shadow: 0 0 12px rgba(255,92,106,0.25); }
-  #pane-scoreboard .name-edit { margin-left: 0.4rem; padding: 0 0.25rem; font-size: 0.75rem; line-height: 1; color: var(--text-mute); background: transparent; border: none; cursor: pointer; opacity: 0; transition: opacity 0.15s; }
-  #pane-scoreboard tr:hover .name-edit, #pane-scoreboard tr:focus-within .name-edit { opacity: 0.55; }
+  #pane-scoreboard header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: var(--ui-space-6); padding-bottom: var(--ui-space-4); border-bottom: 1px solid var(--ui-border); position: relative; }
+  #pane-scoreboard .updated { color: var(--ui-text-3); font-size: var(--ui-fs-xs); margin-top: 0.3rem; text-align: right; font-family: var(--ui-font-mono); font-variant-numeric: tabular-nums; }
+  #pane-scoreboard .reset-btn { margin-top: var(--ui-space-2); padding: 0.32rem 0.75rem; font-size: var(--ui-fs-xs); font-weight: 600; letter-spacing: 0.02em; color: var(--ui-text-2); background: transparent; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md); cursor: pointer; transition: color var(--ui-dur-fast) var(--ui-ease), border-color var(--ui-dur-fast) var(--ui-ease); }
+  #pane-scoreboard .reset-btn:hover { opacity: 1; color: var(--ui-danger); border-color: var(--ui-danger); }
+  #pane-scoreboard .name-edit { margin-left: 0.4rem; padding: 0 0.25rem; font-size: var(--ui-fs-xs); line-height: 1; color: var(--ui-text-3); background: transparent; border: none; cursor: pointer; opacity: 0; transition: opacity var(--ui-dur-fast) var(--ui-ease); }
+  #pane-scoreboard tr:hover .name-edit, #pane-scoreboard tr:focus-within .name-edit { opacity: 0.7; }
   /* `tr` keeps these at (1,2,1), the specificity of the :hover / :focus-within
      rule above; without it (1,2,0) loses and the focused button stays dim. */
   #pane-scoreboard tr .name-edit:focus-visible { opacity: 1; }
-  #pane-scoreboard tr .name-edit:hover { opacity: 1; color: var(--accent); }
+  #pane-scoreboard tr .name-edit:hover { opacity: 1; color: var(--ui-accent); }
 
   #pane-scoreboard .hdr-right { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
   #pane-scoreboard .hdr-btns { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
   #pane-scoreboard .hdr-btns .reset-btn { margin-top: 0; }
-  #pane-scoreboard .result-btn { color: var(--accent); border-color: var(--border-strong); }
-  #pane-scoreboard .result-btn:hover { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 12px var(--accent-glow); opacity: 1; }
+  #pane-scoreboard .result-btn { color: var(--ui-accent); border-color: var(--ui-border-strong); }
+  #pane-scoreboard .result-btn:hover { color: var(--ui-accent); border-color: var(--ui-accent); opacity: 1; }
 
-  /* ===== Podium (top 3) ===== */
-  #pane-scoreboard .podium { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 1rem; align-items: end; margin-bottom: 1.5rem; }
+  /* Podium (top 3) */
+  #pane-scoreboard .podium { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: var(--ui-space-4); align-items: end; margin-bottom: var(--ui-space-6); }
   #pane-scoreboard .podium:empty { display: none; }
-  #pane-scoreboard .pod { background: linear-gradient(180deg, var(--surface) 0%, var(--bg-elev) 100%); border: 1px solid var(--border-strong); border-radius: 0.9rem; padding: 1.1rem 1rem 1.25rem; text-align: center; position: relative; overflow: hidden; }
-  #pane-scoreboard .pod .medal { font-family: 'Chakra Petch', sans-serif; font-size: 1.5rem; font-weight: 700; line-height: 1; }
-  #pane-scoreboard .pod .pod-name { font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 1rem; margin: 0.5rem 0 0.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #pane-scoreboard .pod .pod-score { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--text-dim); }
-  #pane-scoreboard .pod .pod-score b { color: var(--accent); font-size: 1.05rem; }
+  #pane-scoreboard .pod { background: var(--ui-surface-1); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md); padding: 1.1rem 1rem 1.25rem; text-align: center; position: relative; overflow: hidden; }
+  #pane-scoreboard .pod .medal { font-family: var(--ui-font-display); font-size: 1.5rem; font-weight: 700; line-height: 1; }
+  #pane-scoreboard .pod .pod-name { font-family: var(--ui-font-body); font-weight: 600; font-size: var(--ui-fs-md); margin: 0.5rem 0 0.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pane-scoreboard .pod .pod-score { font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm); color: var(--ui-text-2); font-variant-numeric: tabular-nums; }
+  #pane-scoreboard .pod .pod-score b { color: var(--ui-accent); font-size: 1.05rem; }
   #pane-scoreboard .pod .crown { position: absolute; inset: 0 0 auto 0; height: 3px; }
-  #pane-scoreboard .pod-1 { transform: translateY(-10px); border-color: var(--gold); box-shadow: 0 0 28px var(--gold-glow), inset 0 0 24px rgba(255,210,74,0.06); }
-  #pane-scoreboard .pod-1 .medal { color: var(--gold); text-shadow: 0 0 16px var(--gold-glow); }
-  #pane-scoreboard .pod-1 .crown { background: linear-gradient(90deg, transparent, var(--gold), transparent); box-shadow: 0 0 14px var(--gold-glow); }
-  #pane-scoreboard .pod-2 { border-color: var(--silver); }
-  #pane-scoreboard .pod-2 .medal { color: var(--silver); }
-  #pane-scoreboard .pod-2 .crown { background: linear-gradient(90deg, transparent, var(--silver), transparent); }
-  #pane-scoreboard .pod-3 { border-color: var(--bronze); }
-  #pane-scoreboard .pod-3 .medal { color: var(--bronze); }
-  #pane-scoreboard .pod-3 .crown { background: linear-gradient(90deg, transparent, var(--bronze), transparent); }
+  #pane-scoreboard .pod-1 { transform: translateY(-10px); border-color: var(--ui-medal-1); border-width: 2px; }
+  #pane-scoreboard .pod-1 .medal { color: var(--ui-medal-1); }
+  #pane-scoreboard .pod-1 .crown { background: var(--ui-medal-1); }
+  #pane-scoreboard .pod-2 { border-color: var(--ui-medal-2); }
+  #pane-scoreboard .pod-2 .medal { color: var(--ui-medal-2); }
+  #pane-scoreboard .pod-2 .crown { background: var(--ui-medal-2); }
+  #pane-scoreboard .pod-3 { border-color: var(--ui-medal-3); }
+  #pane-scoreboard .pod-3 .medal { color: var(--ui-medal-3); }
+  #pane-scoreboard .pod-3 .crown { background: var(--ui-medal-3); }
   @media (max-width: 720px) { #pane-scoreboard .podium { grid-template-columns: 1fr; } #pane-scoreboard .pod-1 { transform: none; } }
 
-  /* ===== Panel ===== */
-  #pane-scoreboard .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 0.85rem; margin-bottom: 1.5rem; overflow: hidden; }
-  #pane-scoreboard .panel-header { padding: 0.9rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
-  #pane-scoreboard .panel-header h2 { font-family: 'Chakra Petch', sans-serif; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.18em; color: var(--text); font-weight: 600; display: flex; align-items: center; gap: 0.6rem; }
-  #pane-scoreboard .panel-header h2::before { content: ''; width: 3px; height: 15px; background: var(--accent); border-radius: 2px; box-shadow: 0 0 10px var(--accent-glow); }
-  #pane-scoreboard .panel-aux { color: var(--text-mute); font-size: 0.75rem; font-family: 'JetBrains Mono', monospace; }
+  /* Panel */
+  #pane-scoreboard .panel { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); margin-bottom: var(--ui-space-6); overflow: hidden; }
+  #pane-scoreboard .panel-header { padding: 0.9rem 1.5rem; border-bottom: 1px solid var(--ui-border); display: flex; justify-content: space-between; align-items: center; }
+  #pane-scoreboard .panel-header h2 { font-family: var(--ui-font-body); font-size: var(--ui-fs-md); letter-spacing: 0.01em; color: var(--ui-text); font-weight: 700; display: flex; align-items: center; gap: 0.6rem; }
+  #pane-scoreboard .panel-header h2::before { content: ''; width: 3px; height: 1em; background: var(--ui-accent); border-radius: 2px; }
+  #pane-scoreboard .panel-aux { color: var(--ui-text-3); font-size: var(--ui-fs-xs); font-family: var(--ui-font-mono); }
 
-  /* ===== Leaderboard ===== */
+  /* Leaderboard table */
   #pane-scoreboard table { width: 100%; border-collapse: collapse; }
-  #pane-scoreboard thead th { color: var(--text-mute); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.15em; font-weight: 700; padding: 0.6rem 1.5rem; text-align: left; background: var(--bg-elev); }
-  #pane-scoreboard tbody tr { transition: background 0.2s; }
-  #pane-scoreboard tbody tr:hover { background: var(--surface-2); }
-  #pane-scoreboard tbody td { padding: 0.8rem 1.5rem; border-top: 1px solid var(--border); vertical-align: middle; }
-  #pane-scoreboard .rank { font-family: 'Chakra Petch', monospace; font-size: 1.15rem; font-weight: 700; width: 60px; color: var(--text-dim); }
-  #pane-scoreboard .rank-1 { color: var(--gold); text-shadow: 0 0 12px var(--gold-glow); }
-  #pane-scoreboard .rank-2 { color: var(--silver); }
-  #pane-scoreboard .rank-3 { color: var(--bronze); }
-  #pane-scoreboard .user-cell { font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 0.95rem; }
-  #pane-scoreboard .score-cell { font-family: 'JetBrains Mono', monospace; font-size: 1rem; }
-  #pane-scoreboard .score-cell .total { color: var(--text-mute); }
+  #pane-scoreboard thead th { color: var(--ui-text-2); font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); font-weight: 600; padding: 0.6rem 1.5rem; text-align: left; background: var(--ui-bg-elev); }
+  #pane-scoreboard tbody tr { transition: background-color var(--ui-dur-base) var(--ui-ease); }
+  #pane-scoreboard tbody tr:hover { background: var(--ui-surface-2); }
+  #pane-scoreboard tbody td { padding: 0.8rem 1.5rem; border-top: 1px solid var(--ui-border); vertical-align: middle; }
+  #pane-scoreboard .rank { font-family: var(--ui-font-mono); font-size: 1.15rem; font-weight: 700; width: 60px; color: var(--ui-text-2); font-variant-numeric: tabular-nums; }
+  #pane-scoreboard .rank-1 { color: var(--ui-medal-1); }
+  #pane-scoreboard .rank-2 { color: var(--ui-medal-2); }
+  #pane-scoreboard .rank-3 { color: var(--ui-medal-3); }
+  #pane-scoreboard .user-cell { font-family: var(--ui-font-mono); font-weight: 600; font-size: 0.95rem; }
+  #pane-scoreboard .score-cell { font-family: var(--ui-font-mono); font-size: var(--ui-fs-md); font-variant-numeric: tabular-nums; }
+  #pane-scoreboard .score-cell .total { color: var(--ui-text-3); }
   #pane-scoreboard .progress { display: flex; gap: 3px; width: 100%; min-width: 140px; }
-  #pane-scoreboard .seg { flex: 1 1 0; height: 10px; border-radius: 2px; background: var(--surface-2); border: 1px solid var(--border); transition: all 0.3s; }
-  #pane-scoreboard .seg.filled { background: linear-gradient(180deg, var(--accent), var(--accent-2)); border-color: var(--accent); box-shadow: 0 0 7px var(--accent-glow); }
+  #pane-scoreboard .seg { flex: 1 1 0; height: 10px; border-radius: 2px; background: var(--ui-surface-2); border: 1px solid var(--ui-border-strong); transition: background-color var(--ui-dur-base) var(--ui-ease); }
+  #pane-scoreboard .seg.filled { background: var(--ui-state-solved); border-color: var(--ui-state-solved); }
 
-  /* ===== Missions (challenges) ===== */
-  #pane-scoreboard .challenges { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; padding: 1.25rem 1.5rem; }
-  #pane-scoreboard .challenge { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 0.6rem; padding: 1rem; transition: all 0.2s; position: relative; overflow: hidden; }
-  #pane-scoreboard .challenge::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--border-strong); transition: all 0.2s; }
-  #pane-scoreboard .challenge:hover { border-color: var(--accent); transform: translateY(-3px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(0,203,226,0.12); }
+  /* Challenge cards */
+  #pane-scoreboard .challenges { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--ui-space-4); padding: 1.25rem 1.5rem; }
+  #pane-scoreboard .challenge { background: var(--ui-bg-elev); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: var(--ui-space-4); transition: border-color var(--ui-dur-fast) var(--ui-ease); position: relative; overflow: hidden; }
+  #pane-scoreboard .challenge::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ui-border-strong); }
+  #pane-scoreboard .challenge:hover { border-color: var(--ui-accent); }
   #pane-scoreboard .challenge.clickable { cursor: pointer; }
-  #pane-scoreboard .challenge.full { border-color: var(--success); background: linear-gradient(135deg, var(--bg-elev) 0%, rgba(0, 203, 226, 0.07) 100%); }
-  #pane-scoreboard .challenge.full::before { background: var(--success); box-shadow: 0 0 12px var(--success-glow); }
+  #pane-scoreboard .challenge.full { border-color: var(--ui-state-solved); background-color: var(--ui-bg-elev); background-image: linear-gradient(var(--ui-solved-subtle), var(--ui-solved-subtle)); }
+  #pane-scoreboard .challenge.full::before { background: var(--ui-state-solved); }
   #pane-scoreboard .detail-head { justify-content: flex-start; gap: 0.85rem; }
   #pane-scoreboard .detail-head h2 .badge { margin-left: 0.4rem; }
   #pane-scoreboard .back-btn { margin-top: 0; }
   #pane-scoreboard .challenge .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
-  #pane-scoreboard .challenge .num { font-family: 'Chakra Petch', monospace; color: var(--text-mute); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; }
-  #pane-scoreboard .challenge .status { font-family: 'Chakra Petch', sans-serif; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-mute); }
-  #pane-scoreboard .challenge.full .status { color: var(--success); }
-  #pane-scoreboard .badge { padding: 3px 9px; border-radius: 4px; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; }
-  #pane-scoreboard .badge-trigger { background: rgba(0, 203, 226, 0.12); color: var(--trigger); border: 1px solid rgba(0, 203, 226, 0.35); }
-  #pane-scoreboard .badge-evade { background: rgba(183, 140, 255, 0.12); color: var(--evade); border: 1px solid rgba(183, 140, 255, 0.35); }
-  #pane-scoreboard .challenge .name { font-family: 'Chakra Petch', sans-serif; font-weight: 600; margin-bottom: 0.45rem; color: var(--text); font-size: 0.98rem; }
-  #pane-scoreboard .challenge .rule { color: var(--text-dim); font-size: 0.7rem; font-family: 'JetBrains Mono', monospace; margin-bottom: 0.75rem; line-height: 1.4; word-break: break-word; }
+  #pane-scoreboard .challenge .num { font-family: var(--ui-font-mono); color: var(--ui-text-3); font-size: var(--ui-fs-xs); font-weight: 700; letter-spacing: 0.04em; }
+  #pane-scoreboard .challenge .status { font-family: var(--ui-font-body); font-size: var(--ui-fs-xs); font-weight: 600; letter-spacing: var(--ui-tracking-label); text-transform: uppercase; color: var(--ui-text-3); }
+  #pane-scoreboard .challenge.full .status { color: var(--ui-state-solved); }
+  #pane-scoreboard .badge { padding: 2px 8px; border-radius: var(--ui-radius-sm); font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); font-weight: 700; border: 1px solid currentColor; }
+  #pane-scoreboard .badge-trigger { color: var(--ui-type-trigger); background: var(--ui-caution-subtle); }
+  #pane-scoreboard .badge-evade { color: var(--ui-type-evade); background: var(--ui-evade-subtle); }
+  #pane-scoreboard .challenge .name { font-family: var(--ui-font-body); font-weight: 600; margin-bottom: 0.45rem; color: var(--ui-text); font-size: var(--ui-fs-md); }
+  #pane-scoreboard .challenge .rule { color: var(--ui-text-2); font-size: var(--ui-fs-xs); font-family: var(--ui-font-mono); margin-bottom: 0.75rem; line-height: 1.5; word-break: break-word; }
   #pane-scoreboard .challenge .dots { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 0.6rem; }
-  #pane-scoreboard .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--border-strong); transition: all 0.3s; }
-  #pane-scoreboard .dot.filled { background: var(--success); box-shadow: 0 0 7px var(--success-glow); }
-  #pane-scoreboard .challenge .footer { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--text-mute); font-family: 'JetBrains Mono', monospace; }
-  #pane-scoreboard .challenge .footer .solved-count { color: var(--success); font-weight: 700; }
+  #pane-scoreboard .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ui-border-strong); }
+  #pane-scoreboard .dot.filled { background: var(--ui-state-solved); }
+  #pane-scoreboard .challenge .footer { display: flex; justify-content: space-between; font-size: var(--ui-fs-xs); color: var(--ui-text-3); font-family: var(--ui-font-mono); }
+  #pane-scoreboard .challenge .footer .solved-count { color: var(--ui-state-solved); font-weight: 700; }
 
-  /* ===== Activity ===== */
+  /* Activity */
   #pane-scoreboard .activity { padding: 0.5rem 0; max-height: 480px; overflow-y: auto; }
   #pane-scoreboard .activity::-webkit-scrollbar { width: 6px; }
   #pane-scoreboard .activity::-webkit-scrollbar-track { background: transparent; }
-  #pane-scoreboard .activity::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
-  #pane-scoreboard .activity-item { display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 1.5rem; gap: 1rem; border-left: 2px solid transparent; transition: all 0.2s; }
-  #pane-scoreboard .activity-item:hover { background: var(--surface-2); border-left-color: var(--accent); }
+  #pane-scoreboard .activity::-webkit-scrollbar-thumb { background: var(--ui-border-strong); border-radius: 3px; }
+  #pane-scoreboard .activity-item { display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 1.5rem; gap: var(--ui-space-4); border-left: 2px solid transparent; transition: background-color var(--ui-dur-fast) var(--ui-ease); }
+  #pane-scoreboard .activity-item:hover { background: var(--ui-surface-2); border-left-color: var(--ui-accent); }
+  /* One-shot highlight of a new row (no glow, ends transparent). */
   #pane-scoreboard .activity-item.fresh { animation: sb-flash 1.4s ease; }
   @keyframes sb-flash {
-    0% { background: var(--accent-glow); border-left-color: var(--accent); box-shadow: inset 0 0 28px var(--accent-glow); }
-    100% { background: transparent; border-left-color: transparent; box-shadow: none; }
+    0% { background: var(--ui-accent-subtle); border-left-color: var(--ui-accent); }
+    100% { background: transparent; border-left-color: transparent; }
   }
-  #pane-scoreboard .activity-item .who { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: var(--text); }
-  #pane-scoreboard .activity-item .verb { color: var(--text-mute); font-size: 0.8rem; margin: 0 0.4rem; }
-  #pane-scoreboard .activity-item .what { color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; }
-  #pane-scoreboard .activity-item .when { color: var(--text-mute); font-size: 0.7rem; font-family: 'JetBrains Mono', monospace; flex-shrink: 0; }
+  #pane-scoreboard .activity-item .who { font-family: var(--ui-font-mono); font-weight: 600; color: var(--ui-text); }
+  #pane-scoreboard .activity-item .verb { color: var(--ui-text-3); font-size: var(--ui-fs-sm); margin: 0 0.4rem; }
+  #pane-scoreboard .activity-item .what { color: var(--ui-accent); font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm); }
+  #pane-scoreboard .activity-item .when { color: var(--ui-text-3); font-size: var(--ui-fs-xs); font-family: var(--ui-font-mono); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
-  /* ===== Grid ===== */
-  #pane-scoreboard .grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 1.5rem; }
+  /* Grid */
+  #pane-scoreboard .grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: var(--ui-space-6); }
   @media (max-width: 980px) {
     #pane-scoreboard { padding: 1.25rem; }
     #pane-scoreboard .grid { grid-template-columns: 1fr; }
-    #pane-scoreboard .brand h1 { font-size: 1.9rem; }
   }
 
-  /* ===== Result screen ===== */
+  /* Result screen */
   #pane-scoreboard .result-hero { text-align: center; padding: 0.5rem 0 2rem; position: relative; }
-  #pane-scoreboard .result-hero h1 { font-size: 3rem; font-weight: 700; letter-spacing: 0.06em; color: var(--accent); text-shadow: 0 0 32px var(--accent-glow), 0 0 60px rgba(0,203,226,0.25); }
-  #pane-scoreboard .result-sub { color: var(--text-dim); letter-spacing: 0.22em; text-transform: uppercase; font-size: 0.8rem; margin-top: 0.5rem; }
+  #pane-scoreboard .result-hero h1 { font-family: var(--ui-font-display); font-size: 2.5rem; font-weight: 700; letter-spacing: 0.04em; color: var(--ui-accent); }
+  #pane-scoreboard .result-sub { color: var(--ui-text-2); letter-spacing: var(--ui-tracking-label); text-transform: uppercase; font-size: var(--ui-fs-sm); margin-top: 0.5rem; }
   #pane-scoreboard .result-hero .back-btn { position: absolute; left: 0; top: 0.25rem; }
   #pane-scoreboard .result-view .podium { margin-bottom: 2rem; }
 
-  #pane-scoreboard .empty { text-align: center; padding: 2.5rem 1rem; color: var(--text-mute); font-size: 0.875rem; }
+  #pane-scoreboard .empty { text-align: center; padding: 2.5rem 1rem; color: var(--ui-text-3); font-size: var(--ui-fs-sm); }
   #pane-scoreboard .empty .icon { font-size: 2rem; opacity: 0.4; display: block; margin-bottom: 0.5rem; }
-  #pane-scoreboard .demo-tag { display: none; font-size: 0.6rem; letter-spacing: 0.15em; color: var(--warn); border: 1px solid var(--warn); border-radius: 4px; padding: 1px 6px; text-transform: uppercase; }
+  #pane-scoreboard .demo-tag { display: none; font-size: var(--ui-fs-xs); letter-spacing: var(--ui-tracking-label); color: var(--ui-state-caution); border: 1px solid currentColor; border-radius: var(--ui-radius-sm); padding: 1px 6px; text-transform: uppercase; }
 
 
-  #pane-story {
-    /* Unified design tokens (P23 portal-redesign) — see the root --p-*
-       tokens in static/tokens.css (app#116, ADR-0028). Pane-local aliases kept so
-       existing rules below don't all need renaming; only the DEFINITIONS
-       moved to :root. */
-    --falco: var(--p-accent); --falco-2: var(--p-accent-2);
-    --bg: var(--p-bg); --bg-elev: var(--p-bg-elev); --surface: var(--p-surface); --surface-2: var(--p-surface-2);
-    --border: var(--p-border); --border-strong: var(--p-border-strong);
-    --text: var(--p-text); --text-dim: var(--p-text-dim); --text-mute: var(--p-text-mute);
-    --accent: var(--falco); --accent-2: var(--falco-2);
-    --accent-glow: var(--p-accent-glow);
-    --success: var(--p-success); --success-glow: var(--p-success-glow);
-    --warn: var(--p-warn);
-    --evade: var(--p-evade); --evade-glow: var(--p-evade-glow);
-    --gold: var(--p-gold); --danger: var(--p-danger);
-  }
+  /* ---- Story pane (#pane-story; inner ids stay #pane-journey-NAME) ---- */
   #pane-story * { box-sizing: border-box; margin: 0; padding: 0; }
   #pane-story { font-size: 16px; }
-  /* background/padding/grid-overlay/position now come from the shared
-     .p-shell class on this pane's outer <div> (P23 portal-redesign) — see
-     the .p-shell rule above. */
-  #pane-story .mono { font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace; }
-  #pane-story .display { font-family: 'Chakra Petch', sans-serif; letter-spacing: 0.02em; }
-  #pane-story code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.875em; background: var(--surface-2); padding: 1px 6px; border-radius: 3px; color: var(--accent); }
-  /* Falco Rule condition/output overflow fix (portal-header-refine item
-     10) — a raw <pre><code> (see renderFalcoRule's .fr-body markup below)
-     previously had NO overflow handling here at all (unlike .rich-content
-     pre, which already sets overflow-x: auto for the gen-time Home/Story
-     fragment content — a DIFFERENT code path, hand-authored template
-     literals in renderFalcoRule, not that shared class). A long, unbroken
-     Falco `condition` expression therefore forced the box (and, pre-fix,
-     the whole .layout grid track — see the min-width: 0 rule above) wider
-     than the pane, clipping at the viewport's right edge. Matches
-     .rich-content pre's own treatment for consistency across the two code
-     paths. */
-  #pane-story pre { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.85rem 1rem; overflow-x: auto; margin: 0.6rem 0; max-width: 100%; }
-  #pane-story pre code { background: none; padding: 0; color: var(--text-dim); white-space: pre; }
-  #pane-story a { color: var(--accent); text-decoration: none; }
+  #pane-story .mono { font-family: var(--ui-font-mono); }
+  #pane-story .display { font-family: var(--ui-font-display); letter-spacing: 0.02em; }
+  #pane-story code { font-family: var(--ui-font-mono); font-size: 0.875em; background: var(--ui-surface-2); padding: 1px 6px; border-radius: var(--ui-radius-sm); color: var(--ui-accent); }
+  /* A long Falco condition scrolls inside its own box instead of widening the
+     page (portal-header-refine item 10; see the .layout min-width rule). */
+  #pane-story pre { background: var(--ui-bg-elev); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: 0.85rem 1rem; overflow-x: auto; margin: 0.6rem 0; max-width: 100%; }
+  #pane-story pre code { background: none; padding: 0; color: var(--ui-text-2); white-space: pre; }
+  #pane-story a { color: var(--ui-accent); text-decoration: none; }
   #pane-story a:hover { text-decoration: underline; }
 
-  #pane-story header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 1.75rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--border); position: relative; }
-  #pane-story header::after { content: ''; position: absolute; left: 0; bottom: -1px; width: 160px; height: 2px; background: linear-gradient(90deg, var(--accent), transparent); box-shadow: 0 0 12px var(--accent-glow); }
-  /* .brand h1 / .live now come from the shared .p-h1 / .p-live classes
-     (P23 portal-redesign) on the markup below — see those rules above.
-     (portal-ui-polish: the .brand .subtitle tagline under this h1 was
-     removed from the markup, so its CSS rule is removed too.) */
-  #pane-story .updated { color: var(--text-mute); font-size: 0.7rem; margin-top: 0.3rem; text-align: right; font-family: 'JetBrains Mono', monospace; }
+  #pane-story header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: var(--ui-space-6); padding-bottom: var(--ui-space-4); border-bottom: 1px solid var(--ui-border); position: relative; }
+  #pane-story .updated { color: var(--ui-text-3); font-size: var(--ui-fs-xs); margin-top: 0.3rem; text-align: right; font-family: var(--ui-font-mono); font-variant-numeric: tabular-nums; }
 
   /* progress */
-  #pane-story .prog-wrap { margin-bottom: 1.5rem; }
+  #pane-story .prog-wrap { margin-bottom: var(--ui-space-6); }
   #pane-story .prog-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.5rem; }
-  #pane-story .prog-head .label { font-family: 'Chakra Petch', sans-serif; text-transform: uppercase; letter-spacing: 0.18em; font-size: 0.75rem; color: var(--text-dim); }
-  #pane-story .prog-head .count { font-family: 'JetBrains Mono', monospace; font-size: 1rem; }
-  #pane-story .prog-head .count .total { color: var(--text-mute); }
-  #pane-story .bar { width: 100%; height: 10px; background: var(--bg-elev); border-radius: 5px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border); }
-  #pane-story .fill { height: 100%; background: linear-gradient(90deg, var(--accent-2), var(--accent)); box-shadow: 0 0 12px var(--accent-glow); transition: width 0.6s ease; }
+  #pane-story .prog-head .label { font-family: var(--ui-font-body); font-weight: 600; letter-spacing: 0.02em; font-size: var(--ui-fs-sm); color: var(--ui-text-2); }
+  #pane-story .prog-head .count { font-family: var(--ui-font-mono); font-size: var(--ui-fs-md); font-variant-numeric: tabular-nums; }
+  #pane-story .prog-head .count .total { color: var(--ui-text-3); }
+  #pane-story .bar { width: 100%; height: 10px; background: var(--ui-surface-2); border-radius: 5px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--ui-border-strong); }
+  #pane-story .fill { height: 100%; background: var(--ui-state-solved); transition: width 0.6s ease; }
 
-  /* min-width: 0 on both grid items (portal-header-refine item 10) — CSS
-     grid items default to `min-width: auto`, which lets an intrinsically
-     wide descendant (e.g. a long, unwrapped Falco rule `condition` line
-     inside a <pre>, see the .fr-item/.mission-body rules below) grow the
-     1fr detail column — and therefore the whole .layout / .p-shell page —
-     wider than the viewport, clipping content at the right edge instead of
-     wrapping/scrolling inside its own box. Without this, fixing the pre/
-     code overflow rules alone is not sufficient: the grid track itself
-     still expands to fit them. */
-  #pane-story .layout { display: grid; grid-template-columns: 320px 1fr; gap: 1.5rem; align-items: start; min-width: 0; }
+  /* min-width: 0 on both grid items: a grid item defaults to min-width: auto,
+     so a long unwrapped Falco condition inside a <pre> would widen the 1fr
+     column, the .layout and the page past the viewport. */
+  #pane-story .layout { display: grid; grid-template-columns: 320px 1fr; gap: var(--ui-space-6); align-items: start; min-width: 0; }
   #pane-story .layout > * { min-width: 0; }
   @media (max-width: 900px) { #pane-story { padding: 1.25rem; } #pane-story .layout { grid-template-columns: 1fr; } }
 
-  #pane-story .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 0.85rem; overflow: hidden; }
-  #pane-story .panel-header { padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--border); }
-  #pane-story .panel-header h2 { font-family: 'Chakra Petch', sans-serif; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.18em; color: var(--text); font-weight: 600; display: flex; align-items: center; gap: 0.6rem; }
-  #pane-story .panel-header h2::before { content: ''; width: 3px; height: 15px; background: var(--accent); border-radius: 2px; box-shadow: 0 0 10px var(--accent-glow); }
+  #pane-story .panel { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); overflow: hidden; }
+  #pane-story .panel-header { padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--ui-border); }
+  #pane-story .panel-header h2 { font-family: var(--ui-font-body); font-size: var(--ui-fs-md); letter-spacing: 0.01em; color: var(--ui-text); font-weight: 700; display: flex; align-items: center; gap: 0.6rem; }
+  #pane-story .panel-header h2::before { content: ''; width: 3px; height: 1em; background: var(--ui-accent); border-radius: 2px; }
 
-  /* mission map (now clickable — free browsing, P23 Story-as-docs) */
+  /* mission map (clickable: free browsing) */
   #pane-story .map { list-style: none; padding: 0.35rem 0; }
-  #pane-story .map li { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 1.25rem; border-left: 2px solid transparent; cursor: pointer; transition: background 0.12s; }
-  #pane-story .map li:hover { background: rgba(255,255,255,0.03); }
+  #pane-story .map li { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 1.25rem; border-left: 3px solid transparent; cursor: pointer; transition: background-color var(--ui-dur-fast) var(--ui-ease); }
+  #pane-story .map li:hover { background: var(--ui-hover); }
   #pane-story .map li .ico { width: 22px; text-align: center; font-size: 0.95rem; }
-  #pane-story .map li .mtitle { font-size: 0.9rem; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #pane-story .map li .num { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: var(--text-mute); }
-  #pane-story .map li.solved .ico { color: var(--success); }
-  #pane-story .map li.solved .mtitle { color: var(--text); }
-  #pane-story .map li.current { border-left-color: var(--accent); background: rgba(0,203,226,0.06); }
-  #pane-story .map li.current .ico { color: var(--accent); text-shadow: 0 0 10px var(--accent-glow); }
-  #pane-story .map li.current .mtitle { color: var(--accent); font-weight: 600; }
-  #pane-story .map li.locked { opacity: 0.5; }
-  #pane-story .map li.locked .ico { color: var(--text-mute); }
-  /* viewed: the mission whose detail is currently shown via free browsing
-     (?mission=), which may differ from .current — a thin accent outline
-     marks it distinctly from the "you are here" current-mission styling. */
-  #pane-story .map li.viewed { box-shadow: inset 3px 0 0 var(--accent-2); }
+  #pane-story .map li .mtitle { font-size: 0.95rem; color: var(--ui-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pane-story .map li .num { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); color: var(--ui-text-3); }
+  #pane-story .map li.solved .ico { color: var(--ui-state-solved); }
+  #pane-story .map li.solved .mtitle { color: var(--ui-text); }
+  #pane-story .map li.current { border-left-color: var(--ui-state-current); background: var(--ui-accent-subtle); }
+  #pane-story .map li.current .ico { color: var(--ui-state-current); }
+  #pane-story .map li.current .mtitle { color: var(--ui-text); font-weight: 700; }
+  /* locked: no opacity on the text (it would drop under 4.5:1); the muted
+     token and the lock glyph carry it. */
+  #pane-story .map li.locked .mtitle { color: var(--ui-state-locked); }
+  #pane-story .map li.locked .ico { color: var(--ui-state-locked); }
+  /* viewed: the mission whose detail is shown via free browsing, which may
+     differ from .current. */
+  #pane-story .map li.viewed { box-shadow: inset 0 0 0 1px var(--ui-border-strong); }
   #pane-story .map li.just-unlocked { animation: jn-unlock 1.2s ease; }
   @keyframes jn-unlock {
-    0% { background: rgba(0,203,226,0.25); transform: translateX(-6px); box-shadow: inset 0 0 24px var(--accent-glow); }
-    100% { background: transparent; transform: none; box-shadow: none; }
+    0% { background: var(--ui-accent-subtle); transform: translateX(-4px); }
+    100% { background: transparent; transform: none; }
   }
 
-  /* kill-chain overview (P23 Story-as-docs): data-driven node strip built from
-     missions[] (id/type/status) — trigger=--accent(blue), evade=--evade
-     (violet), solved=filled+check, current=glow, locked=dim. Connector line
-     drawn via a pseudo-element on every node except the first, so the strip
-     reflows responsively without needing an SVG viewBox. Purely decorative
-     progress visualization — click delegates to the same free-browse handler
-     as the mission map list (one source of truth for "which mission is this"). */
-  /* Single-row layout (portal-header-refine item 9): 10 nodes (post mission-11
-     exclusion, item 8) must fit on one line at typical desktop widths without
-     wrapping to a second row or visibly overflowing. Changed from
-     `flex-wrap: wrap` + `flex: 1 1 auto` + unbounded nowrap labels (which
-     let long titles push nodes wide enough to wrap) to `flex-wrap: nowrap`
-     + `flex: 1 1 0` (every node shares the row equally, shrinking together)
-     + a `max-width` + ellipsis on the label (long titles truncate instead of
-     forcing width). `overflow-x: auto` stays as the fallback for viewports
-     too narrow to fit 10 shrunk nodes at all (mobile) — see the media query
-     below — rather than the primary mechanism. */
-  #pane-story .killchain { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 0; padding: 1.1rem 1.25rem 1.3rem; background: var(--surface); border: 1px solid var(--border); border-radius: 0.85rem; margin-bottom: 1.5rem; overflow-x: auto; }
+  /* kill-chain overview: one row of nodes from missions[] (id/type/status).
+     The connector is a pseudo-element on every node but the first. Click
+     delegates to the same free-browse handler as the mission map. The type
+     is in the .kc-type word under each node; the state is the dot's fill
+     (solved), ring (current) or muted look (locked) plus the dot's glyph. */
+  #pane-story .killchain { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 0; padding: 1.1rem 1.25rem 1.3rem; background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); margin-bottom: var(--ui-space-6); overflow-x: auto; }
   #pane-story .kc-node { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; padding: 0 0.4rem; cursor: pointer; flex: 1 1 0; min-width: 0; }
-  #pane-story .kc-node:not(:first-child)::before { content: ''; position: absolute; top: 15px; left: -50%; width: 100%; height: 2px; background: var(--border-strong); z-index: 0; }
-  #pane-story .kc-node.solved:not(:first-child)::before { background: var(--success); opacity: 0.6; }
-  #pane-story .kc-dot { position: relative; z-index: 1; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 0.85rem; font-weight: 700; background: var(--bg-elev); border: 2px solid var(--border-strong); color: var(--text-mute); transition: all 0.15s; flex-shrink: 0; }
-  #pane-story .kc-node:hover .kc-dot { border-color: var(--accent); }
-  #pane-story .kc-node.type-trigger .kc-dot { border-color: var(--accent-2); }
-  #pane-story .kc-node.type-evade .kc-dot { border-color: var(--evade); }
-  #pane-story .kc-node.solved .kc-dot { background: var(--success); border-color: var(--success); color: var(--bg); box-shadow: 0 0 10px var(--success-glow); }
-  #pane-story .kc-node.type-evade.solved .kc-dot { background: var(--evade); border-color: var(--evade); box-shadow: 0 0 10px var(--evade-glow); }
-  #pane-story .kc-node.current .kc-dot { background: rgba(0,203,226,0.15); border-color: var(--accent); color: var(--accent); box-shadow: 0 0 14px var(--accent-glow); animation: p-pulse 1.8s ease-in-out infinite; }
-  #pane-story .kc-node.locked .kc-dot { opacity: 0.45; }
-  #pane-story .kc-node.viewed .kc-dot { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-  #pane-story .kc-label { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; letter-spacing: 0.04em; color: var(--text-mute); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  #pane-story .kc-node.current .kc-label, #pane-story .kc-node.solved .kc-label { color: var(--text-dim); }
-  #pane-story .kc-node.locked .kc-label { opacity: 0.5; }
-  #pane-story .kc-type { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; }
-  #pane-story .kc-node.type-trigger .kc-type { color: var(--accent-2); }
-  #pane-story .kc-node.type-evade .kc-type { color: var(--evade); }
-  /* Below this width, 10 shrunk nodes would compress the dots/labels past
-     legibility — switch to a horizontally scrollable strip instead of
-     forcing further shrink (mobile fallback, unchanged mechanism from
-     before this task, just re-tuned min-width now that nodes flex-shrink
-     rather than flex-grow-from-auto). */
-  @media (max-width: 900px) { #pane-story .kc-node { flex: 0 0 auto; min-width: 64px; } }
+  #pane-story .kc-node:not(:first-child)::before { content: ''; position: absolute; top: 15px; left: -50%; width: 100%; height: 2px; background: var(--ui-border-strong); z-index: 0; }
+  #pane-story .kc-node.solved:not(:first-child)::before { background: var(--ui-state-solved); }
+  #pane-story .kc-dot { position: relative; z-index: 1; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: var(--ui-fs-sm); font-weight: 700; background: var(--ui-bg-elev); border: 2px solid var(--ui-border-strong); color: var(--ui-text-3); transition: border-color var(--ui-dur-fast) var(--ui-ease); flex-shrink: 0; }
+  #pane-story .kc-node:hover .kc-dot { border-color: var(--ui-accent); }
+  #pane-story .kc-node.solved .kc-dot { background: var(--ui-state-solved); border-color: var(--ui-state-solved); color: var(--ui-on-solved); }
+  #pane-story .kc-node.current .kc-dot { background: var(--ui-bg-elev); border-color: var(--ui-state-current); color: var(--ui-state-current); box-shadow: 0 0 0 3px var(--ui-accent-subtle); }
+  #pane-story .kc-node.locked .kc-dot { background: var(--ui-bg); border-style: dashed; color: var(--ui-state-locked); }
+  #pane-story .kc-node.viewed .kc-dot { outline: 2px solid var(--ui-border-strong); outline-offset: 2px; }
+  #pane-story .kc-label { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); color: var(--ui-text-3); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  #pane-story .kc-node.current .kc-label, #pane-story .kc-node.solved .kc-label { color: var(--ui-text-2); }
+  #pane-story .kc-type { font-size: var(--ui-fs-xs); letter-spacing: 0.02em; }
+  #pane-story .kc-node.type-trigger .kc-type { color: var(--ui-type-trigger); }
+  #pane-story .kc-node.type-evade .kc-type { color: var(--ui-type-evade); }
+  /* Narrow: a horizontally scrollable strip instead of shrinking further. */
+  @media (max-width: 900px) { #pane-story .kc-node { flex: 0 0 auto; min-width: 72px; } }
 
-  /* Falco rule excerpt accordion (P23 Story-as-docs) — List / Macro / Rule
-     sections. Reuses .rich-content's code/pre typography for condition/
-     output text so it visually matches the Home tab's rule-explain code
-     blocks. Absent List/Macro sections are simply not rendered (see
-     renderFalcoRule) rather than shown as empty boxes. */
+  /* Falco rule excerpt (List / Macro / Rule). */
   #pane-story .falco-rule { margin-top: 1.4rem; }
   #pane-story .fr-group { margin-bottom: 0.9rem; }
-  #pane-story .fr-group-title { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-mute); margin-bottom: 0.5rem; }
-  #pane-story .fr-item { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.75rem 1rem; margin-bottom: 0.6rem; }
-  #pane-story .fr-item summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--text); list-style: none; user-select: none; }
+  #pane-story .fr-group-title { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: var(--ui-tracking-label); text-transform: uppercase; color: var(--ui-text-2); margin-bottom: 0.5rem; }
+  #pane-story .fr-item { background: var(--ui-bg-elev); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: 0.75rem 1rem; margin-bottom: 0.6rem; }
+  #pane-story .fr-item summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; color: var(--ui-text); list-style: none; user-select: none; }
   #pane-story .fr-item summary::-webkit-details-marker { display: none; }
-  #pane-story .fr-item summary::before { content: '▸ '; color: var(--text-mute); }
-  #pane-story .fr-item[open] summary::before { content: '▾ '; }
+  #pane-story .fr-item summary::before { content: '\25B8  '; content: '\25B8  ' / ''; color: var(--ui-text-3); }
+  #pane-story .fr-item[open] summary::before { content: '\25BE  '; content: '\25BE  ' / ''; }
   #pane-story .fr-item .fr-body { margin-top: 0.6rem; }
-  #pane-story .fr-item .fr-desc { color: var(--text-dim); font-size: 0.85rem; line-height: 1.6; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
-  #pane-story .fr-item .fr-priority { display: inline-block; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.08em; padding: 2px 7px; border-radius: 4px; background: rgba(255,176,32,0.12); color: var(--warn); border: 1px solid rgba(255,176,32,0.35); margin-left: 0.5rem; vertical-align: middle; }
-  #pane-story .fr-item .fr-tags { margin-top: 0.5rem; font-size: 0.65rem; color: var(--text-mute); font-family: 'JetBrains Mono', monospace; }
-  /* fr-field-label: the Rule/Desc/Condition/Output section labels (#40 rule
-     display split). font-weight:400 explicitly overrides the bold `summary`
-     it sits inline in (for the "Rule" label) so the label itself stays
-     visually secondary to the rule NAME that follows it. The block-level
-     Desc/Condition/Output labels sit on their own line above each section. */
-  #pane-story .fr-field-label { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-mute); }
+  #pane-story .fr-item .fr-desc { color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: var(--ui-lh-body); margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+  #pane-story .fr-item .fr-priority { display: inline-block; font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); padding: 1px 7px; border-radius: var(--ui-radius-sm); background: var(--ui-caution-subtle); color: var(--ui-state-caution); border: 1px solid currentColor; margin-left: 0.5rem; vertical-align: middle; }
+  #pane-story .fr-item .fr-tags { margin-top: 0.5rem; font-size: var(--ui-fs-xs); color: var(--ui-text-3); font-family: var(--ui-font-mono); }
+  /* Rule / Desc / Condition / Output labels: secondary to the rule name. */
+  #pane-story .fr-field-label { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); font-weight: 400; letter-spacing: var(--ui-tracking-label); text-transform: uppercase; color: var(--ui-text-3); }
   #pane-story .fr-item summary .fr-field-label { margin-right: 0.35rem; }
   #pane-story .fr-body > .fr-field-label { margin-bottom: 0.25rem; }
   #pane-story .fr-body > .fr-field-label:not(:first-child) { margin-top: 0.6rem; }
-  #pane-story .fr-field-label-aux { opacity: 0.7; }
+  #pane-story .fr-field-label-aux { color: var(--ui-text-3); }
   #pane-story .fr-list-items { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
-  #pane-story .fr-list-items span { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 4px; padding: 1px 7px; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--text-dim); }
+  #pane-story .fr-list-items span { background: var(--ui-bg-elev); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); padding: 1px 7px; font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); color: var(--ui-text-2); }
 
   /* mission detail */
-  #pane-story .mission { background: var(--surface); border: 1px solid var(--border); border-radius: 0.85rem; overflow: hidden; max-width: 100%; }
-  #pane-story .mission-head { padding: 1.4rem 1.6rem 1.1rem; border-bottom: 1px solid var(--border); background: linear-gradient(180deg, var(--bg-elev), var(--surface)); }
-  #pane-story .mission-head .kicker { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; letter-spacing: 0.12em; color: var(--text-mute); text-transform: uppercase; }
-  #pane-story .mission-head h2 { font-family: 'Chakra Petch', sans-serif; font-size: 1.6rem; margin: 0.25rem 0; overflow-wrap: anywhere; }
-  #pane-story .mission-head .tagline { color: var(--accent); font-size: 0.95rem; overflow-wrap: anywhere; }
-  /* C1 fixup: explicit "return to current mission" affordance, shown only
-     when the detail panel is browsing a solved/locked mission. */
+  #pane-story .mission { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); overflow: hidden; max-width: 100%; }
+  #pane-story .mission-head { padding: 1.4rem 1.6rem 1.1rem; border-bottom: 1px solid var(--ui-border); background: var(--ui-bg-elev); }
+  #pane-story .mission-head .kicker { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: 0.04em; color: var(--ui-text-2); text-transform: uppercase; }
+  #pane-story .mission-head h2 { font-family: var(--ui-font-display); font-size: 1.6rem; line-height: var(--ui-lh-tight); margin: 0.25rem 0; overflow-wrap: anywhere; }
+  #pane-story .mission-head .tagline { color: var(--ui-accent); font-size: 0.95rem; overflow-wrap: anywhere; }
+  /* "return to current mission", shown when browsing a solved/locked one. */
   #pane-story .back-to-current { margin-top: 0.7rem; }
-  #pane-story .badge { padding: 3px 9px; border-radius: 4px; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; margin-left: 0.5rem; vertical-align: middle; }
-  #pane-story .badge-trigger { background: rgba(0, 203, 226, 0.12); color: var(--falco); border: 1px solid rgba(0, 203, 226, 0.35); }
-  #pane-story .badge-evade { background: rgba(183, 140, 255, 0.12); color: var(--evade); border: 1px solid rgba(183, 140, 255, 0.35); }
+  #pane-story .badge { padding: 2px 8px; border-radius: var(--ui-radius-sm); font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); font-weight: 700; margin-left: 0.5rem; vertical-align: middle; border: 1px solid currentColor; }
+  #pane-story .badge-trigger { color: var(--ui-type-trigger); background: var(--ui-caution-subtle); }
+  #pane-story .badge-evade { color: var(--ui-type-evade); background: var(--ui-evade-subtle); }
   #pane-story .mission-body { padding: 1.4rem 1.6rem; }
-  /* lead-in: previous mission's narrative bridge (#47), persisted above the briefing */
-  #pane-story .lead-in { position: relative; background: linear-gradient(90deg, rgba(0,203,226,0.07), transparent); border: 1px solid var(--border); border-left: 2px solid var(--accent); border-radius: 0.5rem; padding: 0.7rem 1rem 0.75rem; margin-bottom: 1.2rem; color: var(--text-dim); font-size: 0.92rem; line-height: 1.6; font-style: italic; }
-  #pane-story .lead-in .li-kicker { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); font-style: normal; margin-bottom: 0.35rem; opacity: 0.85; }
-  #pane-story .briefing { color: var(--text-dim); font-size: 0.98rem; line-height: 1.7; margin-bottom: 1.5rem; border-left: 2px solid var(--border-strong); padding-left: 1rem; overflow-wrap: anywhere; }
-  #pane-story .sec-title { font-family: 'Chakra Petch', sans-serif; text-transform: uppercase; letter-spacing: 0.16em; font-size: 0.72rem; color: var(--text-mute); margin: 1.4rem 0 0.7rem; }
+  /* lead-in: the previous mission's bridge, above the briefing. Upright text:
+     an oblique Japanese line is a synthesized slant and reads poorly. */
+  #pane-story .lead-in { position: relative; background: var(--ui-accent-subtle); border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-accent); border-radius: var(--ui-radius-md); padding: 0.7rem 1rem 0.75rem; margin-bottom: 1.2rem; color: var(--ui-text-2); font-size: 0.95rem; line-height: var(--ui-lh-body); }
+  #pane-story .lead-in .li-kicker { display: block; font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: var(--ui-tracking-label); text-transform: uppercase; color: var(--ui-accent); margin-bottom: 0.35rem; }
+  #pane-story .briefing { color: var(--ui-text-2); font-size: var(--ui-fs-md); line-height: var(--ui-lh-body); margin-bottom: var(--ui-space-6); border-left: 2px solid var(--ui-border-strong); padding-left: var(--ui-space-4); overflow-wrap: anywhere; }
+  #pane-story .sec-title { font-family: var(--ui-font-body); font-weight: 700; letter-spacing: 0.02em; font-size: var(--ui-fs-sm); color: var(--ui-text-2); margin: 1.4rem 0 0.7rem; }
 
   #pane-story .steps { list-style: none; }
-  #pane-story .steps li { display: flex; gap: 0.8rem; padding: 0.7rem 0; border-bottom: 1px solid var(--border); align-items: flex-start; }
+  #pane-story .steps li { display: flex; gap: 0.8rem; padding: 0.7rem 0; border-bottom: 1px solid var(--ui-border); align-items: flex-start; }
   #pane-story .steps li:last-child { border-bottom: none; }
-  #pane-story .steps .box { flex-shrink: 0; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--border-strong); background: var(--bg-elev); cursor: pointer; display: grid; place-items: center; color: transparent; font-size: 0.8rem; transition: all 0.15s; margin-top: 2px; }
-  #pane-story .steps .box:hover { border-color: var(--accent); }
-  #pane-story .steps li.done .box { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: var(--accent); color: var(--bg); box-shadow: 0 0 10px var(--accent-glow); }
+  #pane-story .steps .box { flex-shrink: 0; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--ui-border-strong); background: var(--ui-bg-elev); cursor: pointer; display: grid; place-items: center; color: transparent; font-size: var(--ui-fs-sm); transition: border-color var(--ui-dur-fast) var(--ui-ease); margin-top: 2px; }
+  #pane-story .steps .box:hover { border-color: var(--ui-accent); }
+  #pane-story .steps li.done .box { background: var(--ui-state-solved); border-color: var(--ui-state-solved); color: var(--ui-on-solved); }
   #pane-story .steps .step-label { font-weight: 600; font-size: 0.95rem; }
-  #pane-story .steps li.done .step-label { color: var(--text-mute); text-decoration: line-through; }
-  #pane-story .steps .step-detail { color: var(--text-dim); font-size: 0.85rem; margin-top: 0.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #pane-story .steps li.done .step-label { color: var(--ui-text-3); text-decoration: line-through; }
+  #pane-story .steps .step-detail { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-  #pane-story .score { color: var(--accent); font-weight: 700; }
-  #pane-story .hint-locked .pen { color: var(--warn); font-weight: 700; }
+  #pane-story .score { color: var(--ui-accent); font-weight: 700; }
+  #pane-story .hint-locked .pen { color: var(--ui-state-caution); font-weight: 700; }
   #pane-story .hints { display: flex; flex-direction: column; gap: 0.6rem; }
-  #pane-story .hint-open { background: var(--bg-elev); border: 1px solid var(--border); border-left: 2px solid var(--warn); border-radius: 0.5rem; padding: 0.7rem 1rem; }
+  #pane-story .hint-open { background: var(--ui-bg-elev); border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-state-caution); border-radius: var(--ui-radius-md); padding: 0.7rem 1rem; }
   #pane-story .hint-open .hn-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
-  #pane-story .hint-open .hn { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--warn); text-transform: uppercase; letter-spacing: 0.1em; }
-  #pane-story .hint-open .ht { color: var(--text-dim); font-size: 0.9rem; margin-top: 0.25rem; white-space: pre-wrap; overflow-wrap: anywhere; font-family: 'JetBrains Mono', monospace; }
-  #pane-story .hint-open .hint-copy-btn { font-family: 'Chakra Petch', sans-serif; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.62rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: 5px; border: 1px solid var(--border-strong); background: transparent; color: var(--text-dim); cursor: pointer; transition: all 0.15s; flex-shrink: 0; }
-  #pane-story .hint-open .hint-copy-btn:hover { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
-  #pane-story .hint-open .hint-copy-btn.copied { color: var(--success); border-color: var(--success); }
-  /* 統一ヒント Phase 3: Rule/コマンド集ジャンプ導線 (MVP). Reuses the
-     hint-copy-btn shape/token set (Chakra Petch button chrome, --accent /
-     --border-strong / --accent-glow) rather than inventing new visual
-     language — see falco-web skill's "design token" note. */
+  #pane-story .hint-open .hn { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); color: var(--ui-state-caution); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); }
+  #pane-story .hint-open .ht { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.25rem; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--ui-font-mono); }
+  #pane-story .hint-open .hint-copy-btn { font-family: var(--ui-font-body); letter-spacing: 0.02em; font-size: var(--ui-fs-xs); font-weight: 600; padding: 0.25rem 0.6rem; border-radius: var(--ui-radius-sm); border: 1px solid var(--ui-border-strong); background: transparent; color: var(--ui-text-2); cursor: pointer; transition: color var(--ui-dur-fast) var(--ui-ease), border-color var(--ui-dur-fast) var(--ui-ease); flex-shrink: 0; }
+  #pane-story .hint-open .hint-copy-btn:hover { color: var(--ui-accent); border-color: var(--ui-accent); }
+  #pane-story .hint-open .hint-copy-btn.copied { color: var(--ui-state-solved); border-color: var(--ui-state-solved); }
+  /* Rule / command jump buttons (same chrome as the copy button). */
   #pane-story .hint-open .hint-jumps { display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap; }
-  #pane-story .hint-open .hint-jump { font-family: 'Chakra Petch', sans-serif; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.62rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: 5px; border: 1px solid var(--border-strong); background: transparent; color: var(--accent); cursor: pointer; transition: all 0.15s; }
-  #pane-story .hint-open .hint-jump:hover { border-color: var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
-  #pane-story .hint-locked { display: flex; justify-content: space-between; align-items: center; background: var(--bg-elev); border: 1px dashed var(--border-strong); border-radius: 0.5rem; padding: 0.6rem 1rem; color: var(--text-mute); font-size: 0.85rem; }
-  #pane-story .btn { font-family: 'Chakra Petch', sans-serif; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; font-weight: 700; padding: 0.45rem 0.9rem; border-radius: 6px; border: 1px solid var(--border-strong); background: transparent; color: var(--text-dim); cursor: pointer; transition: all 0.15s; }
-  #pane-story .btn:hover { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 12px var(--accent-glow); }
-  #pane-story .btn-accent { color: var(--bg); background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: var(--accent); }
-  #pane-story .btn-accent:hover { color: var(--bg); filter: brightness(1.08); }
-  /* app#125: dirty-flag "redo this mission" action — reuses the danger token
-     already defined for .submit-msg.err / .reset-btn:hover, no new colors. */
-  #pane-story .btn-danger { color: var(--danger); border-color: var(--danger); }
-  #pane-story .btn-danger:hover { color: var(--bg); background: var(--danger); border-color: var(--danger); box-shadow: 0 0 12px rgba(255,92,106,0.35); }
+  #pane-story .hint-open .hint-jump { font-family: var(--ui-font-body); letter-spacing: 0.02em; font-size: var(--ui-fs-xs); font-weight: 600; padding: 0.25rem 0.6rem; border-radius: var(--ui-radius-sm); border: 1px solid var(--ui-border-strong); background: transparent; color: var(--ui-accent); cursor: pointer; transition: border-color var(--ui-dur-fast) var(--ui-ease); }
+  #pane-story .hint-open .hint-jump:hover { border-color: var(--ui-accent); background: var(--ui-accent-subtle); }
+  #pane-story .hint-locked { display: flex; justify-content: space-between; align-items: center; background: var(--ui-bg-elev); border: 1px dashed var(--ui-border-strong); border-radius: var(--ui-radius-md); padding: 0.6rem 1rem; color: var(--ui-text-2); font-size: var(--ui-fs-sm); }
+  #pane-story .btn { font-family: var(--ui-font-body); letter-spacing: 0.02em; font-size: var(--ui-fs-sm); font-weight: 600; min-height: 2.25rem; padding: 0.4rem 0.9rem; border-radius: var(--ui-radius-md); border: 1px solid var(--ui-border-strong); background: transparent; color: var(--ui-text); cursor: pointer; transition: color var(--ui-dur-fast) var(--ui-ease), border-color var(--ui-dur-fast) var(--ui-ease), background-color var(--ui-dur-fast) var(--ui-ease); }
+  #pane-story .btn:hover { color: var(--ui-accent); border-color: var(--ui-accent); background: var(--ui-accent-subtle); }
+  #pane-story .btn-accent { color: var(--ui-on-accent); background: var(--ui-accent); border-color: var(--ui-accent); }
+  #pane-story .btn-accent:hover { color: var(--ui-on-accent); background: var(--ui-accent); filter: brightness(1.08); }
+  /* app#125: dirty-flag "redo this mission" action. */
+  #pane-story .btn-danger { color: var(--ui-danger); border-color: var(--ui-danger); }
+  #pane-story .btn-danger:hover { color: var(--ui-on-danger); background: var(--ui-danger); border-color: var(--ui-danger); }
 
-  #pane-story .docs-link { display: inline-block; margin-top: 1.2rem; font-size: 0.85rem; }
+  #pane-story .docs-link { display: inline-block; margin-top: 1.2rem; font-size: var(--ui-fs-sm); }
 
   /* evade submit */
   #pane-story .submit-form { margin-top: 0.6rem; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
-  #pane-story .submit-form input { flex: 1 1 260px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 6px; color: var(--text); font-family: 'JetBrains Mono', monospace; padding: 0.55rem 0.8rem; font-size: 0.9rem; }
-  #pane-story .submit-form input:focus { border-color: var(--evade); box-shadow: 0 0 10px var(--evade-glow); }
-  #pane-story .submit-msg { margin-top: 0.6rem; font-size: 0.85rem; font-family: 'JetBrains Mono', monospace; min-height: 1.2em; }
-  #pane-story .submit-msg.ok { color: var(--success); }
-  #pane-story .submit-msg.err { color: var(--danger); }
-  #pane-story .submit-msg.warn { color: var(--warn); }
+  #pane-story .submit-form input { flex: 1 1 260px; min-height: 2.25rem; background: var(--ui-bg-elev); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md); color: var(--ui-text); font-family: var(--ui-font-mono); padding: 0.55rem 0.8rem; font-size: 0.95rem; }
+  #pane-story .submit-form input:focus { border-color: var(--ui-accent); }
+  #pane-story .submit-msg { margin-top: 0.6rem; font-size: var(--ui-fs-sm); font-family: var(--ui-font-mono); min-height: 1.2em; }
+  #pane-story .submit-msg.ok { color: var(--ui-state-solved); }
+  #pane-story .submit-msg.err { color: var(--ui-danger); }
+  #pane-story .submit-msg.warn { color: var(--ui-state-caution); }
 
   /* auto-solve live status (exfil-required evade) */
-  #pane-story .autosolve { margin-top: 0.6rem; background: var(--bg-elev); border: 1px solid var(--border); border-left: 2px solid var(--evade); border-radius: 0.5rem; padding: 0.9rem 1.1rem; }
+  #pane-story .autosolve { margin-top: 0.6rem; background: var(--ui-bg-elev); border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-type-evade); border-radius: var(--ui-radius-md); padding: 0.9rem 1.1rem; }
   #pane-story .autosolve .steps-flow { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; }
-  #pane-story .autosolve .steps-flow li { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; color: var(--text-mute); }
+  #pane-story .autosolve .steps-flow li { display: flex; align-items: center; gap: 0.6rem; font-size: 0.95rem; color: var(--ui-text-2); }
   #pane-story .autosolve .steps-flow li .dot { flex-shrink: 0; width: 20px; text-align: center; }
-  #pane-story .autosolve .steps-flow li.active { color: var(--text); font-weight: 600; }
-  #pane-story .autosolve .steps-flow li.done { color: var(--success); }
-  #pane-story .autosolve .steps-flow li.waiting .dot { animation: p-pulse 1.6s ease-in-out infinite; }
-  #pane-story .autosolve .hint { color: var(--text-mute); font-size: 0.8rem; margin-top: 0.7rem; }
-  /* app#125: always-on dirty-flag status (ADR-0003). Same .autosolve card,
-     left-border swapped from --evade to --danger when tainted; dirty rule
-     rows reuse --danger like .submit-msg.err. */
-  #pane-story .autosolve.dirty { border-left-color: var(--danger); }
-  #pane-story .autosolve .steps-flow li.dirty-rule { color: var(--danger); font-weight: 600; }
+  #pane-story .autosolve .steps-flow li.active { color: var(--ui-text); font-weight: 600; }
+  #pane-story .autosolve .steps-flow li.done { color: var(--ui-state-solved); }
+  /* waiting: a steady muted dot (the pulse was removed, WCAG 2.2.2). */
+  #pane-story .autosolve .steps-flow li.waiting .dot { color: var(--ui-text-3); }
+  #pane-story .autosolve .hint { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.7rem; }
+  /* app#125: always-on dirty-flag status (ADR-0003). */
+  #pane-story .autosolve.dirty { border-left-color: var(--ui-state-tainted); background-color: var(--ui-bg-elev); background-image: linear-gradient(var(--ui-danger-subtle), var(--ui-danger-subtle)); }
+  #pane-story .autosolve .steps-flow li.dirty-rule { color: var(--ui-state-tainted); font-weight: 600; }
   /* collapsible manual fallback */
   #pane-story details.manual { margin-top: 0.8rem; }
-  #pane-story details.manual > summary { cursor: pointer; color: var(--text-mute); font-size: 0.82rem; list-style: none; user-select: none; }
+  #pane-story details.manual > summary { cursor: pointer; color: var(--ui-text-2); font-size: var(--ui-fs-sm); list-style: none; user-select: none; }
   #pane-story details.manual > summary::-webkit-details-marker { display: none; }
-  #pane-story details.manual > summary::before { content: '▸ '; color: var(--text-mute); }
-  #pane-story details.manual[open] > summary::before { content: '▾ '; }
-  #pane-story details.manual > summary:hover { color: var(--accent); }
+  #pane-story details.manual > summary::before { content: '\25B8  '; content: '\25B8  ' / ''; color: var(--ui-text-3); }
+  #pane-story details.manual[open] > summary::before { content: '\25BE  '; content: '\25BE  ' / ''; }
+  #pane-story details.manual > summary:hover { color: var(--ui-accent); }
 
-  #pane-story .empty { text-align: center; padding: 2.5rem 1rem; color: var(--text-mute); font-size: 0.9rem; }
+  #pane-story .empty { text-align: center; padding: 2.5rem 1rem; color: var(--ui-text-3); font-size: var(--ui-fs-sm); }
   #pane-story .empty .icon { font-size: 2rem; opacity: 0.4; display: block; margin-bottom: 0.5rem; }
-  #pane-story .help { background: var(--surface); border: 1px solid var(--border); border-radius: 0.85rem; padding: 2rem; text-align: center; max-width: 620px; margin: 3rem auto; }
-  #pane-story .help h2 { font-family: 'Chakra Petch', sans-serif; font-size: 1.2rem; margin-bottom: 0.6rem; }
-  #pane-story .help p { color: var(--text-dim); font-size: 0.95rem; }
+  #pane-story .help { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: 2rem; text-align: center; max-width: 620px; margin: 3rem auto; }
+  #pane-story .help h2 { font-family: var(--ui-font-display); font-size: 1.25rem; margin-bottom: 0.6rem; }
+  #pane-story .help p { color: var(--ui-text-2); font-size: 0.95rem; }
 
-  /* CLEARED overlay */
-  #pane-story #pane-journey-clear-fx { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: radial-gradient(ellipse at center, rgba(0,203,226,0.18), rgba(7,11,16,0.86)); backdrop-filter: blur(2px); }
-  #pane-story #pane-journey-clear-fx.show { display: grid; animation: jn-fxin 0.3s ease; }
-  #pane-story #pane-journey-clear-fx .card { text-align: center; }
-  #pane-story #pane-journey-clear-fx .stamp { font-family: 'Chakra Petch', sans-serif; font-size: 4rem; font-weight: 700; letter-spacing: 0.08em; color: var(--success); text-shadow: 0 0 40px var(--success-glow); animation: jn-stamp 0.5s cubic-bezier(.2,1.4,.4,1); }
-  #pane-story #pane-journey-clear-fx .sub { color: var(--text-dim); letter-spacing: 0.25em; text-transform: uppercase; margin-top: 0.6rem; font-size: 0.9rem; }
-  #pane-story #pane-journey-clear-fx .bridge-fx { display: none; max-width: 32rem; margin: 1.1rem auto 0; color: var(--text); font-size: 1.02rem; line-height: 1.65; font-style: italic; text-shadow: 0 0 24px rgba(0,203,226,0.15); animation: jn-bridgein 0.6s ease 0.35s both; }
-  @keyframes jn-bridgein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  /* CLEARED card: a flat scrim and the word, no glow. It is replaced by a
+     banner in the panel in a later stage; the motion is one-shot. */
+  #pane-story #pane-journey-clear-fx { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: var(--ui-scrim); }
+  #pane-story #pane-journey-clear-fx.show { display: grid; animation: jn-fxin 0.2s ease; }
+  #pane-story #pane-journey-clear-fx .card { text-align: center; padding: var(--ui-space-8); }
+  #pane-story #pane-journey-clear-fx .stamp { font-family: var(--ui-font-display); font-size: 3rem; font-weight: 700; letter-spacing: 0.04em; color: var(--ui-state-solved); animation: jn-stamp 0.3s ease-out; }
+  #pane-story #pane-journey-clear-fx .sub { color: var(--ui-text-2); letter-spacing: var(--ui-tracking-label); text-transform: uppercase; margin-top: 0.6rem; font-size: var(--ui-fs-sm); }
+  #pane-story #pane-journey-clear-fx .bridge-fx { display: none; max-width: 32rem; margin: 1.1rem auto 0; color: var(--ui-text); font-size: 1.05rem; line-height: var(--ui-lh-body); animation: jn-bridgein 0.4s ease 0.2s both; }
+  @keyframes jn-bridgein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @keyframes jn-fxin { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes jn-stamp { 0% { transform: scale(2.2); opacity: 0; } 60% { transform: scale(0.92); opacity: 1; } 100% { transform: scale(1); } }
+  @keyframes jn-stamp { from { transform: scale(1.08); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 
-  #pane-me {
-    /* Unified design tokens (P23 portal-redesign): switched from the old
-       standalone green palette (--accent: hex BDF78B) onto the SAME shared
-       cyan tokens #pane-scoreboard/#pane-story use — this is the core
-       visual-unification fix (the 3 faces of the portal no longer look
-       like 3 different apps). */
-    --bg: var(--p-bg);
-    --bg-elev: var(--p-bg-elev);
-    --surface: var(--p-surface);
-    --surface-2: var(--p-surface-2);
-    --border: var(--p-border);
-    --border-strong: var(--p-border-strong);
-    --text: var(--p-text);
-    --text-dim: var(--p-text-dim);
-    --text-mute: var(--p-text-mute);
-    --accent: var(--p-accent);
-    --accent-2: var(--p-accent-2);
-    --accent-glow: var(--p-accent-glow);
-    --success: var(--p-success);
-    --success-glow: var(--p-success-glow);
-    --rule-bg: var(--p-accent-glow);
-  }
-
+  /* ---- Scoreboard pane (the participant's own record; id stays #pane-me) ---- */
   #pane-me * { box-sizing: border-box; margin: 0; padding: 0; }
   #pane-me { font-size: 16px; }
-  /* background/padding/grid-overlay/position now come from the shared
-     .p-shell class on this pane's outer <div> (P23 portal-redesign) — see
-     the .p-shell rule above. This also GAINS the faint cyber grid overlay
-     #pane-scoreboard/#pane-story already had and #pane-me previously
-     lacked, as a side effect of unifying onto one shell rule rather than
-     3 near-duplicates. */
-  #pane-me .mono { font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace; }
-  #pane-me a { color: var(--accent); text-decoration: none; }
+  #pane-me .mono { font-family: var(--ui-font-mono); }
+  #pane-me a { color: var(--ui-accent); text-decoration: none; }
   #pane-me a:hover { text-decoration: underline; }
 
-  #pane-me header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
-  /* .brand h1 / .live now come from the shared .p-h1 / .p-live classes
-     (P23 portal-redesign) on the markup below — see those rules above.
-     (This also unifies #pane-me's H1 size/tracking with the other panes'
-     2.4rem display heading, and its LIVE badge color from the old green
-     --accent onto the shared cyan --p-success.)
-     (portal-ui-polish: the .brand .subtitle tagline under this h1 was
-     removed from the markup, so its CSS rule is removed too.) */
-  #pane-me .updated { color: var(--text-mute); font-size: 0.7rem; margin-top: 0.25rem; text-align: right; }
+  #pane-me header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: var(--ui-space-8); padding-bottom: var(--ui-space-6); border-bottom: 1px solid var(--ui-border); }
+  #pane-me .updated { color: var(--ui-text-3); font-size: var(--ui-fs-xs); margin-top: 0.25rem; text-align: right; font-variant-numeric: tabular-nums; }
 
-  /* Identity hero */
-  #pane-me .ident { display: flex; align-items: center; gap: 1.25rem; margin-bottom: 2rem; padding: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 0.75rem; }
-  /* The avatar picture itself (.avatar, .avatar-lg) is in css-avatar.tmpl (ADR-0034 S1). */
-  #pane-me .ident .who-name { font-family: 'JetBrains Mono', monospace; font-size: 1.4rem; font-weight: 600; color: var(--text); }
-  #pane-me .ident .who-status { color: var(--text-dim); font-size: 0.875rem; margin-top: 0.15rem; }
-  /* P23-ME-1: own rank badge, self-scope only (no other participant's rank is
-     ever fetched or rendered here — see #pane-me's script / GET
-     /api/users/{user}/me's `rank` field, computed server-side from
-     computeLeaderboard but narrowed to the caller's own row before the
-     response is even built). "-" (no rank yet) mirrors the admin
-     dashboard's own convention for a 0-solve participant. */
-  #pane-me .ident .rank-badge { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 64px; padding: 0.5rem 0.75rem; background: var(--bg); border: 1px solid var(--accent); border-radius: 0.6rem; box-shadow: 0 0 14px var(--accent-glow); }
-  #pane-me .ident .rank-badge .rank-num { font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 700; color: var(--accent); line-height: 1; }
-  #pane-me .ident .rank-badge .rank-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-mute); margin-top: 0.2rem; }
+  /* Identity hero (the avatar itself is in css-avatar.tmpl, ADR-0034 S1). */
+  #pane-me .ident { display: flex; align-items: center; gap: 1.25rem; margin-bottom: var(--ui-space-8); padding: var(--ui-space-6); background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); }
+  #pane-me .ident .who-name { font-family: var(--ui-font-mono); font-size: 1.4rem; font-weight: 600; color: var(--ui-text); }
+  #pane-me .ident .who-status { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.15rem; }
+  /* P23-ME-1: own rank only (self-scoped; no other participant's rank). */
+  #pane-me .ident .rank-badge { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 64px; padding: 0.5rem 0.75rem; background: var(--ui-bg); border: 2px solid var(--ui-accent); border-radius: var(--ui-radius-md); }
+  #pane-me .ident .rank-badge .rank-num { font-family: var(--ui-font-mono); font-size: 1.5rem; font-weight: 700; color: var(--ui-accent); line-height: 1; font-variant-numeric: tabular-nums; }
+  #pane-me .ident .rank-badge .rank-label { font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); color: var(--ui-text-2); margin-top: 0.2rem; }
   #pane-me .ident .score-badge { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 64px; padding: 0.5rem 0.75rem; }
-  #pane-me .ident .score-badge .score-num { font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 700; color: var(--text); line-height: 1; }
-  #pane-me .ident .score-badge .score-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-mute); margin-top: 0.2rem; }
+  #pane-me .ident .score-badge .score-num { font-family: var(--ui-font-mono); font-size: 1.5rem; font-weight: 700; color: var(--ui-text); line-height: 1; font-variant-numeric: tabular-nums; }
+  #pane-me .ident .score-badge .score-label { font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); color: var(--ui-text-2); margin-top: 0.2rem; }
   #pane-me .ident .progress-mini { margin-left: auto; min-width: 200px; }
-  #pane-me .ident .progress-mini .label { color: var(--text-mute); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 0.4rem; }
-  #pane-me .ident .progress-mini .bar { width: 100%; height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border); }
-  #pane-me .ident .progress-mini .fill { height: 100%; background: linear-gradient(90deg, var(--accent-2), var(--accent)); box-shadow: 0 0 10px var(--accent-glow); transition: width 0.5s ease; }
-  #pane-me .ident .progress-mini .count { color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 1rem; margin-top: 0.4rem; }
-  #pane-me .ident .progress-mini .count .total { color: var(--text-mute); }
+  #pane-me .ident .progress-mini .label { color: var(--ui-text-2); font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); margin-bottom: 0.4rem; }
+  #pane-me .ident .progress-mini .bar { width: 100%; height: 8px; background: var(--ui-surface-2); border-radius: 4px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--ui-border-strong); }
+  #pane-me .ident .progress-mini .fill { height: 100%; background: var(--ui-state-solved); transition: width 0.5s ease; }
+  #pane-me .ident .progress-mini .count { color: var(--ui-text); font-family: var(--ui-font-mono); font-size: var(--ui-fs-md); margin-top: 0.4rem; font-variant-numeric: tabular-nums; }
+  #pane-me .ident .progress-mini .count .total { color: var(--ui-text-3); }
 
   /* Grid: left = next + solved, right = recent rule fires */
-  #pane-me .grid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 1.5rem; }
+  #pane-me .grid { display: grid; grid-template-columns: 1fr 1.3fr; gap: var(--ui-space-6); }
   @media (max-width: 980px) { #pane-me { padding: 1.25rem; } #pane-me .grid { grid-template-columns: 1fr; } }
 
-  /* .panel/.panel-header/.panel-aux: now IDENTICAL to #pane-scoreboard's
-     (P23 portal-redesign unification — was radius 0.75rem/padding
-     1rem/h2 color var(--text-dim)/no h2::before glow, all now matched to
-     the reference design's 0.85rem/0.9rem/var(--text)/glow via the shared
-     --p-* tokens). See #pane-scoreboard's .panel rules above (same
-     selector VALUES, kept pane-scoped rather than de-scoped to avoid a
-     wider HTML class-attribute rewrite across 3 script blocks). */
-  #pane-me .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--p-panel-radius); margin-bottom: 1.5rem; overflow: hidden; }
-  #pane-me .panel-header { padding: 0.9rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
-  #pane-me .panel-header h2 { font-family: var(--p-font-display); font-size: var(--p-h3); text-transform: uppercase; letter-spacing: var(--p-tracking-wide); color: var(--text); font-weight: 600; display: flex; align-items: center; gap: 0.6rem; }
-  #pane-me .panel-header h2::before { content: ''; width: 3px; height: 15px; background: var(--accent); border-radius: 2px; box-shadow: 0 0 10px var(--accent-glow); }
-  #pane-me .panel-aux { color: var(--text-mute); font-size: 0.75rem; font-family: 'JetBrains Mono', monospace; }
+  #pane-me .panel { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); margin-bottom: var(--ui-space-6); overflow: hidden; }
+  #pane-me .panel-header { padding: 0.9rem 1.5rem; border-bottom: 1px solid var(--ui-border); display: flex; justify-content: space-between; align-items: center; }
+  #pane-me .panel-header h2 { font-family: var(--ui-font-body); font-size: var(--ui-fs-md); letter-spacing: 0.01em; color: var(--ui-text); font-weight: 700; display: flex; align-items: center; gap: 0.6rem; }
+  #pane-me .panel-header h2::before { content: ''; width: 3px; height: 1em; background: var(--ui-accent); border-radius: 2px; }
+  #pane-me .panel-aux { color: var(--ui-text-3); font-size: var(--ui-fs-xs); font-family: var(--ui-font-mono); }
 
   /* Next challenge */
   #pane-me .next { padding: 1.25rem 1.5rem; }
-  #pane-me .next .hint { color: var(--text-dim); font-size: 0.8rem; margin-bottom: 0.6rem; }
-  #pane-me .next .target { display: inline-block; padding: 0.75rem 1.25rem; background: var(--bg); border: 1px solid var(--accent); border-radius: 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 1.05rem; color: var(--accent); box-shadow: 0 0 16px var(--accent-glow); }
-  #pane-me .next .target.done { color: var(--text-mute); border-color: var(--border-strong); box-shadow: none; }
+  #pane-me .next .hint { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-bottom: 0.6rem; }
+  #pane-me .next .target { display: inline-block; padding: 0.75rem 1.25rem; background: var(--ui-accent-subtle); border: 2px solid var(--ui-accent); border-radius: var(--ui-radius-md); font-family: var(--ui-font-mono); font-size: 1.05rem; color: var(--ui-accent); }
+  #pane-me .next .target.done { color: var(--ui-text-2); border-color: var(--ui-border-strong); background: transparent; }
 
   /* Solved list */
   #pane-me .solved-list { list-style: none; padding: 0.5rem 0; }
-  #pane-me .solved-list li { display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 1.5rem; border-left: 2px solid var(--accent); transition: background 0.15s; }
-  #pane-me .solved-list li:hover { background: var(--surface-2); }
-  #pane-me .solved-list li .chal { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: var(--text); }
-  #pane-me .solved-list li .at { color: var(--text-mute); font-size: 0.75rem; font-family: 'JetBrains Mono', monospace; }
-  #pane-me .solved-list li .check { color: var(--accent); margin-right: 0.6rem; font-weight: 700; }
+  #pane-me .solved-list li { display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 1.5rem; border-left: 3px solid var(--ui-state-solved); transition: background-color var(--ui-dur-fast) var(--ui-ease); }
+  #pane-me .solved-list li:hover { background: var(--ui-surface-2); }
+  #pane-me .solved-list li .chal { font-family: var(--ui-font-mono); font-weight: 600; color: var(--ui-text); }
+  #pane-me .solved-list li .at { color: var(--ui-text-3); font-size: var(--ui-fs-xs); font-family: var(--ui-font-mono); font-variant-numeric: tabular-nums; }
+  #pane-me .solved-list li .check { color: var(--ui-state-solved); margin-right: 0.6rem; font-weight: 700; }
 
   /* Rule fire feed */
   #pane-me .fires { padding: 0.5rem 0; max-height: 520px; overflow-y: auto; }
   #pane-me .fires::-webkit-scrollbar { width: 6px; }
-  #pane-me .fires::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
-  #pane-me .fire-item { padding: 0.75rem 1.5rem; border-left: 2px solid transparent; transition: background 0.15s; }
-  #pane-me .fire-item:hover { background: var(--surface-2); border-left-color: var(--accent); }
+  #pane-me .fires::-webkit-scrollbar-thumb { background: var(--ui-border-strong); border-radius: 3px; }
+  #pane-me .fire-item { padding: 0.75rem 1.5rem; border-left: 3px solid transparent; transition: background-color var(--ui-dur-fast) var(--ui-ease); }
+  #pane-me .fire-item:hover { background: var(--ui-surface-2); border-left-color: var(--ui-accent); }
   #pane-me .fire-item.fresh { animation: me-flash 1.4s ease; }
   @keyframes me-flash {
-    0%   { background: var(--rule-bg); border-left-color: var(--accent); box-shadow: inset 0 0 24px var(--accent-glow); }
-    100% { background: transparent; border-left-color: transparent; box-shadow: none; }
+    0%   { background: var(--ui-accent-subtle); border-left-color: var(--ui-accent); }
+    100% { background: transparent; border-left-color: transparent; }
   }
-  #pane-me .fire-item .rule { color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; font-weight: 500; word-break: break-word; }
-  #pane-me .fire-item .when { color: var(--text-mute); font-size: 0.7rem; font-family: 'JetBrains Mono', monospace; margin-top: 0.2rem; }
+  #pane-me .fire-item .rule { color: var(--ui-accent); font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm); font-weight: 500; word-break: break-word; }
+  #pane-me .fire-item .when { color: var(--ui-text-3); font-size: var(--ui-fs-xs); font-family: var(--ui-font-mono); margin-top: 0.2rem; font-variant-numeric: tabular-nums; }
 
-  #pane-me .empty { text-align: center; padding: 2.5rem 1rem; color: var(--text-mute); font-size: 0.875rem; }
+  #pane-me .empty { text-align: center; padding: 2.5rem 1rem; color: var(--ui-text-3); font-size: var(--ui-fs-sm); }
   #pane-me .empty .icon { font-size: 2rem; opacity: 0.4; display: block; margin-bottom: 0.5rem; }
 
-  #pane-me .help { background: var(--surface); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.5rem; text-align: center; }
-  #pane-me .help h2 { font-size: 1rem; font-weight: 600; color: var(--text); margin-bottom: 0.4rem; }
-  #pane-me .help p { color: var(--text-dim); font-size: 0.9rem; }
-  #pane-me .help code { background: var(--surface-2); padding: 2px 8px; border-radius: 3px; color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.85em; }
+  #pane-me .help { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: var(--ui-space-6); text-align: center; }
+  #pane-me .help h2 { font-size: var(--ui-fs-md); font-weight: 600; color: var(--ui-text); margin-bottom: 0.4rem; }
+  #pane-me .help p { color: var(--ui-text-2); font-size: 0.95rem; }
+  #pane-me .help code { background: var(--ui-surface-2); padding: 2px 8px; border-radius: var(--ui-radius-sm); color: var(--ui-accent); font-family: var(--ui-font-mono); font-size: 0.875em; }
 
-  /* ===== Board pane (app#292 QA Board, Phase 3) =====
-     Single tab replacing P25's Support(participant)+Queue(admin) pair —
-     destination-choice compose (private-to-admin / public-to-all) + a
-     participant view (Compose, My Threads, Public Timeline w/ likes) OR an
-     admin moderation queue (all threads, reply, pin/hide/delete/answered),
-     chosen once at mount by window.__PORTAL_ROLE__ (role does not change
-     mid-session). Local --p-* alias block + .panel/.panel-header/.badge/
-     .ticket-list/.thread-* selectors copied verbatim from the retired
-     #pane-support/#pane-queue (same design tokens, falco-web skill's
-     "reuse existing tokens" rule — no new visual language introduced).
-     New selectors this pane adds: .dest-choice/.dest-option/.dest-guide
-     (compose destination picker), .like-btn, .sort-toggle, .mod-actions,
-     .badge.private/.badge.public/.badge.pinned/.badge.hidden/.badge.deleted. */
-  #pane-board {
-    --bg: var(--p-bg);
-    --bg-elev: var(--p-bg-elev);
-    --surface: var(--p-surface);
-    --surface-2: var(--p-surface-2);
-    --border: var(--p-border);
-    --border-strong: var(--p-border-strong);
-    --text: var(--p-text);
-    --text-dim: var(--p-text-dim);
-    --text-mute: var(--p-text-mute);
-    --accent: var(--p-accent);
-    --accent-2: var(--p-accent-2);
-    --accent-glow: var(--p-accent-glow);
-    --success: var(--p-success);
-    --success-glow: var(--p-success-glow);
-    --warn: var(--p-warn);
-    --danger: var(--p-danger);
-  }
+  /* ---- Board pane (app#292 QA Board) ----
+     One tab for everyone: compose + My Threads + Public Timeline for a
+     participant, the moderation queue for an operator. */
   #pane-board * { box-sizing: border-box; margin: 0; padding: 0; }
   #pane-board { font-size: 16px; }
-  #pane-board .mono { font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace; }
-  #pane-board header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
-  #pane-board .updated { color: var(--text-mute); font-size: 0.7rem; margin-top: 0.25rem; text-align: right; }
-  #pane-board .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--p-panel-radius); margin-bottom: 1.5rem; overflow: hidden; }
-  #pane-board .panel-header { padding: 0.9rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-  #pane-board .panel-header h2 { font-family: var(--p-font-display); font-size: var(--p-h3); text-transform: uppercase; letter-spacing: var(--p-tracking-wide); color: var(--text); font-weight: 600; display: flex; align-items: center; gap: 0.6rem; }
-  #pane-board .panel-header h2::before { content: ''; width: 3px; height: 15px; background: var(--accent); border-radius: 2px; box-shadow: 0 0 10px var(--accent-glow); }
-  #pane-board .panel-aux { color: var(--text-mute); font-size: 0.75rem; font-family: 'JetBrains Mono', monospace; }
-  #pane-board .badge { padding: 3px 9px; border-radius: 4px; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; white-space: nowrap; }
-  #pane-board .badge.answered { background: rgba(0, 203, 226, 0.12); color: var(--success); border: 1px solid rgba(0, 203, 226, 0.35); }
-  #pane-board .badge.pending { background: rgba(255, 176, 32, 0.12); color: var(--warn); border: 1px solid rgba(255, 176, 32, 0.35); }
-  #pane-board .badge.private { background: rgba(255, 176, 32, 0.1); color: var(--warn); border: 1px solid rgba(255, 176, 32, 0.3); }
-  #pane-board .badge.public { background: rgba(0, 203, 226, 0.1); color: var(--accent); border: 1px solid rgba(0, 203, 226, 0.3); }
-  #pane-board .badge.pinned { background: var(--accent-glow); color: var(--accent); border: 1px solid var(--accent); }
-  #pane-board .badge.hidden, #pane-board .badge.deleted { background: rgba(255, 92, 106, 0.1); color: var(--danger); border: 1px solid rgba(255, 92, 106, 0.3); }
+  #pane-board .mono { font-family: var(--ui-font-mono); }
+  #pane-board header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: var(--ui-space-8); padding-bottom: var(--ui-space-6); border-bottom: 1px solid var(--ui-border); }
+  #pane-board .updated { color: var(--ui-text-3); font-size: var(--ui-fs-xs); margin-top: 0.25rem; text-align: right; font-variant-numeric: tabular-nums; }
+  #pane-board .panel { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); margin-bottom: var(--ui-space-6); overflow: hidden; }
+  #pane-board .panel-header { padding: 0.9rem 1.5rem; border-bottom: 1px solid var(--ui-border); display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+  #pane-board .panel-header h2 { font-family: var(--ui-font-body); font-size: var(--ui-fs-md); letter-spacing: 0.01em; color: var(--ui-text); font-weight: 700; display: flex; align-items: center; gap: 0.6rem; }
+  #pane-board .panel-header h2::before { content: ''; width: 3px; height: 1em; background: var(--ui-accent); border-radius: 2px; }
+  #pane-board .panel-aux { color: var(--ui-text-3); font-size: var(--ui-fs-xs); font-family: var(--ui-font-mono); }
+  #pane-board .badge { padding: 2px 8px; border-radius: var(--ui-radius-sm); font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); font-weight: 700; white-space: nowrap; border: 1px solid currentColor; }
+  #pane-board .badge.answered { background: var(--ui-solved-subtle); color: var(--ui-state-solved); }
+  #pane-board .badge.pending { background: var(--ui-caution-subtle); color: var(--ui-state-caution); }
+  #pane-board .badge.private { background: var(--ui-caution-subtle); color: var(--ui-state-caution); }
+  #pane-board .badge.public { background: var(--ui-accent-subtle); color: var(--ui-accent); }
+  #pane-board .badge.pinned { background: var(--ui-accent); color: var(--ui-on-accent); border-color: var(--ui-accent); }
+  #pane-board .badge.hidden, #pane-board .badge.deleted { background: var(--ui-danger-subtle); color: var(--ui-danger); }
   #pane-board .ticket-list { list-style: none; }
-  #pane-board .ticket-list li { border-bottom: 1px solid var(--border); }
+  #pane-board .ticket-list li { border-bottom: 1px solid var(--ui-border); }
   #pane-board .ticket-list li:last-child { border-bottom: none; }
   #pane-board .ticket-row { display: flex; align-items: center; }
-  #pane-board .ticket-open { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; padding: 0.9rem 1.5rem; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.15s; }
-  #pane-board .ticket-open:hover { background: var(--surface-2); }
+  #pane-board .ticket-open { display: flex; justify-content: space-between; align-items: center; gap: var(--ui-space-4); width: 100%; padding: 0.9rem 1.5rem; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--ui-dur-fast) var(--ui-ease); }
+  #pane-board .ticket-open:hover { background: var(--ui-surface-2); }
   #pane-board .ticket-row .ticket-open { flex: 1 1 auto; min-width: 0; }
   #pane-board .ticket-row .like-btn, #pane-board .ticket-row .like-static { flex-shrink: 0; margin-right: 1rem; }
-  #pane-board .ticket-open .subject { font-weight: 600; color: var(--text); }
-  #pane-board .who { color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; }
-  #pane-board .ticket-open .meta { display: flex; align-items: center; gap: 0.6rem; color: var(--text-mute); font-size: 0.75rem; font-family: 'JetBrains Mono', monospace; white-space: nowrap; flex-wrap: wrap; justify-content: flex-end; }
-  #pane-board .empty { text-align: center; padding: 2.5rem 1rem; color: var(--text-mute); font-size: 0.875rem; }
+  #pane-board .ticket-open .subject { font-weight: 600; color: var(--ui-text); }
+  #pane-board .who { color: var(--ui-accent); font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); }
+  #pane-board .ticket-open .meta { display: flex; align-items: center; gap: 0.6rem; color: var(--ui-text-3); font-size: var(--ui-fs-xs); font-family: var(--ui-font-mono); white-space: nowrap; flex-wrap: wrap; justify-content: flex-end; }
+  #pane-board .empty { text-align: center; padding: 2.5rem 1rem; color: var(--ui-text-3); font-size: var(--ui-fs-sm); }
   #pane-board .empty .icon { font-size: 2rem; opacity: 0.4; display: block; margin-bottom: 0.5rem; }
   #pane-board form.qa-form { padding: 1.25rem 1.5rem; }
-  #pane-board form.qa-form input, #pane-board form.qa-form textarea { display: block; width: 100%; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: 6px; color: var(--text); font-family: 'JetBrains Mono', monospace; padding: 0.6rem 0.8rem; font-size: 0.9rem; margin-bottom: 0.6rem; resize: vertical; }
-  #pane-board form.qa-form input:focus, #pane-board form.qa-form textarea:focus { border-color: var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
+  #pane-board form.qa-form input, #pane-board form.qa-form textarea { display: block; width: 100%; background: var(--ui-bg-elev); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md); color: var(--ui-text); font-family: var(--ui-font-mono); padding: 0.6rem 0.8rem; font-size: 0.95rem; margin-bottom: 0.6rem; resize: vertical; }
+  #pane-board form.qa-form input:focus, #pane-board form.qa-form textarea:focus { border-color: var(--ui-accent); }
   #pane-board .dest-choice { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.9rem; }
-  #pane-board .dest-option { display: block; border: 1px solid var(--border-strong); border-radius: 8px; padding: 0.7rem 0.9rem; cursor: pointer; transition: all 0.15s; background: var(--bg-elev); }
-  #pane-board .dest-option:hover { border-color: var(--accent); }
-  #pane-board .dest-option input[type="radio"] { width: auto; display: inline-block; margin: 0 0.5rem 0 0; vertical-align: middle; }
-  #pane-board .dest-option.checked { border-color: var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
-  #pane-board .dest-option .dest-label { font-weight: 600; color: var(--text); }
-  #pane-board .dest-guide { margin: 0.35rem 0 0 1.6rem; color: var(--text-mute); font-size: 0.78rem; line-height: 1.5; }
-  #pane-board .btn { font-family: 'Chakra Petch', sans-serif; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; font-weight: 700; padding: 0.55rem 1.1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; transition: all 0.15s; }
-  #pane-board .btn:hover { background: var(--accent); color: var(--bg); box-shadow: 0 0 12px var(--accent-glow); }
-  #pane-board .btn-back { border-color: var(--border-strong); color: var(--text-dim); margin: 1.25rem 1.5rem 0; }
-  #pane-board .btn-back:hover { background: var(--surface-2); color: var(--text); box-shadow: none; }
-  #pane-board .btn-danger { color: var(--danger); border-color: var(--danger); }
-  #pane-board .btn-danger:hover { color: var(--bg); background: var(--danger); border-color: var(--danger); box-shadow: 0 0 12px rgba(255,92,106,0.35); }
-  #pane-board .btn-sm { padding: 0.3rem 0.6rem; font-size: 0.62rem; }
-  #pane-board .btn.active { background: var(--accent); color: var(--bg); }
+  #pane-board .dest-option { display: block; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md); padding: 0.7rem 0.9rem; cursor: pointer; transition: border-color var(--ui-dur-fast) var(--ui-ease); background: var(--ui-bg-elev); }
+  #pane-board .dest-option:hover { border-color: var(--ui-accent); }
+  #pane-board .dest-option input[type="radio"] { width: auto; display: inline-block; margin: 0 0.5rem 0 0; vertical-align: middle; accent-color: var(--ui-accent); }
+  #pane-board .dest-option.checked { border-color: var(--ui-accent); box-shadow: inset 0 0 0 1px var(--ui-accent); background: var(--ui-accent-subtle); }
+  #pane-board .dest-option .dest-label { font-weight: 600; color: var(--ui-text); }
+  #pane-board .dest-guide { margin: 0.35rem 0 0 1.6rem; color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: 1.6; }
+  #pane-board .btn { font-family: var(--ui-font-body); letter-spacing: 0.02em; font-size: var(--ui-fs-sm); font-weight: 600; min-height: 2.25rem; padding: 0.45rem 1.1rem; border-radius: var(--ui-radius-md); border: 1px solid var(--ui-accent); background: transparent; color: var(--ui-accent); cursor: pointer; transition: color var(--ui-dur-fast) var(--ui-ease), background-color var(--ui-dur-fast) var(--ui-ease); }
+  #pane-board .btn:hover { background: var(--ui-accent); color: var(--ui-on-accent); }
+  #pane-board .btn-back { border-color: var(--ui-border-strong); color: var(--ui-text-2); margin: 1.25rem 1.5rem 0; }
+  #pane-board .btn-back:hover { background: var(--ui-surface-2); color: var(--ui-text); }
+  #pane-board .btn-danger { color: var(--ui-danger); border-color: var(--ui-danger); }
+  #pane-board .btn-danger:hover { color: var(--ui-on-danger); background: var(--ui-danger); border-color: var(--ui-danger); }
+  #pane-board .btn-sm { min-height: 2rem; padding: 0.25rem 0.6rem; font-size: var(--ui-fs-xs); }
+  #pane-board .btn.active { background: var(--ui-accent); color: var(--ui-on-accent); }
   #pane-board .like-btn { display: inline-flex; align-items: center; gap: 0.35rem; }
-  #pane-board .like-btn.liked { background: var(--accent); color: var(--bg); }
+  #pane-board .like-btn.liked { background: var(--ui-accent); color: var(--ui-on-accent); }
   #pane-board .sort-toggle { display: flex; gap: 0.4rem; }
   #pane-board .mod-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0 1.5rem 1.25rem; }
-  #pane-board .section-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-  #pane-board .submit-msg { margin-top: 0.5rem; font-size: 0.85rem; font-family: 'JetBrains Mono', monospace; min-height: 1.2em; }
-  #pane-board .submit-msg.ok { color: var(--success); }
-  #pane-board .submit-msg.err { color: var(--danger); }
+  #pane-board .section-tabs { display: flex; gap: 0.5rem; margin-bottom: var(--ui-space-4); }
+  #pane-board .submit-msg { margin-top: 0.5rem; font-size: var(--ui-fs-sm); font-family: var(--ui-font-mono); min-height: 1.2em; }
+  #pane-board .submit-msg.ok { color: var(--ui-state-solved); }
+  #pane-board .submit-msg.err { color: var(--ui-danger); }
   #pane-board .thread-messages { padding: 0.5rem 1.5rem; max-height: 420px; overflow-y: auto; }
-  #pane-board .thread-msg { padding: 0.75rem 0; border-top: 1px solid var(--border); }
+  #pane-board .thread-msg { padding: 0.75rem 0; border-top: 1px solid var(--ui-border); }
   #pane-board .thread-msg:first-child { border-top: none; }
   #pane-board .thread-msg-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.3rem; gap: 0.6rem; }
-  #pane-board .thread-msg-author { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
-  #pane-board .thread-msg.role-admin .thread-msg-author { color: var(--accent); }
-  #pane-board .thread-msg.role-participant .thread-msg-author { color: var(--text-dim); }
-  #pane-board .thread-msg-at { color: var(--text-mute); font-size: 0.7rem; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
-  #pane-board .thread-msg-body { color: var(--text); font-size: 0.9rem; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
-  #pane-board .help { background: var(--surface); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.5rem; text-align: center; margin: 0 1.5rem 1.5rem; }
-  #pane-board .help h2 { font-size: 1rem; font-weight: 600; color: var(--text); margin-bottom: 0.4rem; }
-  #pane-board .help p { color: var(--text-dim); font-size: 0.9rem; }
+  #pane-board .thread-msg-author { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: 0.02em; font-weight: 700; }
+  #pane-board .thread-msg.role-admin .thread-msg-author { color: var(--ui-accent); }
+  #pane-board .thread-msg.role-participant .thread-msg-author { color: var(--ui-text-2); }
+  #pane-board .thread-msg-at { color: var(--ui-text-3); font-size: var(--ui-fs-xs); font-family: var(--ui-font-mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #pane-board .thread-msg-body { color: var(--ui-text); font-size: 0.95rem; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+  #pane-board .help { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: var(--ui-space-6); text-align: center; margin: 0 1.5rem 1.5rem; }
+  #pane-board .help h2 { font-size: var(--ui-fs-md); font-weight: 600; color: var(--ui-text); margin-bottom: 0.4rem; }
+  #pane-board .help p { color: var(--ui-text-2); font-size: 0.95rem; }
   @media (max-width: 980px) { #pane-board { padding: 1.25rem; } }
 
-  /* ===== Home pane chassis (portal-ui-polish) =====
-     #pane-home has no leaderboard/mission-map/terminal-frame content of its
-     own — just a heading + intro paragraph + the #pane-home-panels
-     disclosure list (rules further below, unchanged). It has no --falco/
-     --accent LOCAL custom properties like #pane-scoreboard/#pane-story/
-     #pane-me do (it never needed pane-local aliases — .p-h1 already reads
-     var(--p-accent) directly), so this header rule references the shared
-     --p-* tokens straight, not a local --border/--accent alias. Narrower
-     than #pane-story/#pane-scoreboard's header rule on purpose: Home's
-     header has no right-hand .live/.updated cluster, so the glowing
-     ::after underline + space-between layout those panes need is skipped
-     here — just the bottom border. */
-  #pane-home header { margin-bottom: 1.5rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--p-border); }
-  #pane-home .home-intro { color: var(--p-text-dim); line-height: 1.6; margin: 0 0 0.75rem; font-size: 0.95rem; }
-  #pane-home .home-intro strong { color: var(--p-text); }
-  /* #3 fix: one line per tab (Story/Scoreboard/Terminal) instead of a single
-     hard-to-scan paragraph — same copy, list layout only. */
-  #pane-home .home-intro-list { color: var(--p-text-dim); line-height: 1.6; margin: 0 0 1rem; padding-left: 1.3rem; font-size: 0.95rem; }
+  /* ---- Home pane ---- */
+  #pane-home header { margin-bottom: var(--ui-space-6); padding-bottom: var(--ui-space-4); border-bottom: 1px solid var(--ui-border); }
+  #pane-home .home-intro { color: var(--ui-text-2); line-height: var(--ui-lh-body); margin: 0 0 0.75rem; font-size: var(--ui-fs-md); }
+  #pane-home .home-intro strong { color: var(--ui-text); }
+  #pane-home .home-intro-list { color: var(--ui-text-2); line-height: var(--ui-lh-body); margin: 0 0 1rem; padding-left: 1.3rem; font-size: var(--ui-fs-md); }
   #pane-home .home-intro-list li { margin-bottom: 0.3rem; }
-  #pane-home .home-intro-list strong { color: var(--p-text); }
+  #pane-home .home-intro-list strong { color: var(--ui-text); }
 
-  /* ===== Shared rich-content styling (P23 portal-redesign) =====
-     Markdown-derived typography for gen-time-sanitized fragment HTML
-     (home.go / homefragments_gen.go) — extracted from what was previously
-     a #pane-home-panels-only ".home-panel-body" block. Unscoped by pane id
-     on purpose: this class only ever wraps server-generated, already-
-     sanitized fragment HTML (never client-rendered JS template-literal
-     output), so applying it in more than one place carries no new risk.
-     (Formerly ALSO reused by #pane-story .story-overview — that block was
-     removed in portal-header-refine item 7; see the Home panels' .home-panel
-     rules below, still the class's other consumer.) */
-  .rich-content { color: var(--p-text-dim); font-size: 0.92rem; line-height: 1.75; }
-  .rich-content h2 { font-family: 'Chakra Petch', sans-serif; font-size: 1.1rem; color: var(--p-text); margin: 1.1rem 0 0.5rem; }
-  .rich-content h3 { font-family: 'Chakra Petch', sans-serif; font-size: 0.95rem; color: var(--p-text); margin: 1rem 0 0.4rem; }
+  /* ---- Shared rich-content (gen-time-sanitized fragment HTML) ---- */
+  .rich-content { color: var(--ui-text-2); font-size: 0.95rem; line-height: var(--ui-lh-body); }
+  .rich-content h2 { font-family: var(--ui-font-body); font-weight: 700; font-size: 1.15rem; color: var(--ui-text); margin: 1.1rem 0 0.5rem; }
+  .rich-content h3 { font-family: var(--ui-font-body); font-weight: 700; font-size: var(--ui-fs-md); color: var(--ui-text); margin: 1rem 0 0.4rem; }
   .rich-content p { margin: 0.6rem 0; }
   .rich-content ul, .rich-content ol { margin: 0.6rem 0; padding-left: 1.4rem; }
   .rich-content li { margin: 0.3rem 0; }
-  .rich-content strong { color: var(--p-text); }
-  .rich-content code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.85em; background: var(--p-surface-2); padding: 1px 6px; border-radius: 3px; color: var(--p-accent); }
-  .rich-content pre { background: var(--p-bg-elev); border: 1px solid var(--p-border); border-radius: 0.5rem; padding: 0.85rem 1rem; overflow-x: auto; margin: 0.75rem 0; }
-  .rich-content pre code { background: none; padding: 0; color: var(--p-text-dim); }
-  .rich-content blockquote { border-left: 2px solid var(--p-warn); background: rgba(255,176,32,0.06); border-radius: 0 0.4rem 0.4rem 0; padding: 0.6rem 1rem; margin: 0.75rem 0; }
-  .rich-content hr { border: none; border-top: 1px solid var(--p-border); margin: 1.1rem 0; }
-  .rich-content table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.88rem; }
-  .rich-content th, .rich-content td { border: 1px solid var(--p-border); padding: 0.5rem 0.7rem; text-align: left; vertical-align: top; }
-  .rich-content th { background: var(--p-bg-elev); color: var(--p-text); font-family: 'Chakra Petch', sans-serif; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; }
+  .rich-content strong { color: var(--ui-text); }
+  .rich-content code { font-family: var(--ui-font-mono); font-size: 0.875em; background: var(--ui-surface-2); padding: 1px 6px; border-radius: var(--ui-radius-sm); color: var(--ui-accent); }
+  .rich-content pre { background: var(--ui-bg-elev); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: 0.85rem 1rem; overflow-x: auto; margin: 0.75rem 0; }
+  .rich-content pre code { background: none; padding: 0; color: var(--ui-text-2); }
+  .rich-content blockquote { border-left: 3px solid var(--ui-state-caution); background: var(--ui-caution-subtle); border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0; padding: 0.6rem 1rem; margin: 0.75rem 0; }
+  .rich-content hr { border: none; border-top: 1px solid var(--ui-border); margin: 1.1rem 0; }
+  .rich-content table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: var(--ui-fs-sm); }
+  .rich-content th, .rich-content td { border: 1px solid var(--ui-border); padding: 0.5rem 0.7rem; text-align: left; vertical-align: top; }
+  .rich-content th { background: var(--ui-bg-elev); color: var(--ui-text); font-family: var(--ui-font-body); font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); }
 
-  /* ===== Home panels (P23-5): <details> disclosure panels rendered from
-     gen-time-sanitized fragments. Scoped under #pane-home-panels so these
-     structural rules only ever affect that server-generated subtree,
-     never the client-rendered panes above. The markdown typography INSIDE
-     each panel body now comes from the shared .rich-content class (see
-     above) rather than a #pane-home-panels-scoped copy.
-     P24: #pane-tutorial-panels (the Tutorial tab's equivalent container,
-     see tutorial.go/buildTutorialPanelsHTML) is added to every selector
-     below rather than getting its own CSS block — design-engineer decision
-     (REFACTORING.md P24 §4): the Tutorial pane reuses the SAME
-     .home-panel/.home-panel-body markup verbatim, no new design tokens. ===== */
+  /* ---- Home / Tutorial disclosure panels (server-generated subtree) ---- */
   #pane-home-panels, #pane-tutorial-panels { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.9rem; }
-  #pane-home-panels .home-panel, #pane-tutorial-panels .home-panel { background: var(--p-surface); border: 1px solid var(--p-border); border-radius: 0.75rem; overflow: hidden; }
-  #pane-home-panels .home-panel > summary, #pane-tutorial-panels .home-panel > summary { cursor: pointer; list-style: none; padding: 0.9rem 1.25rem; font-family: 'Chakra Petch', sans-serif; font-size: 0.85rem; font-weight: 600; letter-spacing: 0.06em; color: var(--p-text); user-select: none; }
+  #pane-home-panels .home-panel, #pane-tutorial-panels .home-panel { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); overflow: hidden; }
+  #pane-home-panels .home-panel > summary, #pane-tutorial-panels .home-panel > summary { cursor: pointer; list-style: none; padding: 0.9rem 1.25rem; font-family: var(--ui-font-body); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.01em; color: var(--ui-text); user-select: none; }
   #pane-home-panels .home-panel > summary::-webkit-details-marker, #pane-tutorial-panels .home-panel > summary::-webkit-details-marker { display: none; }
-  #pane-home-panels .home-panel > summary::before, #pane-tutorial-panels .home-panel > summary::before { content: '▸ '; color: var(--p-text-mute); }
-  #pane-home-panels .home-panel[open] > summary::before, #pane-tutorial-panels .home-panel[open] > summary::before { content: '▾ '; }
-  #pane-home-panels .home-panel > summary:hover, #pane-tutorial-panels .home-panel > summary:hover { color: var(--p-accent); }
-  #pane-home-panels .home-panel-body, #pane-tutorial-panels .home-panel-body { padding: 0 1.25rem 1.25rem; border-top: 1px solid var(--p-border); }
-  #pane-home-panels .home-rule-explain-item, #pane-tutorial-panels .home-rule-explain-item { padding: 0.9rem 0; border-top: 1px solid var(--p-border); }
+  #pane-home-panels .home-panel > summary::before, #pane-tutorial-panels .home-panel > summary::before { content: '\25B8  '; content: '\25B8  ' / ''; color: var(--ui-text-3); }
+  #pane-home-panels .home-panel[open] > summary::before, #pane-tutorial-panels .home-panel[open] > summary::before { content: '\25BE  '; content: '\25BE  ' / ''; }
+  #pane-home-panels .home-panel > summary:hover, #pane-tutorial-panels .home-panel > summary:hover { color: var(--ui-accent); }
+  #pane-home-panels .home-panel-body, #pane-tutorial-panels .home-panel-body { padding: 0 1.25rem 1.25rem; border-top: 1px solid var(--ui-border); }
+  #pane-home-panels .home-rule-explain-item, #pane-tutorial-panels .home-rule-explain-item { padding: 0.9rem 0; border-top: 1px solid var(--ui-border); }
   #pane-home-panels .home-rule-explain-item:first-child, #pane-tutorial-panels .home-rule-explain-item:first-child { border-top: none; padding-top: 0; }
-  #pane-home-panels .home-rule-explain-chal, #pane-tutorial-panels .home-rule-explain-chal { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--p-accent); margin: 0 0 0.5rem; }
+  #pane-home-panels .home-rule-explain-chal, #pane-tutorial-panels .home-rule-explain-chal { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: var(--ui-tracking-label); text-transform: uppercase; color: var(--ui-accent); margin: 0 0 0.5rem; }
 
-  /* ===== Terminal pane (item 9: restyled to match Story's card language) =====
-     Previously a bespoke .term-head/.term-frame/.term-placeholder trio with
-     its own one-off look. Now reuses #pane-story's SAME .mission/
-     .mission-head/.mission-body card chrome (background/border/radius +
-     kicker line) — see #pane-story's ".mission detail" block above, which
-     this aliases token-for-token so the two panes render identically.
-     iframe src/CSP/frame-src/fail-safe-placeholder LOGIC is unchanged; only
-     the surrounding chrome (card/heading/button/frame border) is restyled.
-     header/h1 chrome now comes from the SAME <header><h1 class="p-h1">
-     markup as #pane-home (added alongside this change) — plain
-     border-bottom, no Story-specific "● LIVE" glow (this pane doesn't poll).
-     (portal-ui-polish: the pane's own outer style="max-width:64rem" inline
-     attribute — the last inline style left on this pane's <div> — stays
-     pane-scoped here, for the same reason #pane-home lost its inline
-     style="" wrapper: keep the "chassis" free of one-off inline styles.) */
-  #pane-terminal {
-    max-width: 64rem;
-    /* Same pane-local token aliases as #pane-story, so the reused
-       .mission/.mission-head/.mission-body/.badge rules below resolve
-       identically in both panes. */
-    --bg-elev: var(--p-bg-elev); --surface: var(--p-surface);
-    --border: var(--p-border); --border-strong: var(--p-border-strong);
-    --text: var(--p-text); --text-dim: var(--p-text-dim); --text-mute: var(--p-text-mute);
-    --accent: var(--p-accent);
+  /* ---- Terminal dock (S8b: #pane-terminal is the dock's <aside>, see the
+     shell split at the end of this file). The placeholder (no terminal for
+     this deployment) sits on a surface, not on the black well, so its text
+     keeps its contrast in both themes. ---- */
+  #pane-terminal .term-placeholder { height: 100%; padding: var(--ui-space-4); background: var(--ui-surface-1); }
+  #pane-terminal .term-placeholder p { color: var(--ui-text-2); line-height: var(--ui-lh-body); margin: 0; }
+
+
+  /* =====================================================================
+     S8a COMPONENTS. Not used by the panes above yet; the next stage's
+     templates build on them. Names and usage: docs/portal-ui-design.md.
+     A state or a type is never shown by color alone: each mark draws a
+     glyph (decorative, hidden from screen readers with the empty alt text
+     of `content`) next to the WORD the template writes.
+     ===================================================================== */
+
+  /* ---- Theme button (portal.tmpl nav, wired in core-util.tmpl) ---- */
+  .theme-toggle { display: inline-flex; align-items: center; gap: 0.4em; min-height: 2rem; padding: 0.25rem 0.75rem; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-pill); background: transparent; color: var(--ui-text-2); font-family: var(--ui-font-body); font-size: var(--ui-fs-xs); font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap; transition: color var(--ui-dur-fast) var(--ui-ease), border-color var(--ui-dur-fast) var(--ui-ease); }
+  .theme-toggle:hover { color: var(--ui-text); border-color: var(--ui-accent); }
+  .theme-toggle::before { content: '\25D0'; content: '\25D0' / ''; font-size: 1.1em; }
+  .theme-toggle[hidden] { display: none; }
+
+  /* ---- Marks: a glyph + a word, for a state, a type or the lane ---- */
+  .mark { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.1rem 0.5rem; border: 1px solid currentColor; border-radius: var(--ui-radius-pill); background: transparent; color: var(--ui-text-2); font-family: var(--ui-font-body); font-size: var(--ui-fs-xs); font-weight: 600; line-height: var(--ui-lh-tight); white-space: nowrap; }
+  .mark::before { font-family: var(--ui-font-mono); font-weight: 700; line-height: 1; }
+  .mark[data-state="solved"] { color: var(--ui-state-solved); background: var(--ui-solved-subtle); }
+  .mark[data-state="solved"]::before { content: '\2713'; content: '\2713' / ''; }
+  .mark[data-state="current"] { color: var(--ui-state-current); background: var(--ui-accent-subtle); }
+  .mark[data-state="current"]::before { content: '\25B8'; content: '\25B8' / ''; }
+  .mark[data-state="todo"] { color: var(--ui-state-todo); }
+  .mark[data-state="todo"]::before { content: '\25CB'; content: '\25CB' / ''; }
+  .mark[data-state="locked"] { color: var(--ui-state-locked); border-style: dashed; }
+  .mark[data-state="locked"]::before { content: '\25A0'; content: '\25A0' / ''; }
+  .mark[data-state="tainted"] { color: var(--ui-state-tainted); background: var(--ui-danger-subtle); }
+  .mark[data-state="tainted"]::before { content: '\25B2'; content: '\25B2' / ''; }
+  .mark[data-lane="unranked"] { color: var(--ui-state-unranked); border-style: dashed; }
+  .mark[data-lane="unranked"]::before { content: '\25C7'; content: '\25C7' / ''; }
+  .mark[data-type="trigger"] { color: var(--ui-type-trigger); }
+  .mark[data-type="trigger"]::before { content: '!'; content: '!' / ''; }
+  .mark[data-type="evade"] { color: var(--ui-type-evade); }
+  .mark[data-type="evade"]::before { content: '~'; content: '~' / ''; }
+  .mark[data-type="investigate"] { color: var(--ui-type-investigate); }
+  .mark[data-type="investigate"]::before { content: '?'; content: '?' / ''; }
+  .mark[data-type="detect"] { color: var(--ui-type-detect); }
+  .mark[data-type="detect"]::before { content: '+'; content: '+' / ''; }
+
+  /* ---- Scenario card ---- */
+  .card-tile { position: relative; display: flex; flex-direction: column; gap: var(--ui-space-2); min-width: 0; padding: var(--ui-space-3) var(--ui-space-4); background-color: var(--ui-surface-1); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md); color: var(--ui-text); text-decoration: none; transition: border-color var(--ui-dur-fast) var(--ui-ease), background-color var(--ui-dur-fast) var(--ui-ease); }
+  a.card-tile:hover { border-color: var(--ui-accent); background-color: var(--ui-surface-2); }
+  .card-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-2); padding-right: 2rem; }
+  .card-title { margin: 0; font-family: var(--ui-font-body); font-size: var(--ui-fs-md); font-weight: 700; line-height: var(--ui-lh-tight); color: var(--ui-text); overflow-wrap: anywhere; }
+  .card-summary { margin: 0; color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: 1.6; overflow-wrap: anywhere; }
+  .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2) var(--ui-space-3); color: var(--ui-text-2); font-size: var(--ui-fs-xs); }
+  .card-tech { font-family: var(--ui-font-mono); color: var(--ui-text-2); }
+  .card-stars { color: var(--ui-medal-1); letter-spacing: 0.08em; }
+  .card-mins { font-family: var(--ui-font-mono); font-variant-numeric: tabular-nums; }
+  .card-chapter { position: absolute; top: var(--ui-space-2); right: var(--ui-space-2); min-width: 1.6rem; height: 1.6rem; padding: 0 0.35rem; display: grid; place-items: center; border-radius: var(--ui-radius-pill); background: var(--ui-surface-2); border: 1px solid var(--ui-border-strong); font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); font-weight: 700; color: var(--ui-text); font-variant-numeric: tabular-nums; }
+  /* States: the mark inside the card carries the word; the card's frame
+     repeats the state for a quick scan. No layout shift between states
+     (inset shadows, not wider borders). */
+  .card-tile[data-state="solved"] { border-color: var(--ui-state-solved); background-image: linear-gradient(var(--ui-solved-subtle), var(--ui-solved-subtle)); }
+  .card-tile[data-state="current"] { border-color: var(--ui-state-current); box-shadow: inset 0 0 0 1px var(--ui-state-current); }
+  .card-tile[data-state="locked"] { background-color: var(--ui-bg); border-style: dashed; }
+  .card-tile[data-state="locked"] .card-title { color: var(--ui-text-2); }
+  .card-tile[data-state="tainted"] { box-shadow: inset 4px 0 0 var(--ui-state-tainted); }
+  /* Free play (outside the ranked Story): a dashed frame plus the
+     .mark[data-lane="unranked"] word inside. */
+  .card-tile[data-lane="unranked"] { border-style: dashed; }
+  .card-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ui-space-2); }
+
+  /* ---- ATT&CK matrix ----
+     .matrix-scroll keeps the table inside its own horizontal scroll (the page
+     never scrolls sideways); the shaded edges say "more this way". Columns
+     come in three kinds, data-coverage on .matrix-col:
+       covered  = has Scenarios = a full column;
+       none     = none yet: a narrow column, vertical name, "0";
+       excluded = out of scope on purpose: narrow, hatched, opens to a
+                  one-sentence reason.
+     A narrow column (and, under 720px, every column) opens and closes with
+     its .matrix-col-toggle button (aria-expanded); the CSS reads that
+     attribute, so the script only flips it. */
+  .matrix { position: relative; min-width: 0; }
+  .matrix-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2) var(--ui-space-4); margin-bottom: var(--ui-space-3); }
+  .matrix-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); margin: 0; padding: 0; list-style: none; color: var(--ui-text-2); font-size: var(--ui-fs-xs); }
+  .matrix-scroll {
+    overflow-x: auto; overscroll-behavior-x: contain;
+    border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md);
+    background:
+      linear-gradient(to right, var(--ui-surface-1) 30%, transparent) left center / 2rem 100% no-repeat local,
+      linear-gradient(to left, var(--ui-surface-1) 30%, transparent) right center / 2rem 100% no-repeat local,
+      linear-gradient(to right, var(--ui-scroll-shade), transparent) left center / 0.75rem 100% no-repeat scroll,
+      linear-gradient(to left, var(--ui-scroll-shade), transparent) right center / 0.75rem 100% no-repeat scroll,
+      var(--ui-surface-1);
   }
-  #pane-terminal header { margin-bottom: 1.5rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--p-border); }
-  #pane-terminal .mission { background: var(--surface); border: 1px solid var(--border); border-radius: 0.85rem; overflow: hidden; max-width: 100%; }
-  #pane-terminal .mission-head { padding: 1.1rem 1.6rem; border-bottom: 1px solid var(--border); background: linear-gradient(180deg, var(--bg-elev), var(--surface)); display: flex; justify-content: space-between; align-items: center; }
-  #pane-terminal .mission-head .kicker { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; letter-spacing: 0.12em; color: var(--text-mute); text-transform: uppercase; }
-  #pane-terminal .mission-body { padding: 1.4rem 1.6rem; }
-  #pane-terminal .term-frame { border: 1px solid var(--border); border-radius: var(--p-panel-radius); overflow: hidden; background: var(--ink-black); }
-  #pane-terminal .term-placeholder p { color: var(--text-dim); line-height: 1.6; margin: 0; }
+  .matrix-grid { display: flex; align-items: stretch; min-width: min-content; margin: 0; padding: 0; list-style: none; }
+  .matrix-col { display: flex; flex-direction: column; flex: 1 0 var(--ui-col-min); min-width: var(--ui-col-min); border-left: 1px solid var(--ui-border); }
+  .matrix-col:first-child { border-left: 0; }
+  .matrix-col-head { position: sticky; top: 0; z-index: 1; background: var(--ui-bg-elev); border-bottom: 1px solid var(--ui-border); }
+  .matrix-col-toggle { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; width: 100%; min-height: var(--ui-tap-min); margin: 0; padding: var(--ui-space-2) var(--ui-space-3); background: transparent; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .matrix-col-name { font-size: var(--ui-fs-sm); font-weight: 700; color: var(--ui-text); line-height: var(--ui-lh-tight); }
+  .matrix-col-id, .matrix-col-count { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); color: var(--ui-text-2); font-variant-numeric: tabular-nums; }
+  .matrix-col-body { display: flex; flex-direction: column; gap: var(--ui-space-2); padding: var(--ui-space-3); }
+  .matrix-tech { margin: var(--ui-space-2) 0 0; font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); font-weight: 600; color: var(--ui-text-2); }
+  .matrix-tech:first-child { margin-top: 0; }
+  .matrix-reason, .matrix-empty { margin: 0; color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: 1.6; }
+  /* Narrow columns (none / excluded), closed. */
+  .matrix-col[data-coverage="none"], .matrix-col[data-coverage="excluded"] { flex: 0 0 var(--ui-col-narrow); min-width: var(--ui-col-narrow); }
+  .matrix-col[data-coverage="excluded"] { background-image: var(--ui-hatch); }
+  .matrix-col[data-coverage="none"] .matrix-col-toggle, .matrix-col[data-coverage="excluded"] .matrix-col-toggle { align-items: center; padding: var(--ui-space-3) 0; }
+  .matrix-col[data-coverage="none"] .matrix-col-name, .matrix-col[data-coverage="excluded"] .matrix-col-name { writing-mode: vertical-rl; font-weight: 600; color: var(--ui-text-2); }
+  .matrix-col[data-coverage="none"] .matrix-col-id, .matrix-col[data-coverage="excluded"] .matrix-col-id { display: none; }
+  .matrix-col[data-coverage="none"] .matrix-col-body, .matrix-col[data-coverage="excluded"] .matrix-col-body { display: none; }
+  /* Narrow column, opened: wide enough to read the reason. */
+  .matrix-col[data-coverage]:has(.matrix-col-toggle[aria-expanded="true"]) { flex-basis: 14rem; min-width: 14rem; }
+  .matrix-col[data-coverage]:has(.matrix-col-toggle[aria-expanded="true"]) .matrix-col-name { writing-mode: horizontal-tb; }
+  .matrix-col[data-coverage]:has(.matrix-col-toggle[aria-expanded="true"]) .matrix-col-toggle { align-items: flex-start; padding: var(--ui-space-2) var(--ui-space-3); }
+  .matrix-col[data-coverage]:has(.matrix-col-toggle[aria-expanded="true"]) .matrix-col-body { display: flex; }
+  .matrix-col-toggle::after { content: '\25B8'; content: '\25B8' / ''; font-size: var(--ui-fs-xs); color: var(--ui-text-3); transition: transform var(--ui-dur-fast) var(--ui-ease); }
+  .matrix-col-toggle[aria-expanded="true"]::after { transform: rotate(90deg); }
+  .matrix-col[data-coverage="covered"] .matrix-col-toggle::after { display: none; }
+  /* Under 720px: no table. Each Tactic is a closed section with its count;
+     the toggle opens it. */
+  @media (max-width: 719.98px) {
+    .matrix-scroll { overflow: visible; border: 0; border-radius: 0; background: none; }
+    .matrix-grid { flex-direction: column; min-width: 0; gap: var(--ui-space-2); }
+    .matrix-col, .matrix-col[data-coverage="none"], .matrix-col[data-coverage="excluded"], .matrix-col[data-coverage]:has(.matrix-col-toggle[aria-expanded="true"]) { flex: none; min-width: 0; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); overflow: hidden; }
+    .matrix-col-head { position: static; border-bottom: 0; }
+    .matrix-col-toggle, .matrix-col[data-coverage="none"] .matrix-col-toggle, .matrix-col[data-coverage="excluded"] .matrix-col-toggle { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); padding: var(--ui-space-2) var(--ui-space-3); }
+    .matrix-col[data-coverage="none"] .matrix-col-name, .matrix-col[data-coverage="excluded"] .matrix-col-name { writing-mode: horizontal-tb; }
+    .matrix-col-count { margin-left: auto; }
+    .matrix-col-body, .matrix-col[data-coverage="covered"] .matrix-col-body { display: none; border-top: 1px solid var(--ui-border); }
+    .matrix-col:has(.matrix-col-toggle[aria-expanded="true"]) .matrix-col-body { display: flex; }
+    .matrix-col[data-coverage="covered"] .matrix-col-toggle::after { display: inline; }
+  }
 
+  /* ---- Chapter heading, Chapter track and the Act bar (Story screen) ---- */
+  .chapter-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ui-space-2) var(--ui-space-3); }
+  .chapter-num { font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm); font-weight: 700; color: var(--ui-text-2); font-variant-numeric: tabular-nums; }
+  .chapter-title { margin: 0; font-family: var(--ui-font-display); font-size: var(--ui-fs-xl); font-weight: 700; line-height: var(--ui-lh-tight); color: var(--ui-text); overflow-wrap: anywhere; }
+  .chapter-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); color: var(--ui-text-2); font-size: var(--ui-fs-sm); }
+  /* The track: one .chapter-step per Chapter, joined by a line. The dot
+     shows the Chapter number; the state is its fill / ring AND the
+     .chapter-step-label word under it. */
+  .chapter-track { display: flex; align-items: flex-start; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+  .chapter-step { position: relative; flex: 1 1 0; min-width: 3.5rem; display: flex; flex-direction: column; align-items: center; gap: var(--ui-space-1); color: var(--ui-text-2); font-size: var(--ui-fs-xs); text-align: center; }
+  .chapter-step::before { content: ''; position: absolute; top: calc(0.875rem - 1px); right: 50%; width: 100%; height: 2px; background: var(--ui-border-strong); }
+  .chapter-step:first-child::before { display: none; }
+  .chapter-dot { position: relative; z-index: 1; width: 1.75rem; height: 1.75rem; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ui-border-strong); background: var(--ui-surface-1); font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); font-weight: 700; color: var(--ui-text-2); font-variant-numeric: tabular-nums; }
+  .chapter-step-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chapter-step[data-state="solved"]::before { background: var(--ui-state-solved); }
+  .chapter-step[data-state="solved"] .chapter-dot { background: var(--ui-state-solved); border-color: var(--ui-state-solved); color: var(--ui-on-solved); }
+  .chapter-step[data-state="current"] { color: var(--ui-text); font-weight: 700; }
+  .chapter-step[data-state="current"] .chapter-dot { border-color: var(--ui-state-current); color: var(--ui-state-current); box-shadow: 0 0 0 3px var(--ui-accent-subtle); }
+  .chapter-step[data-state="locked"] .chapter-dot { background: var(--ui-bg); border-style: dashed; color: var(--ui-state-locked); }
+  .chapter-step[data-state="tainted"] .chapter-dot { border-color: var(--ui-state-tainted); color: var(--ui-state-tainted); }
+  /* Act bar: one segment per Act; the current one has aria-current="step". */
+  .story-acts { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); margin: 0; padding: 0; list-style: none; }
+  .story-act { flex: 1 1 10rem; min-width: 0; display: flex; flex-direction: column; gap: var(--ui-space-1); padding: var(--ui-space-2) var(--ui-space-3); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md); background: var(--ui-surface-1); font-size: var(--ui-fs-sm); color: var(--ui-text-2); }
+  .story-act[aria-current="step"] { border-color: var(--ui-state-current); box-shadow: inset 0 0 0 1px var(--ui-state-current); color: var(--ui-text); }
+  .story-act-name { font-weight: 700; color: var(--ui-text); }
+  .story-act-count { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); font-variant-numeric: tabular-nums; }
+  /* Progress: a native <progress class="story-meter" value max> (its value
+     is read out; no inline width). */
+  progress.story-meter { display: block; width: 100%; height: 0.5rem; border: 0; border-radius: var(--ui-radius-pill); background: var(--ui-surface-2); color: var(--ui-state-solved); overflow: hidden; -webkit-appearance: none; appearance: none; }
+  progress.story-meter::-webkit-progress-bar { background: var(--ui-surface-2); border-radius: var(--ui-radius-pill); box-shadow: inset 0 0 0 1px var(--ui-border-strong); }
+  progress.story-meter::-webkit-progress-value { background: var(--ui-state-solved); border-radius: var(--ui-radius-pill); }
+  progress.story-meter::-moz-progress-bar { background: var(--ui-state-solved); border-radius: var(--ui-radius-pill); }
+
+  /* ---- Shell split: the Scenario screen on the left, the terminal dock on
+     the right (T11: ONE terminal iframe, kept in the shell; never moved in
+     the DOM, which would reload it). Columns: main | splitter | dock. The
+     dock width is --shell-dock-width (a script may set it on .shell-split
+     from a splitter drag; it falls back to 42%). ---- */
+  .shell-split { display: grid; grid-template-columns: minmax(0, 1fr) auto var(--shell-dock-width, minmax(24rem, 42%)); align-items: stretch; min-height: calc(100vh - var(--ui-nav-h)); }
+  .shell-main { min-width: 0; padding: var(--ui-space-6); }
+  .shell-splitter { width: 0.5rem; cursor: col-resize; background: var(--ui-bg); border-left: 1px solid var(--ui-border); border-right: 1px solid var(--ui-border); touch-action: none; }
+  .shell-splitter:hover { background: var(--ui-accent-subtle); }
+  .shell-dock { position: sticky; top: var(--ui-nav-h); height: calc(100vh - var(--ui-nav-h)); min-width: 0; display: flex; flex-direction: column; background: var(--ui-bg-elev); border-left: 1px solid var(--ui-border); }
+  .shell-dock-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-2) var(--ui-space-3); min-height: var(--ui-tap-min); padding: var(--ui-space-1) var(--ui-space-3); border-bottom: 1px solid var(--ui-border); color: var(--ui-text-2); font-size: var(--ui-fs-sm); }
+  .shell-dock-title { font-weight: 700; color: var(--ui-text); }
+  .shell-dock-actions { display: flex; gap: var(--ui-space-2); margin-left: auto; }
+  /* Connection state, data-conn="up" | "down": a glyph + the word. */
+  .shell-dock-status { display: inline-flex; align-items: center; gap: 0.35em; font-size: var(--ui-fs-xs); }
+  .shell-dock-status[data-conn="up"] { color: var(--ui-state-solved); }
+  .shell-dock-status[data-conn="up"]::before { content: '\25CF'; content: '\25CF' / ''; }
+  .shell-dock-status[data-conn="down"] { color: var(--ui-danger); }
+  .shell-dock-status[data-conn="down"]::before { content: '\25B2'; content: '\25B2' / ''; }
+  .shell-dock-well { flex: 1 1 auto; min-height: 0; background: var(--ui-surface-sunken); }
+  .shell-dock-well iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--ui-surface-sunken); }
+  /* The latest detection, one line, next to the terminal. Not a live
+     region (it changes too often); announce() speaks only real changes. */
+  .shell-dock-ticker { display: flex; align-items: center; gap: var(--ui-space-2); min-height: 2.25rem; padding: var(--ui-space-1) var(--ui-space-3); border-top: 1px solid var(--ui-border); font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); color: var(--ui-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  /* Collapsed (other screens): the dock is a band at the bottom; the well
+     keeps its iframe but takes no height. */
+  .shell-split[data-dock="collapsed"] { grid-template-columns: minmax(0, 1fr); }
+  .shell-split[data-dock="collapsed"] .shell-splitter { display: none; }
+  .shell-split[data-dock="collapsed"] .shell-dock { position: sticky; top: auto; bottom: 0; height: auto; border-left: 0; border-top: 1px solid var(--ui-border-strong); }
+  .shell-split[data-dock="collapsed"] .shell-dock-well, .shell-split[data-dock="collapsed"] .shell-dock-ticker { flex: 0 0 0; height: 0; min-height: 0; padding: 0; border: 0; overflow: hidden; }
+  /* Under 1024px: stack; the dock follows the main column. */
+  @media (max-width: 1023.98px) {
+    .shell-split { grid-template-columns: minmax(0, 1fr); }
+    .shell-splitter { display: none; }
+    .shell-main { padding: var(--ui-space-4); }
+    .shell-dock { position: static; height: 70vh; border-left: 0; border-top: 1px solid var(--ui-border); }
+  }
+
+  /* =====================================================================
+     S8b SCREENS: the Story screen and the Scenario screen (#pane-story),
+     the ATT&CK table (#pane-matrix) and the shell around the panes. Layout
+     glue only: every color, size and space is a role token, and the
+     components above draw the cards, marks, Chapter heads, the matrix and
+     the dock. #pane-story resets margin and padding on every descendant
+     (the rule at the top of its block), so its rules here carry the pane id.
+     ===================================================================== */
+  /* The shell: the panes keep their own padding (.p-shell), so the main
+     column adds none. */
+  #portal-main.shell-main { padding: 0; }
+  /* The two views of #pane-story (data-mode on #pane-journey-page). */
+  #pane-journey-page[data-mode="overview"] #pj-work, #pane-journey-page[data-mode="work"] #pj-overview { display: none; }
+
+  /* Components inside #pane-story get back what the pane's reset took. */
+  #pane-story .card-tile { padding: var(--ui-space-3) var(--ui-space-4); }
+  #pane-story .card-head { padding-right: 2rem; }
+  #pane-story .card-chapter { padding: 0 0.35rem; }
+  #pane-story .mark { padding: 0.1rem 0.5rem; }
+  #pane-story .story-act { padding: var(--ui-space-2) var(--ui-space-3); }
+  #pane-story a.card-tile { color: var(--ui-text); }
+  #pane-story a.card-tile:hover, #pane-story a.btn:hover { text-decoration: none; }
+  #pane-story a.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-space-2); text-decoration: none; }
+  /* Card parts written as spans (a card is a link, so no block elements). */
+  .card-tile .card-title, .card-tile .card-summary, .card-tile .card-note { display: block; }
+  .card-note { color: var(--ui-text-2); font-size: var(--ui-fs-xs); line-height: var(--ui-lh-tight); }
+  /* A card outside this Story: shown in the table, never opens. */
+  .card-tile[data-lane="outside"] { background-color: var(--ui-bg); border-style: dotted; }
+  .card-tile[data-lane="outside"] .card-title { color: var(--ui-text-2); }
+
+  /* ---- Story screen (#pj-overview) ---- */
+  #pane-story .story-hero { margin-bottom: var(--ui-space-5); }
+  #pane-story .story-hero:empty { display: none; }
+  #pane-story .story-title { font-family: var(--ui-font-display); font-size: var(--ui-fs-xl); font-weight: 700; line-height: var(--ui-lh-tight); color: var(--ui-text); overflow-wrap: anywhere; }
+  #pane-story .story-summary { margin-top: var(--ui-space-2); max-width: 60rem; color: var(--ui-text-2); font-size: var(--ui-fs-md); line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
+  #pane-story .story-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: var(--ui-space-6); align-items: start; }
+  #pane-story .story-main { min-width: 0; display: flex; flex-direction: column; gap: var(--ui-space-6); }
+  #pane-story .story-progress { display: flex; flex-direction: column; gap: var(--ui-space-3); }
+  #pane-story .story-progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ui-space-3); font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm); color: var(--ui-text-2); font-variant-numeric: tabular-nums; }
+  #pane-story .story-chapters { list-style: none; display: flex; flex-direction: column; gap: var(--ui-space-8); }
+  #pane-story .story-chapter { display: flex; flex-direction: column; gap: var(--ui-space-3); }
+  #pane-story .story-chapter-intro, #pane-story .story-chapter-bridge, #pane-story .story-lead, #pane-story .story-free-lead { color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
+  #pane-story .story-chapter-bridge { border-left: 2px solid var(--ui-border-strong); padding-left: var(--ui-space-3); }
+  #pane-story .story-cards { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--ui-space-3); }
+  #pane-story .story-cards > li { display: flex; min-width: 0; }
+  #pane-story .story-cards > li > .card-tile { flex: 1 1 auto; }
+  #pane-story .story-side { position: sticky; top: calc(var(--ui-nav-h) + var(--ui-space-4)); display: flex; flex-direction: column; gap: var(--ui-space-3); padding: var(--ui-space-4); background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); }
+  #pane-story .story-side:empty { display: none; }
+  #pane-story .story-side-title, #pane-story .story-free-title { font-family: var(--ui-font-body); font-size: var(--ui-fs-md); font-weight: 700; color: var(--ui-text); }
+  #pane-story .story-epilogue { color: var(--ui-text); font-size: var(--ui-fs-md); line-height: var(--ui-lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+  #pane-story .story-free { display: flex; flex-direction: column; gap: var(--ui-space-3); padding-top: var(--ui-space-5); border-top: 1px solid var(--ui-border); }
+  #pane-story .story-free:empty { display: none; }
+  @media (max-width: 1023.98px) {
+    #pane-story .story-grid { grid-template-columns: minmax(0, 1fr); }
+    #pane-story .story-side { position: static; order: -1; }
+  }
+
+  /* ---- Scenario screen (#pj-work) ---- */
+  #pane-story .story-work { display: flex; flex-direction: column; gap: var(--ui-space-4); max-width: 60rem; }
+  #pane-story .pj-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1) var(--ui-space-2); color: var(--ui-text-2); font-size: var(--ui-fs-sm); }
+  #pane-story .pj-crumbs [aria-current] { color: var(--ui-text); font-weight: 600; }
+  #pane-story .pj-crumb-sep { color: var(--ui-text-3); }
+  #pane-story .pj-cardhead { margin-top: var(--ui-space-2); }
+  #pane-story .pj-pager { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: stretch; gap: var(--ui-space-3); }
+  #pane-story .pj-pager .btn { flex-direction: column; align-items: flex-start; max-width: 20rem; }
+  #pane-story .pj-pager-name { display: block; color: var(--ui-text-2); font-size: var(--ui-fs-xs); font-weight: 400; overflow-wrap: anywhere; }
+  /* The solved banner (replaces the full-screen stamp; no motion). */
+  #pane-story #pj-banner:empty { display: none; }
+  #pane-story #pj-banner { margin-bottom: var(--ui-space-4); }
+  #pane-story .pj-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2) var(--ui-space-4); padding: var(--ui-space-3) var(--ui-space-4); border: 1px solid var(--ui-state-solved); border-left-width: 4px; border-radius: var(--ui-radius-md); background-color: var(--ui-surface-1); background-image: linear-gradient(var(--ui-solved-subtle), var(--ui-solved-subtle)); }
+  #pane-story .pj-banner-head { flex: 1 1 auto; font-weight: 700; color: var(--ui-text); overflow-wrap: anywhere; }
+  #pane-story .pj-banner-bridge { flex-basis: 100%; order: 3; color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
+
+  /* ---- ATT&CK table pane (#pane-matrix) ---- */
+  #pane-matrix header { margin-bottom: var(--ui-space-4); padding-bottom: var(--ui-space-4); border-bottom: 1px solid var(--ui-border); }
+  #pane-matrix .matrix-lead { margin: 0 0 var(--ui-space-4); max-width: 60rem; color: var(--ui-text-2); font-size: var(--ui-fs-sm); line-height: var(--ui-lh-body); }
+  #pane-matrix .matrix-filter { display: inline-flex; align-items: center; gap: var(--ui-space-2); min-height: var(--ui-tap-min); color: var(--ui-text); font-size: var(--ui-fs-sm); cursor: pointer; }
+  #pane-matrix .matrix-filter input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--ui-accent); }
+  #pane-matrix .matrix-legend li { display: inline-flex; }
 </style>

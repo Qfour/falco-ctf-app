@@ -108,9 +108,9 @@ type rawRuleEntry struct {
 //   - a rule.yaml that fails to PARSE (malformed YAML) IS an error — a
 //     content mistake should be loud at boot, not silently drop the panel;
 //   - directories not present in `cat` are skipped (RESTRICT-OUT, same
-//     scenario-membership rule LoadJourneys uses) — cat may be a
-//     scenario-restricted catalog, and a rule.yaml for a challenge outside
-//     the active scenario is simply not part of this run.
+//     story-membership rule LoadJourneys uses) — cat may be a
+//     story-restricted catalog, and a rule.yaml for a challenge outside
+//     the active story is simply not part of this run.
 //
 // Unlike journey.yaml, rule.yaml carries no challengeId field of its own (it
 // is a raw Falco rule-file excerpt, not app-authored content) — identity is
@@ -133,7 +133,7 @@ func LoadRuleExcerpts(dir string, cat Catalog) (FalcoRuleExcerpts, error) {
 			continue
 		}
 		// RESTRICT-OUT: skip challenges outside the active (possibly
-		// scenario-restricted) catalog, exactly like LoadJourneys.
+		// story-restricted) catalog, exactly like LoadJourneys.
 		if _, ok := cat[e.Name()]; !ok {
 			continue
 		}
