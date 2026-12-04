@@ -2,15 +2,22 @@
 # techniques this repo's challenge cards use (ADR-0057 D2). Read by internal/attack (go:embed)
 # and by scripts/gen-attack-layer.py. How to add a technique: internal/attack/README.md.
 #
-# source: MITRE ATT&CK Enterprise v19 (released 2026-04-28; the version ADR-0024 adopted)
-# retrieved: not retrieved. Written on 2026-12-03 by the S6a stage from the repo's own
-#   mapping (ADR-0024: the 14 techniqueIds of 00-13 and their v19 tactics, re-verified
-#   against attack.mitre.org on 2026-08-31) and from the author's knowledge for the rest.
-# verified: UNVERIFIED. Not compared with MITRE's published v19 data. To check, row by row:
-#   every tactic id, name and the order of the tactic rows (the order of the matrix; in
-#   particular where Stealth and Defense Impairment sit), every parent technique's name,
-#   and every technique's tactic list. Replace this line with the record of the check
-#   (who, when, against which file of MITRE's data and its hash).
+# source: MITRE ATT&CK Enterprise v19 (released 2026-04-28; the version ADR-0024 adopted).
+#   Kept pinned at v19 (architect + CTO acting, 2026-12-04). Moving to v20 is a PR of its
+#   own, an amendment of ADR-0024.
+# retrieved: no file of MITRE's data was downloaded. Written on 2026-12-03 by the S6a stage
+#   from the repo's own mapping (ADR-0024: the 14 techniqueIds of 00-13 and their v19
+#   tactics, re-verified against attack.mitre.org on 2026-08-31) and from the author's
+#   knowledge for the rest.
+# verified: against the site and the change log, not against MITRE's v19 data file:
+#   - the 15 tactic rows (ids, names, order) = the Enterprise tactics listed on
+#     attack.mitre.org. Checked by the CoS on 2026-12-03; the site is at v20.1 and the
+#     v20 release record has no tactic change.
+#   - the technique rows: the architect read the v20.1 change record on 2026-12-04; the
+#     techniques this file holds have patch / minor changes only, none renamed or
+#     deprecated. T1685.006 and T1027.010 match the site's current values.
+#   - NOT done: comparing the rows with the v19.x STIX file and its sha256. Left for the
+#     ADR-0024 amendment that moves to v20 (record the file name and its sha256 then).
 #
 # Format: one row per line, fields separated by one TAB, no trailing space.
 #   version   <ATT&CK version>                               exactly one row

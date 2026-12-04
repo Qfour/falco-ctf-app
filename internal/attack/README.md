@@ -11,9 +11,14 @@ Two data files, read by this package (embedded into the binary) and by
 The columns of the ATT&CK table are the tactic rows of `enterprise.tsv`, in their order.
 No screen, generator or test writes a list of tactics of its own.
 
-**The data is UNVERIFIED** (the `verified:` line of the header of `enterprise.tsv`): it was
-written from the repo's own mapping (ADR-0024) and from memory, not from MITRE's published
-file. Check it before relying on it, and replace the `verified:` line with the record.
+**What the data was checked against** (the `retrieved:` and `verified:` lines of the header of
+`enterprise.tsv` are the record): it was written from the repo's own mapping (ADR-0024) and
+from memory, not from MITRE's published file. The tactic rows were compared with the
+Enterprise tactics on attack.mitre.org (CoS, 2026-12-03), and the technique rows with the
+v20.1 change record (architect, 2026-12-04: patch / minor changes only, nothing renamed or
+deprecated). The rows have **not** been compared with the v19.x STIX file and its sha256;
+that is left for the ADR-0024 amendment that moves the pin to v20. Keep the record true when
+a row changes.
 
 ## Adding a technique (one row)
 

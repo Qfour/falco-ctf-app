@@ -133,7 +133,7 @@
 - **前置きのシナリオ** (00、T4) は ATT&CK の表に載せない。前置きかどうかは card から決まり (Story からは決めない)、前置きの card は `attack` を持たず、前置きでない card は `attack.primary` をちょうど 1 つ持つ (key の形は S6a の PR が決める)。
 - **名前・★・型・主の Technique は card の 1 か所** (A9)。portal・`welcome.txt`・docs・handbook の表はここから引く。今の ★ の 3 か所の手書きを解消する (S6b)。
 - `title`・`summary` は公開の文で、hintleak の「無料で見える側」に入れる (R1。表示の経路を作る PR と同時)。
-- **ATT&CK v19 の表**: Tactic の順・Tactic の名前・Technique の id と名前・Technique がどの Tactic に属するかを、pin した data として vendor する。vendor の file の header に出所 (MITRE の公開の data の版) と取得の記録を書く。card の `techniqueId` が表に在り、`tactic` に属することを load と CI で検査する。表の列 (Tactic の集合と順) は data から作り、画面に直書きしない。
+- **ATT&CK v19 の表**: Tactic の順・Tactic の名前・Technique の id と名前・Technique がどの Tactic に属するかを、pin した data として vendor する。vendor の file の header に出所 (MITRE の公開の data の版) と取得の記録を書く (→ 追補 4 (3) で確定: MITRE の data の file は取得していない。header に書くのは、何を・誰が・いつ・何と照合し、何が残っているかの記録)。card の `techniqueId` が表に在り、`tactic` に属することを load と CI で検査する。表の列 (Tactic の集合と順) は data から作り、画面に直書きしない。
 - **対象外の Tactic** (Initial Access = ADR-0015、Privilege Escalation = ADR-0016、Lateral Movement = ADR-0018、Impact) は、表に細い列と理由 1 文で出す (T9)。列の状態は `covered` / `none` / `excluded` の 3 つと `reasonKey` (文は content が持つ)。
 - `scripts/gen-attack-layer.py` (Navigator layer) は card を読む。Navigator layer は Falco の検知の範囲なので、調査型を数えない (D8)。
 - Tactic ごとの色は使わない (T12)。状態と型は icon と文字でも示す (A13)。
@@ -490,7 +490,7 @@ D2 が「S6a の PR が決める」とした 2 点と、S6a で決めたこと�
 - 検査の実装は S5a (`card` は `catalog.LoadCards` が返す)。
 
 **(3) ATT&CK の表の置き場と形** (`internal/attack/`)
-- `enterprise.tsv` = MITRE の data の vendor (`version 19` の行、Tactic の全部を表の列の順に、card が使う Technique と sub-technique の行 (id・自分の名前・属する Tactic))。sub-technique の表示名は「親の名前: 自分の名前」で、親の行を必須にする。Go が embed し、`scripts/gen-attack-layer.py` が同じ file を読む (写しを作らない)。header に出所・取得・照合の記録を置く。**照合は未了** (header の `verified: UNVERIFIED`。CoS / R1 が MITRE の v19 の data と行ごとに照らし、記録で置き換える)。
+- `enterprise.tsv` = MITRE の data の vendor (`version 19` の行、Tactic の全部を表の列の順に、card が使う Technique と sub-technique の行 (id・自分の名前・属する Tactic))。sub-technique の表示名は「親の名前: 自分の名前」で、親の行を必須にする。Go が embed し、`scripts/gen-attack-layer.py` が同じ file を読む (写しを作らない)。header に出所・取得・照合の記録を置く。**照合の記録** (最後の査定 R4 の C4、2026-12-04。header の `retrieved:`・`verified:` の行が正): MITRE の data の file は取得していない (S6a が repo の対応 (ADR-0024) と知識から書いた)。Tactic の 15 行 (id・名前・順) = attack.mitre.org の Enterprise の Tactic の一覧 (2026-12-03 に CoS が照合。site の現行は v20.1 で、v20 の更新の記録に Tactic の変更は無い)。Technique の行 = architect が v20.1 の更新の記録を読み、repo が使う Technique は patch / minor の変更だけ・rename と deprecate は 0 と確認 (2026-12-04)。T1685.006・T1027.010 は site の現行の値と一致。**v19.x の STIX の file の sha256 との照合は未実施** = 後続の作業 (ADR-0024 の追補で v20 に上げる時に、file の名前と sha256 を記録して行う)。決定 (architect + CTO 代行、2026-12-04): **v19 に pin のまま**。
 - Tactic は 15 (v19 で Defense Evasion が Stealth (TA0005) と Defense Impairment (TA0112) に分かれた = ADR-0024。「14」は v18 までの数)。
 - `excluded.tsv` = この kit の判断 (MITRE の data ではない): 対象外の Tactic と `reasonKey`。D2 の 4 つ (Initial Access・Privilege Escalation・Lateral Movement・Impact) に、Reconnaissance と Resource Development (侵入の前の活動で container の中の syscall に現れない。`pre-compromise`) を足した。列は data の Tactic を全部出し、この 6 つは細い `excluded` の列になる。`reasonKey` の文は content が持つ。
 - 列の状態: `excluded` は表の側 (`excluded.tsv`)。`covered` / `none` は、与えた scope の課題の card の `attack.primary` から計算する (`catalog.BuildMatrix`。scope を Story の ranked にするか seat にするかは S7b)。札は前置きを除く全部の card (scope の外も。`InScope` で区別)。型は card に書かず、`falco-rule.yaml` の `type:` から引く。
