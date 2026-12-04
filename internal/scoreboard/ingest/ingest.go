@@ -213,7 +213,55 @@ func (h *Handler) laneFor(user string) fireLane {
 	if h.unranked != nil && h.unranked.IsOpen(user) {
 		return unrankedFires{h.unranked}
 	}
+	return h.rankedLane()
+}
+
+// rankedLane is the ranked lane: laneFor's answer while the unranked lane is closed, and
+// where an event goes when the unranked lane closed after laneFor picked it (fix B-L2).
+func (h *Handler) rankedLane() fireLane {
 	return rankedFires{ruleFireGrader: h.grader, st: h.store}
+}
+
+// fireResult is what fireOn did with one event: the lane it went to, the Grader's outcome,
+// and the error of the record (nothing was graded) or of the Grader.
+type fireResult struct {
+	lane      fireLane
+	res       scoring.RuleFireOutcome
+	recordErr error
+	gradeErr  error
+}
+
+// fireOn records the fire of rule for user at ts on lane and then grades it there
+// (OnRuleFire is the Grader's single public entry point, ADR-0003 A4: it resolves the
+// participant's current mission, taints it if this rule is forbidden for it (App-H2 +
+// attempt-scope persistent dirty flag), and THEN evaluates any trigger solve — that exact
+// order is what makes the twin-mission pairs (02→03, 04→05) work; see scoring package doc).
+//
+// Fix B-L2: the unranked lane can close between laneFor and its entries (an admin reset
+// empties the ranked Store, so the lane is no longer open for anyone). Its entries then
+// refuse with ErrUnrankedClosed and write nothing. The event is the ranked lane's, as
+// laneFor would now say, so it is recorded and graded there, once, instead of being lost to
+// a 500: when the record is refused, and when the Grader is (the fire the lane recorded
+// before it closed is the reset's to wipe: its second pass). Any other error is returned as
+// it is, on the lane it came from.
+func (h *Handler) fireOn(lane fireLane, user, rule string, ts float64) fireResult {
+	_, err := lane.RecordRuleFire(user, rule, ts)
+	if errors.Is(err, scoring.ErrUnrankedClosed) {
+		lane = h.rankedLane()
+		_, err = lane.RecordRuleFire(user, rule, ts)
+	}
+	if err != nil {
+		return fireResult{lane: lane, recordErr: err}
+	}
+	res, err := lane.OnRuleFire(user, rule)
+	if errors.Is(err, scoring.ErrUnrankedClosed) {
+		lane = h.rankedLane()
+		if _, rerr := lane.RecordRuleFire(user, rule, ts); rerr != nil {
+			return fireResult{lane: lane, recordErr: rerr}
+		}
+		res, err = lane.OnRuleFire(user, rule)
+	}
+	return fireResult{lane: lane, res: res, gradeErr: err}
 }
 
 // WithLimits replaces the per-participant buckets (tests use tiny ones). Not
@@ -430,19 +478,17 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 	recvNow := h.now()
 	tsUnix := float64(recvNow.UnixNano()) / 1e9
 
-	if _, err := lane.RecordRuleFire(user, ev.Rule, tsUnix); err != nil {
+	// Record the fire and grade it (fireOn; fix B-L2: on the ranked lane when the unranked
+	// lane closed after laneFor picked it). Every step below runs on the lane it went to.
+	fired := h.fireOn(lane, user, ev.Rule, tsUnix)
+	lane = fired.lane
+	if err := fired.recordErr; err != nil {
 		h.logger.Error("record rule fire", "err", err)
 		metrics.FalcoEventsReceived.WithLabelValues("store_error").Inc()
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgRecordRuleFire})
 		return
 	}
-
-	// OnRuleFire is the Grader's single public entry point (ADR-0003 A4): it
-	// resolves the participant's current mission, taints it if this rule is
-	// forbidden for it (App-H2 + attempt-scope persistent dirty flag), and
-	// THEN evaluates any trigger solve — that exact order is what makes the
-	// twin-mission pairs (02→03, 04→05) work; see scoring package doc.
-	res, err := lane.OnRuleFire(user, ev.Rule)
+	res, err := fired.res, fired.gradeErr
 	if errors.Is(err, scoring.ErrInvalidUser) {
 		h.graderRefused(w, r, scoring.EntryOnRuleFire)
 		return

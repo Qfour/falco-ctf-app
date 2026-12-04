@@ -580,7 +580,7 @@ D4 の lane の採点を実装した。最後にまとめて行う review (R1) �
 
 **(5) metric**: `scoreboard_unranked_solves_total{challenge_id}`。assembly (`scoreboard.NewHandler`) で lane の課題ごとに 0 の series を作る。lane の無い Story では series 0 本。lane の solve・提出は `scoreboard_solves_total`・`scoreboard_api_submissions_total` を動かさない (ingest と HTTP の request ごとの family は、ほかの request と同じに数える)。platform は読まないので契約表の family ではない。
 
-**(6) admin の reset と sweeper**: reset は lane の Store を先に消し、それから ranked。lane の reset が失敗すれば何も消さずに 500、ranked が失敗すれば lane は空・ranked は元のまま (閉じた lane に lane の結果が残る状態を作らない)。lane の sweeper は、lane が閉じた participant の receipt を飛ばす (別の ranked の列で再起動した場合など)。
+**(6) admin の reset と sweeper**: reset は lane の Store を先に消し、それから ranked。lane の reset が失敗すれば何も消さずに 500、ranked が失敗すれば lane は空・ranked は元のまま (閉じた lane に lane の結果が残る状態を作らない)。ranked を消した後に、lane をもう一度消す (fix B-L2、2026-12-04。1 回目と ranked の間は、ranked を解き終えた participant の lane がまだ開いていて、その間に届いた書き込みが lane に残りうるため。ranked が空になれば lane は誰にも開かない)。2 回目が失敗すれば 500 (reset は何度でもやり直せる)。順序の定義は `api.resetInOrder` の 1 つ。ingest は、`laneFor` が lane を選んだ後に lane が閉じた event (lane の entry が `ErrUnrankedClosed` を返し、何も書かない) を、500 にせず ranked の lane に 1 回だけ回し直す (記録の拒否でも、Grader の拒否でも。event を失わない。`ingest.Handler.fireOn`。V-C9-5 の `laneNameFiles` に `ingest.go` を足した)。lane の sweeper は、lane が閉じた participant の receipt を飛ばす (別の ranked の列で再起動した場合など)。
 
 **(7) 起動 log**: `msg="unranked lane"` (INFO、1 起動に 1 回。`challenges`・`store_opened`、開いたときは `path`・`solved_loaded`)。app の内部の記録で、契約表の起動ログの行には足さない (platform は読まない)。
 

@@ -1202,18 +1202,11 @@ func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusForbidden, map[string]any{"error": "admin only"})
 		return
 	}
-	// ADR-0057 D4: the admin reset wipes both Stores. The unranked lane's goes first: if
-	// it fails, nothing is wiped and the 500 asks for a retry; if the ranked one then
-	// fails, the unranked Store is empty and the ranked one is as it was, so no
-	// participant whose lane is closed is left with unranked results. cleared_solves is
-	// the ranked count, as before; the lane's count is in the log.
-	unrankedCleared, err := h.resetUnranked()
-	if err != nil {
-		h.logger.Error("reset failed", "err", err, "lane", "unranked")
-		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgResetFailed})
-		return
-	}
-	n, err := h.store.Reset()
+	// ADR-0057 D4: the admin reset wipes both Stores, in resetInOrder's order (the lane,
+	// the ranked Store, the lane again). Any failure is a 500 that asks for a retry (the
+	// reset is idempotent). cleared_solves is the ranked count, as before; the lane's count
+	// (both passes) is in the log.
+	n, unrankedCleared, err := resetInOrder(h.resetUnranked, h.store.Reset)
 	if err != nil {
 		h.logger.Error("reset failed", "err", err)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgResetFailed})
@@ -1224,6 +1217,35 @@ func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 	}
 	h.logger.Info("scoreboard reset", "by", email, "cleared_solves", n)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "cleared_solves": n})
+}
+
+// resetInOrder is the admin reset's order of the two Stores (ADR-0057 D4, amendment 7 (6)):
+//
+//  1. the unranked lane first: if it fails, nothing is wiped;
+//  2. then the ranked Store: if it fails, the lane is empty and the ranked Store is as it
+//     was, so no participant whose lane is closed is left with lane results;
+//  3. then the lane again (fix B-L2): between 1 and 2 the lane was still open for a
+//     participant who had solved the ranked challenges, so a write of theirs could land in
+//     the lane after it was wiped. Once the ranked Store is empty the lane is open for no one
+//     (its entries refuse with ErrUnrankedClosed and write nothing; ingest sends such an
+//     event to the ranked lane), so this pass leaves no lane row behind.
+//
+// It returns the ranked count and the lane's (both passes), or the error of the step that
+// failed (the later steps are not run).
+func resetInOrder(wipeLane, wipeRanked func() (int, error)) (ranked, lane int, err error) {
+	first, err := wipeLane()
+	if err != nil {
+		return 0, 0, fmt.Errorf("the unranked lane: %w", err)
+	}
+	ranked, err = wipeRanked()
+	if err != nil {
+		return 0, first, fmt.Errorf("the ranked store: %w", err)
+	}
+	second, err := wipeLane()
+	if err != nil {
+		return ranked, first, fmt.Errorf("the unranked lane, second pass: %w", err)
+	}
+	return ranked, first + second, nil
 }
 
 // zeroWidthJoiner (U+200D) is the one Cf character displayNameHasForbidden

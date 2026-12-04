@@ -55,7 +55,9 @@ var laneNameFiles = map[string][]string{
 	"UnrankedDBFile":    {"cmd/scoreboard/unranked.go"},
 	"Unranked":          laneTypeFiles,
 	"UnrankedProgress":  {},
-	"ErrUnrankedClosed": {"internal/scoreboard/api/unranked.go", "internal/scoreboard/api/answer.go"},
+	// ingest.go (fix B-L2): an event whose lane closed after laneFor picked it goes to the
+	// ranked lane, by this error.
+	"ErrUnrankedClosed": {"internal/scoreboard/api/unranked.go", "internal/scoreboard/api/answer.go", "internal/scoreboard/ingest/ingest.go"},
 }
 
 // laneTypeFiles are the files that wire or route the lane (the type scoring.Unranked).
