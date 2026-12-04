@@ -221,6 +221,65 @@ func TestLoadStoryDef_TheOptionalKeysMayBeLeftOut(t *testing.T) {
 	}
 }
 
+// ADR-0057 addendum 1 (architect R4 (b)): a story whose only act is a prologue (the shape of
+// stories/onboarding) is a valid story on a synthetic input, not only on the real tree: it
+// loads, composes to the prologue's challenge alone (no unranked lane, the seat is that
+// challenge), passes the card checks, and another story takes its act as a prologue with from.
+func TestStory_APrologueOnlyStory(t *testing.T) {
+	const prologueOnly = "id: story-p\ntitle: P\nsummary: The prologue alone.\noutcomes: [a, b, c]\n" +
+		"timebox: {minutes: 10, introMinutes: 0, closingMinutes: 0}\n" +
+		"acts:\n  - id: tutorial\n    title: How to play\n    kind: prologue\n    challenges:\n      - 00-p\n"
+	d, err := LoadStoryDef(writeSource(t, "story-p", StoryDefFile, prologueOnly))
+	if err != nil {
+		t.Fatalf("a story of one prologue act was refused: %v", err)
+	}
+	if len(d.Acts) != 1 || d.Acts[0].Kind != ActPrologue || !slices.Equal(d.Acts[0].Challenges, []string{"00-p"}) {
+		t.Fatalf("acts = %+v, want the one prologue act", d.Acts)
+	}
+
+	cat := composeCatalog()
+	pool := map[string]StoryDef{"story-p": d}
+	s, err := Compose(d, pool, cat)
+	if err != nil {
+		t.Fatalf("Compose of a prologue-only story: %v", err)
+	}
+	if !slices.Equal(s.Challenges, []string{"00-p"}) || !slices.Equal(s.Seat, []string{"00-p"}) || s.Unranked == nil || len(s.Unranked) != 0 {
+		t.Fatalf("challenges %v, seat %v, unranked %#v: want [00-p], [00-p], []", s.Challenges, s.Seat, s.Unranked)
+	}
+	if len(s.Source.Acts) != 1 || s.Source.Acts[0].ID != "tutorial" || s.Source.Acts[0].Kind != ActPrologue ||
+		s.Source.Acts[0].From != "" || !slices.Equal(s.Source.Acts[0].Challenges, []string{"00-p"}) {
+		t.Fatalf("source.acts = %+v, want the one prologue act showing 00-p", s.Source.Acts)
+	}
+	scope, err := cat.Restrict(s.Seat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(s.Requirements, DeriveRequirements(scope)) {
+		t.Fatalf("requirements %#v, want the seat's %#v", s.Requirements, DeriveRequirements(scope))
+	}
+	cards := map[string]CardFacts{"00-p": {Prologue: true, Minutes: 5}}
+	if err := CheckCards(d, s, cards); err != nil {
+		t.Fatalf("CheckCards: %v", err)
+	}
+	if err := CheckRequiresOrder(d, s, cards); err != nil {
+		t.Fatalf("CheckRequiresOrder: %v", err)
+	}
+
+	// another story takes the act as its prologue (the shape of nimbusbreach-with-tutorial)
+	q := fixtureDef("story-q",
+		Act{ID: "intro", Title: "Intro", Kind: ActPrologue, From: "story-p/tutorial"},
+		Act{ID: "main", Title: "Main", Kind: ActMain, Challenges: []string{"01-a"}},
+	)
+	pool["story-q"] = q
+	sq, err := Compose(q, pool, cat)
+	if err != nil {
+		t.Fatalf("a story taking the prologue-only story's act: %v", err)
+	}
+	if !slices.Equal(sq.Challenges, []string{"00-p", "01-a"}) {
+		t.Fatalf("challenges %v, want [00-p 01-a]", sq.Challenges)
+	}
+}
+
 // A directory holds its story.yaml as a regular file: none is an error naming the
 // directory, and a symlink is refused whichever loader is the entry (the file it points at
 // loads).
