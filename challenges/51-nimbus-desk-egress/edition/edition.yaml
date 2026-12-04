@@ -45,7 +45,7 @@ slots:
     role: answer
     question: dest-host
     decoys: 20
-    clues: ["203.0.113.113"]
+    clues: ["203.0.113.245"]
     vocab:
       - [alder-, birch-, cedar-, elm-, fir-, hazel-, holly-, larch-, linden-, maple-, oak-,
          pine-, rowan-, spruce-, willow-, yew-]
@@ -73,7 +73,7 @@ slots:
     role: answer
     question: lookup-name
     decoys: 20
-    clues: ["192.0.2.250"]
+    clues: ["192.0.2.152"]
     vocab:
       - [amber-, cobalt-, coral-, ivory-, jade-, lilac-, ochre-, olive-, pearl-, ruby-, sage-,
          sand-, slate-, teal-, umber-, wheat-]
