@@ -424,7 +424,9 @@ func TestScoredStory_ExcludesTutorial(t *testing.T) {
 // and requires it to equal the pin in evadePins (story_guard_test.go): one
 // row per story, no default. A story with no row, an evade challenge with
 // no entry, and a stale row all fail; the helpers' negative cases are in that
-// file. A NON-EMPTY intersection is normal and expected (ADR-0003 C2's "twin
+// file. The pin is per lane (ADR-0057 D4): the ranked lane (challenges:) is
+// pinned in evadePins and the unranked lane (unranked:) in unrankedEvadePins,
+// each as its own order; a pair that crosses the lanes is not counted. A NON-EMPTY intersection is normal and expected (ADR-0003 C2's "twin
 // mission" structure: 02's required rule fire IS 03's forbidden rule; same
 // for 04/05, and 10 forbids all seven of 01/02/04/06/07/08/09's expected
 // rules). The test's job is not to assert emptiness — it is to PIN the exact
@@ -434,7 +436,7 @@ func TestScoredStory_ExcludesTutorial(t *testing.T) {
 // preceding trigger REQUIRES firing the very rule the evade forbids). Adding
 // a new challenge that changes this intersection must fail here until the
 // author confirms attempt scope (ADR-0003 §A1) still exempts the shared fire
-// and updates the story's row in evadePins.
+// and updates the story's row in evadePins (or unrankedEvadePins).
 func TestEvadeForbiddenRules_IntersectPriorTriggerExpectedRules(t *testing.T) {
 	cat, err := catalog.Load("../../challenges")
 	if err != nil {
@@ -447,25 +449,15 @@ func TestEvadeForbiddenRules_IntersectPriorTriggerExpectedRules(t *testing.T) {
 	if len(stories) < 3 {
 		t.Fatalf("loaded %d stories, want at least 3: the root is wrong or the tree moved", len(stories))
 	}
-	seen := make(map[string]bool, len(stories))
-	for _, sc := range stories {
-		seen[sc.ID] = true
-		t.Run(sc.ID, func(t *testing.T) {
-			got, err := evadeIntersections(cat, sc.Challenges)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, problem := range diffEvadePins(sc.ID, got, evadePins) {
-				t.Error(problem)
-			}
-		})
+	// lanePinProblems also reports a row of either table whose story is gone
+	// (stale, not harmless: it would silently excuse a future story that
+	// reuses the id).
+	problems, err := lanePinProblems(cat, stories, evadePins, unrankedEvadePins)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// A pin row whose story is gone is stale, not harmless: it would
-	// silently excuse a future story that reuses the id.
-	for id := range evadePins {
-		if !seen[id] {
-			t.Errorf("evadePins has a row for story %q, but stories/ has no such story", id)
-		}
+	for _, problem := range problems {
+		t.Error(problem)
 	}
 }
 

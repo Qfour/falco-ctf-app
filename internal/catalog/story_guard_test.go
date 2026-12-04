@@ -7,11 +7,18 @@ package catalog_test
 // Story composition guard, I11 half (ADR-0055 (drafting) S1). The pair
 // "an evade challenge's forbiddenRules intersect an EARLIER trigger's
 // expectedRules" is what makes ADR-0003's attempt scope load-bearing, and it
-// depends on the ORDER a story puts the challenges in. So the pin table below
-// is per story, and TestEvadeForbiddenRules_IntersectPriorTriggerExpectedRules
-// (catalog_test.go) walks every stories/*/story.gen.yaml against it. The
+// depends on the ORDER a story puts the challenges in. So the pin tables below
+// are per story, and TestEvadeForbiddenRules_IntersectPriorTriggerExpectedRules
+// (catalog_test.go) walks every stories/*/story.gen.yaml against them. The
 // functions here hold the computation and the comparison, so the negative tests
 // at the bottom can feed them synthetic input and show each failure mode is red.
+//
+// The pin is per lane (ADR-0057 D4, boundary 4): the ranked lane (the story's
+// challenges:) and the unranked lane (unranked:) are two separate orders, each
+// with its own table (evadePins and unrankedEvadePins). A pair that crosses the
+// lanes (a ranked trigger before an unranked evade challenge) is not counted:
+// the unranked lane takes fires only after every ranked challenge is solved, so
+// no ranked trigger is the current mission while an unranked evade one is ahead.
 
 import (
 	"errors"
@@ -75,6 +82,60 @@ var evadePins = map[string]map[string][]string{
 	"onboarding": {},
 }
 
+// unrankedEvadePins is evadePins for the unranked lane (ADR-0057 D4): per story id
+// and per evade challenge of the story's unranked: list, the exact set
+// forbiddenRules ∩ (expectedRules of every trigger EARLIER in that list). The
+// ranked lane is not part of the order (a crossing pair is not counted). Every
+// real story has a row, and no real story declares an unranked lane today, so
+// every row is empty; a story that adds an unranked evade challenge fails until
+// its entry is written here, as for evadePins.
+var unrankedEvadePins = map[string]map[string][]string{
+	"nimbusbreach-full":          {},
+	"nimbusbreach-with-tutorial": {},
+	"tutorial-intro":             {},
+	"ir-nimbus-desk":             {},
+	"nimbus-desk-incident":       {},
+	"onboarding":                 {},
+}
+
+// lanePinProblems checks every story of stories against both pin tables, lane by
+// lane: the ranked lane (Story.Challenges) against ranked, the unranked lane
+// (Story.Unranked) against unranked, each as its own order. A row of either table
+// whose story is not in stories is stale, not harmless: it would silently excuse a
+// future story that reuses the id. The problems are prefixed with the story id.
+func lanePinProblems(cat catalog.Catalog, stories []catalog.Story, ranked, unranked map[string]map[string][]string) ([]string, error) {
+	var problems []string
+	seen := make(map[string]bool, len(stories))
+	for _, sc := range stories {
+		seen[sc.ID] = true
+		for _, lane := range []struct {
+			table string
+			order []string
+			pins  map[string]map[string][]string
+		}{
+			{"evadePins", sc.Challenges, ranked},
+			{"unrankedEvadePins", sc.Unranked, unranked},
+		} {
+			got, err := evadeIntersections(cat, lane.order)
+			if err != nil {
+				return nil, fmt.Errorf("%s (%s): %w", sc.ID, lane.table, err)
+			}
+			problems = append(problems, diffEvadePins(lane.table, sc.ID, got, lane.pins)...)
+		}
+	}
+	for _, tbl := range []struct {
+		table string
+		pins  map[string]map[string][]string
+	}{{"evadePins", ranked}, {"unrankedEvadePins", unranked}} {
+		for _, id := range slices.Sorted(maps.Keys(tbl.pins)) {
+			if !seen[id] {
+				problems = append(problems, fmt.Sprintf("%s has a row for story %q, but stories/ has no such story (stale row)", tbl.table, id))
+			}
+		}
+	}
+	return problems, nil
+}
+
 // evadeIntersections returns, for every evade challenge named in order, the
 // sorted, de-duplicated set forbiddenRules ∩ (expectedRules of every trigger
 // challenge earlier in order). A challenge in order that is not in cat is an
@@ -106,31 +167,32 @@ func evadeIntersections(cat catalog.Catalog, order []string) (map[string][]strin
 	return out, nil
 }
 
-// diffEvadePins compares one story's computed intersections with pins and
-// returns one line per problem; empty means the story matches its pins.
-func diffEvadePins(storyID string, got map[string][]string, pins map[string]map[string][]string) []string {
+// diffEvadePins compares one story's computed intersections (of one lane) with
+// pins, the table named table, and returns one line per problem; empty means the
+// story matches its pins.
+func diffEvadePins(table, storyID string, got map[string][]string, pins map[string]map[string][]string) []string {
 	want, ok := pins[storyID]
 	if !ok {
-		return []string{fmt.Sprintf("story %q has no row in evadePins: add one (a nil entry per evade challenge means no shared fire)", storyID)}
+		return []string{fmt.Sprintf("story %q has no row in %s: add one (a nil entry per evade challenge means no shared fire)", storyID, table)}
 	}
 	var problems []string
 	for _, cid := range slices.Sorted(maps.Keys(got)) {
 		w, pinned := want[cid]
 		if !pinned {
-			problems = append(problems, fmt.Sprintf("%s/%s: evade challenge has no entry in evadePins (computed %v)", storyID, cid, got[cid]))
+			problems = append(problems, fmt.Sprintf("%s/%s: evade challenge has no entry in %s (computed %v)", storyID, cid, table, got[cid]))
 			continue
 		}
 		w = slices.Clone(w)
 		slices.Sort(w)
 		if !equalStrings(got[cid], w) {
-			problems = append(problems, fmt.Sprintf("%s/%s: forbiddenRules ∩ prior expectedRules = %v, pinned %v "+
+			problems = append(problems, fmt.Sprintf("%s/%s: forbiddenRules ∩ prior expectedRules = %v, pinned %v in %s "+
 				"(ADR-0003 attempt scope must keep this pair exempt: update the pin only after confirming it still exempts the shared required fire)",
-				storyID, cid, got[cid], w))
+				storyID, cid, got[cid], w, table))
 		}
 	}
 	for _, cid := range slices.Sorted(maps.Keys(want)) {
 		if _, present := got[cid]; !present {
-			problems = append(problems, fmt.Sprintf("%s/%s: pinned, but the story has no such evade challenge (stale pin, or a reorder/removal dropped it)", storyID, cid))
+			problems = append(problems, fmt.Sprintf("%s/%s: pinned in %s, but the lane has no such evade challenge (stale pin, or a reorder/removal dropped it)", storyID, cid, table))
 		}
 	}
 	return problems
@@ -194,7 +256,7 @@ func TestDiffEvadePins_NegativeCases(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			problems := diffEvadePins("demo", got, tc.pins)
+			problems := diffEvadePins("evadePins", "demo", got, tc.pins)
 			if tc.wantBad == "" {
 				if len(problems) != 0 {
 					t.Fatalf("control was reported: %v", problems)
@@ -251,7 +313,7 @@ func TestEvadePins_EveryStoryInTheTreeIsChecked(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", sc.ID, err)
 			}
-			all = append(all, diffEvadePins(sc.ID, got, pins)...)
+			all = append(all, diffEvadePins("evadePins", sc.ID, got, pins)...)
 		}
 		return all
 	}
@@ -264,6 +326,104 @@ func TestEvadePins_EveryStoryInTheTreeIsChecked(t *testing.T) {
 	pinned := map[string]map[string][]string{"alpha": {"02-evade": nil}, "beta": {"02-evade": {"r1"}}}
 	if problems := check(pinned); len(problems) != 0 {
 		t.Fatalf("fully pinned tree was reported: %v", problems)
+	}
+}
+
+// ADR-0057 D4 (boundary 4), on a synthetic tree: the pin is per lane. gamma's
+// unranked lane is 01-recon (trigger, expects r1) then 02-evade (forbids r1), a
+// shared fire inside the lane; delta has 01-recon ranked and 02-evade unranked,
+// a pair that crosses the lanes and is not counted. Each failure mode of
+// lanePinProblems is red, and the fully pinned tree is green.
+func TestEvadePins_PerLane_TheUnrankedLaneIsPinnedOnItsOwn(t *testing.T) {
+	dir := t.TempDir()
+	chalDir := filepath.Join(dir, "challenges")
+	writeChallenge(t, chalDir, "01-recon", "challengeId: \"01-recon\"\ntype: trigger\nexpectedRules:\n  - \"r1\"\n")
+	writeChallenge(t, chalDir, "02-evade", "challengeId: \"02-evade\"\ntype: evade\nforbiddenRules:\n  - \"r1\"\nexpectedFlag: \"FALCO{dev-02}\"\n")
+	writeChallenge(t, chalDir, "03-other", "challengeId: \"03-other\"\ntype: trigger\nexpectedRules:\n  - \"r2\"\n")
+	scnDir := filepath.Join(dir, "stories")
+	catalog.WriteStoryLanesFor(t, scnDir, chalDir, "gamma", []string{"03-other"}, []string{"01-recon", "02-evade"})
+	catalog.WriteStoryLanesFor(t, scnDir, chalDir, "delta", []string{"01-recon"}, []string{"02-evade"})
+
+	cat, err := catalog.Load(chalDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stories, err := catalog.LoadStories(scnDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stories) != 2 {
+		t.Fatalf("loaded %d stories, want 2", len(stories))
+	}
+	for _, sc := range stories {
+		if len(sc.Unranked) == 0 {
+			t.Fatalf("story %s loaded without its unranked lane: the fixture does not test the lane", sc.ID)
+		}
+		// delta's lanes joined into one order would share r1: the case below that
+		// leaves delta unpinned is green only because the lanes are separate orders.
+		if sc.ID == "delta" {
+			joined, err := evadeIntersections(cat, sc.Seat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !equalStrings(joined["02-evade"], []string{"r1"}) {
+				t.Fatalf("delta's seat as one order shares %v, want [r1]: the fixture does not cross the lanes", joined["02-evade"])
+			}
+		}
+	}
+
+	rankedOK := map[string]map[string][]string{"gamma": {}, "delta": {}}
+	unrankedOK := map[string]map[string][]string{"gamma": {"02-evade": {"r1"}}, "delta": {"02-evade": nil}}
+	cases := []struct {
+		name     string
+		ranked   map[string]map[string][]string
+		unranked map[string]map[string][]string
+		wantBad  []string // substrings of the problems; nil = no problem expected
+	}{
+		{"control: each lane pinned on its own, the crossing pair not counted", rankedOK, unrankedOK, nil},
+		{"the unranked shared fire is not pinned (nil entry)", rankedOK,
+			map[string]map[string][]string{"gamma": {"02-evade": nil}, "delta": {"02-evade": nil}},
+			[]string{"gamma/02-evade", "pinned [] in unrankedEvadePins"}},
+		{"the unranked evade challenge has no entry", rankedOK,
+			map[string]map[string][]string{"gamma": {}, "delta": {"02-evade": nil}},
+			[]string{"gamma/02-evade: evade challenge has no entry in unrankedEvadePins"}},
+		{"the story has no unranked row", rankedOK,
+			map[string]map[string][]string{"delta": {"02-evade": nil}},
+			[]string{`story "gamma" has no row in unrankedEvadePins`}},
+		{"the unranked pair pinned in the ranked table", map[string]map[string][]string{"gamma": {"02-evade": {"r1"}}, "delta": {}},
+			map[string]map[string][]string{"gamma": {}, "delta": {"02-evade": nil}},
+			[]string{"gamma/02-evade: pinned in evadePins, but the lane has no such evade challenge", "gamma/02-evade: evade challenge has no entry in unrankedEvadePins"}},
+		{"the crossing pair pinned as if it were shared", rankedOK,
+			map[string]map[string][]string{"gamma": {"02-evade": {"r1"}}, "delta": {"02-evade": {"r1"}}},
+			[]string{"delta/02-evade", "pinned [r1] in unrankedEvadePins"}},
+		{"a stale unranked row", rankedOK,
+			map[string]map[string][]string{"gamma": {"02-evade": {"r1"}}, "delta": {"02-evade": nil}, "gone": {}},
+			[]string{`unrankedEvadePins has a row for story "gone"`}},
+		{"a stale ranked row", map[string]map[string][]string{"gamma": {}, "delta": {}, "gone": {}}, unrankedOK,
+			[]string{`evadePins has a row for story "gone"`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			problems, err := lanePinProblems(cat, stories, tc.ranked, tc.unranked)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantBad == nil {
+				if len(problems) != 0 {
+					t.Fatalf("control was reported: %v", problems)
+				}
+				return
+			}
+			if len(problems) == 0 {
+				t.Fatal("expected a problem, got none")
+			}
+			all := strings.Join(problems, "\n")
+			for _, w := range tc.wantBad {
+				if !strings.Contains(all, w) {
+					t.Fatalf("problems %v do not contain %q", problems, w)
+				}
+			}
+		})
 	}
 }
 
