@@ -33,7 +33,7 @@ exclude	challenges/*/README.md	-	the same
 exclude	challenges/*/fixtures/**	-	the same (I16, ADR-0026 V8)
 exclude	cmd/rename-story/**	-	the tool and this map name the old word on purpose
 exclude	internal/scoreboard/testdata/compat-0903/**	-	the S3 golden: CoS replaces its two genValues values by hand (sha256, bytes)
-exclude	.github/CODEOWNERS	-	CEO's hand, before the S4 merge (ADR-0057 D9)
+exclude	.github/CODEOWNERS	-	edited by the CEO only (the tool never rewrites it; the check still reads it)
 
 # --- generated: moved and rewritten like any file; S4d regenerates and must see no diff ----
 generated	scenarios/*/scenario.yaml	rewrite	make gen-scenarios -> make gen-stories (cmd/gen-stories)
@@ -128,6 +128,3 @@ keep	scripts/check-retired-chart-values.sh	'scenarioFile'
 keep	scripts/check-retired-chart-values.sh	'scoreboardScenario'
 keep	scripts/check-retired-chart-values.sh	'scenario'
 keep	scripts/check-retired-chart-values.sh	'scenario:'
-
-# pending-ceo: CODEOWNERS is edited by the CEO only (ORGANIZATION.md §4). Remove this line when /scenarios/ becomes /stories/ there; the rebuild is not merged while this line exists (ADR-0057 D9).
-keep	.github/CODEOWNERS	/scenarios/
