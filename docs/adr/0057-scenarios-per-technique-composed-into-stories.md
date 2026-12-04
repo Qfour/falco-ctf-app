@@ -244,7 +244,8 @@
 | 痕跡束と版の検査 (払い出し) | `assert-flag-isolation.sh` の 4 番目の引数「scenarios の dir」→「stories の dir」。3-10 の閉じた集合を seat で数える | S4・S5c |
 | image の COPY (`scoreboard/Dockerfile` の `COPY … scenarios /app/scenarios`) | `stories /app/stories`。**R1** (Dockerfile) | S4 |
 | chart の値と env (`charts/scoreboard`) | `env.scenarioFile` → `env.storyFile`、`SCENARIO_FILE` → `STORY_FILE`、古い値で `fail` (D1) | S4 |
-| Hard Invariant の本文の語 (I11 の「実 scenario」、I16 の「scenario / `all` / 単一課題の 3 モード」) | 語を `story` に。主張と機械強制は変えない (architect の合意 + CTO の承認) | S4 |
+| Hard Invariant の本文 (I11 の「実 scenario」、I16 の「scenario / `all` / 単一課題の 3 モード」) | S4 = 語を `story` に。その後の段で、主張 (I11 = evade の clean 判定は attempt スコープ、I16 = missions の fixtures の allowlist と fixtures のヒント非同梱) は変えず、次を変えた: **I11** の機械強制は lane ごと (ranked の `challenges:` と `unranked:` を別々の順序として交差ペアを pin。lane を跨ぐ交差は数えない。D4 の境界 4、fix の束 2 の C1)。**I16** の無料表示に全課題の card の field の値 (`title`・`summary`・`attack` の id) が入り、card の値も card を除いた無料表示に対してヒントの n-gram を含まない (追補 6 (3))。3-8 の story のモードの期待 id 集合は生成物の `seat:` (S5c)。V8 の対象に `challenges/*/card.yaml`。本文は architect の文案 (R4、2026-12-04) のとおり (architect の合意 + CTO の承認) | S4・S5c・S6a・最後の review の fix |
+| Participant path 集合 (`charts/scoreboard/templates/ingress-journey.yaml`) | `/api/story` (Exact) を足す (D7・追補 8 (1)。I15 が mux と照合する)。path / pathType の変更なので両リポ同時 PR。platform の文書の一覧は S9 で直す | S7b |
 | `.github/CODEOWNERS` の `/scenarios/` | `/stories/` (CEO の手。S4 の merge の前) | S4 の前 |
 | (S4e で追加) workspace の namespace の label `falco-ctf/challenge-id` の値 (`deploy-user.sh` が challenge id の `:` を `-` にして書く) | `scenario-<name>` → `story-<name>` (rename の帰結。`all`・単一課題の値は変わらない。label の値の長さは `story-` の 6 + 54 = 60 で上限 63 の内)。platform にこの label を読む側 (teardown・verify・選択子) が在るかを S9 で確かめ、在れば両読みの対象に足す | S4 (値)・S9 (読み手の確認) |
 | **追加だけ**: API | `GET /api/story` (新しい route)、journey の行に `attack` と `act` (D7) | S7b |
@@ -370,7 +371,7 @@
   - ranked の読み手は unranked の Store を持たない (source の検査)。
   - code の path に `scenario` の語が 0 件 (S4f)。
   - card の `attack.primary` は v19 の表に在り、Tactic に属する (S6a)。
-- **Hard Invariant への影響**: 違反なし。I1 (replicas=1、単一 writer) は保つ (2 つの DB file を 1 process の中で、それぞれ単一の writer が書く)。I5 (新しい image なし)、I6 (Story は app の `stories/`)、I11 (本文の語だけ。交差 test は全 Story・lane ごと)、I12・I16 (読む列が `seat:` になるだけ) は主張を変えない。新しい Hard Invariant は提案しない (「`seat:` の単一の読み手」と「unranked の単一の入口」を昇格するかは、V-C9-5 が required の上で 2 イベント緑の後に再訪)。
+- **Hard Invariant への影響**: 違反なし。I1 (replicas=1、単一 writer) は保つ (2 つの DB file を 1 process の中で、それぞれ単一の writer が書く)。I5 (新しい image なし)、I6 (Story は app の `stories/`)、I11 (本文の語と、機械強制の pin が lane ごと = D5 の表の行)、I12 (読む列が `seat:` になるだけ)・I16 (3-8 の読む列が `seat:` になり、無料表示に card の field の値が入る = D5 の表の行) は主張を変えない。新しい Hard Invariant は提案しない (「`seat:` の単一の読み手」と「unranked の単一の入口」を昇格するかは、V-C9-5 が required の上で 2 イベント緑の後に再訪)。
 - **R1 の対象**: S2・S4 (Dockerfile)・S5c・S6b・S7a。最後にまとめて行う review で受ける。
 - **runbook**: 新しい Story のチェックリスト = story.yaml → `make gen-stories` → `make gen-values` → image の再 build → `appImageTag` と `scoreboardStory`。
 - **残余**: D4 の境界 8 (開く前に材料を読める)。evade の採点は順序に依存する (C7。A11 は trigger と調査型に限る)。
