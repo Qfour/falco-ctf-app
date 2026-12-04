@@ -192,35 +192,38 @@ func TestDrawClueEditions_HexColumnIsDrawnTheSameForOneSaltAndHoldsToE2(t *testi
 	}
 }
 
-// An address keeps its /24 and draws a last octet of 1 to 254; `address:port` is replaced too.
-// Both shapes of the groups that tell nothing (amendment 37) are drawn: each in a /24 of its own,
-// and all in one /24.
+// An address keeps its /24 and draws a last octet that is not round (amendment 38: not 0, 1, 254,
+// 255 nor a multiple of 10); `address:port` is replaced too. Both shapes of the groups that tell
+// nothing (amendment 37) are drawn: each in a /24 of its own, and all in one /24. The inputs hold
+// round octets (cdAddr's .1, cdAddrOne's .10 and .140), which E2 refuses and the draw replaces.
 func TestDrawClueEditions_AddressColumnKeepsEachSlash24(t *testing.T) {
 	for _, words := range [][]string{cdAddr, cdAddrOne} {
-		cdKeepsSlash24(t, words)
+		for salt := range 8 {
+			cdKeepsSlash24(t, words, salt)
+		}
 	}
 }
 
-func cdKeepsSlash24(t *testing.T, words []string) {
+func cdKeepsSlash24(t *testing.T, words []string, salt int) {
 	t.Helper()
-	files, _, _, err := cdDraw(words, 1, 1)
+	files, _, _, err := cdDraw(words, 1, salt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	col := cdHolds(t, cdEdition(words, cdExtra(words)), files, words, 1)
-	slash24 := func(ws []string) []string {
+	slash24 := func(ws []string, drawn bool) []string {
 		var out []string
 		for _, w := range ws {
 			a := netip.MustParseAddr(w).As4()
-			if a[3] == 0 || a[3] == 255 {
-				t.Errorf("a new address ends in .0 or .255")
+			if drawn && edition.RoundLastOctetForTest(a[3]) {
+				t.Errorf("a new address ends in a round octet (amendment 38)")
 			}
 			out = append(out, fmt.Sprintf("%d.%d.%d", a[0], a[1], a[2]))
 		}
 		slices.Sort(out)
 		return out
 	}
-	if !slices.Equal(slash24(col), slash24(words)) {
+	if !slices.Equal(slash24(col, true), slash24(words, false)) {
 		t.Error("the /24s of the column are not the input's")
 	}
 }

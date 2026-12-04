@@ -41,3 +41,7 @@ func DrawClueFilesForTest(salt []byte, cid string, alsoIDs []string, root map[st
 	}
 	return files, d.columns, d.draws, nil
 }
+
+// RoundLastOctetForTest is roundLastOctet (amendment 38) of a last octet: the one definition of the
+// round octets, which the external tests hold the tool's output to.
+func RoundLastOctetForTest(o uint8) bool { return roundLastOctet(uint32(o)) }

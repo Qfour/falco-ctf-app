@@ -33,6 +33,11 @@ package edition
 //     run of 5 about 3% of the time and of 6 about 0.2%. A repeated distance (hexColumnFault's
 //     repeatedStep) is not asked of an address column: in one /24 one distance comes 7 times or more
 //     by chance about 6% of the time. Like (a), it takes no answer and no rank;
+//   - (r) (amendment 38, fix F-M3) one of its addresses or more ends in a round octet
+//     (roundLastOctet: 0, 1, 254, 255 or a multiple of 10): a property of the column, it takes no
+//     answer and no rank. The tool draws the last octets from the others (drawableLastOctets), so a
+//     column of the tool's output never ends in one, and a column written by hand that does is
+//     drawn again (it is one of clueDrawRefusals);
 //   - the groups (CheckClueGroups; amendment 37, the CTO's decision of 2026-12-02): each partition
 //     of the addresses (/8, /16, /24, and the kind: RFC 1918, RFC 6598, RFC 5737, loopback, other)
 //     is one that tells nothing: all the words in one group, or each word in a group of its own.
@@ -71,6 +76,7 @@ const (
 	msgClueKindAddressMixed   = "in a clue column of IPv4 addresses of the block, a partition (/8, /16, /24 or the kind of address) puts the words neither in one group nor each in a group of its own (E2 (e8), the address column's groups, amendment 37: a group of a public rule tells the side of the answer)"
 	msgClueGroupNoQ           = "the answer slot of a block with clue columns names no question of the challenge, so the groups of its clue columns cannot be held to 2 x attempts (E2 (e8), the groups of an address column and (4) the answer's kind; fail-closed)"
 	msgClueKindAddressPart    = "a clue column of the block holds an IPv4 address among words that are not IPv4 addresses (E2 (e8), the address column: a column with an address is of addresses only, so that no word stands out by its kind)"
+	msgClueKindAddressRound   = "a clue column of the block is of IPv4 addresses one or more of which end in a round octet (0, 1, 254, 255 or a multiple of 10) (E2 (e8), the address column, amendment 38: a round address is one placed by hand, so it stands out from the others)"
 )
 
 // partAddressFault is the refusal of a column that holds an IPv4 dotted quad (parseIPv4) among
@@ -121,7 +127,35 @@ func addressColumnFault(words []string, clues int) (bool, string) {
 	if longestProgression(s) >= addressProgressionMin {
 		return true, msgClueKindAddressRun
 	}
+	for _, a := range s {
+		if roundLastOctet(a) {
+			return true, msgClueKindAddressRound
+		}
+	}
 	return true, ""
+}
+
+// roundLastOctet reports whether the last octet of the IPv4 address a is a round value (ADR-0056
+// amendment 38, fix F-M3): 0, 1, 254, 255 or a multiple of 10. An address placed by hand (a
+// gateway, a server of the infrastructure) is put on such a value more often than a drawn one is,
+// so a round octet tells a word from the others by a meaning of its own. It is the ONE definition
+// of the set: E2 (e8) refuses an address column with such a word (addressColumnFault, a property
+// of the column: no answer, no rank), and the tool draws from the other octets (drawableLastOctets).
+func roundLastOctet(a uint32) bool {
+	o := a & 0xff
+	return o == 1 || o == 254 || o == 255 || o%10 == 0
+}
+
+// drawableLastOctets is the last octets the tool draws an address's from (cluedraw.go's value): 0
+// to 255 but the round ones (roundLastOctet), in increasing order (227 of them).
+func drawableLastOctets() []uint32 {
+	out := make([]uint32, 0, 256)
+	for o := uint32(0); o <= 0xff; o++ {
+		if !roundLastOctet(o) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // addressProgressionMin is the shortest arithmetic progression of addresses that (e8) (3') refuses

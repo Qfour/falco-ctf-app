@@ -20,14 +20,21 @@ import (
 // word is a number.
 var caIrregular = []string{
 	"10.4.17.203", "172.16.9.41", "192.168.3.77", "10.88.0.5", "203.0.113.42", "198.51.100.7",
-	"10.4.17.9", "172.16.200.3", "100.64.12.250", "10.0.0.17", "10.0.0.203", "192.0.2.55",
-	"172.31.4.128", "10.12.7.66", "198.18.0.91", "203.0.113.8", "10.200.1.1", "172.20.33.14",
+	"10.4.17.9", "172.16.200.3", "100.64.12.251", "10.0.0.17", "10.0.0.203", "192.0.2.55",
+	"172.31.4.128", "10.12.7.66", "198.18.0.91", "203.0.113.8", "10.200.1.13", "172.20.33.14",
 	"192.168.77.2", "100.64.0.199", "10.9.250.31",
 }
 
 // caWith is caIrregular's first five with word i replaced.
 func caWith(i int, w string) []string {
 	out := append([]string(nil), caIrregular[:5]...)
+	out[i] = w
+	return out
+}
+
+// caWithAll is caIrregular (all 21) with word i replaced.
+func caWithAll(i int, w string) []string {
+	out := append([]string(nil), caIrregular...)
 	out[i] = w
 	return out
 }
@@ -101,10 +108,17 @@ func TestClueAddress_Columns(t *testing.T) {
 		{"the decoys evenly spaced, the answer off the step (leave-one-out)", []string{"172.16.9.41", "10.0.0.10", "10.0.0.20", "10.0.0.30", "10.0.0.40"}, 1, msgClueKindAddressButOne},
 		{"one address twice", []string{"10.4.17.203", "172.16.9.41", "10.4.17.203", "192.168.3.77"}, 1, msgClueKindAddressTwice},
 		{"two addresses (fewer than three: evenly spaced, the wider side)", []string{"10.4.17.203", "172.16.9.41"}, 1, msgClueKindAddressStepped},
-		// (3') (amendment 36, A7-x PR 4g): .10 to .60 by 10, with .15 and .33 among them and .3 and
-		// .77 outside, so (a) passes (not evenly spaced, not even with one left out).
-		{"(3') six addresses evenly spaced, not neighbours", caRun(10, 15, 20, 30, 33, 40, 50, 60), 1, msgClueKindAddressRun},
-		{"(3') five addresses evenly spaced: accepted", caRun(10, 15, 20, 30, 33, 40, 50), 1, ""},
+		// (3') (amendment 36, A7-x PR 4g): .12 to .67 by 11, with .15 and .33 among them and .3 and
+		// .77 outside, so (a) passes (not evenly spaced, not even with one left out). No last octet
+		// is round (amendment 38).
+		{"(3') six addresses evenly spaced, not neighbours", caRun(12, 15, 23, 33, 34, 45, 56, 67), 1, msgClueKindAddressRun},
+		{"(3') five addresses evenly spaced: accepted", caRun(12, 15, 23, 33, 34, 45, 56), 1, ""},
+		// (r) (amendment 38, fix F-M3): one round last octet in an otherwise accepted column.
+		{"(r) one address ends in .1", caWithAll(5, "10.0.0.1"), 1, msgClueKindAddressRound},
+		{"(r) one address ends in .254", caWithAll(5, "10.0.0.254"), 1, msgClueKindAddressRound},
+		{"(r) one address ends in .255", caWithAll(5, "10.0.0.255"), 1, msgClueKindAddressRound},
+		{"(r) one address ends in .0", caWithAll(5, "10.0.0.0"), 1, msgClueKindAddressRound},
+		{"(r) one address ends in a multiple of 10", caWithAll(5, "10.0.0.130"), 1, msgClueKindAddressRound},
 		// Not an address column, but addresses in it (fix F-M2): refused before (2), whichever word
 		// is not an address (these were (2)'s before: every word here is a number).
 		{"addresses and a number", caWith(3, "4096"), 1, msgClueKindAddressPart},
@@ -162,6 +176,36 @@ func TestClueAddress_MixedWithOtherWords(t *testing.T) {
 	}
 	if !strings.Contains(msgClueKindAddressPart, "(e8)") {
 		t.Errorf("the refusal %q does not say (e8)", msgClueKindAddressPart)
+	}
+}
+
+// The round octets (amendment 38, fix F-M3) are one set: 0, 1, 254, 255 and the multiples of 10;
+// the tool draws from the rest (227 octets), and E2's refusal of them is one a draw changes.
+func TestClueAddress_RoundLastOctets(t *testing.T) {
+	round := 0
+	for o := uint32(0); o <= 0xff; o++ {
+		want := o == 0 || o == 1 || o == 254 || o == 255 || o%10 == 0
+		if got := roundLastOctet(0x0a000000 | o); got != want {
+			t.Errorf("roundLastOctet(10.0.0.%d) = %v; want %v", o, got, want)
+		}
+		if want {
+			round++
+		}
+	}
+	drawable := drawableLastOctets()
+	if len(drawable) != 256-round || len(drawable) != 227 {
+		t.Fatalf("drawableLastOctets has %d octets; want %d (256 - %d round)", len(drawable), 227, round)
+	}
+	for i, o := range drawable {
+		if roundLastOctet(o) || (i > 0 && drawable[i-1] >= o) {
+			t.Fatalf("drawableLastOctets is not the octets that are not round, in increasing order (at %d)", i)
+		}
+	}
+	if !slices.Contains(clueDrawRefusals, msgClueKindAddressRound) {
+		t.Error("the round octet's refusal is not one a draw changes (clueDrawRefusals)")
+	}
+	if !strings.Contains(msgClueKindAddressRound, "(e8)") || !strings.Contains(msgClueKindAddressRound, "amendment 38") {
+		t.Errorf("the refusal %q does not say (e8) and amendment 38", msgClueKindAddressRound)
 	}
 }
 

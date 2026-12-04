@@ -15,7 +15,9 @@ package edition
 //   - every clue column of every block of the challenge is drawn, all its K+1 words, the answer's
 //     included. The kind is the column's: hex digits of one length (8 to 64) and one case give
 //     that many digits of that case; IPv4 addresses keep each word's /24 and draw its last octet
-//     (1 to 254), so the sizes of the column's groups of /8, /16, /24 and kind are kept. Any other
+//     from the octets that are not round (drawableLastOctets: not 0, 1, 254, 255 nor a multiple of
+//     10; amendment 38, fix F-M3, decided as a rule and not by looking at a result), so the sizes of
+//     the column's groups of /8, /16, /24 and kind are kept. Any other
 //     column (names, a hex id with a prefix, an address with a port) is refused: not the tool's;
 //   - a drawn word is no word of the edition root (of any challenge in it) and no other drawn
 //     word: the values are drawn uniformly from the free ones;
@@ -83,11 +85,14 @@ const (
 // amendment 37 (msgClueKindMixedKinds, msgClueKindAddressMixed) are among them: a draw of a hex
 // column gives one kind, so it changes the first; an address keeps its /24, so no draw changes the
 // second, and a column of mixed /24s is refused at the limit (it is written again before a draw).
+// The round octet of amendment 38 (msgClueKindAddressRound) is one too: a drawn octet is never
+// round (drawableLastOctets), so a draw changes it. A column of mixed kinds (msgClueKindAddressPart,
+// fix F-M2) is not: the tool draws a column of one kind only.
 var clueDrawRefusals = []string{
 	msgClueKindTime, msgClueKindEmpty, msgClueKindNumber, msgClueKindShortHex, msgClueKindSteppedHex,
 	msgClueKindStepButOne, msgClueKindSameStep, msgClueKindSameDigits, msgClueKindAnswerKind,
 	msgClueKindMixedKinds, msgClueKindAddressTwice, msgClueKindAddressStepped, msgClueKindAddressButOne,
-	msgClueKindAddressRun, msgClueKindAddressGroup, msgClueKindAddressMixed,
+	msgClueKindAddressRun, msgClueKindAddressGroup, msgClueKindAddressMixed, msgClueKindAddressRound,
 }
 
 // ClueColumnReport is one drawn column: its block and word (indexes), its kind, the words drawn
@@ -228,7 +233,8 @@ func clueDrawColumns(spec *Spec, tmpl []BundleFile) ([]drawColumn, error) {
 }
 
 // draw is the column's new words of one draw: first a value for each old word (hex: as many
-// digits; an address: the old word's /24 and a last octet of 1 to 254), each free, not drawn
+// digits; an address: the old word's /24 and a last octet that is not round, drawableLastOctets:
+// amendment 38), each free, not drawn
 // already and of the column's kind as E2 reads a word (drawn again otherwise, so uniform on those
 // values), then a uniform permutation that puts them on the clue lines. A word with no such value
 // in clueDrawTries is an *InputError.
@@ -259,7 +265,8 @@ func (c drawColumn) draw(s *clueStream, free func(string) bool) ([]string, error
 func (c drawColumn) value(s *clueStream, old string) string {
 	if c.kind == clueDrawAddress {
 		a, _ := parseIPv4(old)
-		a = a&^0xff | uint32(1+s.below(254))
+		octets := drawableLastOctets()
+		a = a&^0xff | octets[s.below(uint64(len(octets)))]
 		return fmt.Sprintf("%d.%d.%d.%d", a>>24, a>>16&0xff, a>>8&0xff, a&0xff)
 	}
 	b := make([]byte, len(old))
