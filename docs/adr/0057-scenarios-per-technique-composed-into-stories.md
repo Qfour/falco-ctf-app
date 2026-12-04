@@ -130,7 +130,7 @@
 - `falco-rule.yaml` の `attack:` は card に移す (写しを残さない)。
 - 型 (検知を踏む / 避ける / 調査 / 検知を書く) は宣言させず、`falco-rule.yaml` から導出する (ADR-0055 D6 と同じ考え方)。
 - シナリオの id は今の challenge id (ADR-0041) のまま。同じ Technique の課題が複数在る (C4)。
-- **前置きのシナリオ** (00、T4) は ATT&CK の表に載せない。前置きかどうかは card から決まり (Story からは決めない)、前置きの card は `attack` を持たず、前置きでない card は `attack.primary` をちょうど 1 つ持つ (key の形は S6a の PR が決める)。
+- **前置きのシナリオ** (00、T4) は ATT&CK の表に載せない。前置きかどうかは card から決まり (Story からは決めない)、前置きの card は `attack` を持たず、前置きでない card は `attack.primary` をちょうど 1 つ持つ (key の形は S6a の PR が決める → 追補 4 (1) で確定: card の top-level の `prologue: true`)。
 - **名前・★・型・主の Technique は card の 1 か所** (A9)。portal・`welcome.txt`・docs・handbook の表はここから引く。今の ★ の 3 か所の手書きを解消する (S6b)。
 - `title`・`summary` は公開の文で、hintleak の「無料で見える側」に入れる (R1。表示の経路を作る PR と同時)。
 - **ATT&CK v19 の表**: Tactic の順・Tactic の名前・Technique の id と名前・Technique がどの Tactic に属するかを、pin した data として vendor する。vendor の file の header に出所 (MITRE の公開の data の版) と取得の記録を書く (→ 追補 4 (3) で確定: MITRE の data の file は取得していない。header に書くのは、何を・誰が・いつ・何と照合し、何が残っているかの記録)。card の `techniqueId` が表に在り、`tactic` に属することを load と CI で検査する。表の列 (Tactic の集合と順) は data から作り、画面に直書きしない。
@@ -144,29 +144,32 @@
 
     id:                 # dir 名と一致
     title:
-    prologue:           # 任意。前置きの Chapter (T4)。scenarios は前置きの card だけ
+    summary:            # 必須 (→ 追補 3)
+    outcomes: []        # 必須。3〜5 (→ 追補 3)
     acts:               # 順序付き。1 つ以上
       - id:             # Story の中で一意。from の参照に使う
-        title:
+        title:          # 必須 (→ 追補 3)
         intro:
-        kind: main|extra   # extra = 速い人向けに足した Chapter。順位に入る (ranked)
-        scenarios: []   # challenge id の列。from と排他
-        from: <story>/<act>  # 他の Story の act を再利用する。scenarios と排他
+        kind: prologue|main|extra   # prologue = 前置きの Chapter (T4)。最初の act だけ・1 つまで (→ 追補 1)。extra = 速い人向けに足した Chapter。順位に入る (ranked)
+        challenges: []  # challenge id の列。from と排他 (key の名前 → 追補 3)
+        from: <story>/<act>  # 他の Story の act を再利用する。challenges と排他
         bridge:
-    epilogue:           # 任意。結びの文
+    epilogue: {title, text}   # 任意。結びの文 (形 → 追補 1)
     timebox: {minutes, introMinutes, closingMinutes}
     formats:            # 任意。<name>: {handsOnMinutes, debriefMinutes, playbook: <file>}
     shared: []          # 任意。ADR-0055 D7 の C1 のまま
-    weights: {}         # 任意。<challenge id>: 正の整数。無ければ 1 (T7)
-    unranked: {open: afterStory, scenarios: []}   # 任意 (D4)。無ければ閉じる
+    weights: {}         # 任意。<challenge id>: v1 は 1 だけ (→ 追補 3)。無ければ 1 (T7)
+    unranked: {open: afterStory, challenges: []}   # 任意 (D4)。無ければ閉じる (key の名前 → 追補 3)
+
+(この例は追補 1・3 で確定した形に直した。起草の時点の例は、前置きを top-level の key `prologue:` にし、act と unranked の課題の列の key を `scenarios` にしていた。)
 
 - **モジュール層は無くす** (L2)。再利用は act の `from: <story>/<act>` の **1 段だけ**。`from:` の先の act が `from:` を持てば fail、循環も fail。`from:` の先の Story が無い・act が無い も fail。
 - `formats` は今の module の `editions:` の改名 (ADR-0056 の「版 (edition)」と名前がぶつかるため)。format は時間と台本だけを変え、課題の範囲を変えない (ADR-0055 D3 のまま)。
 - `requirements` は source に書かない (宣言させない。生成物だけが持つ。ADR-0055 D6)。
 - `weights`: 既定は全課題 1 で、今の全体の `PointsPolicy` と同じ点になる。v1 の Story は宣言しない (9/3 の golden は変わらない)。
 - overlay (narrative・quest) は Story が持つ。ADR-0055 D10 の「コース > モジュール > 課題」は「Story > 課題」になる。丸ごと置き換える規則 (ADR-0014 Consequences) は残す。`from:` で引いた act の overlay を引き継ぐか、引いた側の Story が書くかは S5a の PR が決め、本 ADR に追補で書く (T6 の「事案の再現」は、引いた側の Story の文で書く前提)。
-- 学習成果・物語の文の置き場の詳細と、`prologue` / `epilogue` の key の形は S5a の PR が決める。
-- 起点の 5 つの dir の行き先: `nimbusbreach-full` → Story (C6)。`nimbusbreach-with-tutorial` → Story (`prologue` = 00、act = `from: nimbusbreach-full/<act>`。生成される `challenges` は今の 00〜10 と一致する = D6)。`tutorial-intro` → 短編の Story (T4)。`ir-nimbus-desk` → Story (次回の `nimbus-desk-incident` の act の元。S10)。`onboarding` → dir としては無くなり、前置きの Chapter になる (どの Story の `prologue` にも書ける)。
+- 学習成果・物語の文の置き場の詳細と、`prologue` / `epilogue` の key の形は S5a の PR が決める (→ 追補 1・3 で確定: 前置きは `acts[0]` の `kind: prologue`、結びは top-level の `epilogue: {title, text}`、`summary`・`outcomes` は必須)。
+- 起点の 5 つの dir の行き先: `nimbusbreach-full` → Story (C6)。`nimbusbreach-with-tutorial` → Story (前置きの act = `from: onboarding/tutorial`、本編の act = `from: nimbusbreach-full/<act>`。生成される `challenges` は今の 00〜10 と一致する = D6)。`tutorial-intro` → 短編の Story (T4)。`ir-nimbus-desk` → Story (次回の `nimbus-desk-incident` の act の元。S10)。`onboarding` → **前置きの act (`kind: prologue`) 1 つだけの Story として dir を残す** (→ 追補 1 で確定。起草の時点の案「dir としては無くなり、前置きの Chapter になる」は採らなかった。理由 = 前置きの act を `from: onboarding/tutorial` で引くため。どの Story も、この act を前置きとして引ける)。
 
 **合成の検査** (ADR-0055 D7 の C1〜C8 を引き継ぎ、置き場を `stories/` に移す。A12)
 - C1 (参照の実在と一意、`shared`)・C2 (合計時間 ≤ `timebox.minutes`。宣言した値どうし)・C3 (`requires` の順。card の `requires.challenges` が Story の中で先に在る)・C4 (同じ Pod に同居できる。プール全体。変えない)・C5 (I11 の交差 test を全 Story に)・C6 (flags の key を持たない)・C7 (必要な機能 ⊆ 環境)・C8 (参照の閉包)。
@@ -191,7 +194,7 @@
 
 ### D4 unranked の lane (C9)
 
-**data の形**: story.yaml の `unranked: {open: afterStory, scenarios: [<cid>…]}`。無ければ閉じる (既定)。`open` の値は v1 では `afterStory` だけ。生成物は `unranked:` と `seat:` (D3)。名前は `unranked` (product の「追加」の Chapter = 順位に入る、とぶつからないように。Chapter の種類は `extra` = ranked)。
+**data の形**: story.yaml の `unranked: {open: afterStory, challenges: [<cid>…]}` (列の key は `challenges` = 追補 3 で確定。起草の時点は `scenarios`)。無ければ閉じる (既定)。`open` の値は v1 では `afterStory` だけ。生成物は `unranked:` と `seat:` (D3)。名前は `unranked` (product の「追加」の Chapter = 順位に入る、とぶつからないように。Chapter の種類は `extra` = ranked)。
 
 **開けるのは Story が宣言した一覧だけ** (U2)。収録済みの全部は開けない。
 - 検査: `unranked` の各 id は catalog に在る、`challenges` と互いに素、`unranked` の中で重複しない、前置きの card でない。
@@ -274,7 +277,7 @@
 
 ### D7 API
 
-- **新しい route は `GET /api/story` の 1 本** (scoreboard の route は 32 → 33。origin-guard は付けない (GET)、collector は forward しない (forward は 2 本のまま))。identity header 必須 (無ければ 403)、応答は呼び手の seat の状態だけ。`x-ctf-*` の値 (authz・rate-limit・audience) は S7b の PR が spec に書き、parity の test (ADR-0005) が固定する。matrix の endpoint は別に作らない。
+- **新しい route は `GET /api/story` の 1 本** (scoreboard の route は 32 → 33。origin-guard は付けない (GET)、collector は forward しない (forward は 2 本のまま))。identity header 必須 (無ければ 403)。応答は**誰の seat の状態も持たない** (全員に同じ body。本人の状態 (行の solved / current / locked、unranked の lane が開いているか) は既存の `GET /api/users/{user}/journey` の行に置く。→ 追補 8 (1) で確定。起草の時点の文「応答は呼び手の seat の状態だけ」は採らなかった。理由 = I8 の self-scope を `{user}` の path と `selfOrAdmin` の 1 つの形で守るため)。`x-ctf-*` の値 (authz・rate-limit・audience) は S7b の PR が spec に書き、parity の test (ADR-0005) が固定する。matrix の endpoint は別に作らない。
 - `GET /api/story` が返すもの (design の 11 点):
   1. 表の列 = `story.matrix.columns[]` (tacticId・名前・順・状態)。
   2. 札の `attack.primary`。Technique ごとのまとめは画面で行う。
@@ -339,13 +342,23 @@
 - commit は 6 つ: S4a = 道具と対応表 / S4b = `git mv` / S4c = 語の書き換え / S4d = `make gen-*` で生成し直す (生成物は手で書き換えない) / S4e = 手直しと日本語 / S4f = 止める仕組みと、語が 0 件であることの test。
 - 道具を S4f の木に対して再び走らせ、diff 0。golden の testdata にも同じ対応表を当てる。
 - 日本語の「シナリオ」は、道具が `path:line` の一覧を出すだけ (書き換えない)。人が 1 行ずつ「組み合わせの意味なら Story / 個別の課題の意味ならそのまま / どちらでもなければ書き直す」を決め、判断の台帳を PR の本文に置く。
-- S4 の PR は、1 PR 400 行・15 file の目安の **1 回限りの例外** (T15)。
+- S4 の PR は、1 PR 400 行・15 file の目安の **1 回限りの例外** (T15)。(→ 下の「merge の単位」(2026-12-04) で、例外の範囲を作り直し全体の 1 本の PR に改めた。)
 
 **review の進め方** (C4・T14)
-- 段の間は review-5x・R1 を回さない。全部の段の後に、統合の branch の段ごとの範囲から PR を開き、review する。WIP の stacked の深さ 2 を守るため、PR は 2 本ずつ順に開く。
+- 段の間は review-5x・R1 を回さない。全部の段の後に、統合の branch の段ごとの範囲から PR を開き、review する。WIP の stacked の深さ 2 を守るため、PR は 2 本ずつ順に開く。(→ 下の「merge の単位」(2026-12-04) で改めた: 段ごとの PR は開かず、統合の branch を 1 本の PR にする。最後の review は統合の branch の slice ごとに行った。)
 - R1 が必要な段: S5c (端末の読み手・hintleak の scope)、S6b (参加者に見える文・hints)、S7a (unranked の lane)、S4 の Dockerfile の行、S2 (`internal/edition`・課題 51 の fixtures)。
 - **CEO の手が要るもの** (S4 の merge より前): workspace の `ORGANIZATION.md` の content-engineer の path、`.github/CODEOWNERS` の `/scenarios/`、workspace の `CLAUDE.md` の R1 の一覧の path (`scenarios` を含む行が在れば)。CoS は draft を出すだけ。
 - **merge の条件: `cmd/rename-story/rename-map.tsv` に `# pending-ceo:` の comment を持つ keep の行が 0 行**。CEO の手を待つ間だけ、その古い literal を期限つきの keep の行で許し (後の段の検証を止めないため)、CEO の手が入ったらその行を消す。行が残る間は、統合の branch を main に merge しない。
+
+**最後の査定 (architect の R4、2026-12-04) の合意**: architect は、本 ADR の契約の変更 (D5 の表の各行、`story_seat_ids`、namespace の label、`/api/story`) と I11・I16 の改訂に **yes, if** で合意した。条件 = C1 (I11 の pin を lane ごとに。test を含む) / C2 (I11・I16 の本文を architect の文案どおりに。card の n-gram の検査) / C3 (Flags 行・Participant path 集合の行と D5 の表) / C4 (`enterprise.tsv` の照合の記録) / C5 (本文と追補の矛盾を直す)。card の n-gram の検査は fix の束 1 (`scope.CardHintLeaks`) で、ほかは fix の束 2 で入れた (満たしたかは最後の review の記録で確かめる)。
+
+**merge の単位** (CTO 代行 = CoS の決定、2026-12-04。architect の推奨):
+- `rebuild/story` を **1 本の PR として merge commit で**入れる。理由 (architect): review の記録は統合の branch の slice に結び付く / 段の branch が互いに merge されていて、段の範囲を切り出すと誰も review していない中間の木ができる / platform の対は S4 と S5c を一緒に前提にする。
+- 1 PR 400 行・15 file の目安の例外は、**この作り直しに限る** (前例にしない)。
+- review の間は、app の main に他の PR を入れない。
+- `cmd/rename-story/rename-map.tsv` の `# pending-ceo:` の行が消えるまで merge しない (上の merge の条件のまま)。
+
+**`cmd/rename-story` の残し方** (architect の R4、責務の境界): **check (`--mode check`、V2) だけを残す**。plan / apply と、path・word の行は、D5 の期限 = platform の `scenarios/` (legacy) の枝を消す PR と同時に消す。
 
 ## supersede と amend
 
@@ -386,6 +399,7 @@
 6. primary を 1 つに保てない課題が出る (D2 の再訪)。
 7. `from:` が 3 Story 以上で使われる、または act の改変が他の Story を壊す (モジュール層を戻す)。
 8. prod の pin の HOLD が 2 イベント以上続き、platform の両読みが残る (D5 の期限の再訪)。
+9. 2 回の event で、どの Story も unranked を宣言しない → S7a〜S7c の runtime (別の Store・lane の Grader・API の閉じ方) を見直す (残すだけの費用に見合うか。architect の R4、2026-12-04)。
 
 ## Verification
 
@@ -395,7 +409,7 @@
 - **V2 (S4)**: code の path (D1 の検査) で `scenario` の語が 0 件 (表示の path の、文の中の表示の語 `Scenario`・`Scenarios` を除く = 追補 5)。故意に 1 語を足したコピーで赤。表示の path でも小文字・全部大文字・識別子の形 (`{{.Scenario}}`・`data-scenario`・`scenarioFile` など) は赤。表示の path でない file の表示の語は赤。抽出の対象の file が 0 件なら fail。file に 1 つも当たらない `display` の行は fail。
 - **V3 (S4)**: 道具を S4f の木に再び走らせて diff 0 (CI で再実行する)。
 - **V4 (S3 / 毎段)**: D6 の (g1)〜(g4) が B0 の literal と一致する。最終の版では、対応表を当てた literal と一致する。Grader の結果の 1 値を変えたコピーで赤。
-- **V5 (S5a)**: story.yaml の strict decode (未知の key・`scenarios` と `from` の両方・どちらも無い act・2 段の `from:`・循環・無い参照) がそれぞれ fail する。
+- **V5 (S5a)**: story.yaml の strict decode (未知の key・`challenges` と `from` の両方 (列の key = 追補 3)・どちらも無い act・2 段の `from:`・循環・無い参照) がそれぞれ fail する。
 - **V6 (S5a)**: A12 の合成の検査 (C1〜C3・C8、前置きの Chapter、V39) に故意の違反 1 件ずつの負の case。
 - **V7 (S5a)**: `unranked` の検査 (catalog に無い id・`challenges` との重複・一覧の中の重複・前置きの card) が fail する。`seat` = `challenges` ++ `unranked`。key の欠落を拒否する。
 - **V8 (S5b)**: 生成された Story の集合と、`nimbusbreach-with-tutorial` の `challenges` が 00〜10 (B0 の literal) と一致する。
@@ -437,6 +451,8 @@
 - CTO 代行 (CoS、2026-12-02): T1〜T15。C9 の設計に対して、開く条件は `afterStory` だけ (v1)、A6・A11 の書き直し、次回の Story の unranked の一覧は content が案を出す。
 - architect (2026-12-02): 名前の対応・card・Story・契約・段の設計と、C9 の設計 (判定 = yes, if: lane は 1 つ、別の Store、`seat:` の単一の key、seat の範囲の計算、golden に unranked の場面、S5c・S7a に R1)。
 - product-engineer (brief、2026-12-02): 受け入れ条件 A1〜A13、Story の定義 (9/3 と次回)、前置きの位置 (T4)、課題 51 の Tactic の案 (T5)。
+- architect (最後の査定 R4、2026-12-04): slice C (model・契約・ADR) の判定 = REQUEST CHANGES → C1〜C5 で APPROVE (yes, if。D9 の「最後の査定の合意」)。設計から外れた点 (a)〜(i) に合意 (key `challenges`、前置きの act だけの Story としての `onboarding` (正の単体 case を足す条件つき)、weights は 1 だけ、`from:` は id だけ、表示の語、S7a・S7b、ATT&CK は v19 に pin、上限・label・`appLayout`・`story_seat_ids`)。catalog は今は分割しない、`cmd/rename-story` は check だけを残す、merge の単位は 1 本の PR を推奨。
+- CTO 代行 (CoS、2026-12-04): merge の単位 (D9) と ATT&CK の表を v19 に pin のままにする決定 (architect と合わせて。追補 4 (3))。
 - design-engineer (draft、2026-12-02): 画面の構成、API の field の 11 点、対象外の Tactic の列 (T9)、最初の画面 (T10)、端末の dock (T11)、Tactic の色を使わない (T12)。
 - 入力の間の食い違いの扱い: (1) product の「code と契約の名前は変えない」は T1 で採らない。(2) architect の「9/3 の Story は with-tutorial を新しい id で凍結する」案は C6 で採らない (id は `nimbusbreach-full` のまま、with-tutorial も golden で pin)。(3) architect の「Story は配点を持たない」は T7 で「重みを宣言できる形、既定 1」に。(4) product の「追加」の Chapter (ranked) と C9 は、語を `extra` (ranked) と `unranked` に分けた。(5) design の「00 を Execution の列に置く」は T4 で採らない。design の「非公開の札」は持たない。(6) A10 の後半は unranked に当てはまらない (A10 を書き直した)。(7) 設計の段の表の「route 31 → 32」は、起点の main の route の数 (32。ADR-0056 の答えの route を含む) に合わせて「32 → 33」と書いた。(8) architect の契約の行の一覧に無かった「Flags」行 (`validate-flags-file.sh` の引数) と「challenge id の文法」行 (`scenario:<name>` の文法の表)、I16 の本文の語を、D5 の表に足した。
 
