@@ -400,6 +400,9 @@
 7. `from:` が 3 Story 以上で使われる、または act の改変が他の Story を壊す (モジュール層を戻す)。
 8. prod の pin の HOLD が 2 イベント以上続き、platform の両読みが残る (D5 の期限の再訪)。
 9. 2 回の event で、どの Story も unranked を宣言しない → S7a〜S7c の runtime (別の Store・lane の Grader・API の閉じ方) を見直す (残すだけの費用に見合うか。architect の R4、2026-12-04)。
+10. 課題の名前か主の Technique を手で書いた面 (`welcome.txt` の見出し、docs、handbook の表) で、card との食い違いが 1 件でも見つかる、または面が 1 つ増える → 名前の同一の規則を決め、その面の抽出の test を足す (V13 の残り、追補 10 (2))。
+11. シナリオの文がほかのシナリオや Story の物語を参照した事例が、review の後に 1 件でも見つかる → A7 の機械の検査 (少なくとも id と「Mission NN」の逐語) を書く (V14、追補 10 (3))。
+12. Story を足す PR が `challenges/<id>/` を生成物の外で触った事例、または単独の Story で flag の隔離の検査が落ちた事例が 1 件でも出る → A3 の差分の CI・A8 の shell の部分を作る (追補 10 (4))。
 
 ## Verification
 
@@ -417,8 +420,8 @@
 - **V10 (S6a)**: card の strict decode。v19 の表に無い id、Tactic に属さない id、前置きでない card の `attack.primary` が 0 個・2 個、前置きの card が `attack` を持つ、でそれぞれ fail (A1)。
 - **V11 (S6a)**: 表の data は catalog から生成され、表の札の集合 = 前置きを除くシナリオの集合 (A2)。シナリオの id を列挙した literal が表の側に無い。
 - **V12 (S6a)**: Navigator layer の technique の集合に調査型の課題の Technique が入らない (D8)。
-- **V13 (S6b)**: 名前・★・型・主の Technique が、portal・`welcome.txt`・docs・handbook の表で card と一致する (面ごとに抽出して比べる。A9)。
-- **V14 (S6b)**: A7 の検査 (シナリオの文の全フィールドが、ほかのシナリオを番号・id・名前で参照しない)。今の「Mission NN」の予告 6 か所が 0 件。
+- **V13 (S6b)**: 名前・★・型・主の Technique が、portal・`welcome.txt`・docs・handbook の表で card と一致する (面ごとに抽出して比べる。A9)。(→ 追補 10 (2): `welcome.txt` の ★ と型は test がある。名前と主の Technique の比較は先送り = Signpost 10)
+- **V14 (S6b)**: A7 の検査 (シナリオの文の全フィールドが、ほかのシナリオを番号・id・名前で参照しない)。今の「Mission NN」の予告 6 か所が 0 件。(→ 追補 10 (3): 機械の test にしない。文面の査定 = Signpost 11)
 - **V15 (S7b)**: spec と実装の parity (route 33、origin-guard 16、collector forward 2)。`GET /api/story` の応答のキー集合が spec と一致。identity header が無いと 403。
 - **V16 (S9、platform)**: `stories/` と `scenarios/` が両方在る・どちらも無い app の clone で、platform の gate が課金の前に止まる。どちらか 1 つなら、その名前で読む。
 - **V-C9-1 (S3 / S7a)**: golden + 「unranked で遊んだ後」の場面で、ranked の結果 (点・solve・順位) が同じ。
@@ -441,7 +444,7 @@
 | A8 | 「単独で遊べる」シナリオは、そのシナリオ 1 つの Story で scoreboard が起動し、flag の隔離の検査が通る | CI が全シナリオを列挙して起動を試す。列挙が 0 件なら fail | S5 |
 | A9 | 名前・★・型・主の Technique は 1 か所 (card) | 面ごとに抽出して比べる test | V13 |
 | **A10 (書き直し)** | event の間、**seat に無い** (Story の外で unranked でもない) シナリオと、**閉じている unranked** のシナリオについて、API は card の field だけを返す。seat に無いシナリオの材料は端末に無い。unranked のシナリオの材料は最初から端末に在る (D4 の境界 1) | API の test、`assert-flag-isolation.sh` | V-C9-4 |
-| **A11 (書き直し)** | **trigger 型と調査型の**採点は、シナリオを開いた順に依存しない (同じ操作の集合を、Story の順で行っても違う順で行っても、点と solve の集合が同じ)。evade 型は ADR-0032 の attempt の実装まで順序 (current) に依存する (作り直しの外。C7) | 順序を入れ替えた case の test (trigger と調査型) | S7a |
+| **A11 (書き直し)** | **trigger 型と調査型の**採点は、シナリオを開いた順に依存しない (同じ操作の集合を、Story の順で行っても違う順で行っても、点と solve の集合が同じ)。evade 型は ADR-0032 の attempt の実装まで順序 (current) に依存する (作り直しの外。C7) | 順序を入れ替えた case の test (trigger と調査型) | S7a・追補 10 (1) |
 | A12 | Story の定義の検査: 合計時間 ≤ 枠、前提の順、V39 (lane ごと)、同じシナリオは 1 回だけ、前置きの Chapter のシナリオは表に載らない、unranked の検査 | 生成器の検査 (CI) と起動時の検査 | V5・V6・V7 |
 | A13 | 表と Story の画面で、状態 (解いた / 挑戦中 / 未着手 / 外 / Free play) と型が色だけで区別されない。phone の幅で横にはみ出さない | browser の E2E (ADR-0031) と a11y の検査 | S8 |
 
@@ -664,3 +667,20 @@ D7 を実装した。最後にまとめて行う review (architect = API の契�
 **(7) 検査**: `internal/scoreboard/unranked_detail_test.go` = V-C9-4 (閉じた lane の `?mission=` と step check = scope の外の id と同じ status・key・bytes、lane の文が出ない、lane の Store の file が変わらない)、開いた lane の detail (key の集合 = spec、journey・抜粋・lane の Store の値、tick・hint・taint・受け取り・残り回数が detail に出る、`?mission=` が無い・lane に無い id で null)、本人の lane だけ (他人は閉じたまま・他人の journey は 403・admin は読める)、hint の順と減点 0 (ranked の値段が 0 でないことも確かめる)、ranked の Store が変わらない (snapshot・tick・回答の行・file の bytes)。`scoring/unranked_test.go` に lane の tick と読みの単体 test。9/3 の golden・S7b の golden は変えない (新しい期待値の file は無い)。
 
 **(8) 契約表の小さい追記 (platform の担当の依頼)**: 契約表の「Challenges path」の行に、platform が使う app の面として `charts/ctf-user/story-seat.sh` の関数 `story_seat_ids` (引数 = `story.gen.yaml` の path 1 つ、stdout = seat の id を 1 行 1 つ、読めない file・seat の読めない file は rc 2 と stderr の診断) を書いた。platform は pin の app の checkout のこの file を source して `seat:` を読む = **この関数の名前・引数・rc はクロスリポ契約**。`scripts/check-story-seat-readers.sh` に契約の検査 (C1 = lib が `story_seat_ids` を定義する、C2 = 読めない file に rc 2・stdout 空・stderr に診断) と故意の違反 2 つ (関数の rename、別の rc) を足した (前は名前の定義だけを main で見ていて、self-test と rc の検査が無かった)。D5 の読み分けの節に、platform の側の env の key `appLayout` を記録した (app の挙動は変えない)。
+
+### 追補 10 (最後の査定 R4 の F5、2026-12-04): 受け入れ条件の test の穴の埋め方
+
+architect の R4 が「test が見つからない」とした受け入れ条件を、test で埋めたものと、先送りにしたものに分ける。
+
+**(1) A11 (test を足した)**: `internal/scoreboard/scoring/order_a11_test.go` の `TestA11_TriggerAndInvestigateScoringDoesNotDependOnTheOrder`。trigger の課題 1 つと調査型の課題 2 つ (同じ lane) について、同じ操作の集合 (Falco の発火・設問の答え) を、lane の順と、逆順・調査型を先に・順の最後の課題を先に、の 3 つの順で、それぞれ別の実の Store に流し、solve の集合と点が同じ。基準の順で全部が解けることも確かめる (solve の集合が空なら、どの順でも「同じ」になるため)。evade は対象外 (A11 の書き直しのとおり。taint は current の課題にだけ付く = ADR-0003、C7)。
+
+**(2) V13 / A9 (一部に test を足し、残りは先送り)**:
+- test を足した部分: `internal/catalog/card_welcome_test.go` の `TestCards_TheWelcomeStarsAndTypeAreTheCards`。各課題の `fixtures/welcome.txt` の難易度の行の ★ の数 = card の `level`、同じ行の型 = 課題の型 (`falco-rule.yaml` の `type:`)。読み手の負の case は `TestWelcomeStarsAndType_TheReader`。fixtures は変えていない。実の木の 16 課題で、食い違う課題は 0 (2026-12-04 に file を読んで照合。test の実行の結果ではない)。
+- portal の ★ は card の `level` から描く (`core-util.tmpl` の `'★'.repeat(level)`、値は API の card) ので、写しが無く、比べる対象が無い。
+- **先送り**: 名前と主の Technique を `welcome.txt`・docs・handbook の表の面ごとに抽出して card と比べる部分。理由: 名前は面ごとに書き方が違い (`welcome.txt` の英語の見出しと card の `title`)、どの形を「同じ名前」とするかの規則が無い。docs-site と handbook には今 ★ も card の写しの表も無い。Signpost 10。
+
+**(3) V14 / A7 (先送り)**: シナリオの文が、ほかのシナリオを番号・id・名前で参照せず、Story の物語の固有の語を含まないこと。機械の test にしない。理由: 参照か否か (同じ語が手口の一般名である場合など) は文面の査定が要り、逐語の検査は言い換えを捕まえない (I16 の n-gram と同じ限界)。最後の review の content と R1 の文面の査定が受ける。Signpost 11。
+
+**(4) A3 (PR の差分を見る CI)・A8 (flag の隔離の shell の部分)**: 追補 3 の記録のまま作っていない。先送り (Signpost 12)。
+
+**Signposts に足した行**: 10・11・12 (Signposts の節)。
