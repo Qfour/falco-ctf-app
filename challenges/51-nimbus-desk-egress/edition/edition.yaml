@@ -22,8 +22,9 @@ version: 1
 # address on the answer's clue line. An address is a nominal identifier here (its size and its
 # order mean nothing in the story); E2 (e8) checks the clue column of each block (21 dotted
 # quads, no repeats, not evenly spaced, not once one is left out, no 6 of them evenly spaced,
-# and in each of /8, /16, /24 and the kind of range the words are all in one group of 10 or
-# more, or each in a group of its own: amendment 37).
+# in each of /8, /16, /24 and the kind of range the words are all in one group of 10 or more,
+# or each in a group of its own: amendment 37, and no last octet is 0, 1, 254, 255 or a
+# multiple of 10: amendment 38, which the tool does not draw either).
 time:
   base: "2026-10-21T16:28:00Z"
 slots:
@@ -36,9 +37,10 @@ slots:
   # them 3 times and 1 twice), 10 were never fetched. So "in another record" leaves 11 (the
   # answer is in the gateway log only), "not in the proxy log" leaves 11, and only the address
   # that the gateway refused decides. All 21 addresses are in 203.0.113.0/24 and were drawn
-  # uniformly by the tool `scoreboard edition clue-draw` (amendment 36, D20; all 21 at once,
-  # the answer among them); the rank of the answer is not looked at, and an edition does not
-  # choose its values by rank either.
+  # uniformly by the tool `scoreboard edition clue-draw` (amendment 36, D20, under the
+  # round-octet rule of amendment 38; all 21 at once, the answer among them, one draw); neither
+  # the rank of the answer nor the result is looked at, and an edition does not choose its
+  # values by rank either.
   # 16 x 12 x 14 = 2688 names >= 2 x 60 seats x 21 (B8 (a2)); the words are concatenated as
   # written (amendment 35). The words carry no meaning that could single out a sending host.
   - name: dest
@@ -59,11 +61,12 @@ slots:
   # and its flow in pod-flows.log). The 20 decoys are internal endpoints the web service
   # resolved in the same span. All 21 addresses are in 192.0.2.0/24 (one group in each of /8,
   # /16, /24 and the kind of range: amendment 37) and were drawn uniformly by the tool
-  # `scoreboard edition clue-draw` (amendment 36, D20; all 21 at once, the answer among them);
-  # the rank of the answer is not looked at, and an edition does not choose its values by rank
-  # either. No address of the column is the first or last address of a range. Where the draw
-  # happened to put the answer on a feature (its rank, the parity or the last digit of its last
-  # byte) is recorded in the README, not drawn again. Every one of the 21 addresses has
+  # `scoreboard edition clue-draw` (amendment 36, D20, under the round-octet rule of amendment
+  # 38; all 21 at once, the answer among them, one draw); neither the rank of the answer nor the
+  # result is looked at, and an edition does not choose its values by rank either. No address
+  # of the column is the first or last address of a range or has a round last octet. Where the
+  # draw happened to put the answer on a feature of no meaning (its rank, the parity, the number
+  # of digits) is recorded in the README, not drawn again. Every one of the 21 addresses has
   # flows in pod-flows.log (9 decoys 1 flow, 9 decoys 2, 2 decoys 3; the answer 1), so "in
   # another record" leaves 21; every 1-flow decoy is on port 443 like the answer, so "1 flow
   # on 443" leaves 10; the alert decides. 16 x 12 x 14 = 2688 names. The vocabulary
