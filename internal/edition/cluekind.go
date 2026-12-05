@@ -17,7 +17,8 @@ package edition
 //   - a column of fewer than 2 words is refused (it cannot be one of K+1 >= 2: defensive);
 //   - a column all of whose words are IPv4 addresses is held to the checks of an address column
 //     (clueaddress.go) in place of the ones below; a column that holds an IPv4 address among words
-//     that are not is refused (partAddressFault, fix F-M2: kinds of mixed words);
+//     that are not is refused (partAddressFault, fix F-M2: kinds of mixed words), and so is one
+//     some of whose words, not all, are IPv6 addresses or carry a port (partEndpointFault);
 //   - an empty variable part (variableParts: the words without the longest prefix all of them
 //     share, then without the longest suffix all of the rests share; a word that is that prefix
 //     and suffix alone, as in a column of one word repeated) is refused: the words do not differ;
@@ -133,6 +134,9 @@ func clueColumnFault(words []string, answer, clues int) string {
 		return msg
 	}
 	if msg := partAddressFault(words); msg != "" {
+		return msg
+	}
+	if msg := partEndpointFault(words); msg != "" {
 		return msg
 	}
 	vars := variableParts(words)

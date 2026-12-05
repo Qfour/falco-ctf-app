@@ -60,7 +60,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/netip"
 	"slices"
+	"strings"
 
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
 )
@@ -76,6 +78,7 @@ const (
 	msgClueKindAddressMixed   = "in a clue column of IPv4 addresses of the block, a partition (/8, /16, /24 or the kind of address) puts the words neither in one group nor each in a group of its own (E2 (e8), the address column's groups, amendment 37: a group of a public rule tells the side of the answer)"
 	msgClueGroupNoQ           = "the answer slot of a block with clue columns names no question of the challenge, so the groups of its clue columns cannot be held to 2 x attempts (E2 (e8), the groups of an address column and (4) the answer's kind; fail-closed)"
 	msgClueKindAddressPart    = "a clue column of the block holds an IPv4 address among words that are not IPv4 addresses (E2 (e8), the address column: a column with an address is of addresses only, so that no word stands out by its kind)"
+	msgClueKindEndpointPart   = "a clue column of the block holds a word written as an IPv6 address or with a port (host:port, addr:port, [v6]:port) among words that are not (E2 (e8): the shape is read on the whole word, so that no word stands out by it)"
 	msgClueKindAddressRound   = "a clue column of the block is of IPv4 addresses one or more of which end in a round octet (0, 1, 254, 255 or a multiple of 10) (E2 (e8), the address column, amendment 38: a round address is one placed by hand, so it stands out from the others)"
 )
 
@@ -93,6 +96,47 @@ func partAddressFault(words []string) string {
 		}
 	}
 	return ""
+}
+
+// partEndpointFault is the refusal of a column that is no address column and holds no dotted quad
+// (clueColumnFault asks it right after partAddressFault) when some of its words, not all, are IPv6
+// addresses (netip.ParseAddr), or some, not all, carry a port (hasPort), or "". (e8)'s kinds read
+// the variable parts, which the prefix and the suffix the words share can cut, and read an IPv6
+// address or a name with a port among names as one kind; the shape is read on the whole word here.
+// A property of the column alone (no answer, no rank); not one of clueDrawRefusals (the tool draws
+// a column of one kind).
+func partEndpointFault(words []string) string {
+	v6, port := 0, 0
+	for _, w := range words {
+		if a, err := netip.ParseAddr(w); err == nil && a.Is6() {
+			v6++
+		}
+		if hasPort(w) {
+			port++
+		}
+	}
+	if (v6 > 0 && v6 < len(words)) || (port > 0 && port < len(words)) {
+		return msgClueKindEndpointPart
+	}
+	return ""
+}
+
+// hasPort reports whether w is an address with a port (netip.ParseAddrPort: addr:port, [v6]:port),
+// or a host with no ":" in it, then ":" and 1 to 5 digits (host:port).
+func hasPort(w string) bool {
+	if _, err := netip.ParseAddrPort(w); err == nil {
+		return true
+	}
+	i := strings.LastIndexByte(w, ':')
+	if i <= 0 || strings.ContainsAny(w[:i], ":[]") || len(w)-i-1 < 1 || len(w)-i-1 > 5 {
+		return false
+	}
+	for j := i + 1; j < len(w); j++ {
+		if !isDigit(w[j]) {
+			return false
+		}
+	}
+	return true
 }
 
 // addressColumnFault reports whether the words are an address column (every one parseIPv4's), and,
