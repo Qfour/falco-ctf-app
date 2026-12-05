@@ -9,8 +9,10 @@
 # The rules, on every *.sh file under challenges/, charts/ and scripts/ (comment lines, whole
 # lines starting with #, are not read):
 #   R1  no file parses a story list itself: no regex anchored at a story key (`^challenges:`,
-#       `^unranked:`, `^seat:`, as an awk / grep / sed program writes it) and no case pattern
-#       of one (`'seat:'*`), except charts/ctf-user/story-seat.sh (the reader) and this file;
+#       `^ *unranked:`, `^[[:space:]]*seat:`, as an awk / grep / sed program writes it), no
+#       case pattern or awk string of one (`'seat:'*`, `index($0, "seat:")`), no awk variable
+#       set to one (`-v key=seat`), no yq / jq path at one and no Python subscript of one
+#       (OWN_PARSE_RE below), except charts/ctf-user/story-seat.sh (the reader) and this file;
 #   R2  story_gen_list (the lib's list reader) is called in the lib only, and
 #       collect_story_list (the assert's) in the assert only;
 #   R3  each reader of READERS calls its reader of the seat (`story_seat_ids "` or, for the
@@ -28,8 +30,9 @@
 #
 # Self-test: the rules run on a copy of the readers and the lib; the copy as it is passes, and
 # each mutation (a reader that parses challenges: with awk, one whose call of story_seat_ids is
-# gone, a case pattern of seat:, a call of the assert's list reader elsewhere, a reader that is
-# missing, the lib's function renamed, the lib answering another rc for an unreadable file) is
+# gone, a case pattern of seat:, each further form of R1 (`^ *`, `^[[:space:]]*`, an awk index
+# of a literal, `-v key=`, yq, a Python subscript and get), a call of the assert's list reader
+# elsewhere, a reader that is missing, the lib's function renamed, the lib answering another rc for an unreadable file) is
 # red. Every verdict is an exit status or an exact count.
 #
 # Usage: ./scripts/check-story-seat-readers.sh   (make check-flags; CI flag-guard)
@@ -50,7 +53,20 @@ READERS=(
   'scripts/check-missions-allowlist-assert.sh|story_seat_ids'
   'scripts/check-flags-file-validation.sh|story_seat_ids'
 )
-OWN_PARSE_RE="\\^[[:space:]]*(challenges|unranked|seat):|['\"](challenges|unranked|seat):['\"]?\\*"
+# R1, as one ERE over a code line. KEY is a story key; each alternative is one way of reading it:
+#   a regex anchored at the key, whatever stands between ^ and it (`^seat:`, `^ *seat:`,
+#     `^[[:space:]]*seat:`, `^\s*seat:`): non-letters, bracket expressions, a backslash class;
+#   the key quoted alone (`'seat:'*`, `'seat:*'`, `index($0, "seat:")`, `$1 == "seat:"`);
+#   an awk variable set to the key (`-v key=seat`, the lib's own form);
+#   yq / jq with a path at the key (`yq '.seat[]'`, `jq -r '.["seat"]'`);
+#   a Python (or jq) subscript or get of the key (`d["seat"]`, `.get('seat')`), which also
+#     catches the lines of a heredoc'd script.
+KEY='(challenges|unranked|seat)'
+OWN_PARSE_RE="\\^([^a-z'\"/]|\\[[^]]*\\]|\\\\[a-z])*${KEY}:"
+OWN_PARSE_RE+="|['\"]${KEY}:(['\"]|\\*)"
+OWN_PARSE_RE+="|-v[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=['\"]?${KEY}(['\"]|[[:space:]]|\$)"
+OWN_PARSE_RE+="|(^|[^[:alnum:]_.-])(yq|jq)[[:space:]].*[.\"']${KEY}([^[:alnum:]_-]|\$)"
+OWN_PARSE_RE+="|\\[[[:space:]]*['\"]${KEY}['\"][[:space:]]*\\]|\\.get\\([[:space:]]*['\"]${KEY}['\"]"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
@@ -205,6 +221,13 @@ fi
 mutated awk-challenges R1 append challenges/gen-values.sh "awk '/^challenges:/ { f = 1 }' stories/x/story.gen.yaml"
 mutated grep-seat R1 append charts/ctf-user/validate-flags-file.sh "grep -E '^seat:' \"\${story_file}\""
 mutated case-pattern R1 append charts/ctf-user/deploy-user.sh "case \"\${l}\" in 'challenges:'*) inblock=1 ;; esac"
+mutated caret-space-star R1 append challenges/gen-values.sh "sed -n '/^ *seat:/,/^[^ ]/p' \"\${f}\""
+mutated caret-posix-class R1 append charts/ctf-user/deploy-user.sh "awk '/^[[:space:]]*unranked:/ { f = 1 }' \"\${f}\""
+mutated awk-index-literal R1 append scripts/check-flag-isolation.sh "awk 'index(\$0, \"seat:\") == 1 { f = 1 }' \"\${f}\""
+mutated awk-var-key R1 append charts/ctf-user/validate-flags-file.sh "awk -v key=challenges 'index(\$0, key \":\") == 1' \"\${f}\""
+mutated yq-path R1 append scripts/check-missions-allowlist-assert.sh "yq -r '.seat[]' \"\${f}\""
+mutated python-subscript R1 append scripts/check-flags-file-validation.sh "python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))[\"seat\"])' \"\${f}\""
+mutated python-get R1 append challenges/gen-values.sh "    print(doc.get('unranked'))"
 mutated no-call R3 rename_call charts/ctf-user/validate-flags-file.sh story_seat_ids story_seat_idz
 mutated assert-no-call R3 rename_call charts/ctf-user/assert-flag-isolation.sh collect_story_seat collect_story_sea
 mutated lib-reader-elsewhere R2 append scripts/check-flag-isolation.sh 'story_gen_list "$f" challenges'
