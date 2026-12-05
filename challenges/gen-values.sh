@@ -1109,8 +1109,18 @@ check_2_7() { # $1 = generated seed script text (unindented), $2 = label, $3 = e
   return "${rc}"
 }
 
+# seat_unread_exit <check> <story id>: a check below read a story's seat with its status checked
+# (`if ! x="$(story_plant_ids ...)"`; charts/ctf-user/story-seat.sh: "never through a process
+# substitution, whose status is lost") and the seat could not be read. The script stops, exit 2,
+# before anything is written: an unread seat must not read as a story that plants nothing.
+# Called in the script's own shell (never inside $( )), so the exit is the script's.
+seat_unread_exit() {
+  echo "gen-values: $1: story '$2': its seat could not be read (see above); nothing was generated" >&2
+  exit 2
+}
+
 run_2_7_all_scopes() {
-  local rc=0 id sdir sid m plant_ids
+  local rc=0 id sdir sid m plant_ids pids
   check_2_7 "$(render_seed_body "${PLANT_IDS[@]}")" "values-all" "$(evidence_map_for "${PLANT_IDS[@]}")" || rc=1
   for id in "${PLANT_IDS[@]}"; do
     check_2_7 "$(render_seed_body "${id}")" "${id}" "$(evidence_map_for "${id}")" || rc=1
@@ -1121,11 +1131,14 @@ run_2_7_all_scopes() {
   while IFS= read -r sdir; do
     [ -z "${sdir}" ] && continue
     sid="$(basename "${sdir}")"
+    if ! pids="$(story_plant_ids "${sdir}")"; then
+      seat_unread_exit 2-7 "${sid}"
+    fi
     plant_ids=()
     while IFS= read -r m; do
       [ -z "${m}" ] && continue
       plant_ids+=("${m}")
-    done < <(story_plant_ids "${sdir}")
+    done <<< "${pids}"
     check_2_7 "$(render_seed_body ${plant_ids:+"${plant_ids[@]}"})" "story:${sid}" "$(evidence_map_for ${plant_ids:+"${plant_ids[@]}"})" || rc=1
   done < <(story_dirs)
   return "${rc}"
@@ -1220,7 +1233,7 @@ check_mount_granularity() { # $1=values file $2=label $3=allow_empty(0/1, defaul
 }
 
 run_verification_1_all_scopes() {
-  local rc=0 id sdir sid plant_ids m allow_empty
+  local rc=0 id sdir sid plant_ids m allow_empty pids svalues
   check_mount_granularity <(render_all) "values-all (generated)" || rc=1
   for id in "${PLANT_IDS[@]}"; do
     check_mount_granularity <(render_one "${id}") "${id} (generated)" || rc=1
@@ -1228,17 +1241,25 @@ run_verification_1_all_scopes() {
   # P27-1: story-scoped plant.mounts get the same directory-granularity
   # assert. allow_empty=1 only when this story has zero evade missions in
   # scope (a legitimately empty plant.mounts, not a broken extraction).
+  # The seat and the story's values are read with their status checked
+  # (render_story is rc 2 when the seat cannot be read).
   while IFS= read -r sdir; do
     [ -z "${sdir}" ] && continue
     sid="$(basename "${sdir}")"
+    if ! pids="$(story_plant_ids "${sdir}")"; then
+      seat_unread_exit "ADR-0007 V1" "${sid}"
+    fi
     plant_ids=()
     while IFS= read -r m; do
       [ -z "${m}" ] && continue
       plant_ids+=("${m}")
-    done < <(story_plant_ids "${sdir}")
+    done <<< "${pids}"
     allow_empty=0
     [ "${#plant_ids[@]}" -eq 0 ] && allow_empty=1
-    check_mount_granularity <(render_story "${sdir}") "story:${sid} (generated)" "${allow_empty}" || rc=1
+    if ! svalues="$(render_story "${sdir}")"; then
+      seat_unread_exit "ADR-0007 V1" "${sid}"
+    fi
+    check_mount_granularity <(printf '%s\n' "${svalues}") "story:${sid} (generated)" "${allow_empty}" || rc=1
   done < <(story_dirs)
   return "${rc}"
 }

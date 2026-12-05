@@ -21,6 +21,8 @@
 #     s-emptyseat  `seat: []`
 #     s-seatranked `seat:` is the ranked lane only, the unranked one left out
 #     s-nounranked no `unranked:` key
+#   the seat read again by 2-7 and by ADR-0007 V1, with the reader failing there only
+#   (s-readfail; each must exit 2 naming the check, nothing written)
 #   and V-C9-3 (iv): a story with an unranked challenge (s-ur) generates a values file whose
 #   story.missions is its seat, the ranked challenge and then the unranked one.
 #
@@ -168,7 +170,47 @@ run_case "no unranked: key" s-nounranked 2 \
   $'id: s-nounranked\ntitle: U\nchallenges:\n  - '"${CID_A}"$'\nseat:\n  - '"${CID_A}"$'\n' \
   "unranked: is missing"
 
-want_cases=10
+# --- the seat read again by a check, after it was validated: the reader's status is kept ------
+# charts/ctf-user/story-seat.sh: a caller reads story_seat_ids with its status checked, never
+# through a process substitution. The copied lib is changed so that story_seat_ids answers
+# rc 2 for the story s-readfail only when <function> is on the call stack; the validation of
+# the seat (which runs first) reads it as the lib does. gen-values.sh must stop with exit 2
+# before writing anything, naming the check; a lost status would plant nothing and go on.
+LIB_COPY="${tmp}/charts/ctf-user/story-seat.sh"
+cp "${LIB_COPY}" "${tmp}/story-seat.sh.orig"
+fail_reader_under() { # <function>
+  sed 's/^story_seat_ids() {$/story_seat_ids_lib() {/' "${tmp}/story-seat.sh.orig" > "${LIB_COPY}"
+  if ! grep -qxF 'story_seat_ids_lib() {' "${LIB_COPY}"; then
+    echo "FAIL: the self-test could not rename story_seat_ids in the copied lib (it changed: update fail_reader_under)" >&2
+    exit 1
+  fi
+  printf '%s\n' \
+    'story_seat_ids() {' \
+    '  case "$1 ${FUNCNAME[*]} " in' \
+    "    */s-readfail/story.gen.yaml*\" ${1} \"*) echo 'stub: the seat cannot be read' >&2; return 2 ;;" \
+    '  esac' \
+    '  story_seat_ids_lib "$@"' \
+    '}' >> "${LIB_COPY}"
+}
+readfail_story=$'id: s-readfail\ntitle: F\n'"$(lanes "${CID_A} ${CID_B}" '')"$'\n'
+
+fail_reader_under run_2_7_all_scopes
+run_case "2-7 reads a seat that cannot be read: exit 2, nothing written" s-readfail 2 \
+  "${readfail_story}" \
+  "stub: the seat cannot be read" \
+  "gen-values: 2-7: story 's-readfail': its seat could not be read" \
+  '!wrote '
+
+fail_reader_under run_verification_1_all_scopes
+run_case "ADR-0007 V1 reads a seat that cannot be read: exit 2, nothing written" s-readfail 2 \
+  "${readfail_story}" \
+  "stub: the seat cannot be read" \
+  "gen-values: ADR-0007 V1: story 's-readfail': its seat could not be read" \
+  '!wrote '
+
+cp "${tmp}/story-seat.sh.orig" "${LIB_COPY}"
+
+want_cases=12
 if [ "${ran}" -ne "${want_cases}" ]; then
   echo "FAIL: ran ${ran} cases, expected ${want_cases}" >&2
   exit 1
@@ -200,7 +242,7 @@ rm -f "${gen_out}"
 ran=$((ran + 1))
 echo "ok (selftest): an unranked challenge is in story.missions of the generated values (V-C9-3 (iv))"
 
-want_cases=11
+want_cases=13
 if [ "${ran}" -ne "${want_cases}" ]; then
   echo "FAIL: ran ${ran} cases, expected ${want_cases}" >&2
   exit 1
