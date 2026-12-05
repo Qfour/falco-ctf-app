@@ -722,6 +722,8 @@ const indexHTMLPath = "templates/index.html"
 //     both pane-story and pane-matrix draw every card with.
 //
 // (A sixth site, avatarChar in pane-me, went away with ADR-0034 S1.)
+// Every string field of the S8b render functions is also RUN with a payload in
+// portal_payload_test.go; these pins stay as the source-level samples.
 var innerHTMLPins = []struct {
 	file   string
 	want   []string // each must appear

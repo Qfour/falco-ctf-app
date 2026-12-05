@@ -57,3 +57,38 @@ print(open('scripts/check-portal-render.js', encoding='utf-8').read())
 PY
 
 "$JSC" "$out"
+
+# Second check: a payload in every string field of the Story screen, the card head, the
+# pager, the solved banner and the ATT&CK table (scripts/check-portal-payload.js; the same
+# file runs under goja in `make test`, portal_payload_test.go). The functions to cut are
+# listed in the harness itself (its /*@<partial> <names>@*/ comments).
+payload="$(mktemp -t portal-payload.XXXXXX)"
+trap 'rm -f "$out" "$payload"' EXIT
+python3 - "$P" > "$payload" <<'PY'
+import re, sys
+p = sys.argv[1]
+
+def cut(part, name):
+    src = open(p + '/' + part, encoding='utf-8').read()
+    if part == 'core-util.tmpl':
+        m = re.search(r'^const ' + re.escape(name) + r' = .*$', src, re.M)
+        assert m, 'const ' + name + ' not found in core-util.tmpl'
+        if not m.group(0).rstrip().endswith('{'):
+            return m.group(0)
+        end = src.find('\n};', m.start())
+        assert end >= 0, 'const ' + name + ' has no closing }; in core-util.tmpl'
+        return src[m.start():end + 3]
+    start = src.find('\n  function ' + name + '(')
+    assert start >= 0, 'function ' + name + ' not found in ' + part
+    rest = src[start + 1:]
+    end = rest.find('\n  }\n')
+    assert end >= 0, 'function ' + name + ' has no closing brace in ' + part
+    return rest[:end + 4]
+
+h = open('scripts/check-portal-payload.js', encoding='utf-8').read()
+h, n = re.subn(r'/\*@(\S+) ([^@]*)@\*/', lambda m: '\n'.join(cut(m.group(1), x) for x in m.group(2).split()), h)
+assert n == 3, 'want 3 /*@...@*/ cut lists in check-portal-payload.js, got %d' % n
+print(h)
+PY
+
+"$JSC" "$payload"
