@@ -1,6 +1,6 @@
 # ADR-0055: シナリオをモジュールにし、コースで組み立てる — `scenarios/<id>/scenario.yaml` は module.yaml / course.yaml から生成する物にし、組み合わせの正しさを生成時 (CI) と起動時に機械が確かめる
 
-> **注 (2026-12-02)**: [ADR-0057](0057-scenarios-per-technique-composed-into-stories.md) (Proposed) が本 ADR の D1〜D4・D9 を部分的に supersede する (用語・置き場・module.yaml・course.yaml・移行。D5〜D8 と D13 の順序の型は残る)。0057 が Accepted になるまでは本 ADR の文言が有効。
+> **注 (2026-12-02)**: [ADR-0057](0057-scenarios-per-technique-composed-into-stories.md) (Accepted 2026-12-05) が本 ADR の D1〜D4・D9 を部分的に supersede する (用語・置き場・module.yaml・course.yaml・移行。D5〜D8 と D13 の順序の型は残る)。0057 が Accepted になるまでは本 ADR の文言が有効。
 
 - Status: **Accepted** (2026-11-25。起草 2026-11-16)
   - Accepted の条件 (すべて満たした): (1) S2 の app PR = S2a #687・S2b-1 #689・S2b-2 #690・S2c #692 が merge された (app main 815e4d1)。(2) V4 (`internal/catalog/module_test.go`・`scenario_test.go`) と V5 (`cmd/gen-scenarios/realtree_test.go`) は `go test ./...` = required の `test` で走り、#692 の merge の時に緑。(3) CTO の承認の記録 (private、ws#117 2026-11-25)。
