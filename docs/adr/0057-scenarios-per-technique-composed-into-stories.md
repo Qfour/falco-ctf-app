@@ -1,6 +1,7 @@
 # ADR-0057: 個別の課題を ATT&CK の Technique 単位のシナリオ (card) にし、イベントを Story (Chapter = act の列) で組む — 組み合わせの側の名前を `scenario` から `story` に改め、Story の外のシナリオは順位に入らない lane (`unranked`) で遊べるようにする
 
-- Status: **Proposed** (起草 2026-12-02)
+- Status: **Accepted** (2026-12-05。起草 2026-12-02)
+  - Accepted にした記録 (2026-12-05、CTO 代行): 下の条件 (1)〜(5) が揃った。(1) app の main = merge commit `0546854e` (PR #722)。(2)(3) その head で required check が緑、9/3 の golden は B0 の値のまま緑 (`genValues` の 2 値だけ rename で差し替え)。(4) 最後にまとめて行った review (path で 6 つに分けた slice ごとの R1 / R4、どれも APPROVE with comments。MEDIUM 以上は修正して同じ担当が再査定) と、architect の条件なしの合意、CTO 代行の承認 = private の記録。(5) platform の対が merge され (platform の PR #370)、selftest と、helmfile の実描画の検査 (人の手で実行) の記録 = private。`pending-ceo` の keep は 0 行。
   - Accepted の条件: (1) 統合の branch `rebuild/story` の段 S2〜S10 (D9) の app の変更が main に merge されている。(2) 9/3 の golden (D6) が B0 と最終の版の両方で緑。(3) V1〜V16 と V-C9-1〜5 のうち app の部分が required check (`test` / `flag-guard` / `chart-lint`) の上で緑。(4) 最後にまとめて行う review (D9) の review-5x と security-engineer の R1 の記録、CTO の承認の記録 (どれも private)。(5) platform の対 (S9。両読みと期限 = D5) が merge され、platform の selftest を人が確かめた記録 (private)。
   - 統治文書の path の変更 (workspace の `ORGANIZATION.md` の content-engineer の path、`.github/CODEOWNERS` の `/scenarios/` の行) は CEO の手で、段 S4 の merge より前 (D9)。本 ADR の Accepted の条件ではないが、S4 の merge の条件。
 - Date / Deciders: 2026-12-02 / CEO (C1〜C9 = CEO 決定 2026-12-02)、CTO 代行 = CoS (T1〜T15、C9 の設計の要判断 3 点)、architect (設計と段)、product-engineer (受け入れ条件 A1〜A13、Story の定義)、design-engineer (画面の構成)、security-engineer (S5c・S6b・S7a と最後の review の R1)
