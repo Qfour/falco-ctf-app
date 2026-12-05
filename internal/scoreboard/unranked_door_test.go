@@ -19,6 +19,13 @@ package scoreboard_test
 //     functions that do name them are a closed list per package (laneFieldFuncs): the
 //     routing helpers and the write routes. internal/scoreboard/metrics (the ranked
 //     families) and internal/board import neither scoring nor store.
+//  4. The lane is held under known names only. Rule 3 finds the lane by the names of its
+//     fields, so in each file of laneTypeFiles a value of the lane's types (scoring.Unranked,
+//     scoring.UnrankedStore, or a type of the file that embeds one) is held only under the
+//     names laneHolderNames lists: a struct field or package variable of such a type, a type
+//     that embeds one, and a field a function stores a lane value in (an assignment to
+//     x.<name> or a composite literal's <name>: key). Matched by type, not by name, so a
+//     field of another name (lane2) or a second store in WithUnranked is red.
 //
 // Every rule is also run on copies of the real sources with one violation each, which must
 // be red.
@@ -72,6 +79,19 @@ var laneTypeFiles = []string{
 // laneFields are the handler fields that hold the lane (api, ingest, scoreboard).
 // unrankedRules (S7c) is the lane's rule excerpts.
 var laneFields = []string{"unranked", "unrankedJourneys", "unrankedRules", "unrankedSweeper"}
+
+// laneHolderNames: per file of laneTypeFiles (rule 4), the names under which it may hold a
+// value of the lane's types. The handlers hold it under laneFields, the names rule 3 looks
+// for; cmd (which opens the lane) in its own struct, whose fields are not a handler's. ingest
+// embeds the lane in unrankedFires (laneFor's answer for an open lane), and laneRows hands
+// it to the one detail projection as that projection's reads (S7c).
+var laneHolderNames = map[string][]string{
+	"cmd/scoreboard/unranked.go":           {"lane", "store"},
+	"internal/scoreboard/server.go":        laneFields,
+	"internal/scoreboard/ingest/ingest.go": append(slices.Clone(laneFields), "unrankedFires"),
+	"internal/scoreboard/api/api.go":       laneFields,
+	"internal/scoreboard/api/unranked.go":  append(slices.Clone(laneFields), "reads"),
+}
 
 // laneFieldFuncs: per directory, the functions that may name a lane field. Exact for api
 // (both ways: a listed function that no longer names one is stale), a ceiling elsewhere.
@@ -167,6 +187,7 @@ type udFile struct {
 	funcs     map[string]*udFunc
 	methods   []udMethod
 	exported  []string
+	holders   []string
 }
 
 type udMethod struct {
@@ -289,7 +310,173 @@ func udParse(t *testing.T, name, src string) udFile {
 			ast.Inspect(dd, visit)
 		}
 	}
+	if scoringLocal != "" {
+		out.holders = udHolders(f, scoringLocal)
+	}
 	return out
+}
+
+// udHolders lists the names under which a file that imports scoring (as scoringLocal) holds
+// a value of the lane's types (rule 4): the named struct fields and the package variables
+// whose type mentions scoring.Unranked, scoring.UnrankedStore or a lane type of the file (a
+// struct of the file that embeds one, itself listed by its name), and the fields a function
+// stores a lane value in. A lane value is a parameter or local of such a type, a call of
+// scoring.NewUnranked / OpenUnrankedStore, a lane field (x.<laneFields>), or a local
+// assigned one of these.
+func udHolders(f *ast.File, scoringLocal string) []string {
+	local := map[string]bool{}
+	laneTyped := func(e ast.Expr) bool {
+		found := false
+		ast.Inspect(e, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectorExpr:
+				if id, ok := x.X.(*ast.Ident); ok && id.Name == scoringLocal && (x.Sel.Name == "Unranked" || x.Sel.Name == "UnrankedStore") {
+					found = true
+				}
+			case *ast.Ident:
+				if local[x.Name] {
+					found = true
+				}
+			}
+			return !found
+		})
+		return found
+	}
+	var structs []*ast.TypeSpec
+	for _, d := range f.Decls {
+		if gd, ok := d.(*ast.GenDecl); ok {
+			for _, s := range gd.Specs {
+				if ts, ok := s.(*ast.TypeSpec); ok {
+					if _, ok := ts.Type.(*ast.StructType); ok {
+						structs = append(structs, ts)
+					}
+				}
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, ts := range structs {
+			if local[ts.Name.Name] {
+				continue
+			}
+			for _, fl := range ts.Type.(*ast.StructType).Fields.List {
+				if len(fl.Names) == 0 && laneTyped(fl.Type) {
+					local[ts.Name.Name] = true
+					changed = true
+				}
+			}
+		}
+	}
+	var holders []string
+	for _, ts := range structs {
+		if local[ts.Name.Name] {
+			holders = append(holders, ts.Name.Name)
+		}
+	}
+	ctor := func(e ast.Expr) bool {
+		c, ok := e.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		sel, ok := c.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		id, ok := sel.X.(*ast.Ident)
+		return ok && id.Name == scoringLocal && (sel.Sel.Name == "NewUnranked" || sel.Sel.Name == "OpenUnrankedStore")
+	}
+	for _, d := range f.Decls {
+		switch dd := d.(type) {
+		case *ast.GenDecl:
+			if dd.Tok != token.VAR {
+				continue
+			}
+			for _, s := range dd.Specs {
+				vs := s.(*ast.ValueSpec)
+				held := vs.Type != nil && laneTyped(vs.Type)
+				for _, val := range vs.Values {
+					held = held || ctor(val)
+				}
+				if held {
+					for _, n := range vs.Names {
+						holders = append(holders, n.Name)
+					}
+				}
+			}
+		case *ast.FuncDecl:
+			if dd.Body == nil {
+				continue
+			}
+			vals := map[string]bool{}
+			for _, fl := range dd.Type.Params.List {
+				if laneTyped(fl.Type) {
+					for _, n := range fl.Names {
+						vals[n.Name] = true
+					}
+				}
+			}
+			laneValue := func(e ast.Expr) bool {
+				switch x := e.(type) {
+				case *ast.Ident:
+					return vals[x.Name]
+				case *ast.SelectorExpr:
+					return slices.Contains(laneFields, x.Sel.Name)
+				}
+				return ctor(e)
+			}
+			ast.Inspect(dd.Body, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.ValueSpec:
+					if x.Type != nil && laneTyped(x.Type) {
+						for _, nm := range x.Names {
+							vals[nm.Name] = true
+						}
+					}
+				case *ast.AssignStmt:
+					if len(x.Rhs) == 1 && len(x.Lhs) > 1 && ctor(x.Rhs[0]) {
+						if id, ok := x.Lhs[0].(*ast.Ident); ok {
+							vals[id.Name] = true
+						}
+					}
+					if len(x.Lhs) != len(x.Rhs) {
+						break
+					}
+					for i, r := range x.Rhs {
+						if !laneValue(r) {
+							continue
+						}
+						switch l := x.Lhs[i].(type) {
+						case *ast.Ident:
+							vals[l.Name] = true
+						case *ast.SelectorExpr:
+							holders = append(holders, l.Sel.Name)
+						}
+					}
+				case *ast.KeyValueExpr:
+					if k, ok := x.Key.(*ast.Ident); ok && laneValue(x.Value) {
+						holders = append(holders, k.Name)
+					}
+				}
+				return true
+			})
+		}
+	}
+	for _, d := range f.Decls {
+		ast.Inspect(d, func(n ast.Node) bool {
+			if st, ok := n.(*ast.StructType); ok {
+				for _, fl := range st.Fields.List {
+					if laneTyped(fl.Type) {
+						for _, nm := range fl.Names {
+							holders = append(holders, nm.Name)
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	return holders
 }
 
 // udScan judges the files (slash path -> source) against the three rules of the header.
@@ -429,6 +616,25 @@ func udScan(t *testing.T, files map[string]string) []string {
 			}
 		}
 	}
+	// 4. the names the lane is held under
+	if !slices.Equal(slices.Sorted(maps.Keys(laneHolderNames)), slices.Sorted(slices.Values(laneTypeFiles))) {
+		v = append(v, "laneHolderNames does not list exactly the files of laneTypeFiles")
+	}
+	for _, p := range laneTypeFiles {
+		f, ok := parsed[p]
+		if !ok {
+			v = append(v, p+": a file of laneTypeFiles is not there")
+			continue
+		}
+		if len(f.holders) == 0 {
+			v = append(v, p+": the scan found no holder of the lane in a file of laneTypeFiles: it is not seeing the file")
+		}
+		for _, h := range f.holders {
+			if !slices.Contains(laneHolderNames[p], h) {
+				v = append(v, p+": holds a value of the lane's types as "+h+"; laneHolderNames does not allow it there (V-C9-5 rule 4: rule 3 finds the lane by its field names)")
+			}
+		}
+	}
 	return v
 }
 
@@ -507,6 +713,32 @@ func TestUnrankedLane_SingleEntry(t *testing.T) {
 	for _, c := range cases {
 		if v := udScan(t, c.files); len(v) == 0 {
 			t.Errorf("%s: no violation was reported", c.name)
+		}
+	}
+
+	// rule 4: each case is red for rule 4 itself (no other rule sees these).
+	const rule4 = "laneHolderNames does not allow it there"
+	holderCases := []struct {
+		name  string
+		files map[string]string
+	}{
+		{"a handler holds the lane in a field of another name", mutate(api,
+			"\tunranked         *scoring.Unranked\n",
+			"\tunranked         *scoring.Unranked\n\tlane2            *scoring.Unranked\n")},
+		{"the api's WithUnranked also stores the lane in another field", mutate(udAPIDir+"unranked.go",
+			"\th.unranked, h.unrankedJourneys, h.unrankedRules = u, journeys, rules\n",
+			"\th.unranked, h.unrankedJourneys, h.unrankedRules = u, journeys, rules\n\th.spare = u\n")},
+		{"the server's WithUnranked also stores the lane in another field", mutate("internal/scoreboard/server.go",
+			"h.unranked, h.unrankedJourneys, h.unrankedRules = lane, journeys, rules }",
+			"h.unranked, h.unrankedJourneys, h.unrankedRules = lane, journeys, rules; h.spare = lane }")},
+		{"a package variable holds the lane", mutate("internal/scoreboard/ingest/ingest.go",
+			"type unrankedFires struct{ *scoring.Unranked }\n",
+			"type unrankedFires struct{ *scoring.Unranked }\n\nvar spare *scoring.Unranked\n")},
+	}
+	for _, c := range holderCases {
+		v := udScan(t, c.files)
+		if !slices.ContainsFunc(v, func(s string) bool { return strings.Contains(s, rule4) }) {
+			t.Errorf("%s: not reported by rule 4: %q", c.name, v)
 		}
 	}
 }
