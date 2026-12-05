@@ -30,7 +30,9 @@
       <button type="button" class="p-btn" id="pane-terminal-popout" hidden>Pop out</button>
     </span>
   </div>
+  <a class="skip-link" id="pane-terminal-skip" href="#pane-terminal-after">端末を飛ばす</a>
   <div class="shell-dock-well" id="pane-terminal-page"></div>
+  <a class="skip-link" id="pane-terminal-after" href="#pane-terminal-skip">端末の前に戻る</a>
   <div class="shell-dock-ticker" id="pane-terminal-ticker"></div>
 </aside>
 
@@ -118,6 +120,14 @@
     if (splitter) splitter.setAttribute('aria-valuenow', String(width));
     if (keep) write(KEY_WIDTH, String(width));
   }
+
+  // The skip links around the iframe (a11y): the terminal keeps Tab inside it, so a
+  // keyboard user can jump over it, and from after it back to before it. The focus
+  // moves in place; the hash is the router's and is not changed.
+  [['pane-terminal-skip', 'pane-terminal-after'], ['pane-terminal-after', 'pane-terminal-skip']].forEach(([from, to]) => {
+    const a = document.getElementById(from), target = document.getElementById(to);
+    if (a && target) a.addEventListener('click', (e) => { e.preventDefault(); target.focus(); });
+  });
 
   render();
   const saved = parseInt(read(KEY_WIDTH) || '', 10);

@@ -24,7 +24,6 @@
      draw the ring inside, so it is never cut off. */
   #portal-tabs .tab:focus-visible,
   #pane-scoreboard .challenge:focus-visible,
-  #pane-story .map li:focus-visible,
   #pane-board .ticket-open:focus-visible,
   .matrix-col-toggle:focus-visible { outline-offset: -2px; }
   /* The radio inside a boxed option: ring the box. */
@@ -37,10 +36,14 @@
 
   /* Visually hidden, still read by screen readers (the #portal-live region). */
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+  /* Skip links (the terminal dock, pane-terminal.tmpl): hidden like .sr-only; while
+     focused, a line in the dock's own flow (so it shows in every dock layout). */
+  .skip-link { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .skip-link:focus { position: static; align-self: flex-start; width: auto; height: auto; overflow: visible; clip-path: none; padding: var(--ui-space-1) var(--ui-space-3); color: var(--ui-text); }
 
   /* Reduced motion: every animation and transition ends at once on its FINAL
-     state, so nothing flashes or slides, and the end state (the CLEARED
-     stamp, the bridge text, a finished progress bar) is still shown.
+     state, so nothing flashes or slides, and the end state (a finished
+     progress bar) is still shown.
      0.01ms rather than 0s so animationend / transitionend still fire. Since
      S8a no animation repeats (the LIVE pulse and the current-node pulse were
      removed); the iteration cap stays as a guard for a later one. */
