@@ -35,7 +35,8 @@ FROM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27
 # chromium drift: 155.0.8059.39 -> 155.0.8059.84 (2026-10-25; same major, -r0 build only)
 # chromium drift: 155.0.8059.84 -> 156.0.8078.79 (2026-11-10, app#583; new major)
 # chromium drift: 156.0.8078.79 -> 158.0.8127.36 (2026-11-25; major 156 -> 158; checked with `apk policy`)
-RUN apk add --no-cache chromium=158.0.8127.36-r0 font-wqy-zenhei=0.9.46-r0
+# chromium drift: 158.0.8127.36 -> 158.0.8127.107 (2026-12-05; same major, patch; checked with `apk policy`)
+RUN apk add --no-cache chromium=158.0.8127.107-r0 font-wqy-zenhei=0.9.46-r0
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

@@ -134,6 +134,7 @@
 
 ### Fixed
 - **作り直し (ADR-0057) の最後の査定の LOW のうち 3 件の検査を狭めた・固めた**。`scripts/check-story-seat-readers.sh` の R1 が `^ *seat:`・`^[[:space:]]*seat:`・awk の `index($0, "seat:")`・`-v key=seat`・yq / jq の path・Python の添字と get も見る (故意の違反 7 つを追加)。`challenges/gen-values.sh` の 2-7 と ADR-0007 V1 が seat の読み手の status を process substitution で失わず、読めなければ何も書かずに exit 2 (`scripts/test-gen-values-stories.sh` に 2 case)。V-C9-5 (`internal/scoreboard/unranked_door_test.go`) に規則 4: `laneTypeFiles` の file で lane の型の値を持つ field・package の変数・代入先は `laneHolderNames` の名前に限る (型で照合、故意の違反 4 つ)。**互換**: 採点・生成物・応答は変わらない。
+- **apk pin drift 2026-12-05: `Dockerfile.e2e` の chromium を 158.0.8127.36-r0 → 158.0.8127.107-r0 に上げた (PATCH)**。Alpine 3.24 の index から 158.0.8127.36-r0 が外れ、`make e2e` の image の build が `breaks: world[chromium=…]` で止まっていた (CI の e2e が全部の PR で赤)。同じ major の patch。`apk policy` で確認。
 
 ### Security
 
