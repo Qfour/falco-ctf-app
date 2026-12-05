@@ -27,7 +27,7 @@ var reasonKeyRE = regexp.MustCompile(`^[a-z]+(-[a-z]+)+$`)
 //     ATT&CK v19), and every excluded column says why in a sentence — never
 //     the raw reason key (T9).
 //  3. A card in the table opens that mission's detail screen (#s/<id>), with the
-//     terminal dock open beside it (T11).
+//     terminal dock open beside it (T11), and its skip links jump over the iframe.
 //  4. The terminal is ONE iframe in the shell: moving between tabs and screens
 //     keeps that same element (it is not rebuilt, so the shell session inside
 //     it survives), and the ttyd stub sees its page requested once.
@@ -92,6 +92,12 @@ func TestE2E_E5_StoryAndTableScreensOpenACardAndKeepTheOneTerminal(t *testing.T)
 		` && document.getElementById('portal-shell').dataset.dock === 'open'`)
 	if !Eval[bool](b, sameFrame) {
 		t.Error("the terminal iframe was rebuilt when the detail screen opened")
+	}
+	// The skip links around the iframe: both there, each moves the focus across it, the hash stays.
+	if !Eval[bool](b, `(function () { var s = document.getElementById('pane-terminal-skip'), a = document.getElementById('pane-terminal-after'), h = location.hash;`+
+		` if (!s || !a) return false; s.focus(); s.click(); var over = document.activeElement === a; a.click();`+
+		` return over && document.activeElement === s && location.hash === h; })()`) {
+		t.Error("the terminal's skip links are missing, do not move the focus across the iframe, or change the hash")
 	}
 
 	// --- 4. more moves: the same iframe throughout ---
