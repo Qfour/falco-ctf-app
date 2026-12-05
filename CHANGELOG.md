@@ -134,6 +134,7 @@
 - **release の tag の文法を calver `vYYYY.M.D` (厳格 SemVer の形、月・日は 0 埋めしない) の 1 形に限定した (PATCH。過去の release の tag と版は変わらない)**。`.github/workflows/release.yml` は、厳格 SemVer の検査の後に `calver=` の行の検査を足し、calver の形でない SemVer の tag (`v1.2.3`、範囲外の月・日、`+build` 付き) を fail にする (Release は作られない)。suffix 付き (`-rc1` など) は今までどおり prerelease。同じ日の 2 本目は `.N` を付けず、未使用の最小の後の日付で切る。契約表 (conventions) に「Release tag の文法」の行を足した (他リポが読む面 = `release.yml` の `semver=` と `calver=` の 2 行)。`docs/RELEASING.md` の「SemVer bump 基準」は「版名」と「契約への影響の区分」に分け、契約の互換は版の数字ではなく CHANGELOG の各版の節で示すことにした。**両リポ同時 PR** (対 = 下流の側の、prod の pin と release の scan の受理集合の変更)。
 
 ### Fixed
+- **apk pin drift 2026-12-05: `Dockerfile.e2e` の chromium を 158.0.8127.36-r0 → 158.0.8127.107-r0 に上げた (PATCH)**。Alpine 3.24 の index から 158.0.8127.36-r0 が外れ、`make e2e` の image の build が `breaks: world[chromium=…]` で止まっていた (CI の e2e が全部の PR で赤)。同じ major の patch。`apk policy` で確認。
 
 ### Security
 
