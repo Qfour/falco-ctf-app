@@ -133,6 +133,7 @@
 - **release の tag の文法を calver `vYYYY.M.D` (厳格 SemVer の形、月・日は 0 埋めしない) の 1 形に限定した (PATCH。過去の release の tag と版は変わらない)**。`.github/workflows/release.yml` は、厳格 SemVer の検査の後に `calver=` の行の検査を足し、calver の形でない SemVer の tag (`v1.2.3`、範囲外の月・日、`+build` 付き) を fail にする (Release は作られない)。suffix 付き (`-rc1` など) は今までどおり prerelease。同じ日の 2 本目は `.N` を付けず、未使用の最小の後の日付で切る。契約表 (conventions) に「Release tag の文法」の行を足した (他リポが読む面 = `release.yml` の `semver=` と `calver=` の 2 行)。`docs/RELEASING.md` の「SemVer bump 基準」は「版名」と「契約への影響の区分」に分け、契約の互換は版の数字ではなく CHANGELOG の各版の節で示すことにした。**両リポ同時 PR** (対 = 下流の側の、prod の pin と release の scan の受理集合の変更)。
 
 ### Fixed
+- **作り直し (ADR-0057) の最後の査定の LOW のうち 3 件の検査を狭めた・固めた**。`scripts/check-story-seat-readers.sh` の R1 が `^ *seat:`・`^[[:space:]]*seat:`・awk の `index($0, "seat:")`・`-v key=seat`・yq / jq の path・Python の添字と get も見る (故意の違反 7 つを追加)。`challenges/gen-values.sh` の 2-7 と ADR-0007 V1 が seat の読み手の status を process substitution で失わず、読めなければ何も書かずに exit 2 (`scripts/test-gen-values-stories.sh` に 2 case)。V-C9-5 (`internal/scoreboard/unranked_door_test.go`) に規則 4: `laneTypeFiles` の file で lane の型の値を持つ field・package の変数・代入先は `laneHolderNames` の名前に限る (型で照合、故意の違反 4 つ)。**互換**: 採点・生成物・応答は変わらない。
 
 ### Security
 
