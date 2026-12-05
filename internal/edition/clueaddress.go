@@ -79,7 +79,7 @@ const (
 	msgClueGroupNoQ           = "the answer slot of a block with clue columns names no question of the challenge, so the groups of its clue columns cannot be held to 2 x attempts (E2 (e8), the groups of an address column and (4) the answer's kind; fail-closed)"
 	msgClueKindAddressPart    = "a clue column of the block holds an IPv4 address among words that are not IPv4 addresses (E2 (e8), the address column: a column with an address is of addresses only, so that no word stands out by its kind)"
 	msgClueKindEndpointPart   = "a clue column of the block holds a word written as an IPv6 address or with a port (host:port, addr:port, [v6]:port) among words that are not (E2 (e8): the shape is read on the whole word, so that no word stands out by it)"
-	msgClueKindAddressRound   ="a clue column of the block is of IPv4 addresses one or more of which end in a round octet (0, 1, 254, 255 or a multiple of 10) (E2 (e8), the address column, amendment 38: a round address is one placed by hand, so it stands out from the others)"
+	msgClueKindAddressRound   = "a clue column of the block is of IPv4 addresses one or more of which end in a round octet (0, 1, 254, 255 or a multiple of 10) (E2 (e8), the address column, amendment 38: a round address is one placed by hand, so it stands out from the others)"
 )
 
 // partAddressFault is the refusal of a column that holds an IPv4 dotted quad (parseIPv4) among
