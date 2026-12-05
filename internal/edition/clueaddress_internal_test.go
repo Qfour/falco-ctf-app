@@ -179,6 +179,52 @@ func TestClueAddress_MixedWithOtherWords(t *testing.T) {
 	}
 }
 
+// The review's LOW after fix F-M2: a column with no dotted quad, some of whose words, not all, are
+// IPv6 addresses or carry a port, is refused whichever line is the answer's (the kinds of (e8) read
+// these as names); a column all of host names, or all of IPv6 addresses, is not refused for it.
+// The refusal is not one a draw changes.
+func TestClueAddress_EndpointAmongNames(t *testing.T) {
+	with := func(w string) []string { return append(append([]string(nil), caNames[:20]...), w) }
+	var v6 []string
+	for i := range 21 {
+		v6 = append(v6, fmt.Sprintf("2001:db8:c%02x::%x", 3+i, 5+7*i))
+	}
+	for _, c := range []struct {
+		name  string
+		words []string
+	}{
+		{"20 host names and an IPv6 address", with("2001:db8::7")},
+		{"20 host names and a host name with a port", with("zone.example.net:443")},
+		{"20 host names and an IPv6 address with a port", with("[2001:db8::1]:443")},
+		{"20 host names and an IPv4 address with a port", with("192.0.2.55:443")},
+		{"20 IPv6 addresses and a host name", append(append([]string(nil), v6[:20]...), "golf.example.net")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for answer := range c.words {
+				if got := clueColumnFault(c.words, answer, 1); got != msgClueKindEndpointPart {
+					t.Fatalf("clueColumnFault (the answer's line %d) = %q; want %q", answer, got, msgClueKindEndpointPart)
+				}
+			}
+		})
+	}
+	for name, words := range map[string][]string{"21 host names": caNames, "21 IPv6 addresses": v6} {
+		if got := partEndpointFault(words); got != "" {
+			t.Errorf("partEndpointFault (%s) = %q; want \"\"", name, got)
+		}
+	}
+	for w, want := range map[string]bool{
+		"a.example:443": true, "a.example:65535": true, "a.example:123456": false, "a.example:": false,
+		":443": false, "a.example:44x": false, "2001:db8::1": false, "[2001:db8::1]:443": true,
+	} {
+		if got := hasPort(w); got != want {
+			t.Errorf("hasPort(%q) = %v; want %v", w, got, want)
+		}
+	}
+	if slices.Contains(clueDrawRefusals, msgClueKindEndpointPart) {
+		t.Error("a column of mixed shapes is listed as a refusal a draw changes; the tool draws a column of one kind only")
+	}
+}
+
 // The round octets (amendment 38, fix F-M3) are one set: 0, 1, 254, 255 and the multiples of 10;
 // the tool draws from the rest (227 octets), and E2's refusal of them is one a draw changes.
 func TestClueAddress_RoundLastOctets(t *testing.T) {
