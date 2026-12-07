@@ -1,5 +1,5 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Scenario 08 — C2 Beacon                            │
+│ CTF Company · Scenario 08 — ネットワークにつながったシェル       │
 │ Type: TRIGGER · 難易度: ★★★★☆                                    │
 │ 目標 Falco ルール: "Redirect STDOUT/STDIN to Network Connection"  │
 └──────────────────────────────────────────────────────────────────┘

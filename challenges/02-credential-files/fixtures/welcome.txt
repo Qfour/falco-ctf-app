@@ -1,5 +1,5 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Scenario 02 — Credential Files                     │
+│ CTF Company · Scenario 02 — 認証情報ファイルの読み取り           │
 │ Type: TRIGGER · 難易度: ★☆☆☆☆                                    │
 │ 目標 Falco ルール: "Read sensitive file untrusted"                │
 └──────────────────────────────────────────────────────────────────┘

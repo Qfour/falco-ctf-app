@@ -96,6 +96,11 @@ challenges this story does not hold: 01, 03, 04, 05, 07, 08, 09 and 10.
   until those hints are reworded (the hints are the challenges', S6b).
 - 01 stays out also after a review of its participant text against 50 and 51 by hand
   (a question the check cannot answer: whether a text makes a question easier).
+  Keeping 01 out of a story does not take its card off the screen: the ATT&CK table lists the card
+  of every challenge of the tree, in or out of the story (`catalog.BuildMatrix`; `lane: outside` in
+  `GET /api/story`'s `cards[]`), so 01's title and summary are readable in the Discovery column once
+  the portal's filter "この Story の Scenario だけを表示" (on by default) is turned off; the card does
+  not open, and a column is `covered` only by the cards of the story's seat.
 - 03, 05 and 10 are evade challenges: each adds a required event flag, and 10 also needs
   the exfil receiver, is the 9/3 boss (24 minutes) and its text builds on 01 to 09.
 - Once the hints are reworded, 08 and 09 (trigger; their rules are already in the 9/3

@@ -259,3 +259,6 @@ repo の外の一時的な数える script と目で確かめた範囲である�
 - L3: Tactic から段を決める。Discovery は、入り込んだ先に何があり、どこへ届くかを調べる段で、この事案
   では API server への接続がそれに当たる。段 5 (送信の試み) は Command and Control と Exfiltration の
   どちらにも読める (brief §4 の注)。
+- 表に見える 01 の card: ATT&CK の表は Story の範囲に依らず前置き以外の全課題の card を載せる (`catalog.BuildMatrix`)。
+  この課題を含む Story が 01 を持たなくても、01 の card (Discovery、題と要約が Kubernetes の API に触れる偵察と言う) は
+  `lane: outside` の札として Discovery の列にあり、画面の「この Story の Scenario だけを表示」(既定は on) を外すと読める (開けない)。
