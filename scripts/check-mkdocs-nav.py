@@ -162,7 +162,7 @@ def selftest():
         fx = tmp / "fx"
         for d in ("00-a", "01-b"):
             (fx / "challenges" / d).mkdir(parents=True)
-        good = ("site_name: x\nnav:\n  - Home: index.md\n  - Scenario:\n"
+        good = ("site_name: x\nnav:\n  - Home: index.md\n  - Pages:\n"
                 "      - missions/index.md\n      - missions/00-a.md\n      - missions/01-b.md\n"
                 "theme:\n  name: material\n")
         problems, seen = check(fx, write_nav("fx-good.yml", good))
