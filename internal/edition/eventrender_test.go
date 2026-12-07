@@ -161,10 +161,10 @@ func TestRenderEvent_TheOutputIsWhatEditionCheckAccepts(t *testing.T) {
 		t.Errorf("the render record is %q, want %q", record, want)
 	}
 	// Not strings.Contains(record, v): the record holds the run id (32 random hex digits) and a
-	// short value (4 hex digits) is in it by chance about once in 2,200 renders. holdsValue
-	// looks at the record without its ids (eventrender_holds_test.go).
+	// short value (4 hex digits) is in it by chance about once in 2,200 renders. Held
+	// looks for a short value in the record without its ids (editiontest/hexids.go).
 	for _, v := range f.answerValues() {
-		if holdsValue(string(record), v) {
+		if len(editiontest.Held(string(record), []string{v})) != 0 {
 			t.Errorf("the render record holds a value of the render (%q)", v)
 		}
 	}

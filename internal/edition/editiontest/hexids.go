@@ -1,6 +1,9 @@
 package editiontest
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // hexIDs is the hex ids that a render's output and its messages carry by their grammar, and that
 // are random (the run id, 128 bits of crypto/rand; the suffix of a temporary name, 64 bits) or
@@ -23,4 +26,30 @@ var hexIDs = regexp.MustCompile(`(run=|run-id\t)[0-9a-f]{32}\b|(key-fingerprint[
 // its own, a line of its own, glued to an id) is still found.
 func WithoutHexIDs(text string) string {
 	return hexIDs.ReplaceAllString(text, "${1}${2}${3}<id>")
+}
+
+// RawSearchFrom is the length from which a needle is searched in the raw text (the line of the
+// rule: one place). The shortest id is 16 hex digits, and a needle of 16 or more (a key, a value
+// of a long format) is in an id only by being it: the chance is 2^-64. A needle of fewer (a
+// value of 4 or 12 hex digits) is in an id by chance, so it is searched in the text without its
+// ids. A key is never scrubbed: a key that comes out in the place of a fingerprint (64 hex digits
+// is the least an event's key has) is the leak that matters most.
+const RawSearchFrom = 16
+
+// Held is the needles that text holds: a needle of RawSearchFrom or more characters anywhere in
+// text, a shorter one anywhere but in an id (WithoutHexIDs). An empty needle is never held. This
+// is the one function the tests of the render's output ask "does this output hold a secret?" with.
+func Held(text string, needles []string) []string {
+	scrubbed := WithoutHexIDs(text)
+	var held []string
+	for _, n := range needles {
+		in := scrubbed
+		if len(n) >= RawSearchFrom {
+			in = text
+		}
+		if n != "" && strings.Contains(in, n) {
+			held = append(held, n)
+		}
+	}
+	return held
 }

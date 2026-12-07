@@ -147,7 +147,7 @@ func runEd(args ...string) (code int, stdout, stderr string) {
 func (f *ecFix) noValue(what string, texts ...string) {
 	f.t.Helper()
 	for _, text := range texts {
-		for _, v := range heldIn(text, f.values) { // heldIn: an id is not a value (editionrender_test.go)
+		for _, v := range editiontest.Held(text, f.values) { // an id is not a value (editiontest.Held)
 			f.t.Errorf("%s: the output holds a value of the render (%q)", what, v)
 		}
 	}

@@ -72,9 +72,9 @@ func (f *erFix) checkArgs(out, seats, digestsOut string) []string {
 }
 
 // noSecret fails if a text holds the key (as its hex) or a value of the answers table at out.
-// A text is searched without its ids (editiontest.WithoutHexIDs): the one line of a render holds
-// the run id (32 random hex digits) and a short value (4 hex digits) is in it by chance about
-// once in 2,200 renders; the name of a temporary beside --out holds 16.
+// editiontest.Held: the key (long) is searched in the text as it is; a value (short) without the
+// ids of the text, the one line of a render holds the run id (32 random hex digits) and a value of
+// 4 hex digits is in it by chance about once in 2,200 renders; the name of a temporary holds 16.
 func (f *erFix) noSecret(what, out string, texts ...string) {
 	f.t.Helper()
 	secrets := []string{strings.TrimSuffix(editiontest.KeyText(), "\n")}
@@ -86,25 +86,10 @@ func (f *erFix) noSecret(what, out string, texts ...string) {
 		}
 	}
 	for _, text := range texts {
-		for _, s := range heldIn(text, secrets) {
+		for _, s := range editiontest.Held(text, secrets) {
 			f.t.Errorf("%s: the output holds a secret of the render (%q)", what, s)
 		}
 	}
-}
-
-// heldIn is the needles that text holds, anywhere but in an id it carries by grammar (the run id
-// of the one line of a render, a fingerprint, the name of a temporary: editiontest.WithoutHexIDs).
-// An id is random or derived from the key, and a short needle (a value of 4 hex digits) is in a
-// run id of 32 hex digits by chance about once in 2,200 renders: that is not a leak.
-func heldIn(text string, needles []string) []string {
-	text = editiontest.WithoutHexIDs(text)
-	var held []string
-	for _, n := range needles {
-		if n != "" && strings.Contains(text, n) {
-			held = append(held, n)
-		}
-	}
-	return held
 }
 
 // nothingAt fails unless out does not exist and the fixture's output directory holds nothing.
