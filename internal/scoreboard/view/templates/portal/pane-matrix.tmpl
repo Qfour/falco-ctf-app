@@ -36,11 +36,11 @@
   // in this list gets the general sentence: the raw key is never shown.
   function reasonText(key) {
     switch (key) {
-      case 'pre-compromise': return '侵入より前の段階 (標的の下調べや攻撃の準備) で、参加者の端末の中では起きないため扱いません。';
-      case 'no-outside-to-enter-from': return '端末は最初から侵入済みのコンテナで、外から入り込む段階が無いため扱いません。';
-      case 'always-root-single-pod': return '端末は最初から root で、1 つの Pod の中で完結するため、権限を上げる段階がありません。';
-      case 'single-pod-nowhere-to-move': return '1 つの Pod の中で完結し、横に移る先が無いため扱いません。';
-      case 'shared-environment-not-destroyed': return '環境はほかの参加者と共有しているため、壊したり止めたりする操作は扱いません。';
+      case 'pre-compromise': return 'この CTF は、侵入した後に container の中で起きる操作を Falco で検知する練習です。標的の下調べや攻撃の準備は cluster の外で行われ、container の中の syscall に現れないため、扱いません。';
+      case 'no-outside-to-enter-from': return '端末は最初から container の中の shell が与えられていて、外から入り込む操作は Falco が見る事象になりません。侵入の経緯は物語として語るだけで、検知の対象にはしていません。';
+      case 'always-root-single-pod': return '端末の container は最初から root で動くので、権限を上げる前と後の差がありません。Pod の外へ出る操作も、環境の隔離が止めるため、扱いません。';
+      case 'single-pod-nowhere-to-move': return '端末は 1 つの Pod に閉じていて、使える認証情報も自分の Pod の分だけです。移った先になる別の Pod やホストへ届かないため、扱いません。';
+      case 'shared-environment-not-destroyed': return '環境をほかの参加者と共有しているので、データを壊す・暗号化する・サービスを止めるといった操作は、安全のため扱いません。';
       default: return 'この CTF の環境では扱いません。';
     }
   }
