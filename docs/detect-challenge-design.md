@@ -201,8 +201,13 @@ would extend I5 to **7 images**, a documented convention change, see §7 risk). 
   shared with `/submit`'s per-IP bucket, app#328), PLUS a global
   cap on in-flight grader Jobs (queue/reject beyond N) so a flood can't spawn unbounded
   pods. This is the main net-new DoS lever and must be in the threat model review.
-  The in-flight cap is global, shared by every identity. A per-identity concurrency limit is
-  tracked in #341; **do not enable `DETECT_RUNNER=k8s` for an event until #341 has landed.**
+  The in-flight cap is global, shared by every identity, so a **per-identity in-flight limit of 1**
+  sits in front of it (app#341): one proven identity (the `X-Auth-Request-Email`, trimmed and
+  lower-cased, the same key as the bucket; for an admin grading another seat it is the admin's own
+  identity, never the body `user`) may have one grade running. A second request while it runs is
+  `429 {"error": "..."}` ("your previous grade is still running; wait for it to finish ..."). The
+  identity slot is looked at **before** the global cap, so a held identity never takes a global slot.
+  The slot is released by `defer` on every exit (panic, the 30s grade timeout, a client that hangs up).
 - **Capture provenance:** captures are operator-produced fixtures (§5), read-only,
   never participant-supplied — the participant only supplies the *condition*.
 

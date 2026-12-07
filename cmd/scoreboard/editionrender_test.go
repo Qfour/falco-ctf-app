@@ -72,6 +72,9 @@ func (f *erFix) checkArgs(out, seats, digestsOut string) []string {
 }
 
 // noSecret fails if a text holds the key (as its hex) or a value of the answers table at out.
+// editiontest.Held: the key (long) is searched in the text as it is; a value (short) without the
+// ids of the text, the one line of a render holds the run id (32 random hex digits) and a value of
+// 4 hex digits is in it by chance about once in 2,200 renders; the name of a temporary holds 16.
 func (f *erFix) noSecret(what, out string, texts ...string) {
 	f.t.Helper()
 	secrets := []string{strings.TrimSuffix(editiontest.KeyText(), "\n")}
@@ -83,10 +86,8 @@ func (f *erFix) noSecret(what, out string, texts ...string) {
 		}
 	}
 	for _, text := range texts {
-		for _, s := range secrets {
-			if strings.Contains(text, s) {
-				f.t.Errorf("%s: the output holds a secret of the render (%q)", what, s)
-			}
+		for _, s := range editiontest.Held(text, secrets) {
+			f.t.Errorf("%s: the output holds a secret of the render (%q)", what, s)
 		}
 	}
 }
