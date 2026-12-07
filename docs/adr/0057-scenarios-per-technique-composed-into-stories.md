@@ -685,3 +685,21 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 **(4) A3 (PR の差分を見る CI)・A8 (flag の隔離の shell の部分)**: 追補 3 の記録のまま作っていない。先送り (Signpost 12)。
 
 **Signposts に足した行**: 10・11・12 (Signposts の節)。
+
+### 追補 11 (2026-12-07): welcome.txt の見出しと card の title の照合、D5 の期限の trigger、Signpost の番号の誤記
+
+本文は書き換えない。以下が本文の該当の行 (D5 の期限 = 263 行、Signposts = 393〜406 行、V13 = 424 行、追補 10 (2) = 681 行) に優先する。
+
+**(1) Signpost 10 の発火と、V13 / A9 の `welcome.txt` の名前の分 (test を足した)**:
+- 発火の記録: app#728 (2f176a4) で、16 課題の `fixtures/welcome.txt` の 2 行目 (見出し) が card の `title` と食い違っていたので、手で揃えた。Signpost 10 の「card との食い違いが 1 件でも見つかる」に当たる。review-5x (R4・R2) が、名前を比べる test も追補も無いことを MED とした。
+- 名前の同一の規則 (Signpost 10 が求めたもの): 2 行目は `│ CTF Company · [Scenario NN — ]<title>` + 右の `│` (00〜13 は `Scenario NN — ` が付き、調査型の 50・51 は付かない。右は空白で詰める)。抽出 = 左右の `│`、左の `│` の次の空白 1 つ、右の詰めの空白、先頭の `CTF Company · `、あれば `Scenario NN — ` (NN = 数字 2 桁) を外した残りが、card の `title` と**完全一致**する。形が違う行 (枠が無い・brand が違う・title が空) は、食い違いとは別の理由で赤にする。箱の幅 (68 桁、CJK は 2 桁) は見た目の事柄で、名前ではないので検査しない。
+- test: `internal/catalog/card_welcome_test.go` の `TestCards_TheWelcomeTitleIsTheCardsTitle` (実の木の全 `welcome.txt`。`examined == 0` で fail)。読み手の負の case は `TestWelcomeTitle_TheReader` (title の 1 字違い、2 行目の形違い、series の形違い、title が空、行が無い)。fixtures は test が書き換えない (食い違いは報告し、直すのは content)。
+- 閉じた分: V13 / A9 の `welcome.txt` の名前。追補 10 (2) の先送りのうち、この分を解消する。**先送りのまま**: docs と handbook の表の名前、主の Technique の比較 (Signpost 10 の残りの条件 = 面が 1 つ増える、docs・handbook に写しが現れる、はそのまま有効)。
+
+**(2) D5 の期限の trigger は `appImageTag` だけ**:
+- 本文 (263 行) の「platform の prod の pin (`appImageTag` と `APP_PIN`) が、S4 を含む app の merge commit 以後になった時」の読みを、**`appImageTag` が S4 以後になった時**とする。`APP_PIN` は単独では trigger にならない。
+- 理由: CI の `APP_PIN` は deploy に使わず、event の pin に当たらない (ADR-0056 追補 24、ADR-0048 の Status の 2026-11-24 の明確化)。`scenarios/` を読む側を消してよいのは、`scenarios/` の app を deploy する可能性が無くなった時 = event が使う pin (`appImageTag`) が S4 以後になった時である。
+- 事実: platform#376 (2026-12-07) で `APP_PIN` だけが S4 以後になった (c98b8f94)。`appImageTag` は S4 の前のままなので、**期限は始まっていない**。platform の `docs/operations.md` の期限の文 (254 行) も、同じ trigger の読み (`appImageTag` と `APP_PIN` が両方 S4 以後) で、実効の trigger は `appImageTag` になる。
+- 本文の「消す PR は platform の対の PR」は変えない。
+
+**(3) 263 行の「期限を過ぎて残ると Signpost 4」は誤記**: Signposts の一覧で 4 は「席ごとの evidence の合計が 2 MiB に近づく」(398 行)。両読みが期限を過ぎて残る場合を指す Signpost は **8** (402 行。「prod の pin の HOLD が 2 イベント以上続き、platform の両読みが残る」)。263 行は「Signpost 8」と読む。
