@@ -40,36 +40,50 @@ RUN for mode in participant admin; do \
 # and the `alpine` variant adds dynamic modules and curl on top of nginx. Those layers
 # pulled libxml2 (xslt), libexpat (fontconfig, via image-filter) and libx11 into the image
 # for nothing the site uses, and each new CVE in them was a forced Class-2 bump (#227,
-# #339, #436, libx11 / app#471). `apk info -v` of this base (nginx 1.30.6, alpine 3.24.2,
-# measured 2026-10-19) is 21 packages: alpine-baselayout(-data), alpine-keys,
-# alpine-release, apk-tools / libapk, busybox(-binsh), ca-certificates-bundle,
+# #339, #436, libx11 / app#471). `apk info -v` of this base (nginx 1.30.6-r1, alpine 3.24.2,
+# measured 2026-12-07; the same index digest as 2026-10-19 and 2026-11-19: the 1.30, 1.30.6,
+# 1.30-alpine3.24-slim and stable tags all resolve to it) is 21 packages: alpine-baselayout(-data),
+# alpine-keys, alpine-release, apk-tools / libapk, busybox(-binsh), ca-certificates-bundle,
 # gettext-envsubst / libintl, libcrypto3 / libssl3, musl(-utils), nginx, pcre2, scanelf,
 # ssl_client, tzdata, zlib. There is NO libexpat, libxml2, libx11, fontconfig, libxslt
 # or curl, and /usr/lib/nginx/modules is empty, so nothing is removed here with
 # `apk del`, and the HTTP probes (charts/docs/templates/deployment.yaml) do not need curl.
-# nginx 1.30.6 — the tag and 1.30.6-alpine-slim resolve to the same index digest
-# (`docker buildx imagetools inspect`, 2026-10-19).
 # This removes a source of forced bumps from an image that app#293 (A-3) retires
 # altogether; it does not change #293's decision.
 FROM nginxinc/nginx-unprivileged:1.30-alpine-slim@sha256:5d8bb9437d74a600ec5dbf90c035451c724dc33eac8d3a71078f6f8612c345f6
 
-# The pins that are left (packages the base already has, raised to the fixed build;
-# a pin like this is dropped as soon as the base carries that version): zlib 1.3.2-r0 in the base, 1.4-r0 is what v3.24/main serves
-# (`apk policy zlib`, 2026-11-10, app#583; re-pinned from 1.3.2-r1, which the index dropped; 1.3.2-r1 was measured 2026-10-19). pcre2 is at
-# the version v3.24/main serves, so it needs no pin. libssl3 / libcrypto3 3.5.10-r0: the base (even after the
-# 2026-11-19 digest bump) has 3.5.9-r0, which the docs scan flags High (fix 3.5.9-r1, app#670); v3.24/main serves
-# 3.5.10-r0 (the same pin as challenge / ttyd, app#669). re-pin 2026-12-02: 3.24/main moved to 3.5.10-r0 and
-# 3.5.9-r1 left the index (found by the PR CI build and the daily checker, app#683). musl-utils 1.2.6-r3 (2026-11-10: the
-# base's 1.2.6-r2 carries a Critical, Sysdig's suggested fix; app#583 / app#591). Exit condition: drop
-# a pin from this line when the base digest carries that package's pinned version or newer.
-# NOT raised here: nginx (the base's 1.30.6-r1, High, fix 1.30.7). nginx comes from the nginx.org
-# repository, not v3.24/main, and raising it in this file would need `-X` / `--repository` and the
-# nginx.org signing key under /etc/apk/keys, both of which ADR-0036 D1 forbids (security condition 4,
-# #382 F4). It waits for upstream to publish a 1.30.7 alpine-slim image, then a digest bump (app#670).
+# The pins (packages the base already has, raised to the fixed build; ADR-0036 D2 (b)).
+# Exit condition: drop a pin from this line when the base digest carries that package's pinned
+# version or newer (D3; `scripts/check-apk-pins.sh` prints "note: ... could be dropped" when it does).
+# nginx is the exception: its exit condition is "the base's nginx is the fixed 1.30.7 or newer",
+# whoever built it (nginx.org or Alpine). The checker compares versions by apk's order, and an
+# nginx.org 1.30.7-rN sorts below the pinned Alpine 1.30.8-r2, so it will NOT print "could be
+# dropped" then: read the base's `apk info -v` on each digest bump and drop the nginx pin by hand.
+# Measured 2026-12-07 against the base above (`apk policy`, after `apk update`):
+#   nginx 1.30.8-r2: the base has 1.30.6-r1 (High, fix 1.30.7-r0, app#670). The base's nginx is the
+#     nginx.org build, but v3.24/main (a repository the base already lists, signed with the keys it
+#     already ships) now serves nginx 1.30.8-r2, same 1.30 line, so ADR-0036 D1 holds (no -X, no key,
+#     no /etc/apk write). The upgrade keeps the base's /etc/nginx/nginx.conf (apk writes the new
+#     one beside it as nginx.conf.apk-new, removed below) and the uid 101 user; this image
+#     overwrites conf.d/default.conf and sets no load_module. No 1.30.7+ alpine-slim image existed
+#     on 2026-12-07 (the 1.30.7-* tags are absent; mainline 1.31-alpine-slim carries nginx 1.31.7-r1).
+#   libssl3 / libcrypto3 3.5.10-r0: the base has 3.5.9-r0, which the docs scan flags High
+#     (fix 3.5.9-r1, app#670); v3.24/main serves 3.5.10-r0 (the same pin as challenge / ttyd,
+#     app#669; 3.5.9-r1 left the index, app#683).
+#   zlib 1.4-r0: the base has 1.3.2-r0 (app#583).
+#   musl-utils 1.2.6-r3: the base's 1.2.6-r2 carries a Critical, Sysdig's suggested fix
+#     (app#583 / app#591). pcre2 is at the version v3.24/main serves, so it needs no pin.
 # apk writes /lib/apk/db as root; the base's Config.User is 101 (non-root), so wrap
 # the apk call in USER root / USER 101 and the image still runs as 101.
 USER root
-RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3
+# The nginx upgrade must leave the base's /etc/nginx/nginx.conf in place (apk writes Alpine's
+# own beside it as nginx.conf.apk-new): `rm` without -f fails the build if that file is absent,
+# and the two greps fail it if the base's unprivileged settings (pid under /tmp, conf.d include)
+# are not the file that is there.
+RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 nginx=1.30.8-r2 \
+ && rm /etc/nginx/nginx.conf.apk-new \
+ && grep -Eq '^pid +/tmp/nginx\.pid;' /etc/nginx/nginx.conf \
+ && grep -Eq '^ +include /etc/nginx/conf\.d/\*\.conf;' /etc/nginx/nginx.conf
 USER 101
 
 # --chmod: the non-root nginx user (uid 101) must read the config regardless of
@@ -81,4 +95,9 @@ COPY --chmod=0644 docs-site/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /site /usr/share/nginx/html
 # 運営 root (想定解・解説込み) — gated at the ingress by /check-admin:
 COPY --from=build /site-admin /usr/share/nginx/html-admin
+# The config this image serves with parses. As uid 101, after the COPYs: `nginx -t` creates the
+# /tmp/*_temp dirs and an empty /tmp/nginx.pid, which would be root-owned (and block uid 101 at
+# start) if this ran as root, so it runs as 101 and removes them in the same RUN.
+RUN nginx -t \
+ && rm -rf /tmp/client_temp /tmp/proxy_temp /tmp/fastcgi_temp /tmp/uwsgi_temp /tmp/scgi_temp /tmp/nginx.pid
 EXPOSE 8080
