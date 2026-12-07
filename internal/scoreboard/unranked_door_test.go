@@ -21,11 +21,14 @@ package scoreboard_test
 //     families) and internal/board import neither scoring nor store.
 //  4. The lane is held under known names only. Rule 3 finds the lane by the names of its
 //     fields, so in each file of laneTypeFiles a value of the lane's types (scoring.Unranked,
-//     scoring.UnrankedStore, or a type of the file that embeds one) is held only under the
-//     names laneHolderNames lists: a struct field or package variable of such a type, a type
-//     that embeds one, and a field a function stores a lane value in (an assignment to
-//     x.<name> or a composite literal's <name>: key). Matched by type, not by name, so a
-//     field of another name (lane2) or a second store in WithUnranked is red.
+//     scoring.UnrankedStore, or a type of the file that embeds, aliases or points to one) is
+//     held only under the names laneHolderNames lists: a struct field or package variable of
+//     such a type, such a type itself, and a field a function stores a lane value in (an
+//     assignment to x.<name> or a composite literal's <name>: key; laneKeyNames are allowed as
+//     a key only). Matched by type, not by name, so a field of another name (lane2) or a
+//     second store in WithUnranked is red. A lane value put in an interface-typed field by a
+//     function's result, a method value, a closure, a positional literal or an argument to
+//     another package is not followed.
 //
 // Every rule is also run on copies of the real sources with one violation each, which must
 // be red.
@@ -83,14 +86,26 @@ var laneFields = []string{"unranked", "unrankedJourneys", "unrankedRules", "unra
 // laneHolderNames: per file of laneTypeFiles (rule 4), the names under which it may hold a
 // value of the lane's types. The handlers hold it under laneFields, the names rule 3 looks
 // for; cmd (which opens the lane) in its own struct, whose fields are not a handler's. ingest
-// embeds the lane in unrankedFires (laneFor's answer for an open lane), and laneRows hands
-// it to the one detail projection as that projection's reads (S7c).
+// embeds the lane in unrankedFires (laneFor's answer for an open lane).
 var laneHolderNames = map[string][]string{
 	"cmd/scoreboard/unranked.go":           {"lane", "store"},
 	"internal/scoreboard/server.go":        laneFields,
 	"internal/scoreboard/ingest/ingest.go": append(slices.Clone(laneFields), "unrankedFires"),
 	"internal/scoreboard/api/api.go":       laneFields,
-	"internal/scoreboard/api/unranked.go":  append(slices.Clone(laneFields), "reads"),
+	"internal/scoreboard/api/unranked.go":  laneFields,
+}
+
+// laneKeyNames: per file, the names a lane value may have as a composite literal's key only
+// (rule 4): laneRows hands the lane to the one detail projection as that projection's reads
+// (S7c), detailSource{reads: ...}; an assignment to x.reads, or a field of the lane's type
+// named reads, is not allowed by it.
+var laneKeyNames = map[string][]string{"internal/scoreboard/api/unranked.go": {"reads"}}
+
+// udHolder is a name a file holds a lane value under (rule 4); key when it is a composite
+// literal's key.
+type udHolder struct {
+	name string
+	key  bool
 }
 
 // laneFieldFuncs: per directory, the functions that may name a lane field. Exact for api
@@ -187,7 +202,7 @@ type udFile struct {
 	funcs     map[string]*udFunc
 	methods   []udMethod
 	exported  []string
-	holders   []string
+	holders   []udHolder
 }
 
 type udMethod struct {
@@ -319,11 +334,12 @@ func udParse(t *testing.T, name, src string) udFile {
 // udHolders lists the names under which a file that imports scoring (as scoringLocal) holds
 // a value of the lane's types (rule 4): the named struct fields and the package variables
 // whose type mentions scoring.Unranked, scoring.UnrankedStore or a lane type of the file (a
-// struct of the file that embeds one, itself listed by its name), and the fields a function
-// stores a lane value in. A lane value is a parameter or local of such a type, a call of
-// scoring.NewUnranked / OpenUnrankedStore, a lane field (x.<laneFields>), or a local
-// assigned one of these.
-func udHolders(f *ast.File, scoringLocal string) []string {
+// struct of the file that embeds one, or any other type declaration whose type mentions one:
+// an alias, a defined pointer; itself listed by its name), and the fields a function stores a
+// lane value in (a composite literal's key marked so). A lane value is a parameter or local of
+// such a type, a call of scoring.NewUnranked / OpenUnrankedStore, a lane field
+// (x.<laneFields>), or a local assigned one of these.
+func udHolders(f *ast.File, scoringLocal string) []udHolder {
 	local := map[string]bool{}
 	laneTyped := func(e ast.Expr) bool {
 		found := false
@@ -342,36 +358,37 @@ func udHolders(f *ast.File, scoringLocal string) []string {
 		})
 		return found
 	}
-	var structs []*ast.TypeSpec
+	var specs []*ast.TypeSpec
 	for _, d := range f.Decls {
 		if gd, ok := d.(*ast.GenDecl); ok {
 			for _, s := range gd.Specs {
 				if ts, ok := s.(*ast.TypeSpec); ok {
-					if _, ok := ts.Type.(*ast.StructType); ok {
-						structs = append(structs, ts)
-					}
+					specs = append(specs, ts)
 				}
 			}
 		}
 	}
 	for changed := true; changed; {
 		changed = false
-		for _, ts := range structs {
+		for _, ts := range specs {
 			if local[ts.Name.Name] {
 				continue
 			}
-			for _, fl := range ts.Type.(*ast.StructType).Fields.List {
-				if len(fl.Names) == 0 && laneTyped(fl.Type) {
-					local[ts.Name.Name] = true
-					changed = true
+			if st, ok := ts.Type.(*ast.StructType); ok {
+				for _, fl := range st.Fields.List {
+					if len(fl.Names) == 0 && laneTyped(fl.Type) {
+						local[ts.Name.Name], changed = true, true
+					}
 				}
+			} else if laneTyped(ts.Type) {
+				local[ts.Name.Name], changed = true, true
 			}
 		}
 	}
-	var holders []string
-	for _, ts := range structs {
+	var holders []udHolder
+	for _, ts := range specs {
 		if local[ts.Name.Name] {
-			holders = append(holders, ts.Name.Name)
+			holders = append(holders, udHolder{name: ts.Name.Name})
 		}
 	}
 	ctor := func(e ast.Expr) bool {
@@ -400,7 +417,7 @@ func udHolders(f *ast.File, scoringLocal string) []string {
 				}
 				if held {
 					for _, n := range vs.Names {
-						holders = append(holders, n.Name)
+						holders = append(holders, udHolder{name: n.Name})
 					}
 				}
 			}
@@ -450,12 +467,12 @@ func udHolders(f *ast.File, scoringLocal string) []string {
 						case *ast.Ident:
 							vals[l.Name] = true
 						case *ast.SelectorExpr:
-							holders = append(holders, l.Sel.Name)
+							holders = append(holders, udHolder{name: l.Sel.Name})
 						}
 					}
 				case *ast.KeyValueExpr:
 					if k, ok := x.Key.(*ast.Ident); ok && laneValue(x.Value) {
-						holders = append(holders, k.Name)
+						holders = append(holders, udHolder{name: k.Name, key: true})
 					}
 				}
 				return true
@@ -468,7 +485,7 @@ func udHolders(f *ast.File, scoringLocal string) []string {
 				for _, fl := range st.Fields.List {
 					if laneTyped(fl.Type) {
 						for _, nm := range fl.Names {
-							holders = append(holders, nm.Name)
+							holders = append(holders, udHolder{name: nm.Name})
 						}
 					}
 				}
@@ -630,8 +647,8 @@ func udScan(t *testing.T, files map[string]string) []string {
 			v = append(v, p+": the scan found no holder of the lane in a file of laneTypeFiles: it is not seeing the file")
 		}
 		for _, h := range f.holders {
-			if !slices.Contains(laneHolderNames[p], h) {
-				v = append(v, p+": holds a value of the lane's types as "+h+"; laneHolderNames does not allow it there (V-C9-5 rule 4: rule 3 finds the lane by its field names)")
+			if !slices.Contains(laneHolderNames[p], h.name) && !(h.key && slices.Contains(laneKeyNames[p], h.name)) {
+				v = append(v, p+": holds a value of the lane's types as "+h.name+"; laneHolderNames does not allow it there (V-C9-5 rule 4: rule 3 finds the lane by its field names)")
 			}
 		}
 	}
@@ -734,6 +751,15 @@ func TestUnrankedLane_SingleEntry(t *testing.T) {
 		{"a package variable holds the lane", mutate("internal/scoreboard/ingest/ingest.go",
 			"type unrankedFires struct{ *scoring.Unranked }\n",
 			"type unrankedFires struct{ *scoring.Unranked }\n\nvar spare *scoring.Unranked\n")},
+		{"an alias of the lane's type", mutate("internal/scoreboard/ingest/ingest.go",
+			"type unrankedFires struct{ *scoring.Unranked }\n",
+			"type unrankedFires struct{ *scoring.Unranked }\n\ntype laneAlias = scoring.Unranked\n")},
+		{"a defined pointer to the lane's type", mutate("internal/scoreboard/ingest/ingest.go",
+			"type unrankedFires struct{ *scoring.Unranked }\n",
+			"type unrankedFires struct{ *scoring.Unranked }\n\ntype lanePtr *scoring.Unranked\n")},
+		{"reads assigned the lane, not as a literal's key", mutate(udAPIDir+"unranked.go",
+			"\th.unranked, h.unrankedJourneys, h.unrankedRules = u, journeys, rules\n",
+			"\th.unranked, h.unrankedJourneys, h.unrankedRules = u, journeys, rules\n\th.reads = h.unranked\n")},
 	}
 	for _, c := range holderCases {
 		v := udScan(t, c.files)

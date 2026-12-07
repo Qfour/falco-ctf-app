@@ -21,7 +21,7 @@
 #     s-emptyseat  `seat: []`
 #     s-seatranked `seat:` is the ranked lane only, the unranked one left out
 #     s-nounranked no `unranked:` key
-#   the seat read again by 2-7 and by ADR-0007 V1, with the reader failing there only
+#   the seat read again by 2-7, by ADR-0007 V1 and by V1's render_story, the reader failing there only
 #   (s-readfail; each must exit 2 naming the check, nothing written)
 #   and V-C9-3 (iv): a story with an unranked challenge (s-ur) generates a values file whose
 #   story.missions is its seat, the ranked challenge and then the unranked one.
@@ -208,9 +208,19 @@ run_case "ADR-0007 V1 reads a seat that cannot be read: exit 2, nothing written"
   "gen-values: ADR-0007 V1: story 's-readfail': its seat could not be read" \
   '!wrote '
 
+# The third read: V1's render_story (the seat read inside it, its plant ids read before it
+# pass). The story plants nothing (no evade challenge), so a lost status would read as an empty
+# plant.mounts that is allowed and go on to write.
+fail_reader_under "render_story run_verification_1_all_scopes"
+run_case "ADR-0007 V1 renders a story whose seat cannot be read: exit 2, nothing written" s-readfail 2 \
+  "${readfail_story}" \
+  "stub: the seat cannot be read" \
+  "gen-values: ADR-0007 V1: story 's-readfail': its seat could not be read" \
+  '!wrote '
+
 cp "${tmp}/story-seat.sh.orig" "${LIB_COPY}"
 
-want_cases=12
+want_cases=13
 if [ "${ran}" -ne "${want_cases}" ]; then
   echo "FAIL: ran ${ran} cases, expected ${want_cases}" >&2
   exit 1
@@ -242,7 +252,7 @@ rm -f "${gen_out}"
 ran=$((ran + 1))
 echo "ok (selftest): an unranked challenge is in story.missions of the generated values (V-C9-3 (iv))"
 
-want_cases=13
+want_cases=14
 if [ "${ran}" -ne "${want_cases}" ]; then
   echo "FAIL: ran ${ran} cases, expected ${want_cases}" >&2
   exit 1

@@ -31,7 +31,7 @@
 # Self-test: the rules run on a copy of the readers and the lib; the copy as it is passes, and
 # each mutation (a reader that parses challenges: with awk, one whose call of story_seat_ids is
 # gone, a case pattern of seat:, each further form of R1 (`^ *`, `^[[:space:]]*`, an awk index
-# of a literal, `-v key=`, yq, a Python subscript and get), a call of the assert's list reader
+# of a literal, `-v key=`, yq, a Python subscript and get, `^(a|key):`), a call of the assert's list reader
 # elsewhere, a reader that is missing, the lib's function renamed, the lib answering another rc for an unreadable file) is
 # red. Every verdict is an exit status or an exact count.
 #
@@ -56,6 +56,7 @@ READERS=(
 # R1, as one ERE over a code line. KEY is a story key; each alternative is one way of reading it:
 #   a regex anchored at the key, whatever stands between ^ and it (`^seat:`, `^ *seat:`,
 #     `^[[:space:]]*seat:`, `^\s*seat:`): non-letters, bracket expressions, a backslash class;
+#     and the same with the key in a group of alternatives (`^(seat|challenges):`);
 #   the key quoted alone (`'seat:'*`, `'seat:*'`, `index($0, "seat:")`, `$1 == "seat:"`);
 #   an awk variable set to the key (`-v key=seat`, the lib's own form);
 #   yq / jq with a path at the key (`yq '.seat[]'`, `jq -r '.["seat"]'`);
@@ -63,6 +64,7 @@ READERS=(
 #     catches the lines of a heredoc'd script.
 KEY='(challenges|unranked|seat)'
 OWN_PARSE_RE="\\^([^a-z'\"/]|\\[[^]]*\\]|\\\\[a-z])*${KEY}:"
+OWN_PARSE_RE+="|\\^([^a-z'\"/(]|\\[[^]]*\\]|\\\\[a-z])*\\(([A-Za-z_]+\\|)*${KEY}(\\|[A-Za-z_]+)*\\):"
 OWN_PARSE_RE+="|['\"]${KEY}:(['\"]|\\*)"
 OWN_PARSE_RE+="|-v[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=['\"]?${KEY}(['\"]|[[:space:]]|\$)"
 OWN_PARSE_RE+="|(^|[^[:alnum:]_.-])(yq|jq)[[:space:]].*[.\"']${KEY}([^[:alnum:]_-]|\$)"
@@ -228,6 +230,7 @@ mutated awk-var-key R1 append charts/ctf-user/validate-flags-file.sh "awk -v key
 mutated yq-path R1 append scripts/check-missions-allowlist-assert.sh "yq -r '.seat[]' \"\${f}\""
 mutated python-subscript R1 append scripts/check-flags-file-validation.sh "python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))[\"seat\"])' \"\${f}\""
 mutated python-get R1 append challenges/gen-values.sh "    print(doc.get('unranked'))"
+mutated caret-alternation R1 append charts/ctf-user/deploy-user.sh "grep -E '^(seat|challenges):' \"\${f}\""
 mutated no-call R3 rename_call charts/ctf-user/validate-flags-file.sh story_seat_ids story_seat_idz
 mutated assert-no-call R3 rename_call charts/ctf-user/assert-flag-isolation.sh collect_story_seat collect_story_sea
 mutated lib-reader-elsewhere R2 append scripts/check-flag-isolation.sh 'story_gen_list "$f" challenges'

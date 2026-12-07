@@ -87,7 +87,8 @@ const (
 // second, and a column of mixed /24s is refused at the limit (it is written again before a draw).
 // The round octet of amendment 38 (msgClueKindAddressRound) is one too: a drawn octet is never
 // round (drawableLastOctets), so a draw changes it. A column of mixed kinds (msgClueKindAddressPart,
-// fix F-M2) is not: the tool draws a column of one kind only.
+// fix F-M2) is not, nor one of mixed shapes (msgClueKindEndpointPart): the tool draws a column of
+// one kind only.
 var clueDrawRefusals = []string{
 	msgClueKindTime, msgClueKindEmpty, msgClueKindNumber, msgClueKindShortHex, msgClueKindSteppedHex,
 	msgClueKindStepButOne, msgClueKindSameStep, msgClueKindSameDigits, msgClueKindAnswerKind,
