@@ -160,9 +160,11 @@ func TestRenderEvent_TheOutputIsWhatEditionCheckAccepts(t *testing.T) {
 	if want := "# falco-ctf render-record v2\nrun-id\t" + ev.RunID() + "\nkey-fingerprint\t" + ev.KeyFingerprint() + "\nscope\t" + scope + "\n"; string(record) != want {
 		t.Errorf("the render record is %q, want %q", record, want)
 	}
-	values := f.answerValues()
-	for _, v := range values {
-		if strings.Contains(string(record), v) {
+	// Not strings.Contains(record, v): the record holds the run id (32 random hex digits) and a
+	// short value (4 hex digits) is in it by chance about once in 2,200 renders. holdsValue
+	// looks at the record without its ids (eventrender_holds_test.go).
+	for _, v := range f.answerValues() {
+		if holdsValue(string(record), v) {
 			t.Errorf("the render record holds a value of the render (%q)", v)
 		}
 	}
