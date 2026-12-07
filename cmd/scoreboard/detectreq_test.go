@@ -20,8 +20,30 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
 )
 
+var (
+	detectCard = catalog.Challenge{ID: "60-detect", Type: catalog.TypeDetect}
+	evadeCard  = catalog.Challenge{ID: "01-evade", Type: catalog.TypeEvade, ExpectedFlag: "FALCO{dev-a}"}
+)
+
+// scoredWithStory is a Scored with a pinned story id whose seat holds a detect challenge iff detect.
 func scoredWithStory(id string, detect bool) catalog.Scored {
-	return catalog.Scored{Story: &catalog.Story{ID: id, Requirements: catalog.StoryRequirements{Detect: detect}}}
+	seat := catalog.Catalog{evadeCard.ID: evadeCard}
+	if detect {
+		seat[detectCard.ID] = detectCard
+	}
+	return catalog.Scored{
+		Story:       &catalog.Story{ID: id, Requirements: catalog.StoryRequirements{Detect: detect}},
+		SeatCatalog: seat,
+	}
+}
+
+// scoredNoStory is a Scored with no story pinned (STORY_FILE unset): the seat is every challenge.
+func scoredNoStory(detect bool) catalog.Scored {
+	seat := catalog.Catalog{evadeCard.ID: evadeCard}
+	if detect {
+		seat[detectCard.ID] = detectCard
+	}
+	return catalog.Scored{SeatCatalog: seat}
 }
 
 func envOf(set bool, v string) func(key, fallback string) string {
@@ -53,8 +75,14 @@ func TestDetectRunnerRequirementError(t *testing.T) {
 		{"detect story, DETECT_RUNNER=k8s: accepted", scoredWithStory("ir-x", true), true, "k8s", false},
 		{"no detect in the story, DETECT_RUNNER=off: accepted", scoredWithStory("ir-x", false), true, "off", false},
 		{"no detect in the story, unset: accepted", scoredWithStory("ir-x", false), false, "", false},
-		{"no story (STORY_FILE unset), DETECT_RUNNER=off: accepted", catalog.Scored{}, true, "off", false},
-		{"no story, unset: accepted", catalog.Scored{}, false, "", false},
+		{"no story, every challenge incl. a detect one, DETECT_RUNNER=off: refused", scoredNoStory(true), true, "off", true},
+		{"no story, a detect challenge, unset: refused", scoredNoStory(true), false, "", true},
+		{"no story, a detect challenge, DETECT_RUNNER=bogus: refused", scoredNoStory(true), true, "bogus", true},
+		{"no story, a detect challenge, DETECT_RUNNER=local: accepted", scoredNoStory(true), true, "local", false},
+		{"no story, a detect challenge, DETECT_RUNNER=k8s: accepted", scoredNoStory(true), true, "k8s", false},
+		{"no story, no detect challenge, DETECT_RUNNER=off: accepted", scoredNoStory(false), true, "off", false},
+		{"no story, no detect challenge, unset: accepted", scoredNoStory(false), false, "", false},
+		{"an empty Scored (no seat), DETECT_RUNNER=off: accepted", catalog.Scored{}, true, "off", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,6 +103,11 @@ func TestDetectRunnerRequirementError_NamesTheCause(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not contain %q", err, want)
 		}
+	}
+	// No story: the text says so instead of naming an id.
+	err = detectRunnerRequirementError(scoredNoStory(true), envOf(true, "off"))
+	if err == nil || !strings.Contains(err.Error(), "story <none> (all challenges)") || !strings.Contains(err.Error(), `DETECT_RUNNER is "off"`) {
+		t.Errorf("a no-story refusal should read `story <none> (all challenges)`: %v", err)
 	}
 	// The fallback is what an unset variable shows.
 	err = detectRunnerRequirementError(scoredWithStory("nimbus-ir", true), envOf(false, ""))
