@@ -28,6 +28,7 @@
   | `Dockerfile.e2e:33-35` (I5 の image でない) | なし | chromium・font-wqy-zenhei (ADR-0031 D5) | なし |
 
   Wolfi の index は版を残す (実測: falco 0.44.1 の base で `apk policy libssl3` が 37 版を返す)。detect-grader の pin は drift で落ちたことが無い。
+  **2026-12-07 注記 (append-only。上の表は起草時の記録)**: 表の版 (libssl3・libcrypto3 `3.5.9-r0`、zlib `1.3.2-r1` ほか) は 2026-10-25 起草時のもので、その後の re-pin で動いている。**版の正典は各 Dockerfile** (`images/*/Dockerfile` の `apk add --upgrade` の行)。docs の serve stage は #676 / #683 で libssl3・libcrypto3 の pin が戻り (D3 の「外れた」は 2026-10-19 時点)、app#670 で nginx の pin が足された。
 - **C5 exact pin が実際に保証すること。** pin した名前について「その版が入るか、build が落ちるか」だけ。同じ git SHA から同じ package の集合が出る保証ではない — 版を書かない 11 本と推移依存は動き、pin した版が index から消えた後の再 build は落ちる。今も成り立つ再現性の単位は、push した image (I4・I5、tag = git SHA) と base の digest (`conventions:110-111`)。
   repo 自身も、版を書かない jq が index の更新で修正版へ上がり残存 CVE から外れたことを記録している (`images/challenge/Dockerfile:107-108`)。
 - **C6 どこで痛むか。**
