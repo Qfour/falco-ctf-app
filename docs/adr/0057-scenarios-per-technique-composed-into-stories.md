@@ -710,7 +710,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 
 ### 追補 12 (2026-12-07。architect の文案、CTO の承認): D5 の trigger の前提、`welcome.txt` の `Scenario NN — ` の NN、対象外の Tactic の理由の文の置き場、範囲外の card を表で見せる原則
 
-本文と追補 1〜11 は書き換えない。以下は追補 11 (1)(2)、D2 (136・138 行)、D7 の 4 (286 行)、追補 8 (2) (624 行) に足す決定で、食い違えば以下が優先する。app#728・#730 の review の follow-up。
+本文と追補 1〜11 は書き換えない。以下は追補 11 (1)(2)、D2 (136・138 行)、D7 の 4 (286 行)、追補 8 (2) (628 行) に足す決定で、食い違えば以下が優先する。app#728・#730 の review の follow-up。
 
 **(1) 追補 11 (2) の前提 (D5 の期限の trigger の条件)**
 - 条件: **追補 11 (2) の「D5 の期限の trigger は `appImageTag` だけ」は、platform の CI の `APP_PIN` が、S4 を含む app の merge commit `0546854eba56fcfc92d9014a81d4f4f8340e46ff` (PR #722) と同じか、その子孫である (`APP_PIN` の clone が `stories/` だけを持つ) 間だけ成り立つ。**
@@ -747,7 +747,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
   - 食い違いを止める検査: `excluded.tsv` の key の集合と `reasonText()` の case の集合を照らす test は無い。key を足しても、画面は黙って一般の文を出す。e2e (`internal/e2e/e5_test.go`) が見るのは「key をそのまま出していない」ことだけである。
 - 決定: 参加者に見せる文を、content の path の data `challenges/attack-excluded-reasons.tsv` (`<reasonKey>` TAB `<文>`) に移す。`GET /api/story` の `MatrixColumn` に `reason` (表示の文。`excluded` の列でだけ空でない) を足して、画面に渡す。key (`reasonKey`) は残し、画面の分岐は `state` と `reasonKey` で行う。
 - 理由:
-  - 文の持ち主は content (D2 の 138 行、追補 4 (3) の 515 行、`excluded.tsv` の header) なのに、置き場は application の path にある。app#728 では、content が文を直すために template を触った。境界が曖昧になる実害が、もう出ている。
+  - 文の持ち主は content (D2 の 138 行、追補 4 (3) の 519 行、`excluded.tsv` の header) なのに、置き場は application の path にある。app#728 では、content が文を直すために template を触った。境界が曖昧になる実害が、もう出ている。
   - key の集合の食い違いが黙って通る (上の記録)。data に移せば、起動時と test で 2 つの file の key の集合が一致することを確かめられる。
   - API に載せる理由: `GET /api/story` は、すでに content の公開の文 (card の `title`・`summary`、act の `intro`・`bridge`、`epilogue`) を返している。同じ経路を使えば経路は 1 つで済み、body は起動時に 1 回だけ作られる (追補 8 (1))。template に文を流し込む別の経路 (生成した Go の断片) は、生成の手順を踏み忘れる余地を 1 つ増やす。
 - 移す時期: 条件を待たず、後続の PR で移す。移す理由になる条件 (2 つ目の面が文を持つ、key の食い違いに検査が無い) は、すでに成り立っている。
@@ -763,7 +763,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 - 理由:
   - `card.yaml` は公開の repo に在り、event の最中でも読める。画面で隠しても何も守れない。
   - Story ごとに隠すと、同じ Scenario の公開の顔が Story によって変わる。これは Scenario と Story の分離に反する。
-  - hintleak は、すでに全課題の card の field を無料の側に数えている (追補 6 (3)、570 行)。画面で見せる範囲を、それと同じにそろえる。
+  - hintleak は、すでに全課題の card の field を無料の側に数えている (追補 6 (3)、574 行)。画面で見せる範囲を、それと同じにそろえる。
 - 帰結 (守る規則): card の `title`・`summary` は、自分の課題だけでなく、kit のどの課題の設問も易しくしない文で書く (`card.yaml` の header の「no hint, no answer」を kit 全体に広げる)。易しくすると判断したら、直すのは card の文か設問で、card を隠すことではない。
 - 判断の担当と置き場:
   - 文を書くのは content、設問を易しくするかを判断するのは product (CPO)。設問が調査型 (ADR-0056 の版) なら、security-engineer が R1 で文面を査定する。
