@@ -173,6 +173,9 @@ const (
 	errMsgUnknownChallenge     = "unknown challenge"
 	errMsgResetFailed          = "could not reset scoreboard"
 	errMsgSetDisplayNameFailed = "could not set display name"
+	// errMsgDetectIdentityInflight is submit-detect's 429 when the same identity
+	// already has a grade running (app#341): the participant has to wait for it.
+	errMsgDetectIdentityInflight = "your previous grade is still running; wait for it to finish, then submit again"
 	// errMsgJourneyFailed is the journey read's 500 (ADR-0056 D4): only an
 	// investigate mission's questions can fail it (a store read).
 	errMsgJourneyFailed = "could not read the mission"
@@ -345,6 +348,10 @@ type Handler struct {
 	// own gate accepted (app#479): over real HTTP that branch is unreachable.
 	gradeDetect    func(ctx context.Context, runner scoring.DetectRunner, user, cid, condition string) (scoring.DetectOutcome, error)
 	detectInflight chan struct{}
+	// detectIdentity holds at most one in-flight detect grade per proven identity
+	// (app#341), checked BEFORE detectInflight so a held identity never takes a
+	// global slot. Always non-nil (New).
+	detectIdentity *identitySlots
 	// gradeEvade / recordExfil are grader.SubmitEvade / grader.RecordExfil, fields
 	// for the same reason as gradeDetect (app#486): submit's and exfilInternal's own
 	// identity.ValidSeat answers first, so their mapping of the Grader's second seat
@@ -411,9 +418,9 @@ type DetectConfig struct {
 // per-submission grader (docker/Job) is the net-new amplification vector; this
 // hard cap (rejected past it with 429, never queued) plus the identity-keyed
 // detect bucket (detectMW, burst 10, 1 req/s per identity) keeps a flood from
-// spawning unbounded work (design §3.3). The cap is shared by every identity;
-// a per-identity concurrency limit is tracked in #341 (do not enable
-// DETECT_RUNNER=k8s for an event before it lands).
+// spawning unbounded work (design §3.3). The cap is shared by every identity, so
+// one identity may also hold at most ONE grade in flight (identitySlots, app#341):
+// a burst of 10 cannot take all the slots and 429 everyone else.
 const DefaultDetectInflightCap = 5
 
 // DetectGradeTimeout bounds a single detect grade end-to-end (compile gate +
@@ -489,6 +496,7 @@ func New(cat catalog.Catalog, grader *scoring.Grader, s *store.Store, logger *sl
 		docsBaseURL:    docsBaseURL,
 		detectRunner:   dc.Runner,
 		detectInflight: inflight,
+		detectIdentity: newIdentitySlots(),
 		board:          bc.Store,
 		// app#292 Phase 2: 10s/1 refill, burst 3 — shared by thread creation
 		// and follow-up messages (identity-keyed, MiddlewareStrict), so
@@ -763,7 +771,7 @@ func (h *Handler) Routes() []apispec.Route {
 			Method: "POST", Pattern: "/api/challenges/{cid}/submit-detect",
 			Audience: apispec.AudienceParticipant, Authz: apispec.AuthzSelfOrAdmin,
 			OriginGuarded: true, CollectorForward: false,
-			RateLimit: "identity 1 req/s burst 10 (own bucket, separate from steps/check, hints, reset-dirty, profile and submit) + global in-flight grader cap (5)",
+			RateLimit: "identity 1 req/s burst 10 (own bucket, separate from steps/check, hints, reset-dirty, profile and submit) + global in-flight grader cap (5) + 1 in-flight grade per identity",
 			Handler:   h.og(detectMW(http.HandlerFunc(h.submitDetect))),
 		},
 		{
@@ -1609,6 +1617,10 @@ func (h *Handler) writeEvadeOutcome(w http.ResponseWriter, cid, label, user stri
 //     ingress auth-response-headers pin, the scoreboard NetworkPolicy, and the
 //     collector NOT forwarding this route while stripping X-Auth-Request-*):
 //     do not add submit-detect to the collector's forward allowlist.
+//   - per-identity in-flight limit (app#341): one grade at a time per proven
+//     identity (the actor — an admin grading another seat holds the ADMIN's slot,
+//     not the body user's). A second one is 429, checked BEFORE the global cap so
+//     it never takes a global slot.
 //   - global in-flight cap: a per-submission grader (docker/Job) is the net-new
 //     DoS lever, so past detectInflight's capacity the request is REJECTED with
 //     429 (never queued) — a flood cannot spawn unbounded grader work.
@@ -1690,6 +1702,26 @@ func (h *Handler) submitDetect(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusBadRequest, map[string]any{"error": "condition too large"})
 		return
 	}
+
+	// Per-identity in-flight limit (app#341), BEFORE the global cap: the key is the
+	// proven identity (selfOrAdmin above has already refused a missing one), never
+	// the body user, so an admin grading another seat holds the admin's slot. A
+	// held identity is 429 and has not touched the global semaphore. release runs
+	// on every exit (panic, timeout, client disconnect included).
+	key, hasIdentity := ratelimit.IdentityKeyed(r)
+	if !hasIdentity { // unreachable past selfOrAdmin; fail closed rather than share a "" slot
+		auditLog("forbidden", "user", user)
+		httpx.WriteJSON(w, http.StatusForbidden, map[string]any{"error": "forbidden"})
+		return
+	}
+	releaseIdentity, ok := h.detectIdentity.acquire(key)
+	if !ok {
+		metrics.SubmissionsTotal.WithLabelValues(label, "rate_limited").Inc()
+		auditLog("identity_inflight", "user", user)
+		httpx.WriteJSON(w, http.StatusTooManyRequests, map[string]any{"error": errMsgDetectIdentityInflight})
+		return
+	}
+	defer releaseIdentity()
 
 	// Global in-flight cap: acquire a slot NON-blockingly. Past the cap, reject
 	// with 429 (no queueing) so a flood cannot spawn unbounded grader work.
