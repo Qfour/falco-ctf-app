@@ -54,7 +54,11 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine-slim@sha256:5d8bb9437d74a600ec5dbf9
 
 # The pins (packages the base already has, raised to the fixed build; ADR-0036 D2 (b)).
 # Exit condition: drop a pin from this line when the base digest carries that package's pinned
-# version or newer (D3; `scripts/check-apk-pins.sh` prints "can be dropped" when it does).
+# version or newer (D3; `scripts/check-apk-pins.sh` prints "note: ... could be dropped" when it does).
+# nginx is the exception: its exit condition is "the base's nginx is the fixed 1.30.7 or newer",
+# whoever built it (nginx.org or Alpine). The checker compares versions by apk's order, and an
+# nginx.org 1.30.7-rN sorts below the pinned Alpine 1.30.8-r2, so it will NOT print "could be
+# dropped" then: read the base's `apk info -v` on each digest bump and drop the nginx pin by hand.
 # Measured 2026-12-07 against the base above (`apk policy`, after `apk update`):
 #   nginx 1.30.8-r2: the base has 1.30.6-r1 (High, fix 1.30.7-r0, app#670). The base's nginx is the
 #     nginx.org build, but v3.24/main (a repository the base already lists, signed with the keys it
@@ -72,8 +76,14 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine-slim@sha256:5d8bb9437d74a600ec5dbf9
 # apk writes /lib/apk/db as root; the base's Config.User is 101 (non-root), so wrap
 # the apk call in USER root / USER 101 and the image still runs as 101.
 USER root
+# The nginx upgrade must leave the base's /etc/nginx/nginx.conf in place (apk writes Alpine's
+# own beside it as nginx.conf.apk-new): `rm` without -f fails the build if that file is absent,
+# and the two greps fail it if the base's unprivileged settings (pid under /tmp, conf.d include)
+# are not the file that is there.
 RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 nginx=1.30.8-r2 \
- && rm -f /etc/nginx/nginx.conf.apk-new
+ && rm /etc/nginx/nginx.conf.apk-new \
+ && grep -Eq '^pid +/tmp/nginx\.pid;' /etc/nginx/nginx.conf \
+ && grep -Eq '^ +include /etc/nginx/conf\.d/\*\.conf;' /etc/nginx/nginx.conf
 USER 101
 
 # --chmod: the non-root nginx user (uid 101) must read the config regardless of
@@ -85,4 +95,9 @@ COPY --chmod=0644 docs-site/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /site /usr/share/nginx/html
 # 運営 root (想定解・解説込み) — gated at the ingress by /check-admin:
 COPY --from=build /site-admin /usr/share/nginx/html-admin
+# The config this image serves with parses. As uid 101, after the COPYs: `nginx -t` creates the
+# /tmp/*_temp dirs and an empty /tmp/nginx.pid, which would be root-owned (and block uid 101 at
+# start) if this ran as root, so it runs as 101 and removes them in the same RUN.
+RUN nginx -t \
+ && rm -rf /tmp/client_temp /tmp/proxy_temp /tmp/fastcgi_temp /tmp/uwsgi_temp /tmp/scgi_temp /tmp/nginx.pid
 EXPOSE 8080
