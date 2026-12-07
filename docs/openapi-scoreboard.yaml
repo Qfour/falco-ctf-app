@@ -660,7 +660,7 @@ paths:
       x-ctf-authz: self-or-admin
       x-ctf-origin-guard: true
       x-ctf-collector-forward: false
-      x-ctf-rate-limit: identity 1 req/s burst 10 (own bucket, separate from steps/check, hints, reset-dirty, profile and submit) + global in-flight grader cap (5)
+      x-ctf-rate-limit: identity 1 req/s burst 10 (own bucket, separate from steps/check, hints, reset-dirty, profile and submit) + global in-flight grader cap (5) + 1 in-flight grade per identity
       description: |
         Grade a participant-authored Falco `condition:`. It is wrapped into a
         fixed rule and replayed against the mission's evasion + benign
@@ -687,7 +687,12 @@ paths:
         there is no claimed-identity fallback). A request that has an identity
         and passes the feature / catalog / body checks (see 503, 404, 400) is
         `403` when the body `user` is not the proven identity's
-        canonical form (an admin may grade any user). Past the global in-flight
+        canonical form (an admin may grade any user). One proven identity may have
+        ONE grade in flight (app#341): a second request while the first is still
+        being graded is `429` (the key is the proven identity, never the body
+        `user`, so an admin grading another seat holds the admin's own slot; it is
+        checked before the global cap and takes no global slot; the slot is released
+        when the first request ends, however it ends). Past the global in-flight
         cap the request is REJECTED with 429, never queued (a per-submission grader Job is the net-new DoS
         lever). With no runner configured the route answers 503 (feature off),
         not 404/500.
@@ -723,9 +728,11 @@ paths:
           description: |
             per-identity rate limit (keyed by the caller's X-Auth-Request-Email,
             not the client IP, so other participants behind the same NAT are
-            unaffected) OR the global in-flight grader cap — two different
-            writers (internal/scoreboard/ratelimit and this handler), both JSON
-            since Issue #159 unified ratelimit onto httpx.WriteJSON.
+            unaffected), OR the same identity already has a grade in flight
+            (app#341; wait for it to finish), OR the global in-flight grader cap —
+            three refusals from two writers (internal/scoreboard/ratelimit and
+            this handler), all JSON since Issue #159 unified ratelimit onto
+            httpx.WriteJSON.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
