@@ -34,3 +34,14 @@ updates:
         update-types:
           - "minor"
           - "patch"
+        # chromedp は e2e (test 専用) の依存で、Dockerfile.e2e の Chromium の pin と連動する。
+        # production の依存の更新 PR を巻き込まないよう、下の gomod-chromedp に分ける。
+        exclude-patterns:
+          - "github.com/chromedp/*"
+      # e2e 緑でだけ merge する (Dockerfile.e2e の Pins の手順 4)。major は個別 PR のまま。
+      gomod-chromedp:
+        patterns:
+          - "github.com/chromedp/*"
+        update-types:
+          - "minor"
+          - "patch"
