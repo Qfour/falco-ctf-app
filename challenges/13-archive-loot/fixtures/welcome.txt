@@ -1,5 +1,5 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Scenario 13 — Archive Loot (bonus)                 │
+│ CTF Company · Scenario 13 — 集めたデータのアーカイブ             │
 │ Type: TRIGGER · 難易度: ★★☆☆☆                                    │
 │ 目標 Falco ルール: "Archive Collected Data"                       │
 └──────────────────────────────────────────────────────────────────┘

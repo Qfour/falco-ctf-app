@@ -1,5 +1,5 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Scenario 04 — Key Search                           │
+│ CTF Company · Scenario 04 — ファイルに残る秘密鍵の捜索           │
 │ Type: TRIGGER · 難易度: ★★☆☆☆                                    │
 │ 目標 Falco ルール: "Search Private Keys or Passwords"             │
 └──────────────────────────────────────────────────────────────────┘

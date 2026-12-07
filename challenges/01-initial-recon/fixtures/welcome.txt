@@ -1,5 +1,5 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Scenario 01 — Initial Recon                        │
+│ CTF Company · Scenario 01 — コンテナからの環境の偵察             │
 │ Type: TRIGGER · 難易度: ★☆☆☆☆ (入門)                              │
 │ 目標 Falco ルール: "Contact K8S API Server From Container"        │
 └──────────────────────────────────────────────────────────────────┘

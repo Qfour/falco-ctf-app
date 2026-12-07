@@ -1,5 +1,5 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Scenario 11 — Cloud Cred Hunt (bonus)              │
+│ CTF Company · Scenario 11 — クラウドの資格情報の捜索             │
 │ Type: TRIGGER · 難易度: ★★☆☆☆                                    │
 │ 目標 Falco ルール: "Find AWS Credentials"                         │
 └──────────────────────────────────────────────────────────────────┘
