@@ -217,6 +217,10 @@ jobs:
         run: ./scripts/check-template-hex.sh
       - name: ADR number / index hygiene (#181)
         run: ./scripts/check-adr-numbers.sh
+      - name: the docs-site nav lists every missions page gen-pages.py writes (app#728 drift; selftest included, no mkdocs)
+        run: |
+          python3 -I scripts/check-mkdocs-nav.py
+          python3 -I scripts/check-mkdocs-nav.py --selftest
       - name: .dockerignore excludes decrypted/credential files (app#322, fail-closed + selftest)
         run: |
           ./scripts/check-dockerignore.sh
