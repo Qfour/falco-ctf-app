@@ -205,6 +205,13 @@ func main() {
 		}
 		os.Exit(1)
 	}
+	// ADR-0055 C7 / V7: a story whose scope holds a detect challenge does not start with the
+	// detect runner off (detectreq.go). Before anything is opened (hint inputs, story view,
+	// edition, store), so it refuses with nothing to close.
+	if err := detectRunnerRequirementError(scored, serverutil.Env); err != nil {
+		logger.Error("refusing to start", "err", err)
+		os.Exit(1)
+	}
 	// order is the mission sequence the Journey UI walks: the story's
 	// explicit challenge order when one is pinned, otherwise the catalog's
 	// sorted ids (NN- prefixes sort into 01..10 sequence).
