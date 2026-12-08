@@ -23,6 +23,7 @@
   | collector | (無名) | RemoteAddr | 1/s / 10 | `internal/collector/collector.go:101` | `:142` | submit・exfil (`:162-180`)。**2 route が 1 つの limiter を共有する** |
 
   in-flight 上限を本番で変える経路は無い (`cmd/scoreboard/main.go:272` は `InflightCap` を設定しない)。
+  (追補 1、2026-12-08: app#738 (`05bdbd3`) で submit-detect に identity ごとの in-flight 上限 (1) が加わり、in-flight 上限は 2 個になった。行と事実は末尾の「追補 1」。上の文はこの上限にも当てはまる = 本番で変える経路は無い。)
 - **C2 共有を散文で列挙しているので、bucket を 1 つ足すと他の route の文字列を書き直す。** 他の route を名指しする文字列は Go に 9 本 (`api.go:630,673,683,710,724,761,772,785,796`)、spec に 9 本 (`docs/openapi-scoreboard.yaml:587,850,917,986,1056,1162,1276,1334,1387`)。
 - **C3 列挙は既に不完全で、1 か所は共有そのものが書かれていない。** submit-detect と action の 4 route の文字列は、board の 2 bucket と csp_report に触れない。collector の submit と exfil は 1 つの limiter を共有する (`collector.go:142,168,179`) が、spec の文字列 (`docs/openapi-collector.yaml:90,167`) は共有を書かない。
 - **C4 宣言と実際の limiter の対応は、一部しか検査されていない。** `route.go:158-180` 自身がそう書いており、「Signposted, not fixed, by ADR-0005」(`:169-170`) は誤り (ADR-0005 の Signposts `0005:307-322` に rate-limit は無い)。V3b が比べるのは文字列どうしだけ (`internal/apispec/specparity/parity.go:111-133`。配線は `internal/scoreboard/apispec_parity_test.go:310`・`internal/collector/apispec_parity_test.go:177`・`internal/authpolicy/apispec_parity_test.go:128`)。PR #395 は identity の 4 bucket と submit の per-IP bucket を挙動で確かめたが、文字列から導けないので bucket の表を手で持つ (`internal/scoreboard/identity_bucket_test.go:29-30, 57-91`)。新しい bucket は表に行を足さないと赤になる。`route.go:178-180` が未検査として挙げるのは csp-report・ingest・submit の rate。ほかに、in-flight 上限を叩く test は無い (`*_test.go` で in-flight に触れるのは `origin_guard_test.go:523` のコメントだけ)。collector の rate-limit の test 3 本は submit だけを叩き (`internal/collector/collector_test.go:247,283,405`)、exfil の limit と共有は誰も見ていない。
@@ -81,7 +82,7 @@ Route.RateLimit = 明示の none | 1 つ以上の Bucket / Inflight
   - `KeyKind`: `ip` (`ratelimit.ClientIP`: CF-Connecting-IP → X-Forwarded-For の左端 → RemoteAddr。ingress / Cloudflare か collector の後ろでだけ信用できる、ADR-0023) / `remote-addr` (TCP の相手だけを見て転送ヘッダを見ない。collector) / `identity-strict` (`X-Auth-Request-Email`。header 無しは limiter が 403 を返し、token を使わない) / `participant` (event の namespace。handler の中で効く。ingest)
   - `Applies`: `all` / `observation-rules` (どの課題も forbid も expect もしない rule) / `scoring-rules` (いずれかの課題が forbid か expect する rule)
   - `OnLimit`: `reject-429` / `accept-and-taint` (200 で返し、通常の taint 述語だけを当てる。`Grader.TaintOnOverflow`、`conventions:381`)
-  - `InflightScope`: `global` (#341 が入ったら `per-identity`)
+  - `InflightScope`: `global` / `per-identity` (key は `ratelimit.IdentityKeyed` = 証明された identity (actor)。body の `user` ではない。header 無しは 403 で、枠を取らない。#341 は app#738 で handler の中に入った = 追補 1)
 - **名前**: binary の中で一意 (bucket と in-flight で同じ名前空間)、`^[a-z][a-z0-9_]*$`、metric label と同じ値。`submit`・`csp_report`・`participant_action`・`detect` は今の label のまま。ほかは例として ingest の `falco_observation`・`falco_scoring`、in-flight の `detect_grader`、collector の `forward` (この 4 つの名前は実装者が決めてよい)。
 - **同じ名前 = 同じ token map。名前が違えば共有しない。** members (共有の一覧) はどこにも書かない。
 - **header 無しの挙動はキー種別から決まる** (宣言に別の field を持たない)。
@@ -102,6 +103,7 @@ x-ctf-rate-limit:
 x-ctf-rate-limit:
   - {bucket: detect, key: identity-strict, rate: 1/1s, burst: 10, applies: all, on-limit: reject-429}
   - {inflight: detect_grader, scope: global, max: 5, on-limit: reject-429}
+  - {inflight: detect_grader_identity, scope: per-identity, max: 1, on-limit: reject-429}
 x-ctf-rate-limit:
   - {bucket: falco_observation, key: participant, rate: 20/1s, burst: 100, applies: observation-rules, on-limit: reject-429}
   - {bucket: falco_scoring, key: participant, rate: 100/1s, burst: 400, applies: scoring-rules, on-limit: accept-and-taint}
@@ -130,7 +132,7 @@ bucket ごとの members、client IP を使う route の一覧 (ADR-0023 C2)、�
   | scoreboard `:324` | POST /csp-report | `csp_report` (ip, 5/1s, 50) |
   | `:415` | POST /falco/events | `falco_observation` (participant, 20/1s, 100, observation-rules) + `falco_scoring` (participant, 100/1s, 400, scoring-rules, accept-and-taint) |
   | `:526` | POST /api/challenges/{cid}/submit | `submit` (ip, 1/1s, 10) |
-  | `:587` | POST /api/challenges/{cid}/submit-detect | `detect` (identity-strict, 1/1s, 10) + `detect_grader` (in-flight, global, 5) |
+  | `:587` | POST /api/challenges/{cid}/submit-detect | `detect` (identity-strict, 1/1s, 10) + `detect_grader` (in-flight, global, 5) + `detect_grader_identity` (in-flight, per-identity, 1。追補 1) |
   | `:671` | POST /internal/exfil/{cid} | `none` (「collector の前段で制限」は description へ) |
   | `:850,917,986,1056` | steps/check・hints・reset-dirty・profile | `participant_action` (identity-strict, 1/1s, 10) |
   | `:1162,1276` | board の threads・messages | `board_post` (identity-strict。1/10s, 3) |
@@ -151,7 +153,7 @@ ADR-0009 は V3b を I14 の外とした (`0009:13-17`)。ここで改める理�
 - **PR #395 (main)**: S1b の土台。S1b が手書きの表・`TableMatchesRoutes` の lenient の pin (`identity_bucket_test.go:154-157`)・`ClosedVocabulary` の文字列分類 (`:447-476`)・`submitIPBucket` を不要にする。
 - **#397 (board の 2 bucket)**: **(a) strict で決着 (app#417、2026-10-18)。識別子 `identity-fallback` は不要** (board の 2 bucket は `MiddlewareStrict` になり、fallback 型の identity bucket は本番に無い。語彙に生まれない)。以下は決着前の検討の記録。本 ADR はどちらの結論も表せる。**architect の助言は (a) strict に揃える。** (1) fallback の key に届くのは header 無しの要求だけで、board の route はどれも handler の `requireAuthenticated` で 403 にする。fallback を必要とする呼び手が無い (参加者の ingress は auth-policy が header を必ず上書きし、collector は board を転送しない)。(2) 1 つの token map に identity と IP の 2 つの key 空間を混ぜる唯一の bucket で、そのためだけに語彙が 1 語増える。(3) strict にすると spec の 403 (`docs/openapi-scoreboard.yaml:1205,1305,1353,1403`) がそのまま真になり、「identity の bucket はすべて header 無しで 403・token を使わない」を 1 つの性質 test で言える。外から見える変化は、header 無しの flood が IP の burst を越えたときに 429 ではなく 403 になることと、`IdentityRequestsTotal{bucket="board_post"|"board_like"}` の系列が増えること (足すだけ)。(a) を S1a より先に入れれば `identity-fallback` は語彙に生まれない。後なら #397 の PR で消える (V3 が使われない語を落とす)。(b) を採るなら理由を `route.go` の語彙の doc に書き、「新しい identity bucket は strict」を守るために members の pin (= 例外リスト。#395 の lenient の pin と同じもの) が残る。どちらの場合も ADR-0023 C2 の行は手で直さず、D5 の導線にする。
 - **#393**: 分類表が入ったら V7 を「header 無しで届く route (分類が claimed / none) は `identity-strict` を持たない」に一般化する。
-- **#341**: `InflightScope` に `per-identity` を足す (そのとき語彙に入る)。
+- **#341**: app#738 (2026-12-07) で済んだ = handler の中の identity ごとの in-flight 上限 1。S1a は `per-identity` を最初から語彙に入れて宣言する (追補 1)。
 
 ## Consequences
 
@@ -170,6 +172,7 @@ ADR-0009 は V3b を I14 の外とした (`0009:13-17`)。ここで改める理�
 2. **どれかの limit を deploy 時に変えられるようにする** (env / Helm の値で rate・burst・Max を上書き。platform §7.5 の「allowance を上げる」が knob になる) → Go の宣言は runtime の値でなくなる。宣言は既定値と knob を持ち、V5 は実効値を読み、knob はクロスリポ契約の行になる。
 3. **宣言と配線のずれが V5 をすり抜けて main に入った** (review-5x・e2e・本番で見つかった)、または **3 つ目の middleware 型の宣言が提案された** (例: #341 の per-identity in-flight を middleware で) → 宣言から配線を組み立てる形に進む (OriginGuarded も構造で守られる)。
 4. **共有の一覧を手で組み立てる査定が 2 回以上あった** (review-5x / security の記録)、または **1 bucket の member が 5 を越えた** → 集約を生成物として足す (O3) か writer を作る。手書きの集約には戻さない。
+5. **同じ route の handler の中の limit の間の順序が、宣言の外の性質として 2 つ目に現れた** (今は submit-detect の identity → global の 1 つだけ。#738 の test と V5 の per-identity の driver が固定している。追補 1)、または順序の取り違えが review・本番で 1 件見つかった → `Inflight` に順序を持たせ、D3 の「比較は名前の集合」を「並びも比べる」に改める。
 
 ## Verification (すべて `make test` = required の `test / go-test` に載せ、exit status で判定する)
 
@@ -181,11 +184,11 @@ ADR-0009 は V3b を I14 の外とした (`0009:13-17`)。ここで改める理�
   - middleware で効くキー種別 (`ip`・`remote-addr`・`identity-*`) の bucket について、それを名指す**全 route** で: (a) 満杯から通るのがちょうど `Burst` 件。(b) `Per/Tokens` ちょうどで 1 token 戻り、その 1ms 前には戻らない。(c) キー種別どおりの keying (identity: 同じ IP の別 identity は満杯のまま。ip: 別の client IP は満杯、同じ IP の別 identity は共有。remote-addr: 1 つの接続から X-Forwarded-For / CF-Connecting-IP / X-Real-IP を変えても新しい bucket にならない)。(d) header 無しの挙動 (`identity-strict`: 毎回 limiter 自身の 403 で、`no_identity` の counter が送った数だけ動き、どの identity の token も減らない)。(e) limiter の 429 は `{"error":"rate limit exceeded"}` と Retry-After を返す。
   - 共有: binary の中の、middleware で制限された route の順序対すべてについて、新しい handler で A を使い切ってから B を 1 回送る。limiter の 429 が返る ⇔ 同じ bucket 名。
   - `none` の route: 通る identity で十分な数を送っても limiter の 429 に当たらない (#395 の NoneMeansNoLimiter)。
-  - handler の中で効く limit (`participant`・in-flight): limit の名前を key にした test 側の driver が、宣言されたものすべてに揃っていること (欠けたら fail)。driver は数値を宣言から読む (ingest: 時計を止めて observation の rule を `Burst+1` 件 → 最後が 429。forbid された rule を `Burst+1` 件 → 最後も 200 で taint され、overflow の counter が動く。`Applies` どおり 2 つの bucket が独立。in-flight: grade を `Max` 件止めた状態で次が 429)。
+  - handler の中で効く limit (`participant`・in-flight): limit の名前を key にした test 側の driver が、宣言されたものすべてに揃っていること (欠けたら fail)。driver は数値を宣言から読む (ingest: 時計を止めて observation の rule を `Burst+1` 件 → 最後が 429。forbid された rule を `Burst+1` 件 → 最後も 200 で taint され、overflow の counter が動く。`Applies` どおり 2 つの bucket が独立。in-flight の `global`: grade を `Max` 件止めた状態で次が 429。`per-identity`: 同じ identity で `Max` 件止めた状態では、その identity の次が 429。別の identity は通る。identity で拒否した要求は `global` の枠を取らない (= 判定の順は identity → global。追補 1))。
   - 空でないこと: binary ごとに「試した route の数 = limit を持つ route の数」(どちらも導出)、全 binary の合計が 1 以上。
 - **V6 順序 (S1b)**: origin-guard 付きで middleware の bucket を持つ route のすべてで og → limiter。#395 の `TestOriginGuardRunsBeforeRateLimiter` の対象の選び方を、文字列の判定 (`origin_guard_test.go:472-474`) から宣言の判定に替える。
 - **V7 field をまたぐ性質 (S1a)**: `CollectorForward == true` の route は `identity-strict` の bucket を持たない (collector は `X-Auth-Request-*` を消すので、転送された要求はすべて header 無し。strict にすると curl の提出がすべて 403 になる)。#393 の後は D8 のとおり一般化する。
-- **V8 検査が嘘でないこと (変異を常設の test にする)**: 次のそれぞれで赤くなる — spec の operation から `x-ctf-rate-limit` を消す (V1) / 散文に戻す (V1) / Go の `Burst` だけを変える (V1・V5) / route の handler を別 bucket の middleware に付け替え、宣言はそのまま (V5 の共有) / 同じ名前で数値の違う 2 つの宣言 (V2) / 使われない語彙の定数 (V3) / `api.go` に literal の `ratelimit.New(1, 10)` (V4) / `internal/apispec` に 2 つ目の non-test file (V4) / `identity-strict` と宣言して fallback の keying を配線 (V5 (d)) / handler の中の limit を driver 無しで足す (V5) / zero 値の宣言 (V1) / collector forward の route に `identity-strict` (V7) / og と limiter の順序を入れ替える (V6)。
+- **V8 検査が嘘でないこと (変異を常設の test にする)**: 次のそれぞれで赤くなる — spec の operation から `x-ctf-rate-limit` を消す (V1) / 散文に戻す (V1) / Go の `Burst` だけを変える (V1・V5) / route の handler を別 bucket の middleware に付け替え、宣言はそのまま (V5 の共有) / 同じ名前で数値の違う 2 つの宣言 (V2) / 使われない語彙の定数 (V3) / `api.go` に literal の `ratelimit.New(1, 10)` (V4) / `internal/apispec` に 2 つ目の non-test file (V4) / `identity-strict` と宣言して fallback の keying を配線 (V5 (d)) / handler の中の limit を driver 無しで足す (V5) / zero 値の宣言 (V1) / collector forward の route に `identity-strict` (V7) / og と limiter の順序を入れ替える (V6) / per-identity の in-flight の key を body の user にする (V5) / per-identity と global の判定の順を入れ替える (V5)。
 - **この検査が見ないもの**: Cloudflare の edge の rate-limit (repo の外)、bucket の eviction (#366)、ログの間引き、in-flight 上限の 429 の本文の文言。
 - **昇格の条件**: V1〜V7 が `make test` に入った PR (S2) で、同じ PR で I14 に D7 を足す。それより前に conventions に書かない。
 
@@ -197,3 +200,36 @@ ADR-0009 は V3b を I14 の外とした (`0009:13-17`)。ここで改める理�
 - **VP (#397 の推奨 (a))**: architect も (a) に同意する (D8)。
 - **ADR-0009 (2026-08-31 Accepted)**: V3b を I14 の外とした判断。→ D7 で理由を挙げて改める。
 - **security-engineer**: 未受領。S1a・S2・#397 のレビューで受け、ここに追記する。
+- **review-5x (app#738、2026-12-07) の MED**: limiter の棚卸しに #738 の per-identity の in-flight が無い → 追補 1。後続は ADR-0055 V7 の PR と同じ PR (CoS の決定)。
+
+## 追補
+
+### 追補 1 (app#738、2026-12-08。architect の文案、承認 = CTO): submit-detect の identity ごとの in-flight 上限
+
+読み方: app main `05bdbd3` (= #738 の merge commit)。`api.go` は `internal/scoreboard/api/api.go`。
+
+**(1) 事実 (C1 の表の型で 1 行。C1 の表そのものは 947b5b8 の記録として残す)**
+
+| binary / package | 識別子 | キー | 上限 | 組み立て | 配線 | route |
+|---|---|---|---|---|---|---|
+| scoreboard / api | in-flight (per-identity) | 証明された identity = `ratelimit.IdentityKeyed` (trim + 小文字化した `X-Auth-Request-Email`。`detectMW` の bucket と同じ関数)。actor であり body の `user` ではない = admin が他の席を採点するときは admin の枠 | 1 (構造。`identitySlots` は key ごとに 1 枠で、容量の値を持たない。`internal/scoreboard/api/identity_slots.go:12-40`) | `New` の `newIdentitySlots()` (`api.go:499`) | handler の中。body の検証と `selfOrAdmin` の後、global の上限の前 (`api.go:1706-1724`) | submit-detect |
+
+- 解放: 枠を取った直後の `defer` で解放する。panic・30s の timeout・client の切断・500 のどれでも走り、`sync.Once` で冪等 (`identity_slots.go:24-40`)。key は解放のときに map から消えるので、#366 (eviction) の対象にならない。
+- 拒否: 429 `{"error": "your previous grade is still running; wait for it to finish, then submit again"}` (`api.go:178`)。このとき global の semaphore には触れない。metric は global の上限と同じ `SubmissionsTotal{…, "rate_limited"}` で区別がつかず、audit の語で分かれる (`identity_inflight` = `api.go:1720`、`inflight_cap` = `:1733`)。
+- header 無し: `selfOrAdmin` の後なので届かない。届いた場合も 403 で、空の key を共有しない (fail-closed、`api.go:1712-1716`)。
+- 宣言: `Route.RateLimit` はまだ文字列 (`internal/apispec/route.go:288-293`。S1a は未着手)。#738 は文字列の末尾に `+ 1 in-flight grade per identity` を足し、spec (`docs/openapi-scoreboard.yaml:663`) と Go (`api.go:774`) を同じ PR で直した。V3b の文字列 parity は緑 (#738 の本文の `make test` rc=0)。
+- test: `internal/scoreboard/api/submit_detect_identity_inflight_test.go` の 7 本。手書きで、宣言から導出しない。C4 (:28) の「in-flight 上限を叩く test は無い」は 05bdbd3 では成り立たない。この file が global の上限も cap=1 で叩いている (`TestSubmitDetect_IdentityInflight_IsCheckedBeforeTheGlobalCap`)。
+- 本番の knob: 無い。`cmd/scoreboard` は `InflightCap` を設定しない (05bdbd3 で grep 0 件)。per-identity の 1 は構造。したがって Signpost 2 は発火していない。
+
+**(2) Signpost 3 の判定: 発火していない**
+- 後半の trigger は「3 つ目の middleware 型の宣言が提案された (例: #341 の per-identity in-flight を middleware で)」。#738 は middleware を足していない。判定は `submitDetect` の中にあり、route の合成は `h.og(detectMW(…))` のまま (`api.go:775`)。
+- 前半の trigger「宣言と配線のずれが V5 をすり抜けて main に入った」は、V5 がまだ無い (S1b 未着手) ので発火しようがない。今ある V3b は #738 で緑。
+- handler の中に置いたのは、D2 (:91) と V5 (:184) の「handler の中で効く limit」と同じ分類で、正しい。無効な要求 (400・403) に枠を取らせないこと、grade の寿命と同じ範囲で解放することには、body の検証と `selfOrAdmin` の後、handler の中で取る必要がある。global の in-flight と同じ理由である。
+- 結論: 宣言から配線を組み立てる形には進まない。新しく見えたのは、同じ handler の中に limit が 2 つになり、その間の順序が宣言の外の性質になったこと。これを Signpost 5 (E8) として足す。
+
+**(3) S1a・S1b・S2 への引き継ぎ (本文の E2〜E7 の理由)**
+- S1a: `per-identity` を語彙に入れて宣言する。使われる語なので V3 を通る。V4 の「in-flight の容量は `Inflight.Max` から作る」(:179) は per-identity にもかかる。`identitySlots` は key ごとの数を `Max` まで数える形にし、1 は宣言から渡す。構造の 1 を残すと V4 の例外になるので、残さない。
+- 判定の順 (identity → global) は宣言に持たない (:110 のまま)。守るのは V5 の per-identity の driver (E6) と #738 の test。
+- S1b: #738 の 7 本は消さない。actor が key であること、大文字・小文字の違う綴りが同じ key になること、panic と 500 で解放されることは、宣言からは導けない。D4 (:115) が消すのは #395 の手書きの表だけ。
+- S2: submit-detect の正準形は 3 entry になる (E3・E4)。spec の行は 05bdbd3 では `:663` (:133 の `:587` は 947b5b8 の番号)。
+- D7 の I14 の文案 (:146) は変えない。「in-flight 上限」は per-identity も含む。
