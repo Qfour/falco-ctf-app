@@ -413,6 +413,27 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 			"02 in scope and its briefing replaced by the story narrative", true)
 	})
 
+	t.Run("replica: a bridge-only narrative entry leaves the briefing free — RED only where a briefing is replaced", func(t *testing.T) {
+		// The marker is in 01's briefing (free) and in one of its hints. nimbusbreach-full's
+		// narrative replaces 01's briefing, so the marker is a hint there only. tutorial-intro
+		// gets a bridge-only entry for 01 below: its briefing is still shown, so GREEN.
+		const marker, id = "bridge-only-marker-8b64-sentence-zeta-eta", "01-initial-recon"
+		root := copyRepo(t)
+		editJourney(t, root, id, func(j *catalog.Journey) {
+			j.Briefing += "\n" + marker
+			addHint(j, "追加ヒント: "+marker)
+		})
+		addFixture(t, root, "13-archive-loot/fixtures/MUTATION.txt", marker)
+		appendFile(t, filepath.Join(root, "stories", "tutorial-intro", "narrative.yaml"), "  "+id+":\n    bridge: bridge-only entry\n")
+		r := loadRepo(t, root)
+		tutorial := r.scope(t, "story/tutorial-intro")
+		if !tutorial.has(id) || tutorial.overrides[id] {
+			t.Fatalf("a bridge-only entry must not count as a replaced briefing: has=%v overrides=%v", tutorial.has(id), tutorial.overrides[id])
+		}
+		wantRed(t, r, redSet(t, r), func(s scopeData) bool { return s.has(id) && s.overrides[id] },
+			"01 in scope and its briefing replaced by a story narrative (not by a bridge-only entry)", true)
+	})
+
 	for _, field := range []string{"title", "tagline", "bridge"} {
 		t.Run("replica: "+field+" is NOT free-display text — RED in every scope that has the mission", func(t *testing.T) {
 			const id = "01-initial-recon"

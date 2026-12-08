@@ -1,7 +1,6 @@
 ### ルールの読み方
 
-これは **回避 (evade) の Scenario**。Scenario 04 で発火させた
-`Search Private Keys or Passwords` を、今度は**鳴らさずに**目的を果たす。
+これは **回避 (evade) の Scenario**。`Search Private Keys or Passwords` を**鳴らさずに**目的を果たす。
 まず、このルールが「何を根拠に」判定しているかを押さえる。
 
 | condition の断片 | 意味 |
@@ -10,7 +9,7 @@
 | `grep_commands and private_key_or_password` | `grep` 系で、かつ引数に鍵/パスワードのパターンを含む |
 | `proc.name = "find" and proc.args contains "id_rsa"` (等) | `find` で、引数に鍵ファイル名を含む |
 
-Scenario 04 と同じく、判定材料は **`proc.args` / `proc.cmdline` = exec 時の
+このルールの判定材料は **`proc.args` / `proc.cmdline` = exec 時の
 コマンドライン文字列**だ。`output` の `command=%proc.cmdline` にも、その起動時の
 引数がそのまま残る。ルールは**「特徴語を含むコマンドラインで起動されたこと」**を
 見ており、その後にプロセスが何を読んだかまでは追っていない。
