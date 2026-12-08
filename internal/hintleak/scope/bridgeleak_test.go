@@ -1,12 +1,32 @@
 package scope
 
-// BridgeHintLeaks on synthetic in-memory scopes (ADR-0057 addendum 13 (5) V20): a ranked
-// challenge's bridge must not carry an n-gram of its own hints that the challenge does not
-// show for free. The real tree, with the stories' overlays, is held to it by content_test.go
-// (every scope, V5) and the replicas of bridge_test.go.
+// BridgeHintLeaks on synthetic in-memory scopes (ADR-0057 addendum 15 (2) and (8), V20):
+// every ranked challenge's bridge is held to the hints of every challenge of the seat (ranked
+// and unranked), each hint minus what the hint's challenge alone shows for free. The real
+// tree, with the stories' overlays, is held to it by content_test.go (every scope, V5) and the
+// replicas of bridge_test.go.
+//
+// The world: the ranked lane c-a, c-b, c-c (in this order; c-c has no hint) and the unranked
+// lane c-u. Every challenge has a bridge. Each case edits a copy, and every case is also run
+// with the ranked ids in other orders, which must not change the result.
+//
+// Which case kills which mutant of BridgeHintLeaks (the mutants were applied by hand, one at
+// a time, and the red output is in the PR body):
+//
+//	mutant                                                        killed by
+//	M1 only the hint's own challenge's bridge is a target         "red: c-b's hint in c-a's bridge", "red: c-a's hint in c-b's bridge"
+//	M2 the own bridge and the one right before the hint's          "red: c-a's hint in c-b's bridge" (and the reordered runs)
+//	   challenge are the targets
+//	M3 Free = the scope's Free (every ranked challenge's)           "red: only a third challenge (c-c) shows the words in a step"
+//	M4 Free = the hint's and the bridge owner's Free                "red: only the bridge's own challenge shows the words"
+//	M5 the hints are those of ids only (not unranked)               "red: the unranked c-u's hint in c-a's bridge"
+//	M6 a bridge of a challenge without a hint is skipped            "red: c-a's hint in c-c's bridge (c-c has no hint)", checked of the control
+//	M7 the unranked lane's bridges are targets too                 "not a target: c-a's hint in the unranked c-u's bridge", checked of the control
+//	M8 a card is Free                                              "red: the words are free only in c-a's card"
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -14,64 +34,161 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/hintleak"
 )
 
+// The synthetic hint sentences of c-b and of the unranked c-u (c-a's is cardLeakHint; each
+// is longer than GramRunes runes without whitespace).
+const (
+	bridgeLeakHintB = "another-hint-of-c-b-psi-4410"
+	bridgeLeakHintU = "lane-u-clue-words-sigma-91fe"
+)
+
+var (
+	bridgeLeakRanked   = []string{"c-a", "c-b", "c-c"}
+	bridgeLeakUnranked = []string{"c-u"}
+)
+
 func newBridgeLeakWorld() cardLeakWorld {
 	w := newCardLeakWorld()
 	w.setJourney("c-a", func(j *catalog.Journey) { j.Bridge = "a bridge of c-a" })
-	w.setJourney("c-b", func(j *catalog.Journey) { j.Bridge = "a bridge of c-b" })
+	w.setJourney("c-b", func(j *catalog.Journey) {
+		j.Bridge = "a bridge of c-b"
+		j.Hints = catalog.JourneyHints{{Kind: "solution", Text: bridgeLeakHintB}}
+	})
+	w.journeys["c-c"] = catalog.Journey{Briefing: "a briefing of c-c", Bridge: "a bridge of c-c",
+		Steps: []catalog.JourneyStep{{Label: "step of c-c", Detail: "detail of c-c"}}}
+	w.journeys["c-u"] = catalog.Journey{Briefing: "a briefing of c-u", Bridge: "a bridge of c-u",
+		Steps: []catalog.JourneyStep{{Label: "step of c-u", Detail: "detail of c-u"}},
+		Hints: catalog.JourneyHints{{Kind: "solution", Text: "hint: " + bridgeLeakHintU}}}
 	return w
 }
 
+// bridgeLeaks is the one call of BridgeHintLeaks in this file.
+func bridgeLeaks(w cardLeakWorld, ids, unranked []string) ([]hintleak.Violation, int, error) {
+	return BridgeHintLeaks(ids, unranked, w.journeys, w.excerpts)
+}
+
+// reorderings are ids reversed and rotated by one (nil when there is nothing to reorder).
+func reorderings(ids []string) [][]string {
+	if len(ids) < 2 {
+		return nil
+	}
+	rev := slices.Clone(ids)
+	slices.Reverse(rev)
+	rot := append(slices.Clone(ids[1:]), ids[0])
+	return [][]string{rev, rot}
+}
+
 func TestBridgeHintLeaks(t *testing.T) {
+	appendBridge := func(id, text string) func(w cardLeakWorld) {
+		return func(w cardLeakWorld) { w.setJourney(id, func(j *catalog.Journey) { j.Bridge += " " + text }) }
+	}
+	both := func(fs ...func(w cardLeakWorld)) func(w cardLeakWorld) {
+		return func(w cardLeakWorld) {
+			for _, f := range fs {
+				f(w)
+			}
+		}
+	}
 	for _, tc := range []struct {
-		name        string
-		ids         []string
-		edit        func(w cardLeakWorld)
-		wantTargets []string // the Target of each violation, sorted
-		wantChecked int
+		name          string
+		ids, unranked []string // nil ids: bridgeLeakRanked and bridgeLeakUnranked
+		edit          func(w cardLeakWorld)
+		wantTargets   []string // the Target of each violation, sorted and compacted (nil: green)
+		wantSources   []string // the HintSources of every violation
+		wantChecked   int
 	}{
-		{"green: the bridges carry nothing of the hints", []string{"c-a", "c-b"}, func(cardLeakWorld) {}, nil, 2},
-		{"red: a hint of c-a in c-a's bridge", []string{"c-a", "c-b"},
-			func(w cardLeakWorld) {
-				w.setJourney("c-a", func(j *catalog.Journey) { j.Bridge += " " + cardLeakHint })
-			}, []string{"c-a bridge"}, 2},
-		{"green: c-a shows the words for free in its own briefing", []string{"c-a", "c-b"},
-			func(w cardLeakWorld) {
-				w.setJourney("c-a", func(j *catalog.Journey) { j.Bridge += " " + cardLeakHint; j.Briefing += " " + cardLeakHint })
-			}, nil, 2},
-		{"red: the words are free only in ANOTHER challenge's briefing", []string{"c-a", "c-b"},
-			func(w cardLeakWorld) {
-				w.setJourney("c-a", func(j *catalog.Journey) { j.Bridge += " " + cardLeakHint })
+		{name: "green: no bridge carries a hint", edit: func(cardLeakWorld) {}, wantChecked: 3},
+		{name: "red: c-a's hint in c-a's own bridge", edit: appendBridge("c-a", cardLeakHint),
+			wantTargets: []string{"c-a bridge"}, wantSources: []string{"c-a hints[1]"}, wantChecked: 3},
+		{name: "red: c-b's hint in c-a's bridge (the bridge shown right before c-b)", edit: appendBridge("c-a", bridgeLeakHintB),
+			wantTargets: []string{"c-a bridge"}, wantSources: []string{"c-b hints[1]"}, wantChecked: 3},
+		{name: "red: c-a's hint in c-b's bridge (not the bridge right before c-a)", edit: appendBridge("c-b", cardLeakHint),
+			wantTargets: []string{"c-b bridge"}, wantSources: []string{"c-a hints[1]"}, wantChecked: 3},
+		{name: "red: c-a's hint in two other bridges", edit: both(appendBridge("c-b", cardLeakHint), appendBridge("c-c", cardLeakHint)),
+			wantTargets: []string{"c-b bridge", "c-c bridge"}, wantSources: []string{"c-a hints[1]"}, wantChecked: 3},
+		{name: "green: the hint's challenge c-a shows the words in its own briefing",
+			edit: both(appendBridge("c-b", cardLeakHint), func(w cardLeakWorld) {
+				w.setJourney("c-a", func(j *catalog.Journey) { j.Briefing += " " + cardLeakHint })
+			}), wantChecked: 3},
+		{name: "green: the hint's challenge c-a shows the words in a step",
+			edit: both(appendBridge("c-b", cardLeakHint), func(w cardLeakWorld) {
+				w.setJourney("c-a", func(j *catalog.Journey) { j.Steps[0].Detail += " " + cardLeakHint })
+			}), wantChecked: 3},
+		{name: "green: the hint's challenge c-a shows the words in its rule.yaml",
+			edit: both(appendBridge("c-b", cardLeakHint), func(w cardLeakWorld) {
+				ex := w.excerpts["c-a"]
+				ex.Rules[0].Desc = cardLeakHint
+				w.excerpts["c-a"] = ex
+			}), wantChecked: 3},
+		{name: "red: only the bridge's own challenge shows the words (c-b's briefing)",
+			edit: both(appendBridge("c-b", cardLeakHint), func(w cardLeakWorld) {
 				w.setJourney("c-b", func(j *catalog.Journey) { j.Briefing += " " + cardLeakHint })
-			}, []string{"c-a bridge"}, 2},
-		{"red: the words are only in c-a's card (a card does not make a bridge's words free)", []string{"c-a", "c-b"},
-			func(w cardLeakWorld) {
-				w.setJourney("c-a", func(j *catalog.Journey) { j.Bridge += " " + cardLeakHint })
+			}), wantTargets: []string{"c-b bridge"}, wantSources: []string{"c-a hints[1]"}, wantChecked: 3},
+		{name: "red: only a third challenge (c-c) shows the words in a step",
+			edit: both(appendBridge("c-b", cardLeakHint), func(w cardLeakWorld) {
+				w.setJourney("c-c", func(j *catalog.Journey) { j.Steps[0].Detail += " " + cardLeakHint })
+			}), wantTargets: []string{"c-b bridge"}, wantSources: []string{"c-a hints[1]"}, wantChecked: 3},
+		{name: "red: only the unranked c-u shows the words in its briefing",
+			edit: both(appendBridge("c-b", cardLeakHint), func(w cardLeakWorld) {
+				w.setJourney("c-u", func(j *catalog.Journey) { j.Briefing += " " + cardLeakHint })
+			}), wantTargets: []string{"c-b bridge"}, wantSources: []string{"c-a hints[1]"}, wantChecked: 3},
+		{name: "red: the words are free only in c-a's card (a card is not Free for a bridge)",
+			edit: both(appendBridge("c-b", cardLeakHint), func(w cardLeakWorld) {
 				w.setCard("c-a", func(c *catalog.Card) { c.Summary += " " + cardLeakHint })
-			}, []string{"c-a bridge"}, 2},
-		{"not held: c-a is not in ids (not ranked)", []string{"c-b"},
-			func(w cardLeakWorld) {
-				w.setJourney("c-a", func(j *catalog.Journey) { j.Bridge += " " + cardLeakHint })
-			}, nil, 1},
-		{"not held: an empty bridge", []string{"c-a", "c-b"},
-			func(w cardLeakWorld) { w.setJourney("c-a", func(j *catalog.Journey) { j.Bridge = "" }) }, nil, 1},
+			}), wantTargets: []string{"c-b bridge"}, wantSources: []string{"c-a hints[1]"}, wantChecked: 3},
+		{name: "red: the unranked c-u's hint in c-a's bridge", edit: appendBridge("c-a", bridgeLeakHintU),
+			wantTargets: []string{"c-a bridge"}, wantSources: []string{"c-u hints[1]"}, wantChecked: 3},
+		{name: "green: the unranked c-u shows its own hint's words in its briefing",
+			edit: both(appendBridge("c-a", bridgeLeakHintU), func(w cardLeakWorld) {
+				w.setJourney("c-u", func(j *catalog.Journey) { j.Briefing += " " + bridgeLeakHintU })
+			}), wantChecked: 3},
+		{name: "not a target: c-a's hint in the unranked c-u's bridge", edit: appendBridge("c-u", cardLeakHint),
+			wantChecked: 3},
+		{name: "red: c-a's hint in c-c's bridge (c-c has no hint)", edit: appendBridge("c-c", cardLeakHint),
+			wantTargets: []string{"c-c bridge"}, wantSources: []string{"c-a hints[1]"}, wantChecked: 3},
+		{name: "not held: the hint's challenge c-a is in neither lane", ids: []string{"c-b", "c-c"}, unranked: []string{},
+			edit: appendBridge("c-b", cardLeakHint), wantChecked: 2},
+		{name: "not held: an empty bridge", edit: func(w cardLeakWorld) {
+			w.setJourney("c-a", func(j *catalog.Journey) { j.Bridge = "" })
+		}, wantChecked: 2},
+		{name: "no bridge in the ranked lane: nothing held", edit: func(w cardLeakWorld) {
+			for _, id := range bridgeLeakRanked {
+				w.setJourney(id, func(j *catalog.Journey) { j.Bridge = "" })
+			}
+		}, wantChecked: 0},
+		{name: "no hint in the seat: nothing held", edit: func(w cardLeakWorld) {
+			for _, id := range []string{"c-a", "c-b", "c-u"} {
+				w.setJourney(id, func(j *catalog.Journey) { j.Hints = nil })
+			}
+		}, wantChecked: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			ids, unranked := tc.ids, tc.unranked
+			if ids == nil {
+				ids, unranked = bridgeLeakRanked, bridgeLeakUnranked
+			}
 			w := newBridgeLeakWorld()
 			tc.edit(w)
-			vs, checked, err := BridgeHintLeaks(tc.ids, w.journeys, w.excerpts)
+			vs, checked, err := bridgeLeaks(w, ids, unranked)
 			if err != nil {
 				t.Fatalf("BridgeHintLeaks: %v", err)
 			}
 			var got []string
 			for _, v := range vs {
 				got = append(got, v.Target)
-				if !slices.Equal(v.HintSources, []string{"c-a hints[1]"}) {
-					t.Errorf("violation %s: hint sources %v, want [c-a hints[1]]", v.Target, v.HintSources)
+				if !slices.Equal(v.HintSources, tc.wantSources) {
+					t.Errorf("violation %s %q: hint sources %v, want %v", v.Target, v.Gram, v.HintSources, tc.wantSources)
 				}
 			}
 			got = slices.Compact(got)
 			if !slices.Equal(got, tc.wantTargets) || checked != tc.wantChecked {
 				t.Fatalf("targets %v checked %d, want %v and %d", got, checked, tc.wantTargets, tc.wantChecked)
+			}
+			// The order of the ranked lane does not change the result (addendum 15 (2)).
+			for _, other := range reorderings(ids) {
+				ovs, ochecked, oerr := bridgeLeaks(w, other, unranked)
+				if oerr != nil || ochecked != checked || !reflect.DeepEqual(ovs, vs) {
+					t.Errorf("ids %v: %v checked %d err %v, want the result of %v: %v checked %d", other, ovs, ochecked, oerr, ids, vs, checked)
+				}
 			}
 		})
 	}
@@ -79,8 +196,8 @@ func TestBridgeHintLeaks(t *testing.T) {
 
 func TestBridgeHintLeaks_Errors(t *testing.T) {
 	w := newBridgeLeakWorld()
-	w.setJourney("c-a", func(j *catalog.Journey) { j.Bridge += " \u200B" })
-	if _, _, err := BridgeHintLeaks([]string{"c-a"}, w.journeys, w.excerpts); !errors.Is(err, hintleak.ErrFormatChar) {
+	w.setJourney("c-b", func(j *catalog.Journey) { j.Bridge += " \u200B" })
+	if _, _, err := bridgeLeaks(w, bridgeLeakRanked, bridgeLeakUnranked); !errors.Is(err, hintleak.ErrFormatChar) {
 		t.Fatalf("a hidden rune in a bridge: err = %v, want ErrFormatChar", err)
 	}
 }

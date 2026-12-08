@@ -49,8 +49,9 @@ type scopeData struct {
 	// a card value carrying a hint's n-gram that the hint's challenge does not show for
 	// free without the cards.
 	cardLeaks []hintleak.Violation
-	// bridgeLeaks: the ranked challenges' bridges, after the overlay, held to their own hints
-	// (scope.BridgeHintLeaks, ADR-0057 addendum 13 (5) V20); bridges is how many were held.
+	// bridgeLeaks: every ranked challenge's bridge, after the overlay, held to the hints of
+	// every challenge of the seat, each minus what the hint's challenge shows for free
+	// (scope.BridgeHintLeaks, ADR-0057 addendum 15 (2) V20); bridges is how many were held.
 	bridgeLeaks []hintleak.Violation
 	bridges     int
 	// narrated: the ids the story's narrative (its own entries and the inherited ones) names,
@@ -207,7 +208,7 @@ func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintlea
 	if err != nil {
 		t.Fatalf("scope %s: scope.CardHintLeaks: %v", name, err)
 	}
-	bridgeLeaks, bridges, err := scope.BridgeHintLeaks(ids, shown.Journeys, shown.Excerpts)
+	bridgeLeaks, bridges, err := scope.BridgeHintLeaks(ids, unranked, shown.Journeys, shown.Excerpts)
 	if err != nil {
 		t.Fatalf("scope %s: scope.BridgeHintLeaks: %v", name, err)
 	}

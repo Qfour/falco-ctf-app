@@ -11,9 +11,9 @@ package scope_test
 //     use the same definition) and the event validator: ADR-0056 A4e-2's
 //     internal/edition/checkevent.go (func hintInputs, which CheckEvent calls for
 //     B5's Hints and Free) calls both functions, once each. scope.CardHintLeaks (the
-//     cards held to the hints, fix A-M1) and scope.BridgeHintLeaks (the bridges held to
-//     their own hints, ADR-0057 addendum 13 (5) V20) are called by content_test.go's
-//     loadScope only.
+//     cards held to the hints, fix A-M1) and scope.BridgeHintLeaks (the ranked bridges held
+//     to the hints of the seat, each minus what the hint's challenge shows for free,
+//     ADR-0057 addendum 15 (2) V20) are called by content_test.go's loadScope only.
 //   - TestNoSecondAssemblyInHintleakTests: no _test.go under internal/hintleak
 //     builds Hints or Free from catalog values by itself (see assemblyProblems).
 //     Only the _test.go files of internal/hintleak are scanned; extending the scan

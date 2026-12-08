@@ -44,8 +44,9 @@ func independentFixtureCount(t *testing.T, root string) int {
 // list. In the same scopes, no card value (title, summary, ATT&CK values: free in
 // every scope) carries a hint's n-gram that the hint's challenge does not show for
 // free without the cards (scope.CardHintLeaks, fix A-M1), and no ranked challenge's
-// bridge, after the story's overlay, carries its own hint's n-gram that the challenge does
-// not show for free (scope.BridgeHintLeaks, ADR-0057 addendum 13 (5) V20).
+// bridge, after the story's overlay, carries an n-gram of a hint of the seat that the
+// hint's challenge does not show for free (scope.BridgeHintLeaks, ADR-0057 addendum 15 (2)
+// V20).
 func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 	root := repoRoot(t)
 	r := loadRepo(t, root)
@@ -78,10 +79,10 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 				t.Fatalf("%d (card value, distinct n-gram) violation(s) in scope %s — a card carries a hint's words that the hint's challenge does not show for free without the cards; reword the card (no exclusions):\n%s",
 					len(s.cardLeaks), s.name, describe(s.cardLeaks))
 			}
-			// V20: a bridge is shown for free but is not Free; it must not carry its challenge's
-			// hint words that the challenge does not show for free. Reword the bridge.
+			// V20: a bridge is shown for free but is not Free; it must not carry a hint's words
+			// that the hint's challenge does not show for free. Reword the bridge.
 			if len(s.bridgeLeaks) > 0 {
-				t.Fatalf("%d (bridge, distinct n-gram) violation(s) in scope %s — a bridge, after the story's overlay, carries its challenge's hint words that the challenge does not show for free; reword the bridge (ADR-0057 addendum 13 (5) V20, no exclusions):\n%s",
+				t.Fatalf("%d (bridge, distinct n-gram) violation(s) in scope %s — a bridge, after the story's overlay, carries a hint's words that the hint's challenge does not show for free; reword the bridge (ADR-0057 addendum 15 (2) V20, no exclusions):\n%s",
 					len(s.bridgeLeaks), s.name, describe(s.bridgeLeaks))
 			}
 		})

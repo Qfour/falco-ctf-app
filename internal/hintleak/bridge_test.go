@@ -1,9 +1,11 @@
 package hintleak_test
 
-// ADR-0057 addendum 13 (5) V20 on replicas of the real tree: each case edits a COPY of the
-// tracked files (copyRepo) and runs the real loaders (loadRepo: catalog.LoadHintInputs, then
-// scope.BridgeHintLeaks), so the bridge each scope holds is the one the overlay leaves: a
-// story's own entry, an entry an act inherits with narrative: inherit, or the journey's.
+// ADR-0057 addendum 15 (2) and (8) V20 on replicas of the real tree: each case edits a COPY of
+// the tracked files (copyRepo) and runs the real loaders (loadRepo: catalog.LoadHintInputs,
+// then scope.BridgeHintLeaks), so the bridge each scope holds is the one the overlay leaves: a
+// story's own entry, an entry an act inherits with narrative: inherit, or the journey's. A
+// case adds a hint to one challenge (id) and puts its words in the bridge of a challenge
+// (bridgeOf): the same one, the one right before it in a story's order, or one that is not.
 
 import (
 	"os"
@@ -53,18 +55,21 @@ func editNarrativeBridge(t *testing.T, root, story, id, text string) {
 func TestBridges_V20(t *testing.T) {
 	const marker = "追加ヒント: bridge-marker-4e19-sentence-mu-nu"
 	for _, tc := range []struct {
-		name string
-		id   string
-		edit func(t *testing.T, root string)
-		// wantRed: the scopes whose bridge of id must be red, derived from the manifests.
+		name     string
+		id       string // the challenge the hint is added to
+		bridgeOf string // the challenge whose bridge carries the hint's words
+		edit     func(t *testing.T, root string)
+		// wantRed: the scopes that must be red, a fixed value per case (derived from the
+		// manifests and the overlays of the tree when the case was written; a case whose
+		// premise moves fails below with "content の前提が変わった").
 		wantRed func(s scopeData) bool
 	}{
-		{"a story's own overlay bridge carries the hint: RED in that story only", "06-web-rce-shell",
+		{"a story's own overlay bridge carries the hint: RED in that story only", "06-web-rce-shell", "06-web-rce-shell",
 			func(t *testing.T, root string) {
 				editNarrativeBridge(t, root, "nimbus-desk-incident", "06-web-rce-shell", marker)
 			},
 			func(s scopeData) bool { return s.name == "story/nimbus-desk-incident" }},
-		{"an inherited overlay bridge carries the hint: RED in the story and in the one that inherits it", "04-key-search",
+		{"an inherited overlay bridge carries the hint: RED in the story and in the one that inherits it", "04-key-search", "04-key-search",
 			func(t *testing.T, root string) {
 				if _, err := os.Stat(filepath.Join(root, "stories", "nimbusbreach-with-tutorial", catalog.NarrativeFile)); !os.IsNotExist(err) {
 					t.Fatalf("content の前提が変わった: nimbusbreach-with-tutorial has a narrative of its own (err=%v); its bridges are no longer only inherited", err)
@@ -74,11 +79,28 @@ func TestBridges_V20(t *testing.T) {
 			func(s scopeData) bool {
 				return s.name == "story/nimbusbreach-full" || s.name == "story/nimbusbreach-with-tutorial"
 			}},
-		{"the journey's bridge carries the hint: RED where no overlay replaces it", "05-silent-search",
+		{"the journey's bridge carries the hint: RED where no overlay replaces it", "05-silent-search", "05-silent-search",
 			func(t *testing.T, root string) {
 				editJourney(t, root, "05-silent-search", func(j *catalog.Journey) { j.Bridge += " " + marker })
 			},
 			func(s scopeData) bool { return s.has("05-silent-search") && !s.narrated["05-silent-search"] }},
+		// Addendum 15 (8): the bridge right before the hint's challenge (06 → 02 in
+		// nimbus-desk-incident). The other scopes rank 02 but show another bridge of 06.
+		{"the bridge right before the hint's challenge carries the hint: RED in that story only", "02-credential-files", "06-web-rce-shell",
+			func(t *testing.T, root string) {
+				editNarrativeBridge(t, root, "nimbus-desk-incident", "06-web-rce-shell", marker)
+			},
+			func(s scopeData) bool { return s.name == "story/nimbus-desk-incident" }},
+		// Addendum 15 (8): a bridge that is not right before the hint's challenge (10's in
+		// nimbusbreach-full, inherited by nimbusbreach-with-tutorial; the hint is 01's). full
+		// and tutorial-intro rank 01 but do not show that overlay.
+		{"a bridge that is not right before the hint's challenge carries the hint: RED in the story and in the one that inherits it", "01-initial-recon", "10-final-exfil",
+			func(t *testing.T, root string) {
+				editNarrativeBridge(t, root, "nimbusbreach-full", "10-final-exfil", marker)
+			},
+			func(s scopeData) bool {
+				return s.name == "story/nimbusbreach-full" || s.name == "story/nimbusbreach-with-tutorial"
+			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := copyRepo(t)
@@ -92,29 +114,30 @@ func TestBridges_V20(t *testing.T) {
 					t.Errorf("scope %s: the fixture rule is red:\n%s", s.name, describe(vs))
 				}
 				want := tc.wantRed(s)
-				if !s.has(tc.id) {
-					if want {
-						t.Fatalf("content の前提が変わった: scope %s is expected red but does not rank %s", s.name, tc.id)
-					}
-					continue
+				if want && (!s.has(tc.id) || !s.has(tc.bridgeOf)) {
+					t.Fatalf("content の前提が変わった: scope %s is expected red but does not rank both %s and %s", s.name, tc.id, tc.bridgeOf)
 				}
-				if want {
-					nRed++
-				} else {
-					nGreen++
+				// A scope without the hint's challenge holds no such hint: green, but it
+				// does not count as a green scope of the case.
+				if s.has(tc.id) {
+					if want {
+						nRed++
+					} else {
+						nGreen++
+					}
 				}
 				got := len(s.bridgeLeaks) > 0
 				if got != want {
 					t.Errorf("scope %s: bridge red=%v, want %v\n%s", s.name, got, want, describe(s.bridgeLeaks))
 				}
 				for _, v := range s.bridgeLeaks {
-					if v.Target != tc.id+" bridge" {
+					if v.Target != tc.bridgeOf+" bridge" {
 						t.Errorf("scope %s: a violation in an unedited bridge: %s", s.name, v.Target)
 					}
 				}
 			}
-			// Some scope that ranks the challenge must be red and some green, or the case
-			// tells the overlays apart from nothing.
+			// Some scope that ranks the hint's challenge must be red and some green, or the
+			// case tells the overlays apart from nothing.
 			if nRed == 0 || nGreen == 0 {
 				t.Fatalf("content の前提が変わった: %d red / %d green scopes rank %s; the case no longer tests which bridge a scope shows", nRed, nGreen, tc.id)
 			}
