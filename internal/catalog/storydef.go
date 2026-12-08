@@ -15,9 +15,10 @@ package catalog
 //
 // The shapes ADR-0057 left to this stage are its addenda 1 to 3: the prologue is the first
 // act, of kind prologue, and the epilogue a mapping of title and text (addendum 1); an act
-// taken with from: brings the challenge ids of that act only, never its text or the overlay
-// of its story (addendum 2); an act and unranked list their challenges under the key
-// challenges (addendum 3: ADR-0057 D1, the code name of a single challenge is challenge).
+// taken with from: brings the challenge ids of that act only, never its text (addendum 2),
+// and the overlay of its story only when it writes narrative: inherit (addendum 13 (3)); an
+// act and unranked list their challenges under the key challenges (addendum 3: ADR-0057 D1,
+// the code name of a single challenge is challenge).
 
 import (
 	"bytes"
@@ -55,6 +56,9 @@ const (
 	ActMain     = "main"
 	ActExtra    = "extra"
 )
+
+// NarrativeInherit is the one value of an act's narrative (ADR-0057 addendum 13 (3)).
+const NarrativeInherit = "inherit"
 
 // OpenAfterStory is the one value of unranked.open in v1 (ADR-0057 D4): the unranked lane
 // opens when every ranked challenge is solved.
@@ -101,7 +105,8 @@ type StoryDef struct {
 // challenges of an act of another story with From ("<story>/<act>", one step only); never
 // both. Its title, intro and bridge are its own, also when it takes its challenges with
 // From (addendum 2). Challenges is nil when the key is not written, and an empty list when
-// it is written empty (which is an error).
+// it is written empty (which is an error). Narrative is nil when the key is not written; an
+// act taken with From may write NarrativeInherit, and no other value (addendum 13 (3)).
 type Act struct {
 	ID         string   `yaml:"id"`
 	Title      string   `yaml:"title"`
@@ -110,7 +115,12 @@ type Act struct {
 	Challenges []string `yaml:"challenges"`
 	From       string   `yaml:"from"`
 	Bridge     string   `yaml:"bridge"`
+	Narrative  *string  `yaml:"narrative"`
 }
+
+// InheritsNarrative reports whether a takes over the overlay entries of the challenges it
+// shows from the story its from names (ADR-0057 addendum 13 (3); LoadHintInputs applies them).
+func (a Act) InheritsNarrative() bool { return a.Narrative != nil && *a.Narrative == NarrativeInherit }
 
 // Epilogue is the closing text of a story (addendum 1).
 type Epilogue struct {
@@ -381,6 +391,10 @@ func (a Act) validate() error {
 		return errors.New("intro is blank (leave it out for none)")
 	case a.Bridge != "" && blank(a.Bridge):
 		return errors.New("bridge is blank (leave it out for none)")
+	case a.Narrative != nil && a.From == "":
+		return errors.New("narrative is written on an act with no from: only an act taken from another story inherits its overlay (ADR-0057 addendum 13 (3))")
+	case a.Narrative != nil && *a.Narrative != NarrativeInherit:
+		return fmt.Errorf("narrative %q is not %q, its one value (ADR-0057 addendum 13 (3))", *a.Narrative, NarrativeInherit)
 	case a.From != "" && a.Challenges != nil:
 		return errors.New("the act writes both challenges and from: it lists its challenges, or takes those of another story's act")
 	case a.From == "" && a.Challenges == nil:

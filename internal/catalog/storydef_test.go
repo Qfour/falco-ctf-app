@@ -184,6 +184,11 @@ func TestLoadStoryDef_OneDefectOneCase(t *testing.T) {
 		{"from with a third part", "    from: story-b/main\n", "    from: story-b/main/x\n", "    from: story-b/x\n", `from "story-b/main/x" is not <story>/<act>`},
 		{"from with a story outside the grammar", "    from: story-b/main\n", "    from: Story-B/main\n", "    from: story-d/main\n", "is not <story>/<act>"},
 		{"from the story itself", "    from: story-b/main\n", "    from: story-a/chase\n", "    from: story-b/chase\n", "names the story itself"},
+		// narrative (ADR-0057 addendum 13 (3), V17): inherit, on an act taken with from, only
+		{"narrative on an act with no from", "    title: The chase\n", "    title: The chase\n    narrative: inherit\n", "    title: The chase\n", "an act with no from"},
+		{"narrative other than inherit", "    from: story-b/main\n", "    from: story-b/main\n    narrative: copy\n", "    from: story-b/main\n    narrative: inherit\n", `narrative "copy" is not "inherit"`},
+		{"narrative written empty", "    from: story-b/main\n", "    from: story-b/main\n    narrative: \"\"\n", "    from: story-b/main\n    narrative: inherit\n", `narrative "" is not "inherit"`},
+		{"narrative that is not a string", "    from: story-b/main\n", "    from: story-b/main\n    narrative: {a: b}\n", "    from: story-b/main\n    narrative: inherit\n", "cannot unmarshal"},
 		// time and formats
 		{"timebox of 0 minutes", "minutes: 120,", "minutes: 0,", "minutes: 11,", "timebox: minutes"},
 		{"intro and closing fill the timebox", "minutes: 120,", "minutes: 10,", "minutes: 11,", "together less than minutes"},
@@ -352,7 +357,7 @@ func TestStorySchemas_AreTheADRKeys(t *testing.T) {
 		want []string
 	}{
 		{reflect.TypeOf(StoryDef{}), []string{"id", "title", "summary", "outcomes", "acts", "epilogue", "timebox", "formats", "shared", "weights", "unranked"}},
-		{reflect.TypeOf(Act{}), []string{"id", "title", "kind", "intro", "challenges", "from", "bridge"}},
+		{reflect.TypeOf(Act{}), []string{"id", "title", "kind", "intro", "challenges", "from", "bridge", "narrative"}},
 		{reflect.TypeOf(Epilogue{}), []string{"title", "text"}},
 		{reflect.TypeOf(Timebox{}), []string{"minutes", "introMinutes", "closingMinutes"}},
 		{reflect.TypeOf(Format{}), []string{"handsOnMinutes", "debriefMinutes", "playbook"}},

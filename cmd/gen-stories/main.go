@@ -6,8 +6,9 @@
 // file is generated it also checks what the scoreboard does not read: each format's playbook
 // is a file of the story directory, and the story's narrative.yaml overrides its ranked
 // challenges only (catalog.NarrativeOverrideIDs and catalog.CheckNarrativeScope, ADR-0055
-// C8; the overrides are read for their challengeIds only and applied nowhere here, ADR-0056
-// V89), and the checks of ADR-0057 D3 that read the cards (catalog.LoadCards over the
+// C8, and catalog.CheckNarrativeInherit, the boundary rule of narrative: inherit, ADR-0057
+// addendum 13 (3); the overrides are read for their challengeIds only and applied nowhere
+// here, ADR-0056 V89), and the checks of ADR-0057 D3 that read the cards (catalog.LoadCards over the
 // embedded ATT&CK table, then catalog.CheckCards: C2 and the prologue's, and
 // catalog.CheckRequiresOrder: C3, each challenge a card requires is in the story before it).
 //
@@ -173,7 +174,7 @@ func generate(root string) ([]genFile, error) {
 			err = src.def.CheckPlaybooks(src.dir)
 		}
 		if err == nil {
-			err = checkNarrative(src.dir, c)
+			err = checkNarrative(src.dir, src.def, c, pool, cat)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", src.dir, err)
@@ -187,16 +188,20 @@ func generate(root string) ([]genFile, error) {
 	return files, nil
 }
 
-// checkNarrative is catalog.CheckNarrativeScope on the challengeIds the overlay of dir, the
-// directory of the story c, overrides (none is nothing to check). It reads the ids only
-// (catalog.NarrativeOverrideIDs): reading the overrides to apply them is
-// catalog.LoadHintInputs's alone (ADR-0056 V89).
-func checkNarrative(dir string, c catalog.Story) error {
+// checkNarrative is catalog.CheckNarrativeScope and catalog.CheckNarrativeInherit (ADR-0057
+// addendum 13 (3): the boundary rule of an act that writes narrative: inherit) on the
+// challengeIds the overlay of dir, the directory of the story d composed into c, overrides
+// (none is no id). It reads the ids only (catalog.NarrativeOverrideIDs): reading the overrides
+// to apply them, the inherited ones too, is catalog.LoadHintInputs's alone (ADR-0056 V89).
+func checkNarrative(dir string, d catalog.StoryDef, c catalog.Story, pool map[string]catalog.StoryDef, cat catalog.Catalog) error {
 	ids, err := catalog.NarrativeOverrideIDs(filepath.Join(dir, catalog.NarrativeFile))
 	if err != nil {
 		return err
 	}
-	return catalog.CheckNarrativeScope(ids, c)
+	if err := catalog.CheckNarrativeScope(ids, c); err != nil {
+		return err
+	}
+	return catalog.CheckNarrativeInherit(d, c, ids, pool, cat)
 }
 
 // checkFiles compares each generated file with the one in root, byte for byte.
