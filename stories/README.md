@@ -132,8 +132,6 @@ stories/<story>/
 │                     # override, replaces the challenge-local journey.yaml
 │                     # text wholesale where it would otherwise reference a
 │                     # mission this story doesn't include
-├── README.md         # optional: facts that span the story's challenges (e.g. the
-│                     # evidence the two investigations of ir-nimbus-desk share)
 ├── playbook-<format>.md   # facilitator run-of-show for a time budget
 ├── debrief.md        # post-event walkthrough (all missions, reusable)
 └── attack-coverage.md  # GENERATED (P27-3) — do not hand-edit, see below

@@ -4,9 +4,11 @@
 (`/srv/ir/evidence/`) を読み、portal の回答欄で 4 問に答える。全問正解で solve。
 攻撃の操作はしない。Falco のルールも発火させない。
 
-この課題が、同じ事案を読む課題と共有する証拠 (時系列・`egress-gateway.log`・分離の規則) は、
-この課題を含む Story の側に書く: `stories/ir-nimbus-desk/README.md`。この README は、この課題自身の
-file と窓の事実だけを書く。
+この課題の時系列 (`time.base` と template の literal の時刻) と `egress-gateway.log` は、ほかの調査型の
+課題に共有されている。宣言は共有する側の `falco-rule.yaml` にだけ在り、この課題の側には無い
+(ADR-0056 追補 26 の B15 の星形の根)。この README では、その課題を「共有の相手」と呼ぶ。共有の相手は
+`grep -lE '(timeline|with): 50-nimbus-desk-triage' challenges/*/falco-rule.yaml` で引く。2 つの課題の間の
+契約は、その課題の README の「共有の契約」の節に在る。
 
 ## 設問と答えの出どころ
 
@@ -68,8 +70,8 @@ block は render が各行の最初の時刻で並べ替え、手がかりの行
   `/tmp/desk-init.state`)。
 - 空間: Q1 は窓 2520 秒 = 2 × 60 × 21、Q2 は 1 × 1 × 8 × 8 × 40 = 2560、Q3 は 1 × 16 × 5 × 32 = 2560、
   Q4 は 1 × 1 × 16 × 5 × 32 = 2560。どれも ≥ 2 × 60 × 21 = 2520 (B8 (a2))。
-  **60 席まで**。席を増やすときは、Q1 の窓と Q2〜Q4 の語彙を広げる (`time.base` と窓を共有する側の
-  規則は Story の README)。
+  **60 席まで**。席を増やすときは、Q1 の窓と Q2〜Q4 の語彙を広げる (共有の相手の `time.base` と窓も
+  合わせる。相手の README の「共有の契約」)。
 - slot の数: 宣言 176 (答え 4、filler 172)、暗黙の囮を含めて 256 (上限 512)。
 - 雑音: 窓の中のほかの rule のアラートは、時刻を filler で書く (B16)。`alert-procs.tsv` の固定の行
   (block の外のアラート 27 件) は、literal の鍵と exec_id を持つ。
@@ -164,11 +166,11 @@ grep 'fid=<fid> ' snapshot-copy.log
 - 窓の中に、template の literal の時刻は 1 つも無い。窓の中の
   雑音 (ほかの container のアラート 9 件、container の log の 16 行) は、filler の slot `q1w-*` で書いている。
   filler はそれぞれ窓の中の小さな窓を持ち、log の行の順は保つ。この窓の時刻は、共有の束のどの file にも
-  置かない (B13: Q1 の答えの時刻が、もう一方の束に現れないため)。そのため `egress-gateway.log` は、
+  置かない (B13: `first-shell` の答えの時刻が、共有の相手の束に現れないため)。そのため `egress-gateway.log` は、
   16:27:13 から 17:10:00 まで行が無い。
 - 窓を 600 秒から広げたとき、窓に入った固定の記録は 3 通りに直した。(a) この課題だけの記録 (log の
   health check 3 行、ほかの container のアラート 4 件) は filler にした。(b) 共有の gateway の記録か、
-  もう一方の束の記録と組になる記録 (webhook・mail・backup・legacy-status の確認・link の確認とその取得・docs の
+  共有の相手の束の記録と組になる記録 (webhook・mail・backup・legacy-status の確認・link の確認とその取得・docs の
   取得、T-48801 の comment、/api/tickets の要求、legacy-status の shell のアラート) は、共有の記録と同じ
   文字列のまま、窓の前の 16:10:00〜16:27:13 に動かした (共有の file は印を持てない: B14。共有の
   literal の時刻の規則: B15)。node-metrics の 1 件の接続とその問い合わせは消した。
@@ -180,7 +182,7 @@ grep 'fid=<fid> ' snapshot-copy.log
 - 窓の前の固定の記録: container の log の通常と違う要求の始まりが 16:15:12。
 - イベント版は、この template を写さない (B4 (2) が写しを、追補 27 の B18 が答えの行の形の流用を
   拒否する)。イベント版の原稿は書き直しが前提。`time.base` を動かすときは、共有の時系列の literal の
-  時刻と一緒にずらす (Story の README)。ずらさずに `time.base` だけを動かすと、窓が literal の時刻を
+  時刻と一緒にずらす (相手の README の「共有の契約」)。ずらさずに `time.base` だけを動かすと、窓が literal の時刻を
   含み、B16 で止まる (`edition check` の B16 が検査する。A7-x の PR 3)。窓の幅を変えるとき (席の数が
   変わるとき) も、窓の端を固定の時刻の前後に保つ: 窓の前に事案の始まり、窓の後に 2 回目の shell。
 
@@ -208,8 +210,8 @@ grep 'fid=<fid> ' snapshot-copy.log
   shell の子、補助の系統の 2)。出現の数だけでは決まらず、親が shell か補助の process かを確かめる。
 - 席ごとの format (timestamp・path) の別々の token は、束 1 つに 50 個を超える (log・アラート・写しの記録)。
 - アラートの export は `tags` を持たない (全部の行)。default の rule の tags には
-  ATT&CK の Tactic の名前が入り、共有の束で Tactic から段を決める設問が grep 1 回で済んでしまうため
-  (Story の README)。
+  ATT&CK の Tactic の名前が入り、Tactic から段を決める設問 (共有の相手の設問) が grep 1 回で済んでしまうため。
+  相手の export も同じ規則。
 
 ### 手がかり 1 つだけで絞ったときに残る候補 (答えを含む件数)
 
