@@ -58,8 +58,8 @@ type HintInputs struct {
 	// NarrativeFile is the narrative file that was looked for, beside the story file; it
 	// is "" when there is no story (the full catalog), and then nothing was overridden.
 	NarrativeFile string
-	// Overridden are the ids of the challenges whose briefing and bridge the narrative
-	// replaced, in byte order.
+	// Overridden are the ids of the challenges whose briefing and bridge (the bridge only,
+	// for an entry without a briefing) the narrative replaced, in byte order.
 	Overridden []string
 }
 
