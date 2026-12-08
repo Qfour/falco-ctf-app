@@ -1,7 +1,6 @@
 # 12 — ログの消去
 
-本編 01–10 とは独立した **ボーナス課題** (11-cloud-cred-hunt と同型)。テーマは
-MITRE ATT&CK v19 **Defense Impairment / T1685.006** (Clear Linux or Mac System
+テーマは MITRE ATT&CK v19 **Defense Impairment / T1685.006** (Clear Linux or Mac System
 Logs。正は `card.yaml`) — 侵入の証跡であるログファイルを消去する典型的な「後片付け」
 動作を、upstream default rule `Clear Log Activities` で検知する。**custom rule
 新設は不要** — 既存の default ruleset だけで完結することを実クラスタで確認済み。
@@ -57,8 +56,7 @@ echo hello > /tmp/scratch/notes.txt
 コマンドの証跡を消すのは、インシデントレスポンス報告で繰り返し観測される
 典型的な後片付け (anti-forensics) の動作。ランサムウェアの実行前後にも、暗号化や
 lateral movement の痕跡を消すため同様にログを消去する事例が多数報告されている。
-「攻撃そのもの」ではなく「攻撃の**後始末**」を検知する、という点で 01–11 の
-どの課題とも異なる学習価値を持つ (侵入検知だけでなく、侵入後の evidence
+「攻撃そのもの」ではなく「攻撃の**後始末**」を検知する、という点が学習価値 (侵入検知だけでなく、侵入後の evidence
 tampering も Falco の観測範囲に入っていることを示す)。
 
 ## ATT&CK
@@ -69,18 +67,16 @@ Defense Impairment / `T1685.006` (Clear Linux or Mac System Logs)。正は `card
 書いていた。upstream の rule tag は親カテゴリの粗い `T1070` (Indicator
 Removal 全般 — Windows Event Log 消去やタイムスタンプ改変も含む) だが、実際の condition が
 「Linux システムログの truncate」そのものを検知しているため、この sub-technique が正直な
-マッピング (`challenges/02-credential-files` が upstream の粗いタグを実際の condition に
-基づいて再マッピングした precedent と同じ規律)。
+マッピング (upstream の粗いタグを実際の condition に
+基づいて再マッピングする、この repo の前例と同じ規律)。
 
 ## 採点・境界メモ
 
 - type: trigger。`expectedRules: [Clear Log Activities]` のみ。**発火 = solve
-  (提出操作は不要)**。既存 01–11 の expected/forbidden とルール名が重複しないため
+  (提出操作は不要)**。ほかの課題の expected/forbidden とルール名が重複しないため
   採点衝突なし。
-- 本課題は Story `nimbusbreach-full` (01–10 固定) にも `tutorial-intro` にも
-  **編入しない** (独立ボーナス課題として単体 launch する想定 — 11 と同型)。
-  `STORY_FILE` 未指定 = 全課題モードでは 12 も出る。既存 10 課題の並び順・
-  killchain の物語性は不変。
+- どの Story に入れるかは Story の定義 (`stories/<id>/story.yaml`) が決める。
+  operator 向けの事実は `stories/README.md` の "Challenges outside a scored story"。
 - `challenges/custom-falco-rules.txt` への追記は **不要** — upstream default
   rule のみで発火することを実クラスタ (disposable colima profile) で確認済み。
 - evade ではないので `plant.sh` / `values.yaml` / フラグ注入は一切不要。

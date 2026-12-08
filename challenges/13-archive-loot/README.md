@@ -1,14 +1,13 @@
 # 13 — 集めたデータのアーカイブ
 
-本編 01–10 とは独立した **ボーナス課題** (11-cloud-cred-hunt / 12-cover-tracks
-と同型)。テーマは MITRE ATT&CK **Collection / T1560.001** (Archive Collected
+テーマは MITRE ATT&CK **Collection / T1560.001** (Archive Collected
 Data: Archive via Utility) — 侵入者がホスト上のあちこちから漁り集めたファイルを、
 持ち出しやすくするために1本のアーカイブへまとめる典型的な動作を、新規の
 custom Falco ルール `Archive Collected Data` (ADR-0017) で検知する。upstream
 の default ruleset には Collection (T1005/T1560) をカバーするルールが無いため
 (architect による実測、`falcosecurity/rules` タグ `falco-rules-3.0.1` を
 grep して 0 件確認済み — 詳細は ADR-0017 Context)、project 史上 2 件目の
-`customRules` 新設で成立している (1 件目は mission05, ADR-0008)。
+`customRules` 新設で成立している (1 件目は ADR-0008)。
 
 ## ゴール (operator view)
 
@@ -72,11 +71,8 @@ mkdir -p /tmp/other && tar czf /tmp/x.tar.gz /tmp/other
 - **type: trigger**。`expectedRules: [Archive Collected Data]` のみ。
   発火 = solve (提出操作は不要)。flag/plant.sh/values.yaml は一切不要
   (trigger 型は attempt スコープ外で無条件 solve — ADR-0017 Decision (2))。
-- **本課題は特定の Story に編入しない (独立ボーナス課題)** — `stories/
-  nimbusbreach-full/story.yaml` にも `stories/tutorial-intro/
-  story.yaml` にも追加しない (11-cloud-cred-hunt / 12-cover-tracks と
-  同型)。既存 10 課題の並び順・killchain の物語性は不変。`STORY_FILE`
-  未指定 = 全課題モードでは 13 も出る。
+- どの Story に入れるかは Story の定義 (`stories/<id>/story.yaml`) が決める。
+  operator 向けの事実は `stories/README.md` の "Challenges outside a scored story"。
 - evade ではないので ADR-0001 の flag isolation を緩める対象がそもそも
   存在しない。
 
@@ -86,8 +82,8 @@ mkdir -p /tmp/other && tar czf /tmp/x.tar.gz /tmp/other
 「CLI アーカイブユーティリティ (`tar` 等) の呼び出し」という具体的な技法
 なので、親カテゴリの粗い `T1560` ではなく、また T1560.002 (Archive via
 Library) や T1560.003 (Archive via Custom Method) とも区別できる
-(02-credential-files / 12-cover-tracks が upstream の粗いタグを実際の
-condition に基づいて再マッピングした precedent と同じ規律)。
+(upstream の粗いタグを実際の
+condition に基づいて再マッピングする、この repo の前例と同じ規律)。
 
 ## 実世界の背景
 

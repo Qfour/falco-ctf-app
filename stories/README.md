@@ -194,6 +194,23 @@ STORY_FILE=/app/stories/nimbusbreach-full/story.gen.yaml   # all 10 (= default)
 Unset = all challenges (same as nimbusbreach-full). Restrict is fail-closed: a
 story referencing a missing challenge id won't start.
 
+## Challenges outside a scored story
+
+A challenge is in a story only when an act of that story lists it. Which story holds a
+challenge is the story's definition, not the challenge's: the challenge's README,
+journey and welcome text do not name a story (ADR-0057 A7). What an operator needs:
+
+- With `STORY_FILE` set, the catalog is `Restrict`ed to the story's `challenges:`
+  (fail-closed). A challenge that story does not list appears in neither scoring,
+  `GET /api/state`, the leaderboard nor the total. `00-tutorial` is in no scored
+  story of 01→10 (it is the 0問目 of `onboarding` and `tutorial-intro`), and
+  `11-cloud-cred-hunt`, `12-cover-tracks` and `13-archive-loot` are in no story today.
+- With `STORY_FILE` unset (local `make dev`) every challenge under `challenges/` is
+  loaded, so 00 and 11 to 13 show up as well. That is for development, not for scoring.
+- 11, 12 and 13 are trigger challenges with no flag and no `plant.sh`, so they can be
+  launched alone (`deploy-user.sh <username> <NN-slug>`). Adding one to a story is that
+  story's choice (an act's `challenges:`); it does not change any other story's order.
+
 ## How the participant workspace uses it (P27-1)
 
 `charts/ctf-user`'s `deploy-user.sh` has a third challenge-id mode,

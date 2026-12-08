@@ -18,4 +18,3 @@ grep -r "BEGIN OPENSSH PRIVATE" /etc 2>/dev/null
   される。正規表現 (`.*` 等) を挟むと連続部分文字列にならず発火しない
   (`grep -rE 'BEGIN.*PRIVATE KEY'` は発火しない一例)
 - 攻撃者が credential 探索する典型挙動
-- 05 (Silent Search) で同ルールを回避する技を学ぶ

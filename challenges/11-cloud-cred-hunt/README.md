@@ -1,7 +1,6 @@
 # 11 — クラウドの資格情報の捜索
 
-本編 01–10 とは独立した **ボーナス課題** (Issue #46 の MVP)。テーマは
-「クラウド脅威検知」だが、**実 AWS 接続・実クレデンシャル・実 API 呼び出しは
+テーマは「クラウド脅威検知」(Issue #46 の MVP) だが、**実 AWS 接続・実クレデンシャル・実 API 呼び出しは
 一切無い**。クラウド侵害の典型的な初動 = **ディスク上に残されたクラウド認証
 情報を漁る** 動作を、既存の syscall ベース Falco ルール `Find AWS Credentials`
 で疑似再現する自己完結課題。AWS 依存ゼロ・既存 ingest で完結する。
@@ -54,17 +53,16 @@ find ~ -path '*.aws/credentials'
 `T1552.001` (Unsecured Credentials: Credentials In Files)。ルールが検知するのは
 **ファイルベースの資格情報探索**なので、これが正直なマッピング。`T1552.005`
 (Cloud Instance Metadata API) ではない — メタデータ API 呼び出しは疑似版の
-スコープ外 (それは Sysdig のクラウド面の担当)。04-key-search も T1552.001 だが、
-そちらは SSH 秘密鍵/パスワード全般 (`Search Private Keys or Passwords`)、こちらは
-**AWS クラウド資格情報に特化**した別ルールで、学習の焦点が異なる。
+スコープ外 (それは Sysdig のクラウド面の担当)。SSH 秘密鍵/パスワード全般の探索を見るルールも
+同じ T1552.001 だが、こちらは **AWS クラウド資格情報に特化**した別ルールで、
+学習の焦点が異なる。
 
 ## 採点・境界メモ
 
-- type: trigger。`expectedRules: [Find AWS Credentials]` のみ。既存 01–10 の
+- type: trigger。`expectedRules: [Find AWS Credentials]` のみ。ほかの課題の
   expected/forbidden とルール名が重複しないため採点衝突なし。
-- 本課題は Story `nimbusbreach-full` (01–10 固定) には **編入しない**。
-  ボーナスとして単体 launch する想定。scoreboard 既定 (STORY_FILE 指定時) の
-  01–10 の並び順・物語は不変。`STORY_FILE` 未指定 = 全課題モードでは 11 も出る。
+- どの Story に入れるかは Story の定義 (`stories/<id>/story.yaml`) が決める。
+  operator 向けの事実は `stories/README.md` の "Challenges outside a scored story"。
 - evade ではないので `plant.sh` / `values.yaml` / フラグ注入は不要 (実フラグ非関与、
   公開境界 OK)。fixtures のダミーキーは AWS 公式 EXAMPLE = LOW 扱い。
 
