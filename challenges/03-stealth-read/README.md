@@ -1,8 +1,7 @@
 # 03 — 監視の目を外れた認証情報の読み取り
 
-02 で `/etc/shadow` を読んで `Read sensitive file untrusted` が発火することを
-学んだ。同じ検知は `/etc/shadow` 専用ではない — CTF Company の SOC は
-資格情報退避用の vault ファイルにも同じルールを効かせている。ここでは
+`Read sensitive file untrusted` の検知は `/etc/shadow` 専用ではない。
+資格情報退避用の vault ファイルにも同じルールが効いている。ここでは
 「中身は取得しつつ発火させない」方法で抜ける。Falco ルールが **path 文字列**
 で判定する性質をついて、同じ inode に別 path で到達する。
 
@@ -38,7 +37,7 @@ cat /proc/self/root/opt/nimbus/vault/creds.recover
   symlink。fd.name には resolved path ではなく **開く時に渡した path**
   が入る (Falco 実装) ので、監視対象の path 文字列と一致しない経由を
   使えれば抜ける
-- 02 で見た `/etc/shadow` も、ここで見る vault ファイルも、Falco から見れば
+- `/etc/shadow` も vault ファイルも、Falco から見れば
   「同じルールが監視している path 文字列のどちらか」でしかない — path
   ベースの検知は対象ファイルが増えても同じ弱点を持ち続ける
 - 本番防御: `fd.ino` ベースのルール / Falco の他フィールド (`fd.inum`) を

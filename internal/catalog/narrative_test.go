@@ -337,3 +337,213 @@ func TestNimbusbreachFullNarrative_RestoresMission02Callback(t *testing.T) {
 			full1010["03-stealth-read"].Briefing)
 	}
 }
+
+// narrativeCatalog is the two challenges of narrativeJourneys.
+var narrativeCatalog = catalog.Catalog{
+	"01-initial-recon": {ID: "01-initial-recon", Type: "trigger", ExpectedRules: []string{"r"}},
+	"03-stealth-read":  {ID: "03-stealth-read", Type: "evade", ExpectedFlag: "FALCO{x}"},
+}
+
+// narrativeChallenges writes two journeys with a local briefing and bridge, for the
+// ADR-0057 addendum 13 (2) tests below, and returns the challenges dir.
+func narrativeChallenges(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeJourney(t, dir, "01-initial-recon", `
+challengeId: 01-initial-recon
+title: t1
+briefing: "local briefing 01"
+bridge: "local bridge 01"
+`)
+	writeJourney(t, dir, "03-stealth-read", `
+challengeId: 03-stealth-read
+title: t3
+briefing: "local briefing 03"
+bridge: "local bridge 03"
+`)
+	return dir
+}
+
+// TestLoadNarrative_EntryShapes: an entry with a briefing key is the pair (an omitted bridge is
+// empty, as before addendum 13); an entry without one is bridge-only.
+func TestLoadNarrative_EntryShapes(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "narrative.yaml")
+	writeNarrative(t, p, `overrides:
+  01-initial-recon:
+    briefing: story briefing 01
+    bridge: story bridge 01
+  02-credential-files:
+    briefing: story briefing 02
+  03-stealth-read:
+    bridge: story bridge 03
+`)
+	n, err := catalog.LoadNarrative(p)
+	if err != nil {
+		t.Fatalf("LoadNarrative: %v", err)
+	}
+	want := map[string]catalog.NarrativeOverride{
+		"01-initial-recon":    {Briefing: "story briefing 01", Bridge: "story bridge 01"},
+		"02-credential-files": {Briefing: "story briefing 02"},
+		"03-stealth-read":     {Bridge: "story bridge 03", BridgeOnly: true},
+	}
+	if !reflect.DeepEqual(n.Overrides, want) {
+		t.Fatalf("overrides:\n got %+v\nwant %+v", n.Overrides, want)
+	}
+}
+
+// TestApplyNarrativeOverrides_BridgeOnlyKeepsBriefing: a bridge-only entry replaces the bridge
+// and leaves the journey's briefing as it was (ADR-0057 addendum 13 (2), transition).
+func TestApplyNarrativeOverrides_BridgeOnlyKeepsBriefing(t *testing.T) {
+	js, err := catalog.LoadJourneys(narrativeChallenges(t), narrativeCatalog)
+	if err != nil {
+		t.Fatalf("LoadJourneys: %v", err)
+	}
+	n := catalog.Narrative{Overrides: map[string]catalog.NarrativeOverride{
+		"03-stealth-read": {Bridge: "story bridge 03", BridgeOnly: true},
+	}}
+	if err := catalog.ApplyNarrativeOverrides(js, n); err != nil {
+		t.Fatalf("ApplyNarrativeOverrides: %v", err)
+	}
+	got := js["03-stealth-read"]
+	if got.Briefing != "local briefing 03" {
+		t.Fatalf("a bridge-only entry must leave the briefing alone: %+v", got)
+	}
+	if got.Bridge != "story bridge 03" {
+		t.Fatalf("a bridge-only entry must replace the bridge: %+v", got)
+	}
+	if other := js["01-initial-recon"]; other.Briefing != "local briefing 01" || other.Bridge != "local bridge 01" {
+		t.Fatalf("a challenge with no entry must be untouched: %+v", other)
+	}
+}
+
+// TestLoadHintInputs_MixedEntryShapesInOneNarrative: the two shapes in one narrative.yaml, read
+// and applied by the one reader, each keep their own meaning; an unchanged pair-shaped file
+// gives the journeys it always gave.
+func TestLoadHintInputs_MixedEntryShapesInOneNarrative(t *testing.T) {
+	challenges := narrativeChallenges(t)
+	storyDir := t.TempDir()
+	writeNarrative(t, filepath.Join(storyDir, "narrative.yaml"), `overrides:
+  01-initial-recon:
+    briefing: story briefing 01
+    bridge: story bridge 01
+  03-stealth-read:
+    bridge: story bridge 03
+`)
+	shown, err := catalog.LoadHintInputs(challenges, filepath.Join(storyDir, "story.gen.yaml"), narrativeCatalog)
+	if err != nil {
+		t.Fatalf("LoadHintInputs: %v", err)
+	}
+	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "story briefing 01" || got.Bridge != "story bridge 01" {
+		t.Fatalf("the briefing-shaped entry must replace the pair: %+v", got)
+	}
+	if got := shown.Journeys["03-stealth-read"]; got.Briefing != "local briefing 03" || got.Bridge != "story bridge 03" {
+		t.Fatalf("the bridge-only entry must replace the bridge alone: %+v", got)
+	}
+	// Overridden keeps its meaning (a replaced briefing: the hint-leak oracle reads it); the
+	// bridge-only entry is in BridgeOverridden and not in Overridden.
+	if want := []string{"01-initial-recon"}; !reflect.DeepEqual(shown.Overridden, want) {
+		t.Fatalf("Overridden = %v, want %v (a bridge-only entry does not replace the briefing)", shown.Overridden, want)
+	}
+	if want := []string{"03-stealth-read"}; !reflect.DeepEqual(shown.BridgeOverridden, want) {
+		t.Fatalf("BridgeOverridden = %v, want %v", shown.BridgeOverridden, want)
+	}
+}
+
+// TestLoadHintInputs_InvalidNarrativeNamesTheStageAndFile: a bridge-only entry with an empty
+// bridge stops the one reader at the narrative stage, naming the story's file and the entry.
+func TestLoadHintInputs_InvalidNarrativeNamesTheStageAndFile(t *testing.T) {
+	storyDir := t.TempDir()
+	np := filepath.Join(storyDir, "narrative.yaml")
+	writeNarrative(t, np, "overrides:\n  03-stealth-read:\n    bridge: \"\"\n")
+	_, err := catalog.LoadHintInputs(narrativeChallenges(t), filepath.Join(storyDir, "story.gen.yaml"), narrativeCatalog)
+	if err == nil {
+		t.Fatal("an empty bridge-only entry must stop LoadHintInputs")
+	}
+	if !strings.Contains(err.Error(), np) || !strings.Contains(err.Error(), "03-stealth-read") {
+		t.Fatalf("the error must name %q and the entry: %v", np, err)
+	}
+}
+
+// TestLoadNarrative_InvalidFilesFailLoud: the strict decode and the entry shape checks. Each
+// error names the file and the challengeId of the entry (which Story is the file's dir).
+func TestLoadNarrative_InvalidFilesFailLoud(t *testing.T) {
+	cases := []struct {
+		name, yaml, wantInErr string
+	}{
+		{"bridge-only entry with an empty bridge", "overrides:\n  03-stealth-read:\n    bridge: \"\"\n", "03-stealth-read"},
+		{"bridge-only entry with a blank bridge", "overrides:\n  03-stealth-read:\n    bridge: \"  \"\n", "03-stealth-read"},
+		{"bridge-only entry with a null bridge", "overrides:\n  03-stealth-read:\n    bridge:\n", "03-stealth-read"},
+		{"entry with a null briefing", "overrides:\n  03-stealth-read:\n    briefing:\n    bridge: b\n", "briefing is null"},
+		{"entry with a bridge that is a list", "overrides:\n  03-stealth-read:\n    briefing: b\n    bridge: [a]\n", "bridge: line"},
+		{"entry with neither briefing nor bridge", "overrides:\n  03-stealth-read: {}\n", "03-stealth-read"},
+		{"unknown key in an entry", "overrides:\n  03-stealth-read:\n    briefing: b\n    lead: x\n", "lead"},
+		{"unknown key in a bridge-only entry", "overrides:\n  03-stealth-read:\n    bridge: b\n    brige: typo\n", "brige"},
+		{"unknown top-level key", "overrides:\n  03-stealth-read:\n    bridge: b\nextra: 1\n", "extra"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "narrative.yaml")
+			writeNarrative(t, p, tc.yaml)
+			_, err := catalog.LoadNarrative(p)
+			if err == nil {
+				t.Fatal("must be a load error")
+			}
+			if !strings.Contains(err.Error(), tc.wantInErr) || !strings.Contains(err.Error(), p) {
+				t.Fatalf("the error must name the file %q and %q: %v", p, tc.wantInErr, err)
+			}
+			if _, err := catalog.NarrativeOverrideIDs(p); err == nil {
+				t.Fatal("NarrativeOverrideIDs reads the file the same way, so it must fail too")
+			}
+		})
+	}
+}
+
+// TestLoadNarrative_EmptyFileIsNoOverride: an empty file (or one with no overrides) is no
+// override, as it was before the decode became strict.
+func TestLoadNarrative_EmptyFileIsNoOverride(t *testing.T) {
+	for name, body := range map[string]string{"empty": "", "comment only": "# nothing\n", "empty overrides": "overrides: {}\n"} {
+		p := filepath.Join(t.TempDir(), "narrative.yaml")
+		writeNarrative(t, p, body)
+		n, err := catalog.LoadNarrative(p)
+		if err != nil || len(n.Overrides) != 0 {
+			t.Fatalf("%s: want no override and no error, got %+v, %v", name, n, err)
+		}
+	}
+}
+
+// TestLoadNarrative_ReadLikeTheOtherSourceFiles: narrative.yaml is read as story.yaml is (a
+// regular file, one document, no anchor, alias or merge key), so a file that the strict decode
+// alone would take is still an error.
+func TestLoadNarrative_ReadLikeTheOtherSourceFiles(t *testing.T) {
+	const entry = "overrides:\n  03-stealth-read:\n    bridge: story bridge 03\n"
+	cases := []struct{ name, yaml string }{
+		{"two documents", entry + "---\noverrides:\n  01-initial-recon:\n    bridge: second\n"},
+		{"an anchor", "overrides:\n  03-stealth-read:\n    bridge: &b story bridge 03\n"},
+		{"an alias", "overrides:\n  03-stealth-read:\n    bridge: &b story bridge 03\n  01-initial-recon:\n    bridge: *b\n"},
+		{"a merge key", "overrides:\n  03-stealth-read:\n    <<: {bridge: story bridge 03}\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "narrative.yaml")
+			writeNarrative(t, p, tc.yaml)
+			if _, err := catalog.LoadNarrative(p); err == nil {
+				t.Fatal("must be a load error")
+			}
+			if _, err := catalog.NarrativeOverrideIDs(p); err == nil {
+				t.Fatal("NarrativeOverrideIDs reads the file the same way, so it must fail too")
+			}
+		})
+	}
+	t.Run("a symlink", func(t *testing.T) {
+		dir := t.TempDir()
+		real := filepath.Join(dir, "real.yaml")
+		writeNarrative(t, real, entry)
+		link := filepath.Join(dir, "narrative.yaml")
+		if err := os.Symlink(real, link); err != nil {
+			t.Skipf("no symlink here: %v", err)
+		}
+		if _, err := catalog.LoadNarrative(link); err == nil {
+			t.Fatal("a symlink must be refused, as it is for story.yaml")
+		}
+	})
+}
