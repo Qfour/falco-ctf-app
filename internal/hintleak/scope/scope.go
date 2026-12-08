@@ -13,6 +13,12 @@
 //   - Targets are the caller's own (ADR-0026: every fixture file; ADR-0056 B5: the
 //     files of a seat's bundle) and are passed in.
 //
+// The bridges are shown for free but are not Free (the strict side): the journey response
+// carries the bridge of every ranked challenge, whatever its status, so a participant of the
+// scope holds them all from the start, in no order. [BridgeHintLeaks] holds every ranked
+// bridge, after the story's overlay, to the hints of every challenge of the seat, each hint
+// minus what ITS challenge shows for free (ADR-0057 addendum 15 (2), V20).
+//
 // The cards are free in every scope (ADR-0057 D4 boundary 2), so [CardHintLeaks] holds
 // them to the same rule from the other side: a card's value carries no n-gram of a hint
 // that the hint's challenge does not already show for free without the cards (fix A-M1).
@@ -25,7 +31,10 @@
 // hintInputs) hands [Assemble] the catalog it loaded for the event; B5 then holds the
 // files of each seat's bundle to the Hints and Free it returns (CheckBundles). The
 // event validator passes no cards, so [CardHintLeaks] is called by content_test.go
-// only (every scope of the real tree, `make test`). The source test of this package
+// only (every scope of the real tree, `make test`), and so is [BridgeHintLeaks] (the
+// bridges are the tree's, fixed by the pinned SHA and read by the same
+// catalog.LoadHintInputs the validator and the scoreboard read; B5's targets are the files
+// of the bundles, and B5 is not changed: ADR-0057 addendum 15 (4)). The source test of this package
 // (V56) pins the callers, so that a caller is added on purpose.
 package scope
 
@@ -245,16 +254,79 @@ func CardHintLeaks(ids, unranked []string, journeys catalog.Journeys, excerpts c
 	if len(targets) == 0 {
 		return nil, nil
 	}
+	all := append(append([]string(nil), ids...), unranked...)
+	return heldToOwnHints(all, journeys, excerpts, func(string) []hintleak.Item { return targets }, "cards")
+}
+
+// bridgeItems is the bridge of one challenge's journey as a target (none when it is empty or
+// journeys has no journey for id). The journeys are the shown ones, with the story's overlay
+// applied (catalog.LoadHintInputs, inherited entries included), so this is the bridge the
+// portal shows.
+func bridgeItems(id string, journeys catalog.Journeys) []hintleak.Item {
+	if b := journeys[id].Bridge; b != "" {
+		return []hintleak.Item{{Source: id + " bridge", Text: b}}
+	}
+	return nil
+}
+
+// BridgeHintLeaks is ADR-0057 addendum 15 (2), V20. A bridge is shown without paying: the
+// journey response carries the bridge of every ranked challenge whatever its status (solved,
+// current, locked), and the portal shows it as the lead-in above the next challenge's
+// briefing, in the "continue from" panel and in the banner when the challenge is solved. So a
+// participant of the scope holds every ranked bridge from the start, in no order. A bridge is
+// in neither Free nor Targets of [Assemble]: it is not free (D5-1: the strict side, so a
+// hint's words in a bridge cannot make a fixture pass), and without this check it is not held
+// to the hints either.
+//
+// So, like [CardHintLeaks] with another set of targets: the targets are the bridges of every
+// challenge of ids (a story's ranked lane), as journeys shows them after the overlay, in the
+// order of ids (an empty bridge is no target). They may not carry an n-gram of a hint of any
+// challenge of ids and unranked that the hint's challenge does not show for free
+// ([challengeFree]: briefing, steps, prompts, rule.yaml). Never free: a bridge, the free text
+// of a challenge other than the hint's (the bridge's own challenge included: otherwise a
+// hint's words written in another challenge's briefing or step would let a bridge through)
+// and a card. The bridges of the unranked lane are no targets (addendum 15 (3): they are
+// shown only after the lane opens, when the ranked lane no longer moves).
+//
+// It runs [hintleak.Check] once per challenge of ids and unranked that has a hint. The result
+// does not depend on the order of ids. checked is the number of bridges held: the number of
+// targets when some challenge of ids or unranked has a hint, else 0 (a caller can tell "no
+// bridge" from "no leak"). No bridge: (nil, 0, nil). An error of Check (a hidden rune in a
+// hint or in a bridge, text that is not UTF-8) is returned.
+func BridgeHintLeaks(ids, unranked []string, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts) (vs []hintleak.Violation, checked int, err error) {
+	var targets []hintleak.Item
+	for _, id := range ids {
+		targets = append(targets, bridgeItems(id, journeys)...)
+	}
+	if len(targets) == 0 {
+		return nil, 0, nil
+	}
+	all := append(append([]string(nil), ids...), unranked...)
+	for _, id := range all {
+		if len(hintItems(id, journeys)) > 0 {
+			checked = len(targets)
+			break
+		}
+	}
+	vs, err = heldToOwnHints(all, journeys, excerpts, func(string) []hintleak.Item { return targets }, "bridges")
+	return vs, checked, err
+}
+
+// heldToOwnHints runs [hintleak.Check] once per challenge of ids that has a hint and a target,
+// with Hints = that challenge's hints, Free = [challengeFree] of that challenge alone and
+// Targets = targets(id). The violations are merged by (target item, n-gram) and sorted. what
+// names the targets in an error of Check.
+func heldToOwnHints(ids []string, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts, targets func(id string) []hintleak.Item, what string) ([]hintleak.Violation, error) {
 	type key struct{ target, gram string }
 	merged := map[key][]string{}
-	for _, id := range append(append([]string(nil), ids...), unranked...) {
-		hints := hintItems(id, journeys)
-		if len(hints) == 0 {
+	for _, id := range ids {
+		hints, tgt := hintItems(id, journeys), targets(id)
+		if len(hints) == 0 || len(tgt) == 0 {
 			continue
 		}
-		vs, err := hintleak.Check(hintleak.Input{Hints: hints, Free: challengeFree(id, journeys, excerpts), Targets: targets})
+		vs, err := hintleak.Check(hintleak.Input{Hints: hints, Free: challengeFree(id, journeys, excerpts), Targets: tgt})
 		if err != nil {
-			return nil, fmt.Errorf("cards against the hints of %s: %w", id, err)
+			return nil, fmt.Errorf("%s against the hints of %s: %w", what, id, err)
 		}
 		for _, v := range vs {
 			k := key{v.Target, v.Gram}
