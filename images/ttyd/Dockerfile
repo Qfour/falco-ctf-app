@@ -7,7 +7,7 @@
 # に標準で入っており、apk add は 1 つも要らない (= 新しい pin が増えない)。runtime stage
 # に curl / libcurl が残らない (app#382 の security 同意コメント (2026-10-25) の F6 / app#504: ttyd は pods/exec の SA token を
 # 持つコンテナなので、使わない package は置かない)。
-FROM alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6 AS kubectl
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS kubectl
 
 ARG KUBECTL_VERSION=v1.35.10
 # **現在の決定 (2026-11-01、v1.35.9 -> v1.35.10、追跡: app#338。経緯は app#291 と git log)**:
@@ -45,7 +45,7 @@ RUN ARCH="$(uname -m)" \
 # bash と curl / libcurl は **無い** (app#504): bash は
 # `kubectl exec -c challenge ... /bin/bash -l` の引数で challenge container 側で動き、
 # curl は readinessProbe だったが busybox wget に替えた (charts/ctf-user/templates/pod.yaml)。
-FROM alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 # alpine 3.23→3.24 re-bump (#227 2026-09-01 続報、workspace#31):
 # 3.23 bump 後の scan で curl/libcurl だけ drift した — pin 時点 (2026-09-01 午前)
@@ -82,10 +82,13 @@ FROM alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cab
 #   実測で index の提供版が 1.4-r0 (base に焼き込まれた zlib は 1.3.2-r0)。
 #   re-pin 履歴: 10-13 (base digest を 3.24 の最新 294b683c へ更新。base の zlib が 1.3.2-r0 の
 #   ままで Sysdig が High を出すため明示 upgrade。1.3.2-r1) / 11-10 (app#583、→ 1.4-r0))
-# musl-utils 1.2.6-r3 (2026-11-10: base の 1.2.6-r2 に Critical、Sysdig の suggested fix。app#583 / app#591)
+# musl-utils は pin しない (2026-12-07): 2026-11-10 は base の 1.2.6-r2 に Critical で 1.2.6-r3 を pin した (app#583 / app#591)。
+#   base の digest を f59abe65 (alpine 3.24.4) に上げると base が 1.2.6-r3 を持つので、D3 の規則どおり外した (app#670 の併せての項)。
+#   同じ digest の base が持つ版 (実測): libssl3 / libcrypto3 3.5.9-r0 (index 3.5.10-r0)・zlib 1.3.2-r1 (index 1.4-r0) は
+#   まだ index より古い = 上の pin は要る。base の版が pin 以上になったら (digest を上げて) 外す。
 # kubectl (Go toolchain High) は本 alpine bump のスコープ外 — バージョン選定の
 # 経緯は上の ARG KUBECTL_VERSION 直下のコメント (workspace#33) を参照。
-RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 \
+RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 \
  && apk add --no-cache \
         "ttyd=1.7.7-r0" \
         "tini=0.19.0-r3" \
