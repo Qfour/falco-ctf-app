@@ -58,9 +58,15 @@ type HintInputs struct {
 	// NarrativeFile is the narrative file that was looked for, beside the story file; it
 	// is "" when there is no story (the full catalog), and then nothing was overridden.
 	NarrativeFile string
-	// Overridden are the ids of the challenges whose briefing and bridge (the bridge only,
-	// for an entry without a briefing) the narrative replaced, in byte order.
+	// Overridden are the ids of the challenges whose briefing the narrative replaced (the
+	// entry has a briefing key; its bridge was replaced with it), in byte order. It is
+	// what the hint-leak oracle reads: a replaced briefing is no longer free text. An entry
+	// without a briefing is not here.
 	Overridden []string
+	// BridgeOverridden are the ids of the challenges whose bridge alone the narrative replaced
+	// (the entry has no briefing key; the briefing is the journey's), in byte order. Disjoint
+	// from Overridden: the two together are every id the narrative names.
+	BridgeOverridden []string
 }
 
 // narrativeFileOf is stories/<name>/narrative.yaml, beside the story file.
@@ -88,10 +94,15 @@ func LoadHintInputs(challengesDir, storyFile string, cat Catalog) (HintInputs, e
 		if err := ApplyNarrativeOverrides(journeys, narrative); err != nil {
 			return HintInputs{}, &HintInputsError{Stage: HintStageNarrativeOverrides, Path: out.NarrativeFile, Err: err}
 		}
-		for id := range narrative.Overrides {
-			out.Overridden = append(out.Overridden, id)
+		for id, ov := range narrative.Overrides {
+			if ov.BridgeOnly {
+				out.BridgeOverridden = append(out.BridgeOverridden, id)
+			} else {
+				out.Overridden = append(out.Overridden, id)
+			}
 		}
 		slices.Sort(out.Overridden)
+		slices.Sort(out.BridgeOverridden)
 	}
 	excerpts, err := LoadRuleExcerpts(challengesDir, cat)
 	if err != nil {
