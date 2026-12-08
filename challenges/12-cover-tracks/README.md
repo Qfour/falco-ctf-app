@@ -76,7 +76,7 @@ Removal 全般 — Windows Event Log 消去やタイムスタンプ改変も含�
   (提出操作は不要)**。ほかの課題の expected/forbidden とルール名が重複しないため
   採点衝突なし。
 - どの Story に入れるかは Story の定義 (`stories/<id>/story.yaml`) が決める。
-  operator 向けの事実は `stories/README.md` の "Challenges outside a scored story"。
+  operator 向けの事実は `stories/README.md` の "Challenges a story does not list"。
 - `challenges/custom-falco-rules.txt` への追記は **不要** — upstream default
   rule のみで発火することを実クラスタ (disposable colima profile) で確認済み。
 - evade ではないので `plant.sh` / `values.yaml` / フラグ注入は一切不要。

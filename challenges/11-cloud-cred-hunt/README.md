@@ -62,7 +62,7 @@ find ~ -path '*.aws/credentials'
 - type: trigger。`expectedRules: [Find AWS Credentials]` のみ。ほかの課題の
   expected/forbidden とルール名が重複しないため採点衝突なし。
 - どの Story に入れるかは Story の定義 (`stories/<id>/story.yaml`) が決める。
-  operator 向けの事実は `stories/README.md` の "Challenges outside a scored story"。
+  operator 向けの事実は `stories/README.md` の "Challenges a story does not list"。
 - evade ではないので `plant.sh` / `values.yaml` / フラグ注入は不要 (実フラグ非関与、
   公開境界 OK)。fixtures のダミーキーは AWS 公式 EXAMPLE = LOW 扱い。
 

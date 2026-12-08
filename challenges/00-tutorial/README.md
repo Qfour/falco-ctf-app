@@ -35,7 +35,7 @@ condition `shell_procs and proc.args startswith "/dev/shm"` に一致して発�
 
 この課題を採点に数えるか、どの Story に入れるかは、課題の文ではなく Story の
 定義 (`stories/<id>/story.yaml`) が決める。operator 向けの事実は
-`stories/README.md` の "Challenges outside a scored story"。
+`stories/README.md` の "Challenges a story does not list"。
 
 ## 解説
 

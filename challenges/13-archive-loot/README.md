@@ -72,7 +72,7 @@ mkdir -p /tmp/other && tar czf /tmp/x.tar.gz /tmp/other
   発火 = solve (提出操作は不要)。flag/plant.sh/values.yaml は一切不要
   (trigger 型は attempt スコープ外で無条件 solve — ADR-0017 Decision (2))。
 - どの Story に入れるかは Story の定義 (`stories/<id>/story.yaml`) が決める。
-  operator 向けの事実は `stories/README.md` の "Challenges outside a scored story"。
+  operator 向けの事実は `stories/README.md` の "Challenges a story does not list"。
 - evade ではないので ADR-0001 の flag isolation を緩める対象がそもそも
   存在しない。
 
