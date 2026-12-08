@@ -867,3 +867,66 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 - 新しい機械の test は足さない。契約そのものは既存の検査が守る: catalog の load、`edition check` の B13〜B16、V107〜V110。README の文は文面の査定で守る (追補 10 (3) のまま)。
 - Signpost 20: PR4a と PR4b の後に、課題の README に他の課題の完全な id (`NN-slug`) か `stories/<id>` の文字列が戻った事例が 1 件でも見つかる。そのときは、V14 の逐語の部分を README に限った test として足す。この部分は判断が要らない。
 - Signpost 21: 1 つの根を `timeline` で宣言する課題が 2 つ以上になる。そのときは、根の README の逆引きの grep を、catalog から相手の一覧を出す道具に置き換えるかを再判断する。
+
+### 追補 15 (2026-12-09。architect の文案、承認 = CTO 代行 (CoS、記録は private)): bridge の n-gram 検査の範囲 (V20 を改める)、Story の本文の文の検査 (V21)、unranked の bridge と B5 の扱い
+
+本文と追補 1〜14 は書き換えない。以下は追補 13 (5) の V20 (813 行) を置き換え、追補 13 (1) の「機械の検査は無い」(786 行) を逐語の部分について改める決定で、食い違えば以下が優先する。V20 の実装 (`cff571bc`) の review-5x の R1・R4 の MED と R2 の LOW への答え。
+
+**(1) bridge が見える範囲 (code の事実)**
+- journey の応答は、ranked の全行に `bridge` を status (solved / current / locked) に依らず載せる (`internal/scoreboard/api/api.go` 2447〜2461 行)。scope の参加者は、ranked の全 bridge を最初から受け取る。
+- portal はそれを 3 か所に出す: 次の課題の detail の「前回からの引き」(`api.go` 2483〜2487 行、`pane-story.tmpl` 810 行)、「続きから」の欄 (`pane-story.tmpl` 402 行)、解いた時の banner (同 1462 行)。
+- したがって bridge の露出の単位は「直後の課題」ではなく「scope の ranked の全課題」で、順序に依らない。card (D4 の境界 2) と同じ型の、無料で見えて Free に入らない文である。
+
+**(2) V20 の定義 (追補 13 (5) の V20 を置き換える)**
+- Target: scope の ranked の各課題の `bridge` (overlay を当てた後の値。`catalog.LoadHintInputs` が返す journeys。空の bridge は Target にしない)。
+- 照らすヒント: 席の全課題 (ranked と unranked) の hints。ヒントの課題ごとに、Hints = その課題の hints、Free = その課題の `challengeFree` (briefing・step の label と detail・設問の文・rule.yaml の表示の部分)、Targets = ranked の全 bridge で `hintleak.Check` を回す。`CardHintLeaks` と同じ形で、Target の集合だけが違う。
+- Free に数えないもの: bridge 自身、ヒントの課題以外の課題の無料の文 (bridge の持ち主の課題の文を含む)、card。
+  - 理由: scope 全体の Free を引く形 (fixture の規則の形) では、ヒントの文を別の課題の briefing か step に書けば bridge が通る。別の課題の無料の文にヒントの語があること自体が、どの検査も Target にしない漏えいであり (Free は Target にならない)、それに 2 つ目の漏えいを洗わせない。「ヒントの課題が無料で見せていない語」の定義を card と bridge で 1 つにする。
+- 直後の課題とだけ照らす案は採らない。露出は順序に依らず ((1))、順序から「次」を求める 2 つ目の定義を検査の側に作ることになる。
+- 結果は act の順序に依らない (並べ替えで赤・緑が変わらない)。
+- unranked の課題のヒントも照らす理由: card と同じ持ち主の集合にして、無料で見えて Free に入らない文の検査の定義を 1 つにする。
+- 例外・除外の list を持たない。違反は bridge の文を直して解く。
+
+**(3) unranked の lane の bridge は Target にしない**
+- lane の行の bridge は、lane が開いた後にだけ返る (閉じている間は card だけ。`unranked.go` 118〜123 行・147 行・160 行)。開く時点で ranked の状態はもう動かない (D4、203〜204 行)。lane のヒントの減点は 0 (D4、213 行)。開いた後の bridge が運ぶ語から得られるものが無い。
+- lane の bridge は課題の `journey.yaml` の値で、overlay は ranked の課題だけを名指す (`unranked.go` 99〜100 行)。PR2b の V18 の後は、lane の bridge は構造上空になる。
+
+**(4) 入れ場所: `make test` だけ。`edition check` の B5 は変えない**
+- B5 の Target は、event の時に作る席の束の file である (`internal/edition/checkevent.go` 416〜420 行)。bridge と Story の文は pin した app の SHA で決まり (narrative は image の中。追補 13 (4))、event の時の入力では変わらない。その SHA の木の全 scope を `make test` (required check `test`) が見る (`internal/hintleak/content_test.go` 246〜261 行)。
+- B5 に足すと B5 の Targets と無料の範囲 (ADR-0056 の領分) が変わり、同じ入力を 2 か所で検査するだけになる。ADR-0056 は改めない。
+
+**(5) Story の本文の文 (V21、新設)**
+- `GET /api/story` の body は起動時に 1 回作られ、Story の `title`・`summary`、各 act の `title`・`intro`・`bridge`、`epilogue` の `title`・`text` を、進み具合に依らず返す (`internal/scoreboard/api/story.go` 163〜172 行・250〜254 行)。追補 13 (1) は Story の声を act の `intro`・`bridge` にも置くとした。これらは bridge と同じ型の文だが、今はどの検査も見ていない。
+- V21 の定義: 上の値を Target にし、(2) と同じ形 (ヒントの課題ごとに、その課題の `challengeFree` を引く) で照らす。読むのは scoreboard の起動と同じ story の読み手。照らす field は 1 つの表に列挙する。`oapi.Story` の string の field のうち、表で「検査する」にも「文でない」にも分類されていないものがあれば、test が赤になる。
+- 置く段: V20 の後、PR2 の前 (PR2 は 06 の枠付けを act `reenact` の intro に移す。追補 13 (6))。別の PR。
+
+**(6) 言い換えの残り (機械の外)**
+- n-gram は逐語の一致しか捕まえない (ADR-0026 の残余)。bridge と Story の本文の言い換えによる漏えいは、文面の査定が持つ (追補 13 (1) の「手口と採点の条件を書かない」)。査定は security-engineer の R1 が行う (ADR-0026 V8 と同じ理由)。
+- 今の規則では、`stories/*/narrative.yaml` と `stories/*/story.yaml` は R1 が必須の path (I16 の機構 (4)、review-5x の Tier の下限) に無い。I16 の機構 (4) にこの 2 つを足すのは、review-5x の Tier の下限 (T2) に 2 つの規則 (1 規則 1 path) を足す workspace の PR と同時か、その後にする。下限が無いうちに I16 に書くと紙の規則になる。
+
+**(7) I16 の文 (Hard Invariant の追記。V20 の PR で同時に)**
+- I16 の card の文の次に足す: 「ranked の課題の `bridge` (Story の overlay を当てた後の値) は無料表示に数えず、席の各課題のヒントについて、そのヒントの課題が card を除いて無料で見せる文 (briefing・steps・設問・rule.yaml の表示の部分) に無い n-gram を含まない (`scope.BridgeHintLeaks`。同じ V5 の test が全 scope に当てる。ADR-0057 追補 15)」。
+
+**(8) 検査**
+- **V20 (改)**: (2) の定義。合成の scope の test で、少なくとも次を固定する。
+  - 別の課題のヒントの語を持つ bridge は赤。
+  - ヒントの課題が自分の briefing で見せる語なら緑。
+  - bridge の持ち主の課題だけが見せる語なら赤。
+  - 第 3 の課題の step だけが見せる語なら赤。
+  - unranked の課題のヒントの語を持つ ranked の bridge は赤。
+  - unranked の bridge は Target にならない。
+  - ヒントを持たない課題の bridge も照らす。
+  - ids を並べ替えても結果が同じ。
+  - card は Free にしない。
+  - 実の木の写しの test: ある Story の overlay の bridge に、順序で直後の課題のヒントの語を入れた case と、直後でない課題のヒントの語を入れた case で、その bridge を見せる scope だけが赤になる。
+- **V21**: (5) の定義。act の intro・bridge と epilogue に入れたヒントの語で赤、ヒントの課題が無料で見せる語なら緑、表に無い string の field で赤。
+
+**Signposts に足す行**
+22. 実の bridge か Story の本文が、ヒントの課題でない課題 (bridge の持ち主を含む) が無料で見せる語のために V20・V21 で赤になり、書き直すと物語が損なわれるという content か CPO の報告が 2 件以上出る → bridge の持ち主の課題の無料の文を Free に数える形を再訪する。scope 全体の Free には戻さない。
+23. bridge か Story の文を pin した image の外から読む経路ができる (platform が narrative か story を渡す、`edition check` の `--story` が image の外の file を指す) → V20・V21 を B5 に足す (ADR-0056 の追補)。
+24. narrative の entry が unranked の課題を名指せるようになる、または unranked のヒントに減点か順位が付く → unranked の lane の bridge を Target にする。
+25. 課題の無料の文 (briefing・step・設問) に、別の課題のヒントにしかない語がある事例が review で 1 件でも見つかる → 各課題の `challengeFree` を Target にし、ほかの課題のヒント − その課題の `challengeFree` と照らす検査を足す (fixture の規則の Free が scope 全体である穴を塞ぐ)。
+
+**Advice**
+- architect (2026-12-09): 本追補の文案。案 (c) で、ヒントの課題ごとに Free を引く形。(a) 今のまま・(b) 直後の課題だけ・scope 全体の Free を引く形は採らなかった (理由は (2))。
+- review-5x の R1・R4 (MED) と R2 (LOW) の指摘 (2026-12-09)。
