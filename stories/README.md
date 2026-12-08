@@ -188,11 +188,30 @@ The scoreboard bakes `stories/` into its image. `STORY_FILE` (chart value
 `env.storyFile`) restricts scoring + `/api/state` to a story's challenges:
 
 ```
-STORY_FILE=/app/stories/nimbusbreach-full/story.gen.yaml   # all 10 (= default)
+STORY_FILE=/app/stories/nimbusbreach-full/story.gen.yaml   # 01→10
 ```
 
-Unset = all challenges (same as nimbusbreach-full). Restrict is fail-closed: a
-story referencing a missing challenge id won't start.
+Which challenges a story scores is its `challenges:` in `stories/<id>/story.gen.yaml`
+(and the "Today:" list above). Restrict is fail-closed: a story referencing a missing
+challenge id won't start. For `STORY_FILE` unset, see the next section.
+
+## Challenges a story does not list
+
+A challenge is in a story only when an act of that story lists it. Which story holds a
+challenge is the story's definition, not the challenge's: the challenge's README,
+journey and welcome text do not name a story (ADR-0057 A7). What an operator needs:
+
+- With `STORY_FILE` set, the catalog is `Restrict`ed to the story's `challenges:`
+  (fail-closed). A challenge that story does not list appears in neither scoring,
+  `GET /api/state`, the leaderboard nor the total; one it does list is counted.
+  `00-tutorial` is not in `nimbusbreach-full`, and is in `onboarding`, `tutorial-intro`
+  and `nimbusbreach-with-tutorial` (as the 0問目; the last one counts it with 01→10).
+  `11-cloud-cred-hunt`, `12-cover-tracks` and `13-archive-loot` are in no story today.
+- With `STORY_FILE` unset (local `make dev`) every challenge under `challenges/` is
+  loaded, so 00 and 11 to 13 show up as well. That is for development, not for scoring.
+- 11, 12 and 13 are trigger challenges with no flag and no `plant.sh`, so they can be
+  launched alone (`deploy-user.sh <username> <NN-slug>`). Adding one to a story is that
+  story's choice (an act's `challenges:`); it does not change any other story's order.
 
 ## How the participant workspace uses it (P27-1)
 
