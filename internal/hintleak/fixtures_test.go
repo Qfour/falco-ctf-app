@@ -43,7 +43,10 @@ func independentFixtureCount(t *testing.T, root string) int {
 // scope. A violation is fixed by rewording the fixture; there is no exclusion
 // list. In the same scopes, no card value (title, summary, ATT&CK values: free in
 // every scope) carries a hint's n-gram that the hint's challenge does not show for
-// free without the cards (scope.CardHintLeaks, fix A-M1).
+// free without the cards (scope.CardHintLeaks, fix A-M1), and no ranked challenge's
+// bridge, after the story's overlay, carries an n-gram of a hint of the seat that the
+// hint's challenge does not show for free (scope.BridgeHintLeaks, ADR-0057 addendum 15 (2)
+// V20).
 func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 	root := repoRoot(t)
 	r := loadRepo(t, root)
@@ -54,6 +57,7 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 	if r.fixtureCount == 0 || r.fixtureCount != want {
 		t.Fatalf("fixture files scanned = %d, but %d are tracked under challenges/*/fixtures/** (0 or a mismatch means the scan is not covering what ships)", r.fixtureCount, want)
 	}
+	bridges := 0
 	for _, s := range r.scopes {
 		t.Run(s.name, func(t *testing.T) {
 			if err := promptCountProblem(s); err != nil {
@@ -63,8 +67,8 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 			if err != nil {
 				t.Fatalf("hintleak.Check: %v", err)
 			}
-			t.Logf("scope %s: %d hint items, %d free items (%d question prompts), fixture files scanned = %d (tracked = %d), %d violation(s)",
-				s.name, len(s.in.Hints), len(s.in.Free), scope.CountPromptItems(s.in.Free), r.fixtureCount, want, len(vs))
+			t.Logf("scope %s: %d hint items, %d free items (%d question prompts), fixture files scanned = %d (tracked = %d), %d violation(s), %d bridge(s) held (V20)",
+				s.name, len(s.in.Hints), len(s.in.Free), scope.CountPromptItems(s.in.Free), r.fixtureCount, want, len(vs), s.bridges)
 			if len(vs) > 0 {
 				t.Fatalf("%d (fixture file, distinct n-gram) violation(s) in scope %s — reword the fixture (ADR-0026 D5; no exclusions):\n%s",
 					len(vs), s.name, describe(vs))
@@ -75,6 +79,18 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 				t.Fatalf("%d (card value, distinct n-gram) violation(s) in scope %s — a card carries a hint's words that the hint's challenge does not show for free without the cards; reword the card (no exclusions):\n%s",
 					len(s.cardLeaks), s.name, describe(s.cardLeaks))
 			}
+			// V20: a bridge is shown for free but is not Free; it must not carry a hint's words
+			// that the hint's challenge does not show for free. Reword the bridge.
+			if len(s.bridgeLeaks) > 0 {
+				t.Fatalf("%d (bridge, distinct n-gram) violation(s) in scope %s — a bridge, after the story's overlay, carries a hint's words that the hint's challenge does not show for free; reword the bridge (ADR-0057 addendum 15 (2) V20, no exclusions):\n%s",
+					len(s.bridgeLeaks), s.name, describe(s.bridgeLeaks))
+			}
 		})
+		bridges += s.bridges
+	}
+	// A check that held no bridge in any scope proves nothing (the overlays and the journeys
+	// carry bridges today).
+	if bridges == 0 {
+		t.Fatal("V20 held no bridge in any scope: the bridges are not reaching scope.BridgeHintLeaks")
 	}
 }
