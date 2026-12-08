@@ -2,18 +2,18 @@
 │ CTF Company · Scenario 10 — 検知をすり抜けた持ち出し             │
 │ Type: EVADE · 難易度: ★★★★★                                      │
 │ 回避すべき Falco ルール (7 つ):                                     │
-│   01 Contact K8S API Server From Container                       │
-│   02 Read sensitive file untrusted                               │
-│   04 Search Private Keys or Passwords                            │
-│   06 Run shell untrusted                                         │
-│   07 Drop and execute new binary in container                    │
-│   08 Redirect STDOUT/STDIN to Network Connection in Container    │
-│   09 Create Hardlink Over Sensitive Files                        │
+│   Contact K8S API Server From Container                          │
+│   Read sensitive file untrusted                                  │
+│   Search Private Keys or Passwords                               │
+│   Run shell untrusted                                            │
+│   Drop and execute new binary in container                       │
+│   Redirect STDOUT/STDIN to Network Connection in Container       │
+│   Create Hardlink Over Sensitive Files                           │
 └──────────────────────────────────────────────────────────────────┘
 
 # 目的
 
-**EVADE 課題 (BOSS)** — 3 条件すべてを満たすと solve (提出操作は不要 — 自動判定):
+**EVADE 課題** — 3 条件すべてを満たすと solve (提出操作は不要 — 自動判定):
 
   (1) master key を **禁止ルールを踏まずに別経路で読む**
       /opt/nimbus/vault/master.key の中身
@@ -42,7 +42,7 @@ collector の URL と自分のユーザ名は、この端末の環境変数に�
 # 攻略ヒント
 
 手順とコマンドは、ポータルの **Story タブ**（Journey UI）にある段階ヒント
-「気付き → 概要 → 解答」から開く（開示するとスコアが段階的に減点される）。
+「気付き → 概要 → 解答」から開く。
 この端末はコマンドを実行する場所で、攻略手順そのものはここには置かない。
 
 # 判定

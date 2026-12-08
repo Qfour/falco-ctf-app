@@ -404,6 +404,10 @@
 10. 課題の名前か主の Technique を手で書いた面 (`welcome.txt` の見出し、docs、handbook の表) で、card との食い違いが 1 件でも見つかる、または面が 1 つ増える → 名前の同一の規則を決め、その面の抽出の test を足す (V13 の残り、追補 10 (2))。
 11. シナリオの文がほかのシナリオや Story の物語を参照した事例が、review の後に 1 件でも見つかる → A7 の機械の検査 (少なくとも id と「Mission NN」の逐語) を書く (V14、追補 10 (3))。
 12. Story を足す PR が `challenges/<id>/` を生成物の外で触った事例、または単独の Story で flag の隔離の検査が落ちた事例が 1 件でも出る → A3 の差分の CI・A8 の shell の部分を作る (追補 10 (4))。
+13. `APP_PIN` を `0546854e` (S4 を含む merge commit) より前に戻す PR が出る → 追補 12 (1) の条件が崩れる。D5 の trigger を本文の読み (両方の pin) に戻す。
+14. 参加者が `Scenario NN` を Story の中の順番と読み違えた報告が 1 件でも出る (例: 06 の後に 02 を遊ぶ Story) → 追補 12 (2) を再訪する。NN を `welcome.txt` と scoreboard の画面の両方から外すか、Chapter の番号との見分けを画面に付ける。
+15. portal に 2 つ目の言語が入る、または Story によって対象外の Tactic が変わる (Initial Access を扱う Story が出る) → 追補 12 (3) の data を、言語ごと・Story ごとの形にする。
+16. 公開の repo に無い card (private の event だけの課題) が現れる → 追補 12 (4) の「隠しても守れない」の前提が崩れる。範囲外の card の見せ方を再訪する。
 
 ## Verification
 
@@ -703,3 +707,132 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 - 本文の「消す PR は platform の対の PR」は変えない。
 
 **(3) 263 行の「期限を過ぎて残ると Signpost 4」は誤記**: Signposts の一覧で 4 は「席ごとの evidence の合計が 2 MiB に近づく」(398 行)。両読みが期限を過ぎて残る場合を指す Signpost は **8** (402 行。「prod の pin の HOLD が 2 イベント以上続き、platform の両読みが残る」)。263 行は「Signpost 8」と読む。
+
+### 追補 12 (2026-12-07。architect の文案、CTO の承認): D5 の trigger の前提、`welcome.txt` の `Scenario NN — ` の NN、対象外の Tactic の理由の文の置き場、範囲外の card を表で見せる原則
+
+本文と追補 1〜11 は書き換えない。以下は追補 11 (1)(2)、D2 (136・138 行)、D7 の 4 (286 行)、追補 8 (2) (628 行) に足す決定で、食い違えば以下が優先する。app#728・#730 の review の follow-up。
+
+**(1) 追補 11 (2) の前提 (D5 の期限の trigger の条件)**
+- 条件: **追補 11 (2) の「D5 の期限の trigger は `appImageTag` だけ」は、platform の CI の `APP_PIN` が、S4 を含む app の merge commit `0546854eba56fcfc92d9014a81d4f4f8340e46ff` (PR #722) と同じか、その子孫である (`APP_PIN` の clone が `stories/` だけを持つ) 間だけ成り立つ。**
+- 理由: D5 の期限は「platform が読む app の pin が全部 S4 以後になり、legacy の app を読む経路が 1 つも残らない時」である。本文 (263 行) が 2 つの pin を挙げたのはこのためで、`APP_PIN` が先に S4 以後になった (`c98b8f94`、2026-12-07) ので、残る pin が `appImageTag` だけになった。追補 11 (2) はこの事実からの帰結であり、`APP_PIN` が S4 以後に在ることを前提にする。
+- 条件が見るのは、各 pin が S4 の前か後かだけである。2 つの pin どうしの前後 (どちらが祖先か) は、D5 の条件ではない。
+- 崩れる場合 (`APP_PIN` を `0546854e` より前に戻す): 追補 11 (2) の読みは効力を失い、D5 本文の読み (`appImageTag` と `APP_PIN` の両方が S4 以後になった時に期限が始まる) に戻る。legacy の枝を消した後に戻すなら、その PR は枝を戻す PR を兼ねる (枝の無い platform は S4 の前の clone を読めない)。
+- 事実 (2026-12-07、確かめた範囲): `APP_PIN` = `c98b8f94` は `0546854e` の子孫である (`git merge-base --is-ancestor` で確認)。この条件を機械で確かめる検査は、platform の CI に無い (grep した範囲)。
+  - `ci.yaml` の APP_PIN の祖先の検査は、app の origin/main との関係だけを見る。
+  - `scripts/test-legacy-real.sh` と `scripts/lib/app-layout.sh` には、S4 との前後の検査が無い。
+  - `scripts/test-app-layout.sh` はどちらの形も受ける。そのため `APP_PIN` を S4 の前に戻しても、今の CI は緑のまま通る (Story の形の読み手が、実物の app に当たらなくなる)。
+- 後続 (platform の PR、要件):
+  - legacy の枝が在る間、CI が「`0546854e` は `APP_PIN` の祖先である」ことを確かめ、崩れれば本追補 (1) を名指して FAIL する。`APP_PIN` を戻す PR は、この検査を外し、D5 本文の読みに戻ることを PR の本文に書く。
+  - legacy の枝を消す PR は、`scenarios/` だけを持つ clone を `app_layout` が拒否する case を selftest に残す。
+
+**(2) `welcome.txt` の `Scenario NN — ` の NN は課題の id の番号 (test で照らす)**
+- 決定: NN は、その課題の id の先頭の 2 桁 (ADR-0041 の文法 `^[0-9]{2}-`) と同じ値でなければならない。照らすのは NN が在るときだけ。今は 00〜13 に在り、調査型の 50・51 には無い。在るか無いかは content が決める。
+- 理由:
+  - NN は Story の中の位置ではなく、id の一部である。id は Story に依存しない (D1・ADR-0041) ので、NN を id に結べば、Scenario の文は Story の順番に依存しない (D3 の C8、178 行)。
+  - id の番号は、端末の path (`/opt/ctf/missions/<id>/`、`charts/ctf-user/templates/pod.yaml`) と、scoreboard の画面の `Scenario NN` (`pane-scoreboard.tmpl` が id の先頭から作る) にも出る。`welcome.txt` から NN を外しても、参加者の目から番号は消えない。外せば `welcome.txt` だけが別の名乗りになる。
+  - 照らさないと、別の課題の `welcome.txt` を写して作った新しい課題が、ほかの課題の番号を名乗れてしまう。これは A7 (ほかのシナリオを番号で参照しない) の違反と同じ形で、機械で捕まえられる。「NN は飾り」として gap を受ける案は、この誤りを検査の外に残すので採らない。
+- 規則: Story の中の位置を表す番号は、Chapter の番号 (`GET /api/story` の `acts[].number`、追補 8 (2)) だけとする。Scenario の文 (`welcome.txt` を含む) には、Story の中の位置の番号を書かない。
+- 後続の PR (test だけ。fixtures は変えない):
+  - `internal/catalog/card_welcome_test.go` の 2 行目の読み手が NN も返し、実の木の test が NN を id の先頭の 2 桁と比べる。
+  - 比べた NN の数が 0 なら fail にする (抽出が空のまま緑にならないように)。
+  - 読み手の負の case に「NN が id と違う」(`03-…` に `Scenario 04 — `) を足す。今の正の case と負の case (1 桁・ASCII の hyphen ほか) は残す。
+  - これで V13 の `welcome.txt` の分に NN が加わる。
+- 実の木: 00〜13 の 14 本では、NN がどれも id の先頭の 2 桁と同じである (2026-12-07 に 2 行目を読んで照合した結果で、test を実行した結果ではない)。
+
+**(3) 対象外の Tactic の理由の文の置き場**
+- 現状の記録 (`f5f227be`):
+  - key: `internal/attack/excluded.tsv` (6 行、`reasonKey` は 5 つ)。header には「文は content のもの」と書いてある。
+  - 参加者に見せる文: `internal/scoreboard/view/templates/portal/pane-matrix.tmpl` の `reasonText()` の switch に直書きされている (5 つの文と、未知の key に出す一般の文)。`GET /api/story` が返すのは `reasonKey` だけ (spec の `MatrixColumn`)。
+  - docs の表: `scripts/gen-attack-layer.py` の `INTENTIONAL_GAPS` (作者向けの別の文で、ADR の参照つき) から `challenges/ATTACK-COVERAGE.md` を作る。検査は「Tactic の集合が `excluded.tsv` の部分集合であること」だけで、Reconnaissance と Resource Development は載っていない。
+  - 食い違いを止める検査: `excluded.tsv` の key の集合と `reasonText()` の case の集合を照らす test は無い。key を足しても、画面は黙って一般の文を出す。e2e (`internal/e2e/e5_test.go`) が見るのは「key をそのまま出していない」ことだけである。
+- 決定: 参加者に見せる文を、content の path の data `challenges/attack-excluded-reasons.tsv` (`<reasonKey>` TAB `<文>`) に移す。`GET /api/story` の `MatrixColumn` に `reason` (表示の文。`excluded` の列でだけ空でない) を足して、画面に渡す。key (`reasonKey`) は残し、画面の分岐は `state` と `reasonKey` で行う。
+- 理由:
+  - 文の持ち主は content (D2 の 138 行、追補 4 (3) の 519 行、`excluded.tsv` の header) なのに、置き場は application の path にある。app#728 では、content が文を直すために template を触った。境界が曖昧になる実害が、もう出ている。
+  - key の集合の食い違いが黙って通る (上の記録)。data に移せば、起動時と test で 2 つの file の key の集合が一致することを確かめられる。
+  - API に載せる理由: `GET /api/story` は、すでに content の公開の文 (card の `title`・`summary`、act の `intro`・`bridge`、`epilogue`) を返している。同じ経路を使えば経路は 1 つで済み、body は起動時に 1 回だけ作られる (追補 8 (1))。template に文を流し込む別の経路 (生成した Go の断片) は、生成の手順を踏み忘れる余地を 1 つ増やす。
+- 移す時期: 条件を待たず、後続の PR で移す。移す理由になる条件 (2 つ目の面が文を持つ、key の食い違いに検査が無い) は、すでに成り立っている。
+- 後続の PR の要件:
+  - data の key の集合は、`excluded.tsv` の `reasonKey` の集合と過不足なく一致する。多い・少ない・重複・空の文は、起動 (`api.NewStoryView`。scoreboard は起動しない = fail-closed) と `go test` の両方で拒否する。`excluded.tsv` は `internal/attack/` に残す (どの Tactic を外すかは kit の判断で、文の持ち主の決定ではない)。
+  - spec: `MatrixColumn.reason` を足す。required とし、`excluded` 以外の列では `""` にする。`x-ctf-text-origin` は card の `title` と同じ値にする。説明に「表示の文で、安定を約束しない。分岐は `state`・`reasonKey` で行う」と書く。`make gen`、`story-api` の golden、parity の test は同じ PR で直す。足すだけの変更で、既存の key・route・認可・origin-guard・collector の forward は変えない。
+  - 画面: `reasonText()` の switch を消し、`esc(col.reason)` を描く (空なら今の一般の文)。`scripts/check-portal-payload.js` に `reason` の payload を足す。
+  - docs: `gen-attack-layer.py` は、docs の表の Tactic の集合が `excluded.tsv` と**一致する**ことを確かめ (部分集合でなく)、参加者向けの文を同じ data から引く。作者向けの詳しい理由 (`INTENTIONAL_GAPS` の ADR の参照) は残してよい。
+  - I16: 理由の文の扱いは今の template の固定の文と同じで、hintleak の無料の側にも target にも足さない (変えるなら R1 の決定)。
+
+**(4) 範囲外の card を表で見せる原則**
+- 決定: card の field (`title`・`summary`・`attack`。今の `Card` の形) は Story に依存しない公開の文である。どの Story の表でも、範囲外の card (`lane: outside`) を含めて見せる (今のまま。D7 の 4、A10、追補 8 (2))。Story ごとに card を隠す仕組みは作らない。画面の「この Story の Scenario だけを表示」の filter は見やすさのためのもので、境界ではない。
+- 理由:
+  - `card.yaml` は公開の repo に在り、event の最中でも読める。画面で隠しても何も守れない。
+  - Story ごとに隠すと、同じ Scenario の公開の顔が Story によって変わる。これは Scenario と Story の分離に反する。
+  - hintleak は、すでに全課題の card の field を無料の側に数えている (追補 6 (3)、574 行)。画面で見せる範囲を、それと同じにそろえる。
+- 帰結 (守る規則): card の `title`・`summary` は、自分の課題だけでなく、kit のどの課題の設問も易しくしない文で書く (`card.yaml` の header の「no hint, no answer」を kit 全体に広げる)。易しくすると判断したら、直すのは card の文か設問で、card を隠すことではない。
+- 判断の担当と置き場:
+  - 文を書くのは content、設問を易しくするかを判断するのは product (CPO)。設問が調査型 (ADR-0056 の版) なら、security-engineer が R1 で文面を査定する。
+  - 判断の記録は、設問を持つ課題の README の、設問の設計の節 (候補の件数の表の近く) に置く。ほかの課題を番号・id・名前で名指さず、「公開の card の文 (どの Story でも表で読める)」との関係として書く (A7、D3 の C8)。
+  - 判断をやり直すのは、どれかの card の `title`・`summary` を変える PR と、調査型の設問 (prompt や答えの空間) を変える PR。PR の本文に、調査型の設問の記録と照らしたかを書く。
+- 機械の検査: 無し。文が設問を易しくするかは文面の判断で、I16 の n-gram は逐語の一致しか捕まえない。したがって Hard Invariant にはしない。
+- 今の事例: 課題 51 の設問の 1 つと、範囲外の課題の card の文との関係 (51 の README の「表に見える 01 の card」の項が記録した事実)。判断は product の領分で、本追補は決めない。
+
+**(5) 51 の README の 01 への参照**: 51 の README の「表に見える 01 の card」の項は、01 を番号で名指し、画面の filter の挙動まで書いている。この項は、既存の後続作業「Story の順番に依存する文の整理」(A7、D3 の C8、Signpost 11 の系) に送る。書き直すときは (4) の記録の形にする。
+
+**Signposts に足した行**: 13〜16 (Signposts の節)。
+
+### 追補 13 (2026-12-08。architect の文案、承認 = CTO 代行 (CoS、記録は private)): Story の文の型 (overlay は bridge だけ)、`from:` で引いた act の overlay の引き継ぎ (追補 2 を改める)、A7 の構造の検査
+
+本文と追補 1〜12 は書き換えない。以下は D3 (171・178 行)、追補 2 (482・483 行)、追補 10 (3) (687 行) に足す・改める決定で、食い違えば以下が優先する。ADR-0014 (Accepted) の Consequences (64〜65 行) を (2) の範囲で amend する。app#740 (A7 PR0) の review-5x (R4、498b9dd2) の MED 2 件への答え。
+
+**(1) 文の持ち主 (field ごと)**
+- 課題の `journey.yaml`: `title`・`tagline`・`briefing`・`steps`・`hints` は課題の文で、Story に依存しない (A7)。手口・課題の rule の名前・CLEARED の条件 (`forbiddenRules`・`requireExfil`・positive-proof の扱い) はここにだけ書く。`bridge` は書かない (bridge は「次の課題」への引きで (`internal/catalog/journey.go` 24〜27 行)、次の課題は Story が決める)。
+- Story の `narrative.yaml`: 課題ごとの `bridge` だけ。portal は直前の課題の bridge を次の課題の briefing の上に「前回からの引き」として出し (`api.go` 2475〜2486 行、`pane-story.tmpl` 810 行)、解いた時の banner に出す (同 1462 行)。Story の声 (被害組織の名・SOC・前の課題を受けた語り) は、この bridge と story.yaml の act の `intro`・`bridge` に置く。
+- overlay の bridge には、物語の上で何が起き、次に何をしに行くかを書き、手口と採点の条件を書かない (文面の査定。機械の検査は無い。Signpost 19)。
+- 理由: overlay が briefing を丸ごと置き換える限り、Story の声を足すには課題の事実も overlay に写すことになり、同じ技術の説明を 2 か所に恒久に持つ。portal は既に bridge を次の課題の導入として出しているので、briefing を置き換える必要が無い。事実を 1 か所にすれば、どの Story でも同じ事実が出て、hintleak の無料の側の n-gram も Story によって変わらない。
+
+**(2) overlay の schema と移行 (ADR-0014 の amend)**
+- 最終の形: `overrides: {<challengeId>: {bridge: <空でない文>}}`。strict decode (未知の key・`briefing`・空の bridge を拒否。今の `yaml.Unmarshal` (`narrative.go` 114 行) は未知の key を黙って捨てるので、strict にする)。overlay は課題の文を消さず、課題が持たない bridge を足すだけになる。ADR-0014 の「丸ごと置き換え、フィールド単位の部分マージ禁止」は、置き換える相手 (課題の bridge) が無くなる形で満たされる。
+- 移行の間 (PR0b-1 から PR2b まで): entry は `briefing` を持てる。`briefing` を持つ entry は今の意味 (2 つとも丸ごと置き換え、bridge の省略は空)。持たない entry は bridge だけを置き換え (briefing に触れない)、bridge は空にできない。触れずに残る課題の briefing は、その課題の A7 の中立化と同じ PR で overlay の briefing を消すので、他の課題・Story を指さない。PR2b で `briefing` を schema から消す。移行の schema の実装 = app#742 (strict decode は story の source file と同じ読み手 `readRegular` + `sourceDocument`。`HintInputs.Overridden` は briefing の置き換えの意味を保ち、bridge だけの entry は `BridgeOverridden`)。
+
+**(3) `from:` で引いた act の overlay (追補 2 を改める)**
+- old (482 行): 「先の Story の `narrative.yaml` は引き継がない。scoreboard は `STORY_FILE` の dir の `narrative.yaml` だけを読む (今と同じ)。」/ old (483 行): 「帰結: `nimbusbreach-with-tutorial` は今と同じく overlay を持たない…参加者に見える文は変わらない。」
+- new:
+  - `from:` を持つ act に `narrative: inherit` と書いた時だけ、先の Story の `narrative.yaml` の entry のうち、その act が出す課題 (生成物の `source.acts[].challenges`。shared を除く) の entry を引き継ぐ。書かなければ引き継がない (既定は追補 2 のまま = T6)。値は `inherit` だけ。`from:` の無い act の `narrative:` は strict decode が拒否する。
+  - 引いた側の `narrative.yaml` に同じ課題の entry があれば、引き継いだ entry を丸ごと置き換える (課題の単位。field の merge はしない)。先の Story の entry のうち act の外の課題のものは使わない。`from:` が 1 段 (167 行) なので引き継ぎも 1 段。
+  - 境界の規則 (生成器の検査): 引き継いだ act の最後の課題について、次の ranked の課題 (無ければ「無し」) が引いた側の Story と先の Story とで違うなら、引いた側の `narrative.yaml` にその課題の entry が無ければ fail (bridge は act の外を指しうるため)。
+  - act の `title`・`intro`・`bridge` は今のまま引いた側の Story が書く (追補 2 の 481 行は変えない)。
+  - 解決の場所: `catalog.LoadHintInputs` だけ (ADR-0056 V89。scoreboard の起動・`edition check` の B5・hintleak の実の木の test が同じ関数で読む)。起動は story.yaml の acts を既に読んでいる (`story.go` 229 行)。生成器は id だけを読む関数 (`NarrativeOverrideIDs` と同じ parse) で境界の規則と C8 を確かめる。`story.gen.yaml` の形は変えない (shell の読み手は `seat:` だけ = 192 行)。
+  - 生成時に平らにした overlay を出す案 (ADR-0055 D10 213 行の形) は採らない。読み手が 1 つなので検査が強くならず、生成物・`Dockerfile.gen-stories` の export・A3 の test (追補 3、500 行) を変える費用だけが増える。
+  - scoreboard は `STORY_FILE` の dir の外 (先の Story の dir) の `narrative.yaml` も読む。どちらも image の中にある (`scoreboard/Dockerfile` 25 行は `stories/` を丸ごと焼く)。
+  - 帰結: `nimbusbreach-with-tutorial` の act `killchain` に `narrative: inherit` を書く。01〜10 の briefing・bridge は `nimbusbreach-full` と同じになる (CPO の決定。(7))。
+
+**(4) 契約表の行の文 (痕跡束と版の検査の行)**
+- `.claude/rules/falco-ctf-app-conventions.md` の 452 行の「story と同じ dir の narrative.yaml (check のヒントの検査の入力)」を「story の narrative (story と同じ dir の narrative.yaml と、story.yaml が `narrative: inherit` で引く act の先の Story の narrative.yaml。どちらも同じ image の中)」に直す。主張 (check と scoreboard が同じ出所の story を読めば、ヒントの検査の入力が一致する) は変わらない。platform の `scripts/lib/edition-gate.sh` 235 行の comment を同時に直す (両リポ同時 PR、相互リンク。platform の挙動は変えない)。
+- architect の合意 = yes, if: (i) 上の文と platform の comment を PR0b-2 と同時に直す、(ii) 解決が `LoadHintInputs` の外に無い (`hintinputs_source_test.go` が緑)、(iii) V17 が緑。CTO の承認 = CTO 代行 (CoS、記録は private)。
+
+**(5) 検査**
+- **V17 (PR0b-2)**: `LoadHintInputs` で `nimbusbreach-with-tutorial` と `nimbusbreach-full` の scope を読み、01〜10 の briefing と bridge が一致する。負の case: `narrative: inherit` を消した copy では一致しない / 境界の規則に反する合成の Story で生成器が fail / `from:` の無い act の `narrative:` で decode が fail / act の外の課題の entry が当たらない / 引いた側の entry が引き継いだ entry を丸ごと置き換える。
+- **V18 (PR2b)**: `challenges/*/journey.yaml` に空でない `bridge` が 0 件。読んだ file が 16 未満なら fail。bridge を 1 つ足した copy で赤。
+- **V19 (PR2b)**: `narrative.yaml` の strict decode。`briefing`・未知の key・空の bridge で fail。
+- **V20 (PR1 の前。PR0b-2 と同時か別の PR)**: hintleak の n-gram 検査に、overlay 適用後の各 ranked の課題の `bridge` を Target として足す (Free には入れない = hint を bridge に書いても洗えない)。その課題の hints − その課題が無料で見せる文、と照らす (今の briefing と同じ形)。根拠 = app#742 の R1#1 (既存: bridge は参加者に無料で見えるのに `internal/hintleak/scope` の Free にも Target にも無い)。
+- 追補 10 (3) の「V14 は機械の test にしない」は、文面の部分 (briefing・steps・hints の参照) について有効のまま。V18・V19 は A7 の構造の部分 (bridge は Story にだけ在る) を固定する。
+
+**(6) A7 の PR の順への帰結**
+- PR0 (app#740) はそのまま。header の今後の計画の文 (15〜19 行の「この overlay が killchain の声を持ち続ける」) は PR1 で書き直す。
+- V20 は PR1 の前 (PR0b-2 と同時か別の PR)。
+- PR0b-1 (移行の schema + strict decode) → PR0b-2 (引き継ぎ、with-tutorial の `narrative: inherit`、V17、(4) の行と platform の comment)。どちらも PR1 の前。合わせて 400 行・15 file 以内なら 1 本にしてよい。PR0b-2 は R1 (B5 の無料の範囲が with-tutorial で変わる。ADR-0055 252 行)。
+- PR1: 棚卸しの範囲 + `nimbusbreach-full/narrative.yaml` の 01〜05 の briefing を消す (bridge は残す) + header の書き直し + `tutorial-intro/narrative.yaml` を消す。
+- PR2: 棚卸しの範囲 + 06〜10 の overlay の briefing を消す + `nimbus-desk-incident/narrative.yaml` の 06・02 を bridge だけに (02 の枠付けは 06 の bridge へ、06 の枠付けは act `reenact` の既存の intro へ)。
+- PR2b: `briefing` を schema から消す、V18、V19。
+- PR1 と PR2 は同じ file を触るので直列 (棚卸し §6 の「並行可」を改める)。PR3・PR4a・PR4b は変えない。
+
+**(7) 参加者に見える文の変化 (CPO の決定)**
+- `nimbusbreach-with-tutorial`: 02・03・06 の briefing・bridge が `nimbusbreach-full` の文 (呼び戻しの語り) に変わる (PR0b-2)。01・04・05・07〜10 は変わらない (PR0 の写しが今の journey の文と同じ)。
+- 全 Story: 01〜13・50・51 の briefing は課題の事実だけの中立の文になる。`nimbusbreach-full` では briefing の中の声 (CTF Company・SOC・02・03・06 の呼び戻し) が消え、声は bridge (前回からの引き) と、書くなら act `killchain` の intro に移る (PR1・PR2)。
+- `tutorial-intro`: 03 の前の「前回からの引き」(01 の bridge) が無くなる。要るなら tutorial-intro の `narrative.yaml` に書く (PR1)。
+- `nimbus-desk-incident`: 06・02 の防御者の声は act `reenact` の intro と 06 の bridge に移る (PR2)。
+- prod: `appImageTag` が 9eb3948 の間は変わらない。pin を上げた時に出る。
+
+**Signposts に足す行**
+17. Story の声を act の intro と前回からの引き (bridge) では書けず、課題の briefing を書き換えたい事例が 1 件でも出る (content か CPO の報告、または event の後の参加者の声) → overlay に、前に足すだけの field (`lead`) を設計する。briefing の置き換えには戻さない。
+18. `narrative: inherit` の Story が、引き継いだ act の課題の過半に自分の entry を書く、または境界の規則が実の Story で fail する → 引き継ぎの単位 (act の全部) が合っていない。課題ごとに外す形か、引き継ぎをやめる形を再訪する。
+19. journey の文の中の事実 (禁止ルールの数・rule の名前・requireExfil) が `falco-rule.yaml` と食い違う事例が review で 1 件でも見つかる、または `forbiddenRules`・`expectedRules`・`requireExfil` を変える PR が出る → journey の中の事実の検査 (書かれた rule の名前 ⊆ その課題の rule、数の literal = 集合の大きさ) を足す。
+
+**Advice**
+- architect (2026-12-08): 本追補の文案。B1 + (b')。案 (a) の写し、B2 の事実の照合、B3 の lead、生成時に平らにする案は採らなかった (理由は上)。
