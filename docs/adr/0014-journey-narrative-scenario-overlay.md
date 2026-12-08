@@ -69,6 +69,7 @@ Option 2 と得られる自由度がほぼ同じ。
 - runbook への影響: 新規シナリオ作成チェックリストに「narrative override が無い場合、
   fallback の briefing が他ミッションを参照していないか grep で確認する」を追加する
   (P27-2 で実施)。
+- (2026-12-08 追補) overlay の schema は ADR-0057 追補 13 (2) で「課題ごとの bridge だけ」へ移行する。移行の間は briefing を持つ entry が今の意味、持たない entry は bridge だけを置き換える (app#742)。
 
 ## Signposts (この決定を覆す観測可能な信号)
 
