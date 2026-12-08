@@ -1,10 +1,13 @@
 # 51 — 事案調査 — 拒否された送信の行き先
 
-Story `stories/ir-nimbus-desk/` の 2 本目の調査型の課題 (速い人向け)。`50-nimbus-desk-triage`
-(調査 A) と**同じ事案・同じ保全の時点**の、通信の側の記録を読む。証拠の束は課題ごとに別で、
-`mountDir` も別 (`/srv/ir/evidence-b`)。ADR-0056 D1 (b) で、2 つの課題の mount dir は等しくも入れ子にも
-できず、束は (席, 課題) ごとの Secret `ctf-evidence-<cid>` に入る (D11)。だから共有せず、調査 B に要る
-記録だけを持つ。
+調査型の課題 (ADR-0056 の `type: investigate`)。架空の事案の、保全の時点の通信の側の記録 (外向きの
+通信・DNS の記録) を読み、portal の回答欄で 2 問に答える。証拠の束の `mountDir` は
+`/srv/ir/evidence-b`。束は (席, 課題) ごとの Secret `ctf-evidence-<cid>` に入る (ADR-0056 D11)。
+
+この課題は、ほかの調査型の課題 1 つと、事案の時系列と `egress-gateway.log` を共有する。相手の課題の id は、
+この課題の `falco-rule.yaml` の `investigate.evidence.timeline` と `shares[].with` にだけ書く (catalog の
+load と `edition check` の B13〜B16 が検査する)。この README では、その課題を「共有の相手」と呼ぶ。
+2 つの課題の間の契約は、下の「共有の契約」の節に書く。
 
 ## 設問と答えの出どころ
 
@@ -27,7 +30,7 @@ Story `stories/ir-nimbus-desk/` の 2 本目の調査型の課題 (速い人向�
 ## 2 問の型 (ADR-0056 追補 29・31・33 の 2 段の型、A7-x の PR 6)
 
 2 問とも、block の行 21 行 (答え 1 + 囮 K = 20、`decoys: 20`) と、鍵で結んだ手がかりの行 21 行と、clue
-1 語で書く (課題 50 の 4 問と同じ型)。block は render が各行の時刻で並べ替え、手がかりの行は render が
+1 語で書く。block は render が各行の時刻で並べ替え、手がかりの行は render が
 鍵の語の順に並べ替える ((r3))。どちらの file も、行の順・行の番号は答えを指さない。
 
 | | block (render が各行の時刻で並べ替える) | 鍵 | 手がかりの行 (block の外) | clue (1 語) |
@@ -70,9 +73,9 @@ Story `stories/ir-nimbus-desk/` の 2 本目の調査型の課題 (速い人向�
 ### イベント版を作る人が変えるもの (B18。練習版の clue で grep すると event の答えに届かないように)
 
 - clue の literal (2 問の答えの手がかりの行の address) と、それを持つ記録: Q5 は共有の `egress-gateway.log` の
-  拒否の 3 行 (50 と同じ file を同時に書き直す)、Q6 は `falco-alerts.jsonl` の API server への接続の
-  アラートと、`pod-flows.log` のその接続の行。50 の export (`falco-events.jsonl`) の API server 宛ての全部の
-  行も合わせる。
+  拒否の 3 行、Q6 は `falco-alerts.jsonl` の API server への接続の
+  アラートと、`pod-flows.log` のその接続の行。共有の file と、同じ address を持つほかの束の行は、一緒に
+  書き直す (「共有の契約」の節)。
 - 囮の address (全部)、fetch された / されなかった囮の分け方、proxy の記録の回数、`pod-flows.log` の接続の
   回数と port、block の外の問い合わせの literal の id。どれも練習版の集合を写さない。`pod-flows.log` は、
   接続が 1 本の囮を答えと同じ port に置き、「1 本 ∧ その port」で 10 個以上を残す。
@@ -87,7 +90,7 @@ Story `stories/ir-nimbus-desk/` の 2 本目の調査型の課題 (速い人向�
   `edition clue-salt` で作る。ADR-0056 D20)。clue の列の address は、区分 (/8・/16・/24・種類) ごとに、全部を
   1 つの group に置くか、全部を別々の group に置く (ADR-0056 追補 37。混ざった分布は E2 が拒否する)。道具は各語の
   /24 を保つので、/24 を決めてから引く。
-- 語彙 (位置の語の list)、block の窓 (50 の slot の窓と重ねない)、囮の物語 (link preview の確認・社内の
+- 語彙 (位置の語の list)、block の窓 (共有の時系列の、席ごとの時刻の窓と重ねない。「共有の契約」の節)、囮の物語 (link preview の確認・社内の
   endpoint の名前の問い合わせ)。
 
 ## 想定解 (手順)
@@ -118,7 +121,7 @@ jq -r '[.time, .rule, .output_fields["fd.name"]] | @tsv' falco-alerts.jsonl
   21 個の address は全部 `pod-flows.log` に接続の行を持つ (答えは API server への接続の 1 行、囮は 1〜3 行)。
   答えの address が在るほかの記録は、`falco-alerts.jsonl` の Discovery の段のアラートと、上の `pod-flows.log` の接続の 1 行だけ。アラートは
   3 件で、address を持つのはそのアラートだけ (段の決定は軽い。brief の見立て)。
-- アラートは `tags` を持たない (50 の export も同じで、全部の行から外した。tags を出力に含めない設定の形)。
+- アラートは `tags` を持たない (全部の行から外した。tags を出力に含めない設定の形)。
   default の rule の tags には Tactic の名前が入るので、残すと「Tactic から段を決める」が grep 1 回で
   済んでしまう。段は rule とアラートの中身 (何をしたか) から決める。
 
@@ -226,7 +229,6 @@ repo の外の一時的な数える script と目で確かめた範囲である�
   Story ごとに隠すと、同じ Scenario の公開の顔が Story によって変わる。hintleak は、すでに全課題の card の field を無料の側に数えている。
   追補 12 (4) は、易しくすると判断したときに直すのは card の文か設問で、card を隠すことではない、と定める。今回の判断は、そのどちらも採らない。
 - 判断の中身 (どの文がどの設問のどこに関わるか) は、この記録には書かない。private の記録 (ws#117・ws#195) を見る。
-  「解説」の節には、この形になる前の書き方の項が 1 つ残る。追補 12 (5) の後続作業で、この記録の形に書き直す (それまでは例外)。
 - 判断をやり直す合図:
   - どれかの card の `title`・`summary` を変える PR、または調査型の設問 (prompt・答えの空間) を変える PR (追補 12 (4))。
     PR の本文に、この記録と照らしたかを書く。
@@ -234,38 +236,88 @@ repo の外の一時的な数える script と目で確かめた範囲である�
 - 機械の検査は無い。文が設問を易しくするかは文面の判断で、hintleak の n-gram は逐語の一致しか捕まえない (追補 12 (4))。
 - 決定者: CEO、2026-12-07 (判断は product の領分、architect の推奨を受けた)。
 
-## 時刻 (調査 A と同じ世界。ADR-0056 追補 26 の B15・B16)
+## 共有の契約 (ADR-0056 追補 26 の B13〜B16)
 
-- `time.base` は 50 と同じ文字列 (2026-10-21T16:28:00Z = 50 の答えの窓の始まり)。この課題に席ごとの
-  時刻の設問は無い。filler の窓の秒は、この `time.base` からの秒 (17:10:00 = 2520)。
-- B15: template の literal の時刻は、すべて 50 の template の literal の時刻のどれか (共有の
-  `egress-gateway.log`、アラート 17:14:07・17:15:32・17:18:44、保全の時刻、50 の記録と同じ秒に置いた
-  DNS / proxy の行、`pod-flows.log` の API server への接続 17:15:32)。この束にだけある瞬間 (2 つの block の
-  問い合わせ、proxy の取得、社内の接続、docs の crawl) は filler で書く。
-- 窓: Q6 の block は shell の起動 (17:14:07) と API server への接続 (17:15:32) の間、Q5 の block は 50 の
-  Q2 の窓 [17:19:00, 17:21:00) の後から、その後の固定の smtp の問い合わせ (17:22:47) と最初の拒否
-  (17:23:40) の前まで。proxy の取得は Q5 の block の後、`pod-flows.log` の接続は API server への接続の
-  前後に散らす。どの filler の窓も、50 の slot の窓 ([16:28:00, 17:10:00)・Q2・Q3・Q4 の写しの時刻) と
-  重ならず、保全 (17:49:50) より前に収まる。
-- B13・B16: 50 の答えの窓 [16:28:00, 17:10:00) には、この束の時刻を 1 つも置かない (literal も filler も)。
-  50 の最初の shell の時刻 (席ごとの答え) は、この束に現れない。
-- **イベント版で 50 の時刻をずらす (50 の `time.base` と template を同じだけ動かす) なら、この課題の
-  `time.base` と template の literal の時刻も同じだけずらす。** B15 が検査する。
+共有の相手の README は、この節への参照だけを持つ (ADR-0057 追補 14)。
 
-## 調査 A との分離 (ADR-0056 追補 26 の B13・B14)
+### 束は課題ごとに別で、共有するのは世界
 
-- この束には、調査 A の席ごとの答え (最初の shell の時刻、資格情報の file・まとめた file・調べた結果の
-  file の path) を出さない。選んだアラートは、それらを含まない 3 件 (2 回目以後の shell、API server への
-  接続、設定の file の読み取り)。調査 A の束には、この課題の答え (2 つの名前) を出さない (A の束に DNS の
-  記録は無い)。
-- 2 つの束の `egress-gateway.log` は byte で同じ内容で、slot の印を持たない (B14)。調査 A の束の
-  gateway の記録は、拒否の行の `dst_name` が `-` (名前なし) なので、この課題の答えを導けない。共有の
-  宣言 (`investigate.evidence.shares` と `investigate.evidence.timeline`) は、この課題の
-  `falco-rule.yaml` で宣言済み (A7-x の PR 3)。`falco-alerts.jsonl` (全文のアラート 3 件) は、50 の簡易な
-  export (PR 5-1) と同じ行を持たない。
-- 保全の記録の container の説明は 50 と同じ事実 (desk-init が 2 時間ごとに desk-keycheck を資格情報の
-  file ごとに起こす、desk-keyrotate は設定の file の secret を回す) を、別の文で書いた (B14 の shingle を
+- `mountDir` は共有の相手が `/srv/ir/evidence`、この課題が `/srv/ir/evidence-b`。ADR-0056 D1 (b) で、
+  2 つの課題の mount dir は等しくも入れ子にもできず、束は (席, 課題) ごとの Secret
+  `ctf-evidence-<cid>` に入る (D11)。だから束は共有せず、それぞれ自分の設問に要る記録だけを持つ。
+- 共有するのは、(1) 時系列 (`time.base` と、literal の時刻の集合)、(2) file 1 つ (`egress-gateway.log`)、
+  (3) 保全の記録の container の事実。
+
+### 時系列と窓 (B15・B16)
+
+- 2 つの `time.base` は同じ文字列 (2026-10-21T16:28:00Z)。これは相手の `first-shell` の答えの窓の始まり
+  でもある。この課題に席ごとの時刻の設問は無く、filler の窓の秒は、この `time.base` からの秒
+  (17:10:00 = 2520)。
+- **B15**: この課題の template の literal の時刻は、すべて相手の template の literal の時刻のどれかと
+  同じ文字列。共有の `egress-gateway.log`、アラート 17:14:07・17:15:32・17:18:44、保全の時刻、相手の
+  記録と同じ秒に置いた DNS / proxy の行、`pod-flows.log` の API server への接続 17:15:32。この課題にだけ
+  ある瞬間 (2 つの block の問い合わせ、proxy の取得、社内の接続、docs の crawl) は filler で書く。
+- **B16**: 席ごとの時刻の窓の中には、literal の時刻を置かない。相手の `first-shell` の答えの窓
+  [16:28:00, 17:10:00) には、この課題の束の時刻を 1 つも置かない (literal も filler も)。そのため共有の
+  `egress-gateway.log` は、16:27:13 から 17:10:00 まで行が無い。
+- 席ごとの時刻の窓と、その filler の slot は、2 つの課題で互いに重ならず、保全 (17:49:50) より前に収まる。
+  この課題の block の位置: `lookup-name` の block は shell の起動 (17:14:07) と API server への接続
+  (17:15:32) の間、`dest-host` の block は相手の窓の後から、その後の固定の smtp の問い合わせ
+  (17:22:47) と最初の拒否 (17:23:40) の前まで。proxy の取得は `dest-host` の block の後、`pod-flows.log` の
+  接続は API server への接続の前後に散らす。
+
+相手の行は相手の `edition/edition.yaml` の値の写し。正はそちら。重なりは B13・B16 が検査する。
+
+| 課題 | 設問 | slot | 窓 |
+|---|---|---|---|
+| 相手 | `first-shell` | 答えの窓 + `q1w-*` | [16:28:00, 17:10:00) |
+| この課題 | `lookup-name` | `pt-*` | 17:14:08〜17:15:31 (shell の起動と API server への接続の間) |
+| 相手 | `cred-file` | `q2t-*` | 17:19:00〜17:20:59 |
+| この課題 | `dest-host` | `dt-*` | 17:21:00〜17:22:39 (相手の `cred-file` の窓の後から、固定の smtp の問い合わせ 17:22:47 と最初の拒否 17:23:40 の前まで) |
+| 相手 | `survey-file` | `q4t-*` | 17:53:00〜17:54:59 (写しの記録の時刻) |
+| 相手 | `bundle-file` | `q3t-*` | 17:57:00〜17:58:59 (同上) |
+
+窓の前の固定の記録は container の log の 16:15:12 (事案の始まり)、窓の後の最初の固定の event は
+相手の 2 回目の Run shell untrusted の 17:11:48。窓の端は固定の時刻の前後に保つ。
+
+### 分離 (B13)
+
+- 相手の束に、この課題の席ごとの答え (2 つの名前) を出さない。相手の束に DNS の記録は無い。
+- この課題の束に、相手の席ごとの答え (最初の shell の時刻、資格情報の file・まとめた file・調べた
+  結果の file の path) を出さない。この課題が選んだアラート (`falco-alerts.jsonl` の全文の 3 件) は、
+  2 回目以後の shell、API server への接続、設定の file の読み取りで、それらを含まない。
+
+### 共有の file (B14)
+
+- `egress-gateway.log` は、2 つの束で byte で同じ内容で、slot の印を持たない (共有の file は、片方の束の
+  席ごとの値を持てない)。相手の束の gateway の記録は、拒否の行の `dst_name` が `-` (接続の時点で
+  拒否したので host 名は記録に無い) で、この課題の答えを導けない。
+- 相手の `falco-events.jsonl` は、container と process の field を持たない簡易な export で、この課題の
+  `falco-alerts.jsonl` (全文のアラート 3 件) と同じ行を持たない (B14 の shingle)。3 件の時刻は、
+  相手の export の固定の行に残る (B15)。
+- 保全の記録の container の説明は、2 つの束で同じ事実 (desk-init が 2 時間ごとに desk-keycheck を資格情報の
+  file ごとに起こす、desk-keyrotate は設定の file の secret を回す) を、別の文で書く (B14 の shingle を
   上げない)。
+- アラートの export は、2 つの束とも `tags` を持たない (全部の行)。default の rule の tags には ATT&CK の
+  Tactic の名前が入り、この課題の `lookup-name` の「Tactic から段を決める」が grep 1 回で済んでしまうため。
+
+### イベント版で一緒に変えるもの
+
+- `time.base` を動かすなら、2 つの template の literal の時刻をすべて同じだけずらし、2 つの `time.base` も
+  同じ値にする。ずらさずに `time.base` だけを動かすと、窓が literal の時刻を含み、B16 で止まる
+  (`edition check` の B16)。窓の幅を変える (席の数が変わる) ときも、窓の端を固定の時刻の前後に保つ。
+- 席を 60 より増やすときは、相手の `first-shell` の窓と残りの 3 問の語彙、この課題の `time.base` と
+  filler の窓と語彙を、一緒に広げる。
+- この課題の `dest-host` の答えの address (共有の `egress-gateway.log` の拒否の 3 行) と、`lookup-name` の
+  答えの address (API server への接続のアラート) を書き直すとき、同じ address の行をほかの束の file にも
+  持つなら、同時に書き直す。共有の `egress-gateway.log` は両方の束で同じ file、相手の
+  `falco-events.jsonl` の API server 宛ての全部の行も合わせる。
+
+### 残課題
+
+- 相手の `snapshot-copy.log`・`file-writes.tsv` が、この課題の file (`dns-answers.tsv`・
+  `pod-flows.log` を含む) と B14 の shingle (θ = 0.5) に当たらないことは、`make test` の実 tree の test
+  で確かめる (`file-writes.tsv` は hex の 2 列の行だけ)。
 
 ## 解説
 
@@ -276,6 +328,3 @@ repo の外の一時的な数える script と目で確かめた範囲である�
 - L3: Tactic から段を決める。Discovery は、入り込んだ先に何があり、どこへ届くかを調べる段で、この事案
   では API server への接続がそれに当たる。段 5 (送信の試み) は Command and Control と Exfiltration の
   どちらにも読める (brief §4 の注)。
-- 表に見える 01 の card: ATT&CK の表は Story の範囲に依らず前置き以外の全課題の card を載せる (`catalog.BuildMatrix`)。
-  この課題を含む Story が 01 を持たなくても、01 の card (Discovery、題と要約が Kubernetes の API に触れる偵察と言う) は
-  `lane: outside` の札として Discovery の列にあり、画面の「この Story の Scenario だけを表示」(既定は on) を外すと読める (開けない)。
