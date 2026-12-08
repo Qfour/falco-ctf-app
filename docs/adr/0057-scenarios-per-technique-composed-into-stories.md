@@ -836,3 +836,34 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 
 **Advice**
 - architect (2026-12-08): 本追補の文案。B1 + (b')。案 (a) の写し、B2 の事実の照合、B3 の lead、生成時に平らにする案は採らなかった (理由は上)。
+
+### 追補 14 (2026-12-08。architect の文案、承認 = CTO 代行 (CoS、記録は private)): 2 つ以上の課題の間の契約の記述の置き場と、A7 との関係
+
+本文と追補 1〜13 は書き換えない。以下は D3 の C8 (178 行) と追補 13 (1) (784 行) の README への当て方を定める決定で、食い違えば以下が優先する。app#745 (A7 PR4b) の review-5x の R4 の MED (Story に固有の pointer) と R3 の LOW (「もう一方の束」) への答え。
+
+**(1) 置き場の規則**
+- 2 つ以上の調査型の課題の間の契約 (ADR-0056 追補 26 の B13〜B16 の、その組での中身。共有する file と時系列、分離、窓、イベント版で一緒に変えるもの、残課題) は、課題の事実である。記述は、宣言する課題の README の「共有の契約」の節に置く。宣言する課題とは、`investigate.evidence.timeline` を宣言する課題を言う。`timeline` が無い組では、`shares` を宣言する課題を言う。両側が `shares` を宣言するなら、それぞれが自分の宣言の分を書く。
+- 理由: 宣言は課題の catalog に在り (ADR-0056:416)、検査の材料は 2 つの課題の template と束だけで (`crosschallenge.go:3-8`)、Story は検査が発火するかだけを決める (`investigate.go:236-238`)。窓と `time.base` は課題の `edition.yaml` に在る。
+- 共有される側 (`timeline` の星形の根。`investigate.go:258-264`) の README は、相手を列挙しない。自分の id で宣言を逆に引く grep を 1 行と、「相手の README の共有の契約の節」への参照だけを持つ。根は相手を複数持てるので、列挙すると相手が増えたときに drift する。
+- 宣言する側の README には、相手の窓の値を写してよい。写すときは「正は相手の `edition.yaml`」と書く。重なりの正しさは B13 (席ごとの値) と B16 が検査する。
+
+**(2) 50・51 への適用**
+- 51 の README が「共有の契約」の節を持つ。50 の README は、逆に引く grep と参照だけを持つ。
+- `stories/ir-nimbus-desk/README.md` は置かない。nimbus-desk-incident にも置かない。
+
+**(3) A7 との関係 (例外ではない)**
+- 課題の README は、相手の課題を番号・id・名前で名指さない。役割の語「共有の相手」で呼ぶ。相手の id を書くのは、機械の宣言 (`falco-rule.yaml` の `timeline`・`shares[].with`) だけにする。
+- 自分の id を含む grep の 1 行は、A7 の参照に当たらない。
+- 課題の README は、どの Story がその課題を含むかを書かない。Story の id も path も書かない。含む Story を知りたいときは `stories/*/story.gen.yaml` を引く。
+- `edition/edition.yaml` の comment は C8 の列挙 (178 行) の外である。そこにある相手の id はそのまま残す (版の原稿の作者向けの機械の近くの注記)。
+- hintleak と sourcehygiene は README を読まないので、矛盾しない。
+
+**(4) Story の README の役割**
+- Story の README は既定では置かない。
+- Story の構成の事実 (act の選び方・順・時間の配分・unranked を閉じる理由) は、`story.yaml` の comment、`playbook-*.md`、`debrief.md`、`stories/README.md` が持つ。
+- 将来 Story の README を置くときも、持つのは構成の事実だけとする。課題の間の契約は写さず、課題の README の節を参照する。
+
+**(5) 検査**
+- 新しい機械の test は足さない。契約そのものは既存の検査が守る: catalog の load、`edition check` の B13〜B16、V107〜V110。README の文は文面の査定で守る (追補 10 (3) のまま)。
+- Signpost 20: PR4a と PR4b の後に、課題の README に他の課題の完全な id (`NN-slug`) か `stories/<id>` の文字列が戻った事例が 1 件でも見つかる。そのときは、V14 の逐語の部分を README に限った test として足す。この部分は判断が要らない。
+- Signpost 21: 1 つの根を `timeline` で宣言する課題が 2 つ以上になる。そのときは、根の README の逆引きの grep を、catalog から相手の一覧を出す道具に置き換えるかを再判断する。
