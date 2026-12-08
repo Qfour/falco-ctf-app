@@ -1,37 +1,55 @@
 # ADR-0014 narrative overlay for story `nimbusbreach-full`
 # (docs/adr/0014-journey-narrative-*.md; the file keeps its pre-ADR-0057 name).
 #
-# P27-2 neutralized the challenge-local journey.yaml briefing/bridge text
-# (challenges/02,03,06,07,08,10) to remove direct "Mission NN" references,
-# because a story that skips a mission (e.g. tutorial-intro: 00,01,03 —
-# no 02) would otherwise inherit a contradiction. `nimbusbreach-full` runs
-# the full 01->10 arc in order, so none of those references are actually
-# contradictory for it — they are exactly the callback beats that made the
-# original story land. This override restores them for THIS story only,
-# using the ADR-0014 mechanism (wholesale briefing/bridge replacement, never
-# a field-by-field merge).
+# Where this story's narrative lives (ADR-0057 A7 / S6b: the story's narrative
+# is in the Story's overlay, not in a challenge). The overlay replaces a
+# challenge's briefing and bridge wholesale (ADR-0014: never a field-by-field
+# merge; an override that omits `bridge` clears it), and only those two fields.
 #
-# Scope: only the missions where the neutralization visibly cost narrative
-# punch are restored here (content-engineer judgment call, P27-2) — not all
-# 9 neutralized files:
-#   - 02-credential-files: restores the "Mission 01" opening callback.
-#   - 03-stealth-read: restores the "Mission 02" SOC-is-watching callback —
-#     this is the same contradiction stories/tutorial-intro/narrative.yaml
-#     used to carry an override for; tutorial-intro's local fallback is now
-#     neutral by default, so that override was removed as redundant.
-#   - 06-web-rce-shell: restores the "two evades solved" confidence beat
-#     (03 stealth-read + 05 silent-search), which only makes sense as a
-#     literal premise when this story's fixed 01->10 order guarantees
-#     both were actually solved first.
+# This file is the receptacle for the A7 neutralization of the challenge-local
+# journey.yaml (ADR-0057 A7, PR0). Every challenge of the 01->10 arc that
+# carries story words in its journey.yaml briefing/bridge ("CTF Company", the
+# SOC, the next challenge's teaser, ...) has an override here that is, for now,
+# the journey.yaml text VERBATIM (01, 04, 05, 07, 08, 09, 10 are copied by this
+# change; 02, 03, 06 already differed and are unchanged). What a participant
+# reads in this story is therefore byte-identical to before. The follow-up
+# changes (A7 PR1, PR2) remove the story words from the journey.yaml of those
+# challenges, so that the challenge-local text is neutral for every story; this
+# overlay then keeps carrying the CTF Company killchain voice for THIS story
+# only, and any edit of the story's wording is made here.
 #
-# Not restored here (out of scope for this override — see
-# internal/catalog/narrative.go's schema comment): hint/step-detail
-# "Mission NN" teasers (02's hint -> 03, 04's hint -> 05, 06's hint -> 10,
-# 07's hint -> 10, 08's hint -> 10, 10's step -> 03). The ADR-0014 overlay
-# only replaces `briefing`/`bridge`; those fields stay neutralized for every
-# story, nimbusbreach-full included — a schema limitation, not an
-# oversight.
+# Until PR1/PR2 land, an edit of one of these texts has two places to change
+# (journey.yaml and here); the overlay is the one this story shows.
+#
+# Restored callbacks (02, 03, 06): P27-2 neutralized the challenge-local text
+# of challenges/02,03,06,07,08,10 to remove direct "Mission NN" references,
+# because a story that skips a mission (e.g. tutorial-intro: 00,01,03 - no 02)
+# would otherwise inherit a contradiction. `nimbusbreach-full` runs the full
+# 01->10 arc in order, so those references are exactly the callback beats that
+# made the original story land:
+#   - 02-credential-files: the "Scenario 01" opening callback.
+#   - 03-stealth-read: the "Scenario 02" SOC-is-watching callback (the same
+#     contradiction stories/tutorial-intro/narrative.yaml used to override;
+#     tutorial-intro's local fallback is now neutral by default).
+#   - 06-web-rce-shell: the "two evades solved" confidence beat (03 + 05),
+#     which is a literal premise only when this story's fixed 01->10 order
+#     guarantees both were solved first.
+#
+# Not carried here: the "Mission NN" teasers in hints and step details (02's
+# hint -> 03, 04's -> 05, 06's -> 10, 07's -> 10, 08's -> 10, 10's step -> 03).
+# The ADR-0014 overlay only replaces `briefing`/`bridge` (see
+# internal/catalog/narrative.go's schema comment); those teasers cannot be
+# moved to a story and are removed from the challenge instead (A7 PR1, PR2).
 overrides:
+  01-initial-recon:
+    briefing: >-
+      CTF Company のネットワークに足がかりを得た。まず攻撃者が真っ先にやること —
+      Kubernetes API Server に直接話しかけ、この環境で何ができるかを探る。
+      無 ServiceAccount の Pod からの匿名 connect は Falco が即座に検知する。
+      検知させること自体がこの Scenario のゴールだ。
+    bridge: >-
+      環境は掴んだ。API は締められているが、この箱の中には人間が置き忘れた鍵が必ずある。
+      侵入の定石どおり、まずは認証情報から回収しにいく。
   02-credential-files:
     briefing: >-
       Scenario 01 で「書き込めば即バレる」と分かった。次は王道の credential 窃取だ。
@@ -55,6 +73,24 @@ overrides:
       退避された資格情報は静かに抜いた。SOC は単発の false positive で片付けただろう。
       だが本番の横展開に効くのはそれだけじゃない — SSH 鍵や AWS クレデンシャルだ。
       箱の中を漁りにいく。まずは正面から find でどうなるか見てみよう。
+  04-key-search:
+    briefing: >-
+      shadow からパスワードハッシュは取れた。だが本番の lateral movement には SSH 鍵や
+      AWS クレデンシャルのほうが便利だ。さっそく find でクラスタ内を漁ってみるか —
+      Falco が「探す行為そのもの」を見ているとも知らずに。このルールはファイルの中身ではなく
+      コマンドライン (proc.cmdline) を見るので、鍵が実在しなくても、結果が空でも発火する。
+    bridge: >-
+      また鳴らしてしまった。今のやり方が SOC の目に留まったのは明らかだ。
+      同じ id_rsa を、今度は気づかれずに静かに抜く方法を探る番だ。
+  05-silent-search:
+    briefing: >-
+      防御側は cmdline のキーワードで危険な操作を検知している。
+      だが cmdline 判定には穴がある。攻撃者はコマンドラインに痕跡を残さず
+      /root/.ssh/id_rsa を読む方法を知っている。Search Private Keys or Passwords を
+      一度も発火させずに鍵の中身から flag を抜き出し、提出せよ。
+    bridge: >-
+      鍵を静かに手に入れた。ここからが本題 — 盗んだ資格情報で別のサービスへ横展開する。
+      CTF Company の Web サーバには RCE がある。そこからシェルを起こしにいく。
   06-web-rce-shell:
     briefing: >-
       ここまで evade を 2 つ解いたあなたは「Falco は文字列で見ている、回避できる」と確信して
@@ -65,3 +101,49 @@ overrides:
     bridge: >-
       シェルは取れた。だがこの Pod がいつ再起動されるか分からない — この足場は揮発的だ。
       再起動を跨いで戻ってこられるよう、次は自前の backdoor を仕込んで永続化する。
+  07-persist:
+    briefing: >-
+      シェルは取れたが Pod はいつ再起動されるか分からない。そこで永続化だ。backdoor を
+      書き込んで実行可能な場所に置き、そこから RCE を生やす。コンテナイメージは build 時に
+      固まるので、runtime に書いた binary は overlayfs の upper layer に積まれる。Falco は
+      exec 時にこの layer 情報を見て「base image に無い場所からの実行」を検知する。drop (書く) と
+      execute (実行する) の両方で Drop and execute new binary in container を発火させれば CLEARED。
+    bridge: >-
+      backdoor は据えた。あとは「好きな時に戻ってくる」ための通り道が要る。
+      古典の reverse shell を貼って、こちらの C2 サーバへビーコンを飛ばす。
+  08-c2-beacon:
+    briefing: >-
+      backdoor は仕込んだが「あとで再アクセス」のための reverse shell を貼っておきたい。
+      古典的な reverse shell payload は network socket fd を stdout/stderr に dup することで、
+      attacker server 側のターミナルにシェルを生やす。CTF Company の Falco は、まさにこの
+      dup 操作 (dup syscall + 宛先 fd が 0/1/2 + ipv4/ipv6 socket) を見張っている。
+      Redirect STDOUT/STDIN to Network Connection in Container を発火させれば CLEARED。
+    bridge: >-
+      C2 は開通した。あとは戦利品を運び出すだけ — だが運用側が credential を rotate すれば
+      盗んだ鍵は無効になる。rotate されても中身が残る自分用のコピーを、先に確保しておく。
+  09-hidden-cache:
+    briefing: >-
+      C2 channel は貼った。だが SOC が動き出したら運用側は credential を急いで rotate する
+      かもしれない。自分用のコピーを別場所に確保しておけば rotate されても困らない —
+      そこで使うのが hardlink。元ファイルを unlink されても inode 参照カウントが 0 にならない
+      限り中身は残る。CTF Company の Falco は sensitive file への hardlink 作成も見ている。
+      Create Hardlink Over Sensitive Files を発火させれば CLEARED。
+    bridge: >-
+      持ち出しの準備は整った。ここまで trigger で「何が光るか」を、evade で「どう消すか」を
+      体に叩き込んだ。いよいよ総仕上げ — master key を全検知を回避したまま箱の外へ運び出す。
+      ここからが本当の勝負だ。★BOSS★
+  10-final-exfil:
+    briefing: >-
+      集大成。これまで学んだ「やってはいけないこと」を全て避けながら、master key を
+      素朴な cat を避けた別経路で読み、箱の外の collector へ静かに持ち出す (exfil)。
+      提出操作は不要で、条件が揃えば数秒以内に自動で判定される。条件は 3 つ — (1) 別経路で
+      読み、positive-proof ルール (Nimbus Vault Master Key Read) を発火させる
+      (2) collector へ exfil する (3) 禁止ルール 7 つを 1 本も発火させない。禁止ルールは
+      この attempt で 1 つでも発火すると、やり直すまで通らない (時間が経っても自動的には
+      解除されない)。positive-proof ルールの発火は CLEARED の条件で、Me 画面の発火した
+      ルールの一覧に出るのは正常 — 05 と同じく、ここでは発火させないと成立しない。
+      単に読んで持ち出すだけでは通らない (requireExfil)。
+    bridge: >-
+      master key は、禁止ルールには一度も触れることなく箱の外へ抜けた。CTF Company の
+      キルチェーンは踏破 — だが本当の学びは攻撃側ではない。あなたが避けた検知の一つ一つが、
+      守る側が仕掛けるべき網だ。攻撃者の手口を知る者だけが、それを塞げる。作戦完了。
