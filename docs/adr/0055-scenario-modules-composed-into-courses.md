@@ -221,7 +221,7 @@
 |---|---|---|
 | **S1 (済み = app#604・platform#331・#688 (V1 の残り = id と dir 名の一致、gen-values での重複の拒否))** | app: I11 の交差 test を全 `scenarios/*` に (C5)、scenario の id と、scenario の中の課題 id の重複を拒否 (C1 の一部)、契約表 (a) の行。platform: 導出の fail-closed (C3 を塞ぐ)。範囲の正は各 PR の本文。本 ADR は V1-V3 の性質だけを求める | V1・V2・V3 |
 | **S2 (済み = S2a #687・S2b-1 #689・S2b-2 #690・S2c #692)** | S2a = parser と合成 (`shared` を含む C1、C6)。S2b = 生成器と移行 (module.yaml ×3・course.yaml ×1・golden)。S2c = `LoadScenario` を strict に、source の無い dir を拒否 | V4・V5 |
-| **S3a (済み = app#694 (requirements)・platform#369 (V8a、2026-11-25 merge)・app#NNN (V7)。2026-12-08 追補)** (2026-11-25 の時点の記述: 実装中。app の最初の PR は `requirements:` の生成と起動時の照合まで。C7 の `DETECT_RUNNER` の起動時の拒否 (V7) は後続の app の PR。済みにする条件 = app の 2 本 (requirements と V7) と V8a (platform#369) が入ること。V8b は C7 の platform の側として後続の段に回す (2026-11-25 追補、決定 = CTO 代行))) | 生成物の `requirements:` (D6 の 4 項目 = answers・detect・exfil・rules)、C7 の起動時の拒否、契約表 (b) の行 (両リポ同時。platform の対 = V8a (ADR-0056 P1b-1b、platform#369) と V8b (後続、platform#335)) | V7・V8a (V8b は後続) |
+| **S3a (済み = app#694 (requirements)・platform#369 (V8a、2026-11-25 merge)・app#739 (V7)。2026-12-08 追補)** (2026-11-25 の時点の記述: 実装中。app の最初の PR は `requirements:` の生成と起動時の照合まで。C7 の `DETECT_RUNNER` の起動時の拒否 (V7) は後続の app の PR。済みにする条件 = app の 2 本 (requirements と V7) と V8a (platform#369) が入ること。V8b は C7 の platform の側として後続の段に回す (2026-11-25 追補、決定 = CTO 代行))) | 生成物の `requirements:` (D6 の 4 項目 = answers・detect・exfil・rules)、C7 の起動時の拒否、契約表 (b) の行 (両リポ同時。platform の対 = V8a (ADR-0056 P1b-1b、platform#369) と V8b (後続、platform#335)) | V7・V8a (V8b は後続) |
 | S3b | C2・C3 (C4 (ii) は ADR-0056 A5a-1 で済み) | V6 |
 | S4 | overlay の 3 層 (D10)、C8 | V9 |
 | S5 | solo course が全モジュールにあることの CI の規則、local / 常設の runbook (COO) | V10 |
@@ -272,7 +272,7 @@
 - **V5 (S2)**: `gen-scenarios --check` が required check の job で走る。生成物を 1 byte 手で直したコピーで赤になる。3 つの既存 scenario の `challenges` が、literal で pin した移行前の一覧と一致する。
 - **V6 (S3b)**: C2・C3・C4 (ii) に、それぞれ故意の違反 1 件の負の case を置く。C4 (ii) は gen-values の `--check` の内部 fixture で検査する (ADR-0007 V2 と同じ)。C4 (ii) の負の case は ADR-0056 A5a-1 (app#619) の `verify_claims_negative_tests` に既にある (ADR-0056 V42)。S3 で足すのは C2・C3 だけ。
 - **V7 (S3a)**: detect を含む scenario で `DETECT_RUNNER=off` なら、scoreboard が非ゼロ終了する (test)。
-  - **(2026-12-08 追補、architect の文案。承認 = CTO)** 実装 = app#NNN (R1 の対象 = :252 の「C7 の起動時の拒否」)。
+  - **(2026-12-08 追補、architect の文案。承認 = CTO)** 実装 = app#739 (R1 の対象 = :252 の「C7 の起動時の拒否」)。
     - 読み替え: ADR-0057 (Accepted 2026-12-05) の D1・D5 で、scenario は Story に、`SCENARIO_FILE` は `STORY_FILE` に、生成物は `stories/<id>/story.gen.yaml` になった。C7 と V7 の「scenario」は Story と読む (ADR-0057 の合成の検査が C7 を引き継ぐ = `0057:176`)。
     - 位置: 判定は純関数として `cmd/scoreboard/detectreq.go` に置く。呼ぶのは `cmd/scoreboard/main.go` の `scoredFromEnv` (`main.go:196`) の err 分岐 (`:197-206`) の直後で、`logger.Error("refusing to start", …)` の後に `os.Exit(1)` する。`catalog.LoadHintInputs` (`:229`)・store の open・detect の runner の組み立て (`:327-348`) より前なので、何も開かずに止まる。`DETECT_RUNNER` は env なので、判定は catalog の package に置かない。
     - 判定の入力: `catalog.DeriveRequirements(scored.SeatCatalog).Detect`。Story を設定した回は、この値が `story.gen.yaml` の `requirements.detect` と一致する。起動の `checkRequirements` が seat の catalog で照合済みだからである (`internal/catalog/flags.go:181-189`)。seat は unranked の lane を含む (`0057:187`)。Story を設定しない回 (`STORY_FILE` が空 = 全課題) は `SeatCatalog` が全課題になり (`flags.go:165-167`)、C7 の「スコープに detect があり」をそのまま満たす。
@@ -294,5 +294,5 @@
 - product-engineer (brief ws#185 §6、2026-11-16): 利用者の要件 (C8)。「同じ課題は 1 回だけ出す」から、`shared:` の明示を導いた。
 - architect (設計提案 2026-11-16): B を推奨。今回 C4 を事実で訂正し、置き場を B2 に詰めた (C9 の境界を動かさないため)。
 - security-engineer: S1 の残りと、S2 の生成器・loader の PR で R1 を受けた (#688・#689・#690・#692。判定と条件は private = ws#117)。S3a の C7 と detect の有効化で、また R1 を受ける。
-- security-engineer (2026-12-xx): C7 の起動時の拒否 (V7 = app#NNN) の R1。判定と条件は private (ws#117)。
+- security-engineer (2026-12-xx): C7 の起動時の拒否 (V7 = app#739) の R1。判定と条件は private (ws#117)。
 - review (S2a #687・S2c #692): edition の名前の文法が ADR に無い → D3。header を見ない・起動時に生成し直さない (engineer の仮決め) → D5 で追認。symlink と file 名の拒否 → D2・D5。
