@@ -48,6 +48,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -77,9 +78,10 @@ func NarrativeOverrideIDs(path string) ([]string, error) {
 // the scored catalog); the generator checks it before a file is written, so a stale overlay
 // is red in CI first.
 //
-// An act taken with from: brings its challenges only (ADR-0057 addendum 2): the overlay of
-// the story it is taken from is not read for the story that takes it, and an override for
-// one of those challenges is written in the overlay of the story that takes it.
+// An act taken with from: brings its challenges only (ADR-0057 addendum 2), and the entries of
+// the overlay of the story it is taken from only when it writes narrative: inherit (addendum
+// 13 (3), CheckNarrativeInherit); an override written in the overlay of the story that takes
+// it replaces the inherited entry of that challenge.
 func CheckNarrativeScope(ids []string, s Story) error {
 	for _, id := range ids {
 		if !slices.Contains(s.Challenges, id) {
@@ -87,6 +89,48 @@ func CheckNarrativeScope(ids []string, s Story) error {
 		}
 	}
 	return nil
+}
+
+// CheckNarrativeInherit is the boundary rule of ADR-0057 addendum 13 (3) on s, the composition
+// of d (Compose over pool and cat), with ids, the challengeIds of d's own overlay
+// (NarrativeOverrideIDs). For each challenge an act that writes narrative: inherit shows: when
+// the next ranked challenge ("none" after the last) differs between s and the composition of the
+// story the act's from names, ids must hold it (an inherited bridge can lead elsewhere). The
+// addendum names the act's last challenge; one in the middle can differ too when an earlier act
+// shows a challenge of the act (shared), and is held the same way. cmd/gen-stories calls it.
+func CheckNarrativeInherit(d StoryDef, s Story, ids []string, pool map[string]StoryDef, cat Catalog) error {
+	if d.ID != s.ID || len(d.Acts) != len(s.Source.Acts) {
+		return fmt.Errorf("story %q: the composition is not of this story", d.ID)
+	}
+	for i, a := range d.Acts {
+		if !a.InheritsNarrative() {
+			continue
+		}
+		from, _, err := ParseActRef(a.From)
+		if err != nil {
+			return fmt.Errorf("story %q: act %q: %w", d.ID, a.ID, err)
+		}
+		t, err := Compose(pool[from], pool, cat)
+		if err != nil {
+			return fmt.Errorf("story %q: act %q inherits the overlay of %q: %w", d.ID, a.ID, from, err)
+		}
+		for _, id := range s.Source.Acts[i].Challenges {
+			here, there := nextRanked(s.Challenges, id), nextRanked(t.Challenges, id)
+			if here != there && !slices.Contains(ids, id) {
+				return fmt.Errorf("story %q: act %q inherits the overlay of %q, where %q is followed by %s, and here by %s: "+
+					"write the entry of %q in this story's %s (ADR-0057 addendum 13 (3))", d.ID, a.ID, from, id, there, here, id, NarrativeFile)
+			}
+		}
+	}
+	return nil
+}
+
+// nextRanked is the challenge after id in order, quoted, or "none".
+func nextRanked(order []string, id string) string {
+	if i := slices.Index(order, id); i >= 0 && i+1 < len(order) {
+		return strconv.Quote(order[i+1])
+	}
+	return "none"
 }
 
 // NarrativeOverride replaces a Journey's briefing/bridge pair, or (BridgeOnly) the bridge

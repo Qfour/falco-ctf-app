@@ -2,8 +2,9 @@
 # killchain (01→10), for events that show the 0問目 beside the full arc. Both acts are taken
 # with from (one step): the prologue from onboarding, the main act from nimbusbreach-full, so
 # the challenges and their order are those two acts' and are written once. The titles here are
-# this story's own; the narrative.yaml of nimbusbreach-full is not read for this story
-# (ADR-0057 addendum 2). It has no flags, challenges or hints of its own. story.gen.yaml beside
+# this story's own; the act killchain inherits the narrative.yaml entries of its challenges from
+# nimbusbreach-full (narrative: inherit, ADR-0057 addendum 13 (3)), so 01→10 read as they do
+# there. It has no flags, challenges or hints of its own. story.gen.yaml beside
 # this file is generated from it: edit this file, then run make gen-stories (and make
 # gen-values).
 id: nimbusbreach-with-tutorial
@@ -26,5 +27,6 @@ acts:
     title: "侵入から持ち出しまで (01→10)"
     kind: main
     from: nimbusbreach-full/killchain
+    narrative: inherit
 # 170 minutes: intro 30, the 0問目 10, hands-on 100, and the debrief of 30 as the closing.
 timebox: {minutes: 170, introMinutes: 30, closingMinutes: 30}

@@ -41,7 +41,11 @@ it replaced the two source files of ADR-0055 D3 / D4). Its keys, decoded strictl
   act of another story with `from: <story>/<act>` — one step only: the act taken
   lists its own challenges, so a chain or a cycle fails. `from:` brings the
   challenge ids only; the title, intro, bridge and `narrative.yaml` stay the
-  story's own (addendum 2).
+  story's own (addendum 2). An act with `from:` may write `narrative: inherit`
+  (the one value) to take the `narrative.yaml` entries of the challenges it shows
+  from that story; an entry of this story's own replaces one as a whole, and
+  where the next challenge differs from that story's, this story writes its own
+  entry, or the generator fails (addendum 13 (3)).
 - `kind` is `prologue` (the first act only, at most one: the 0問目; a prologue
   takes `from:` a prologue only), `main`, or `extra` (a chapter for the fast
   participants, after a main act; ranked like a main act).

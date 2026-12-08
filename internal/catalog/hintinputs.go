@@ -2,8 +2,9 @@ package catalog
 
 // hintinputs.go is the ONE reader of what a participant is shown of a scope's journeys and
 // rules (ADR-0056 A4e-2c, V89): the journeys of the scope (LoadJourneys), the story's
-// narrative overrides applied to them (LoadNarrative and ApplyNarrativeOverrides, ADR-0014),
-// and the excerpts of the Falco rules (LoadRuleExcerpts). Three callers read them through
+// narrative overrides applied to them (LoadNarrative and ApplyNarrativeOverrides, ADR-0014, with
+// the entries an act inherits, ADR-0057 addendum 13 (3)), and the excerpts of the Falco rules
+// (LoadRuleExcerpts). Three callers read them through
 // LoadHintInputs and through nothing else:
 //
 //   - the scoreboard's start-up (cmd/scoreboard/main.go), which shows what it returns;
@@ -18,6 +19,8 @@ package catalog
 // free text), are not this function's business.
 
 import (
+	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 )
@@ -74,9 +77,55 @@ func narrativeFileOf(storyFile string) string {
 	return filepath.Join(filepath.Dir(storyFile), "narrative.yaml")
 }
 
+// inheritedNarrative is the overlay entries the story at storyFile takes over (ADR-0057
+// addendum 13 (3)): per act of its story.yaml that writes narrative: inherit, the entries of the
+// challenges the act shows (source.acts[].challenges: not a shared one an earlier act shows) in
+// the narrative.yaml of the story its from names, beside the story's own directory. A missing
+// from story is an error. path names the file a failure read. A story file with no story.yaml
+// beside it inherits nothing: LoadStory refuses that story, and the scoreboard and the
+// validator load it (LoadScored) first; the tests of the overlay alone give no source.
+func inheritedNarrative(storyFile string) (n Narrative, path string, err error) {
+	defFile := filepath.Join(filepath.Dir(storyFile), StoryDefFile)
+	if ok, err := regularFile(defFile); err != nil || !ok {
+		return Narrative{}, defFile, err
+	}
+	s, def, err := loadStoryAndDef(storyFile)
+	if err != nil {
+		return Narrative{}, storyFile, err
+	}
+	for i, a := range def.Acts {
+		if !a.InheritsNarrative() {
+			continue
+		}
+		from, _, err := ParseActRef(a.From)
+		if err != nil {
+			return Narrative{}, defFile, err
+		}
+		dir := filepath.Join(filepath.Dir(filepath.Dir(storyFile)), from)
+		if _, err := LoadStoryDefDir(dir); err != nil {
+			return Narrative{}, dir, fmt.Errorf("act %q inherits the overlay of %q: %w", a.ID, from, err)
+		}
+		file := filepath.Join(dir, NarrativeFile)
+		src, err := readNarrative(file)
+		if err != nil {
+			return Narrative{}, file, err
+		}
+		for _, id := range s.Source.Acts[i].Challenges {
+			if ov, ok := src.Overrides[id]; ok {
+				if n.Overrides == nil {
+					n.Overrides = map[string]NarrativeOverride{}
+				}
+				n.Overrides[id] = ov
+			}
+		}
+	}
+	return n, "", nil
+}
+
 // LoadHintInputs reads the journeys of cat from challengesDir, applies the narrative overrides
-// of the story (the narrative.yaml beside storyFile; storyFile "" is the full catalog,
-// which has no narrative, and an absent narrative file is no override) and reads the excerpts
+// of the story (the narrative.yaml beside storyFile, over the entries its acts inherit with
+// narrative: inherit, inheritedNarrative; storyFile "" is the full catalog, which has no
+// narrative, and an absent narrative file is no override) and reads the excerpts
 // of the Falco rules of cat, in that order, and stops at the first step that fails, with a
 // *HintInputsError that names the step and the path it read.
 func LoadHintInputs(challengesDir, storyFile string, cat Catalog) (HintInputs, error) {
@@ -90,6 +139,16 @@ func LoadHintInputs(challengesDir, storyFile string, cat Catalog) (HintInputs, e
 		narrative, err := LoadNarrative(out.NarrativeFile)
 		if err != nil {
 			return HintInputs{}, &HintInputsError{Stage: HintStageNarrative, Path: out.NarrativeFile, Err: err}
+		}
+		inherited, path, err := inheritedNarrative(storyFile)
+		if err != nil {
+			return HintInputs{}, &HintInputsError{Stage: HintStageNarrative, Path: path, Err: err}
+		}
+		// The story's own entry of a challenge replaces the inherited one as a whole (no field
+		// merge, ADR-0014).
+		if len(inherited.Overrides) > 0 {
+			maps.Copy(inherited.Overrides, narrative.Overrides)
+			narrative = inherited
 		}
 		if err := ApplyNarrativeOverrides(journeys, narrative); err != nil {
 			return HintInputs{}, &HintInputsError{Stage: HintStageNarrativeOverrides, Path: out.NarrativeFile, Err: err}
