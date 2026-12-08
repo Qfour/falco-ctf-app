@@ -49,6 +49,13 @@ type scopeData struct {
 	// a card value carrying a hint's n-gram that the hint's challenge does not show for
 	// free without the cards.
 	cardLeaks []hintleak.Violation
+	// bridgeLeaks: the ranked challenges' bridges, after the overlay, held to their own hints
+	// (scope.BridgeHintLeaks, ADR-0057 addendum 13 (5) V20); bridges is how many were held.
+	bridgeLeaks []hintleak.Violation
+	bridges     int
+	// narrated: the ids the story's narrative (its own entries and the inherited ones) names,
+	// briefing or bridge alone: their bridge is the overlay's, not the journey's.
+	narrated map[string]bool
 }
 
 func (s scopeData) has(id string) bool {
@@ -185,9 +192,13 @@ func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintlea
 	if err != nil {
 		t.Fatalf("scope %s: catalog.LoadHintInputs: %v", name, err)
 	}
-	overrides := map[string]bool{}
+	overrides, narrated := map[string]bool{}, map[string]bool{}
 	for _, id := range shown.Overridden {
 		overrides[id] = true
+		narrated[id] = true
+	}
+	for _, id := range shown.BridgeOverridden {
+		narrated[id] = true
 	}
 
 	ids := scored.Order
@@ -196,7 +207,12 @@ func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintlea
 	if err != nil {
 		t.Fatalf("scope %s: scope.CardHintLeaks: %v", name, err)
 	}
-	return scopeData{name: name, ids: ids, unranked: unranked, overrides: overrides, in: in, wantPrompts: wantPrompts, cardLeaks: cardLeaks}
+	bridgeLeaks, bridges, err := scope.BridgeHintLeaks(ids, shown.Journeys, shown.Excerpts)
+	if err != nil {
+		t.Fatalf("scope %s: scope.BridgeHintLeaks: %v", name, err)
+	}
+	return scopeData{name: name, ids: ids, unranked: unranked, overrides: overrides, narrated: narrated, in: in, wantPrompts: wantPrompts,
+		cardLeaks: cardLeaks, bridgeLeaks: bridgeLeaks, bridges: bridges}
 }
 
 // loadCards reads the cards of every challenge of the tree (catalog.LoadCards, the one
