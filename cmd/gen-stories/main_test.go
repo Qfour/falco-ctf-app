@@ -362,8 +362,12 @@ func TestInvalidSource_WritesNothing(t *testing.T) {
 			}
 		}, `formats "2h": playbook`},
 		{"an overlay of a challenge that is not ranked", func(t *testing.T, root string) {
-			put(t, root, "stories/story-x/narrative.yaml", "overrides:\n  04-u:\n    briefing: b\n")
+			put(t, root, "stories/story-x/narrative.yaml", "overrides:\n  04-u:\n    bridge: b\n")
 		}, `overrides "04-u"`},
+		// V19 (ADR-0057 addendum 13 (5)): the generator reads the overlay with the strict decode.
+		{"an overlay entry with a briefing", func(t *testing.T, root string) {
+			put(t, root, "stories/story-x/narrative.yaml", "overrides:\n  03-c:\n    briefing: b\n    bridge: c\n")
+		}, "briefing is not in the schema"},
 		// V17 (ADR-0057 addendum 13 (3)): story-x's act more inherits story-b's overlay; 01-a is
 		// followed by 02-b in story-b and by nothing in story-x, and story-x writes no entry of it.
 		{"an inherited act whose next challenge differs, with no entry of its own", func(t *testing.T, root string) {
@@ -451,8 +455,8 @@ func TestGenerate_RequirementsBeforeAreAccepted(t *testing.T) {
 // story-b only, and the generated files do not carry an overlay at all.
 func TestGenerate_OverlayOfRankedChallenges(t *testing.T) {
 	root := newTree(t)
-	put(t, root, "stories/story-b/narrative.yaml", "overrides:\n  01-a:\n    briefing: b\n")
-	put(t, root, "stories/story-x/narrative.yaml", "overrides:\n  03-c:\n    briefing: c\n")
+	put(t, root, "stories/story-b/narrative.yaml", "overrides:\n  01-a:\n    bridge: b\n")
+	put(t, root, "stories/story-x/narrative.yaml", "overrides:\n  03-c:\n    bridge: c\n")
 	if code, _, stderr := gen(t, root); code != exitOK {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}

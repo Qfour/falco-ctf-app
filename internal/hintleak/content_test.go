@@ -37,11 +37,10 @@ import (
 
 // scopeData is one evaluation scope ("full" or "story/<name>").
 type scopeData struct {
-	name      string
-	ids       []string        // challenges in scope (a story's ranked lane)
-	unranked  []string        // a story's unranked lane (ADR-0057 D4): its hints and steps are targets
-	overrides map[string]bool // ids whose briefing/bridge the story's narrative.yaml replaces
-	in        hintleak.Input
+	name     string
+	ids      []string // challenges in scope (a story's ranked lane)
+	unranked []string // a story's unranked lane (ADR-0057 D4): its hints and steps are targets
+	in       hintleak.Input
 	// wantPrompts: questions declared by the scope's investigate challenges. The
 	// prompt items actually in Free are counted from in.Free (scope.CountPromptItems),
 	// never from a value the assembler kept (ADR-0056 V24 / V35).
@@ -61,8 +60,9 @@ type scopeData struct {
 	// (scope.StoryTextHintLeaks, ADR-0057 addendum 16 V21); storyTexts is how many were held.
 	storyLeaks []hintleak.Violation
 	storyTexts int
-	// narrated: the ids the story's narrative (its own entries and the inherited ones) names,
-	// briefing or bridge alone: their bridge is the overlay's, not the journey's.
+	// narrated: the ids the story's narrative (its own entries and the inherited ones) names:
+	// their bridge is the overlay's, not the journey's. No entry replaces a briefing (ADR-0057
+	// addendum 13 (2)).
 	narrated map[string]bool
 }
 
@@ -193,18 +193,14 @@ func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintlea
 			t.Fatalf("challenge %q lives in directory %q: challengeId must equal the directory name (journeys are keyed by directory, so it would silently drop out of this check)", id, cat[id].Dir())
 		}
 	}
-	// The journeys with the story's narrative overrides (D5-1: an override REPLACES the
-	// briefing, never appends) and the rule excerpts, read by the reader the scoreboard's
-	// start-up and the event validator use (ADR-0056 A4e-2c, V89).
+	// The journeys with the story's narrative overrides (a bridge only: ADR-0057 addendum 13 (2))
+	// and the rule excerpts, read by the reader the scoreboard's start-up and the event validator
+	// use (ADR-0056 A4e-2c, V89).
 	shown, err := catalog.LoadHintInputs(chalDir, storyFile, cat)
 	if err != nil {
 		t.Fatalf("scope %s: catalog.LoadHintInputs: %v", name, err)
 	}
-	overrides, narrated := map[string]bool{}, map[string]bool{}
-	for _, id := range shown.Overridden {
-		overrides[id] = true
-		narrated[id] = true
-	}
+	narrated := map[string]bool{}
 	for _, id := range shown.BridgeOverridden {
 		narrated[id] = true
 	}
@@ -224,7 +220,7 @@ func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintlea
 	if err != nil {
 		t.Fatalf("scope %s: scope.StoryTextHintLeaks: %v", name, err)
 	}
-	return scopeData{name: name, ids: ids, unranked: unranked, overrides: overrides, narrated: narrated, in: in, wantPrompts: wantPrompts,
+	return scopeData{name: name, ids: ids, unranked: unranked, narrated: narrated, in: in, wantPrompts: wantPrompts,
 		cardLeaks: cardLeaks, rowLeaks: rowLeaks, rowTexts: rowTexts, storyLeaks: storyLeaks, storyTexts: storyTexts}
 }
 

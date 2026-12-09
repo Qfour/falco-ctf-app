@@ -21,11 +21,13 @@ package catalog
 //	    text: <staged hint; 1 -> N approaches the answer>
 //	    ruleRefs: [<Falco rule name>, ...]      # optional, omit for "no link"
 //	    cheatsheetRef: <cheatsheet anchor/id>    # optional, omit for "no link"
-//	bridge:      <optional 1-2 sentence attacker-voice pull toward the *next*
-//	              mission, shown when THIS mission clears (#47). The final
-//	              mission's bridge is the closing beat. Purely narrative; omit
-//	              it and the UI simply shows no teaser (fail-soft).>
 //	docsUrl:     </missions/<NN>-<slug>/>
+//
+// `bridge` (the pull toward the next challenge, shown when this one clears, #47) is not
+// written here: the next challenge is the story's to decide, so the bridge is the story's,
+// in stories/<id>/narrative.yaml (ADR-0057 addendum 13 (1); V18 holds the tree to it).
+// Journey.Bridge stays the field that carries the story's bridge to the API (catalog
+// ApplyNarrativeOverrides) and a key the decode still reads.
 
 import (
 	"fmt"
@@ -120,6 +122,7 @@ type Journey struct {
 	Hints       JourneyHints  `yaml:"hints" json:"hints"`
 	// Bridge is the narrative pull toward the next mission, surfaced when this
 	// mission clears (#47). Optional and display-only — empty means "no teaser".
+	// It is the story's overlay (narrative.yaml), never journey.yaml's (V18).
 	Bridge  string `yaml:"bridge" json:"bridge"`
 	DocsURL string `yaml:"docsUrl" json:"docsUrl"`
 	// Questions holds the prompts of an investigate challenge (ADR-0056 D1); its
