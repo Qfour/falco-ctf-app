@@ -88,8 +88,9 @@ falco-ctf-app/
 
 - **Journey (ゲーム形式進行 UI, P15) は `/portal#journey` タブに統合済み
   (P19-2b で legacy `GET /journey`・`GET /me` を撤去)** — `internal/catalog/journey.go`
-  が `challenges/<NN>-<slug>/journey.yaml` を読み、ブリーフィング/ステップ/段階ヒント/
-  次ミッションへの誘導文をロードする。参加者向け *content* 専用で採点ロジックには
+  が `challenges/<NN>-<slug>/journey.yaml` を読み、ブリーフィング/ステップ/段階ヒントを
+  ロードする (次ミッションへの誘導文は journey.yaml に置かない。置くと load が失敗する =
+  ADR-0057 V22。語りは `stories/<id>/narrative.yaml`)。参加者向け *content* 専用で採点ロジックには
   一切影響しない (challenge の正典は `falco-rule.yaml`/catalog のまま)。journey.yaml
   が無い challenge は単に「ブリーフィング準備中」に degrade する (fail-soft)。
   `internal/scoreboard/view` が静的シェル (`GET /portal`) を返し、Journey/Me タブが
