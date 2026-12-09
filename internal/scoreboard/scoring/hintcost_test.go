@@ -269,32 +269,15 @@ func TestHintCost_V6_Cutoff(t *testing.T) {
 	}
 }
 
-// V6 case 10 on the stored records and the store's F: the score the store's F
-// gives, F cleared, moved later, moved earlier, and after a restart; and the
-// displayed price after F.
+// V6 case 10 on the stored records and the store's F, passed explicitly
+// (UserScoreAt): the score F gives, F cleared, moved later, moved earlier, and
+// after a restart. The displayed price after F is HintCost's (TestHintCost_V6_Cutoff,
+// "10 unsolved, opened 1ns after F"): RevealCost takes no F until E2.
 func TestUserScore_V6_10_StoreFreeze(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.db")
-	st, err := store.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-	now := time.Date(2026, 12, 10, 11, 0, 0, 0, time.UTC)
-	g := scoring.New(hcCatalog(), st, func() time.Time { return now }).WithPoints(hcPolicy())
-	set := func(f *time.Time) {
-		t.Helper()
-		if err := st.SetFreeze(f, "admin@ctf.local", "t"); err != nil {
-			t.Fatal(err)
-		}
-	}
+	st := openHCStore(t, path)
+	g := scoring.New(hcCatalog(), st, fixedClock(hcNow)).WithPoints(hcPolicy())
 	at := func(h, m int) *time.Time { v := time.Date(2026, 12, 10, h, m, 0, 0, time.UTC); return &v }
-	// bob (unsolved): HINT1 at 10:00 (10), HINT2 at 11:00 (30).
-	if _, err := st.RecordHintView("bob", "01-trigger", 1, "2026-12-10T10:00:00Z"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.RecordHintView("bob", "01-trigger", 2, "2026-12-10T11:00:00Z"); err != nil {
-		t.Fatal(err)
-	}
 	for _, c := range []struct {
 		name string
 		f    *time.Time
@@ -307,10 +290,7 @@ func TestUserScore_V6_10_StoreFreeze(t *testing.T) {
 		{"F at HINT1's instant: HINT1 counts", at(10, 0), 90},
 		{"F before both", at(9, 0), 100},
 	} {
-		set(c.f)
-		if got := g.UserScore("bob", 1); got != c.want {
-			t.Errorf("%s: UserScore = %d, want %d", c.name, got, c.want)
-		}
+		setHCFreeze(t, st, c.f)
 		if got := g.UserScoreAt("bob", 1, st.Freeze()); got != c.want {
 			t.Errorf("%s: UserScoreAt(the store's F) = %d, want %d", c.name, got, c.want)
 		}
@@ -318,21 +298,57 @@ func TestUserScore_V6_10_StoreFreeze(t *testing.T) {
 	if got := g.UserScoreAt("bob", 1, store.Cutoff{}); got != 60 {
 		t.Errorf("UserScoreAt with no F = %d, want 60", got)
 	}
-	// After F (10:30, now 11:00) the next hint costs 0; without F, the schedule.
-	set(at(10, 30))
-	if got := g.RevealCost("bob", "01-trigger", 3); got != 0 {
-		t.Errorf("RevealCost after F = %d, want 0", got)
-	}
+	setHCFreeze(t, st, at(10, 30))
 	st.Close()
-	if st, err = store.Open(path); err != nil {
+	st = openHCStore(t, path)
+	g = scoring.New(hcCatalog(), st, fixedClock(hcNow)).WithPoints(hcPolicy())
+	if got := g.UserScoreAt("bob", 1, st.Freeze()); got != 90 {
+		t.Errorf("after a restart: UserScoreAt(the store's F) = %d, want 90 (F kept)", got)
+	}
+}
+
+// E1 changes no score: a deadline in freeze_log is not read by UserScore or
+// RevealCost (their callers do not cut the solve count yet). E2 replaces this
+// test when it wires F to the score, the price and the solve cut together.
+func TestE1_StoreFreezeIsNotWiredIntoTheScore(t *testing.T) {
+	st := openHCStore(t, filepath.Join(t.TempDir(), "s.db"))
+	g := scoring.New(hcCatalog(), st, fixedClock(hcNow)).WithPoints(hcPolicy())
+	score, price := g.UserScore("bob", 1), g.RevealCost("bob", "01-trigger", 3)
+	if score != 60 || price != 50 {
+		t.Fatalf("no F: UserScore = %d, RevealCost = %d, want 60, 50", score, price)
+	}
+	f := time.Date(2026, 12, 10, 10, 30, 0, 0, time.UTC) // after HINT1, before HINT2 and now
+	setHCFreeze(t, st, &f)
+	if got := g.UserScore("bob", 1); got != score {
+		t.Errorf("UserScore with F in the store = %d, want %d (as without F)", got, score)
+	}
+	if got := g.RevealCost("bob", "01-trigger", 3); got != price {
+		t.Errorf("RevealCost with F in the store = %d, want %d (as without F)", got, price)
+	}
+}
+
+// hcNow is 11:00. openHCStore opens path with bob (unsolved): HINT1 at 10:00
+// (10) and HINT2 at 11:00 (30), unless they are already there.
+var hcNow = time.Date(2026, 12, 10, 11, 0, 0, 0, time.UTC)
+
+func openHCStore(t *testing.T, path string) *store.Store {
+	t.Helper()
+	st, err := store.Open(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	g = scoring.New(hcCatalog(), st, func() time.Time { return now }).WithPoints(hcPolicy())
-	if got := g.UserScore("bob", 1); got != 90 {
-		t.Errorf("after a restart: UserScore = %d, want 90 (F kept)", got)
+	t.Cleanup(func() { st.Close() })
+	for i, at := range []string{"2026-12-10T10:00:00Z", "2026-12-10T11:00:00Z"} {
+		if _, err := st.RecordHintView("bob", "01-trigger", i+1, at); err != nil {
+			t.Fatal(err)
+		}
 	}
-	set(nil)
-	if got := g.RevealCost("bob", "01-trigger", 3); got != 50 {
-		t.Errorf("RevealCost with no F = %d, want 50", got)
+	return st
+}
+
+func setHCFreeze(t *testing.T, st *store.Store, f *time.Time) {
+	t.Helper()
+	if err := st.SetFreeze(f, "admin@ctf.local", "t"); err != nil {
+		t.Fatal(err)
 	}
 }

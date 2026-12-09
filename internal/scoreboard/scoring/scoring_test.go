@@ -235,9 +235,6 @@ func (f *fakeStore) HintViewIfOpened(user, challenge string, idx int, at string)
 	return h, solve, solved
 }
 
-// Freeze: no deadline. The deadline tests (ADR-0058 D6) use the real store.
-func (f *fakeStore) Freeze() store.Cutoff { return store.Cutoff{} }
-
 // testCatalog mirrors the fixture used by the HTTP tests: one trigger, one
 // plain evade, one exfil-required evade, one detect, and (ADR-0008) one
 // positive-proof-required evade.

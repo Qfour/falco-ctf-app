@@ -72,12 +72,11 @@ func (g *Grader) HintCost(c HintCase) (HintCharge, int) {
 
 // RevealCost is what opening hint idx of cid would cost user now: HintCost of
 // the record an open at this instant would write (store.HintViewIfOpened, the
-// store's one decision of after_solve, at = the Grader's clock now) under the
-// deadline in effect (after F it is 0: not counted). It is the api's
-// hints.penalty for the next hint; idx < 1 (nothing left to open) is the
-// schedule's 0.
+// store's one decision of after_solve, at = the Grader's clock now), with no
+// deadline, like UserScore (E2 wires F to both). It is the api's hints.penalty
+// for the next hint; idx < 1 (nothing left to open) is the schedule's 0.
 func (g *Grader) RevealCost(user, cid string, idx int) int {
 	h, solve, solved := g.store.HintViewIfOpened(user, cid, idx, g.now().UTC().Format(time.RFC3339Nano))
-	_, cost := g.HintCost(HintCase{Hint: h, Solve: solve, Solved: solved, Cutoff: g.store.Freeze()})
+	_, cost := g.HintCost(HintCase{Hint: h, Solve: solve, Solved: solved})
 	return cost
 }
