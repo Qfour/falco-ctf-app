@@ -67,6 +67,10 @@ func TestOpen_FailsWhenAfterSolveUnreadable(t *testing.T) {
 	for name, seed := range map[string]string{
 		"missing (load)":       `PRAGMA user_version = 4;`,
 		"wrong type (migrate)": `ALTER TABLE hint_views ADD COLUMN after_solve TEXT NOT NULL DEFAULT '1';`,
+		// The free side's default: a row written without the column would read 1.
+		"default 1 (migrate)": `ALTER TABLE hint_views ADD COLUMN after_solve INTEGER NOT NULL DEFAULT 1;`,
+		// No NOT NULL: a row could hold NULL.
+		"nullable (migrate)": `ALTER TABLE hint_views ADD COLUMN after_solve INTEGER DEFAULT 0;`,
 	} {
 		if s, err := Open(v3DB(t, seed)); err == nil || !strings.Contains(err.Error(), "after_solve") {
 			if s != nil {

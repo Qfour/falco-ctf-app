@@ -93,8 +93,10 @@ func TestRecordHintView_AfterSolve(t *testing.T) {
 	}
 }
 
-// Run with -race: each pair races a solve against a reveal. A solve seen
-// before the reveal forces 1, a solve not seen after it forces 0.
+// Each pair races a solve against a reveal. A solve seen before the reveal
+// forces 1, a solve not seen after it forces 0. `make test` does not run with
+// -race; running this with -race by hand (go test -race ./internal/store) is
+// recommended when touching the lock around MarkSolved / RecordHintView.
 func TestRecordHintView_ConcurrentWithMarkSolved(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "scoreboard.db")
 	s, err := store.Open(path)
