@@ -1407,6 +1407,7 @@ V24-c 検査の表と hintleak
   - story view が在るのに、行の id の card が無い (`rowOf` が zero 値を返す、`story.go` 73〜78 行): 配線の誤りとして、journey の読みを失敗させる。
     - 応答は今の固定の 500 (`errMsgJourneyFailed`、`api.go` 180〜182 行。経路は 2501〜2504 行と同じ)。
     - log には id を名指す。
+    - card が無いことは、`errors.Is` で判定できる専用の sentinel error で表し、log の message も investigate の設問の読みの失敗とは別の文にする (Signpost 44 を log の grep で観測できるようにするため。review の指摘の反映)。
     - id でも、空でも、journey の文でも代えない。
 - 理由:
   - 「名前の出所は card の 1 つだけ」という主張を、「出所が無ければ出さない」で守る。代わりの値を出すと、配線の誤りが黙って通る。
@@ -1505,6 +1506,8 @@ PR-E3c で直すもの:
 - `internal/scoreboard/api/journey_title_test.go` の header (3〜12 行)
   - 6〜7 行の「The real tree's 16 journeys all have a title today」は、PR-E2a・E2b の後は偽である。
   - header を V24-b の文に書き直し、test の名前を `…_A57V24_…` にする。
+- `internal/scoreboard/api/api.go` の `errMsgJourneyFailed` の comment (180〜181 行) と、journey の読みの 500 の経路の comment と log の文 (2349〜2355 行)
+  - 今は「investigate の設問の読みだけがここに来る」と書いている。card が無い場合もここに来るので、両方を書き、log の文を 2 つに分ける ((3) の sentinel error)。
 
 **(8) 契約と互換**
 - PR-E3b: challenges スキーマが受けていた key を拒むので MAJOR (CHANGELOG に書く)。
@@ -1524,6 +1527,8 @@ PR-E3c で直すもの:
 - 3 本は同じ file を触るので、直列に入れる。
 - PR-E3a (test だけ。挙動は変わらない): 名前を見ない test の入力から title を消す。
   - 名前を見る test は触らない (journey_test.go の E1 の test、journey_title_test.go、bridgeleak_test.go の title の case)。
+  - 対象は、journey.yaml の中身を `title` つきで書く入力の全部である。`_test.go` だけでなく、test が使う fixture の package (`internal/edition/editiontest/editiontest.go` の `Journey`) を含む。実装の時に `git grep` で全数を数え、PR 本文に一覧を貼る。PR-E3b の読み手が拒む入力が 1 つでも残れば、PR-E3b の `make test` が赤になる。
+  - 15 file を超えるなら、PR-E3a を package の単位で 2 本に分ける。
 - PR-E3b: V24-a を入れる (MAJOR)。
 - PR-E3c: V24-b と V24-c を入れ、I16 の文を改める。
 
@@ -1536,7 +1541,7 @@ PR-E3c で直すもの:
 - **ADR-0057 V24-b** (`journey_title_test.go`。合成の木: ranked 3 課題と lane 1 課題、journey の有る課題と無い課題を混ぜる)
   - view が在る: 全部の行と、全部の課題の detail で、`title` が card の `title` と等しい。比べた数の floor は、行 4 と detail 4。
   - view が無い: `title` は id。
-  - view が在り、ある行の card が無い: `rankedJourney` と `laneRows` が error を返し、HTTP は 500 で `errMsgJourneyFailed`。
+  - view が在り、ある行の card が無い: `rankedJourney` と `laneRows` が error を返し、HTTP は 500 で `errMsgJourneyFailed`。error は (3) の sentinel に `errors.Is` で一致し、log に card が無いことを示す文が出る。
   - 実の木: Story の無い full の scope で、全部の行と detail の `title` が、同じ行の `card.title` と等しい。行の floor は 16 で、この数は `challenges/*/card.yaml` を数えて独立に取る。
   - mutant と、それを殺す case:
     - view が在るのに id に落ちる → 500 の case。
