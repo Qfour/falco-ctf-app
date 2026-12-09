@@ -1131,3 +1131,177 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 
 **Advice**
 - architect (2026-12-09): 本追補の文案。決定 (1)〜(4) に合意する。(1) の「replica 2 件」を内訳に直した (416 行は 2 点の両方に依存し、402 行は PR2 で落ちる)。(2) に、PR2b での 2 件の扱いと、順を機械で担保する仕組みを足した。
+
+### 追補 19 (2026-12-09。architect の文案、承認 = CTO 代行 (CoS、記録は private)): A7 PR2b (#763・#764) が ADR と食い違った点、bridge を Story だけに置く読み手の規則 (V22)、unranked の lane の bridge (V23)、課題の名前の持ち主 (V24)、Scenario の文の会社名と `welcome.txt` の見出し
+
+本文と追補 1〜18 は書き換えない。以下は 4 つを改める決定で、食い違えば以下が優先する。
+- 追補 13 (2) の `HintInputs.Overridden` の文 (791 行)
+- 追補 9 (1) の lane の `leadIn` (655 行)
+- 追補 15 (3) の「構造上空」の根拠 (892 行)
+- ADR-0056 (Proposed) D1 の V25 の範囲 (journey の top level を strict にするのは investigate だけ)
+
+また (6) の決定の後に、追補 11 (1) の見出しの形 (699 行) を改める。行番号は app の main `1cf22e7` のもの。
+
+**(1) PR2b で消えた `HintInputs.Overridden` (追補 13 (2) を読み替える)**
+- 事実: PR2b は 2 本に分けて入った。
+  - #763 (`6718aef`): V18 (`internal/catalog/narrative_test.go` の `TestJourneys_V18_NoBridgeInTheChallenges`) と、hintleak の bridge-only の replica の作り直し。
+  - #764 (`1cf22e7`): schema から `briefing` を消し、V19 を入れた (`TestLoadNarrative_V19_StrictSchema` ほか)。あわせて `NarrativeOverride.Briefing`・`.BridgeOnly`、`ApplyNarrativeOverrides` の briefing の枝、`HintInputs.Overridden` を消した。
+  - `HintInputs.BridgeOverridden` は、narrative が名指す全部の id (自分の entry と、引き継いだ entry) になった (`internal/catalog/hintinputs.go` 64〜67 行・151 行)。
+- 食い違い: 追補 13 (2) は「`HintInputs.Overridden` は briefing の置き換えの意味を保ち、bridge だけの entry は `BridgeOverridden`」と書いた。
+- 読み替え:
+  - この文は、移行の間 (PR0b-1 から PR2b まで) についてだけ読む。
+  - PR2b の後は、briefing を置き換える entry が無い (V19 が decode で拒否する)。置き換えを報告する field も要らない。
+  - field を消したのは追補 13 (2) の最終の形からの帰結で、決定を変えたのではない。
+- 名前: `BridgeOverridden` の名前は変えない。改名すると、挙動を変えないのに `internal/hintleak/**` (R1) と test を触ることになる。意味は field の comment (64〜66 行) に書いてある。
+- 追補 18 (2) の「REPLACES の case を V19 の負の case に置き換える」は、#764 で満たされた (commit の本文)。
+- 追補 18 (3) の、ヒントの本文の 3 か所は #760 (`e26fca2`) で直った。
+- A7 を完了と記すのは、(6) の決定の後とする (案 B なら、PR-F2 の merge の後)。
+
+**(2) unranked の lane の bridge (追補 9 (1) と追補 15 (3) を改める)**
+- 事実:
+  - lane の行の `bridge` と detail の `leadIn` は、lane の journeys の `Bridge` を読んでいる (`internal/scoreboard/api/unranked.go` 147 行・160 行)。
+  - lane の journeys は Story を渡さずに読む (`cmd/scoreboard/unranked.go` 48 行)。そのため overlay は当たらず、値は課題の `journey.yaml` の bridge になる。
+  - V18 の後、この repo の木ではこの値は常に空である。
+- 追補 15 (3) との関係:
+  - 15 (3) の結論 (lane の bridge を V20 の Target にしない) は変えない。
+  - ただし「構造上空」の根拠は、この repo の木を見る V18 だけである。別の木 (fork) や、lane の読み込みに Story を渡す変更があると成り立たない。そうなると、lane の bridge は、どの n-gram 検査も見ない文として参加者に出る。
+- 決定: lane の行の `bridge` と detail の `leadIn` は、journey を読まずに、常に空の文字列を返す。
+  - key は残す (追補 8 (4) の「開いた後は ranked の行と同じ key」を保つ)。
+  - spec の説明も「lane の行では常に空」に直す。
+- 理由:
+  - 15 (3) の前提を、2 つの別の規則 (V18 と、lane の読み込みに Story を渡さないこと) からの帰結ではなく、code の事実にする。
+  - 空の値を読む経路を残すと、そこを埋める変更が 1 つ入っただけで、検査の外の文が参加者に出る。
+- 採らない案:
+  - (a) 空のままを仕様と書くだけ: 読む経路が残る (上の理由)。
+  - (b) Story の overlay が lane の課題を名指せるようにする: C8 を seat に広げ、lane の行を V20 の Target に足すことになる。これは Signpost 24 の発火と同じである。今、lane に bridge を求める content・CPO の要求は無い。空を返す形から (b) へは、足すだけで移れる。
+  - (c) API から field を消す: lane の行の形が ranked の行と変わり、spec の互換を壊す。
+- 追補 9 (1) の「`leadIn` は lane の順で 1 つ前の課題の bridge (最初の課題は空)」は、「`leadIn` は空」と読む。
+
+**(3) V18 を読み手の規則にする (journey.yaml の top level を全部の型で strict に読む)**
+- 事実:
+  - `Journey.Bridge` の yaml の tag は `bridge` のままである (`internal/catalog/journey.go` 126 行)。
+  - trigger・evade の journey は lenient に decode される (`parseJourney` の `yaml.Unmarshal`、334〜347 行)。未知の key は黙って捨てられる。strict に読むのは investigate だけである (260〜263 行)。
+  - V18 は repo の木を見る test で (`narrative_test.go` 494〜529 行)、読み手そのものは bridge を拒まない。
+- fork で起きる失敗:
+  - journey.yaml に bridge を書いた木では、overlay が名指さない課題は journey の bridge を出し、名指す課題は overlay の bridge を出す (`ApplyNarrativeOverrides` は名指した課題だけを書く。`narrative.go` 240 行)。bridge が 2 か所から来る。
+  - lane では (2) の経路で出る。
+- 決定:
+  - `journey.yaml` の top level を、全部の型で strict に decode する (`checkJourneyStrict` を全部の型に当てる。hints[] の mapping の要素も同じ)。ADR-0056 D1 の V25 の「investigate だけ」を全部の型に広げる。検査を強める側の amend である。
+  - `bridge` の key は schema に無い。値 (空・null を含む) を問わず error にし、file の path と理由 (「bridge は Story の `narrative.yaml` に書く。ADR-0057 追補 13 (1)・追補 19 (3)」) を名指す。V19 が narrative の `briefing` を名指して拒むのと同じ形にする。
+  - `Journey.Bridge` は、Story の bridge を API に運ぶ field として残す。file からは読まない (yaml の key から外す)。値を入れるのは `ApplyNarrativeOverrides` だけである。
+- 理由:
+  - app は再利用する kit で、`challenges/` は fork が書く。repo の木を見る test は、fork の木を見ない。
+  - 読み手で止めれば、scoreboard の起動・`edition check`・`make gen-stories`・hintleak が、同じ 1 か所 (`LoadJourneys`) で止まる。
+  - 未知の key を黙って捨てる decode は、key の綴りの誤りで文を落とす (title 以外は空のまま通る)。bridge だけを名指す案より、全部の key を閉じる方が穴が少ない。
+  - main の 16 本の top level の key は、`challengeId`・`title`・`tagline`・`briefing`・`steps`・`hints`・`docsUrl` と、investigate の `questions` だけである。bridge を持つ file は無い。
+- 契約: challenges スキーマは公開 contract (CHANGELOG の冒頭) で、受けていた key を拒むのは破壊的変更である。CHANGELOG に MAJOR と書く。platform は journey.yaml を書かないので、両リポの同時 PR は要らない。
+- 採らない案:
+  - test のままにする: fork の木を守らない。
+  - bridge だけを名指して拒み、ほかは lenient のまま: key の綴りの誤りが残る。
+- V18 の test は残す。repo の木の floor の検査になり、読み手の規則が戻されたときの二重の検査にもなる。
+
+**(4) narrative.yaml の header の「次が detect か evade かを言わない」**
+- 事実:
+  - `stories/nimbusbreach-full/narrative.yaml` 13〜17 行は追補 13 (1) を引き、「bridge は次の課題が detect か evade かを、言い換えても言わない」と書いている。
+  - 追補 13 (1) にこの文は無い。13 (1) が書くのは「手口と採点の条件を書かない」だけである。`nimbus-desk-incident` の header にも、この文は無い。
+- 型は、参加者に無料で見えている:
+  - journey の行の `type` (`api.go` 2451 行)
+  - `GET /api/story` の `cards[].type` (`story.go` 233 行)
+  - detail の見出しの badge (`pane-story.tmpl` 738・805 行)
+  - `welcome.txt` の 3 行目の `Type:`
+- 決定: 規則にしない。機械の検査も足さない。header からこの句を消し、追補 13 (1) の文 (手口・狙い・CLEARED の条件を、言い換えても書かない) だけを引く。
+- 理由:
+  - bridge で型を伏せても、同じ画面と端末に型が出ているので、守るものが無い。
+  - 守るもののない規則は、文面の査定の手間を増やすだけで、守る意味のある規則と見分けにくくなる。
+  - `detect` は kit の別の型の名である (`internal/catalog/catalog.go` 68 行)。header はこの語を trigger の意味で使っている。
+- 同じ PR で、2 つの header の「State of this file (A7 PR2) … leaves the schema in PR2b」を今の状態に直す (PR2b は main に在る)。
+
+**(5) 課題の名前の持ち主を card にする (V24)**
+- 事実:
+  - 16 課題のうち 12 課題で、`card.yaml` の `title` と `journey.yaml` の `title` が違う (同じなのは 10・11・12・13)。
+  - portal は同じ課題について、パンくず・前後の移動・解いた時の banner では card の `title` を先に使い (`pane-story.tmpl` 476・522・1459 行)、detail の見出しでは journey の `title` を出す (同 738・805 行)。1 つの画面に 2 つの名前が並ぶ。
+  - `welcome.txt` の見出しは、card の `title` と一致する (追補 11 (1)、test)。
+  - hintleak は、journey の `title` を V20 の Target に、card の `title` を `CardHintLeaks` の Target に、別々に数えている。
+- 決定:
+  - 課題の名前の持ち主は、card の `title` だけにする。`journey.yaml` から `title` を消す。
+  - API の journey の行と detail の `title` の key は残し、値は card の `title` にする。値は API が既に持つ card (`unranked.go` 149 行の `rowOf(id).card` と同じ出所) から取る。spec の説明にもそう書く。経路の細かい点は engineer が決め、architect の助言を記録する。
+  - 課題ごとの味付けの語が要るなら、`tagline` に置く。
+- 理由:
+  - 名前は D2 で card に置いた (名前・★・型を 1 か所に)。
+  - 2 つ目の名前があると、面ごとの食い違い (Signpost 10 が一度発火した型) と、A7 の中立化の対象 (50・51 の journey の title に幕の名が入っていた。#762) が、それぞれ 1 つずつ増える。
+  - 持ち主が 1 つなら、名前の検査は card の規則 (`CardHintLeaks`、全部の scope) だけで足りる。
+- 契約: (3) と同じく challenges スキーマの破壊的変更で、MAJOR と書く。
+- I16 の文の変更 (Hard Invariant):
+  - 変更の中身: 「ranked の課題の `title`・`tagline`・`bridge`」を「ranked の課題の `tagline`・`bridge`」に改める。さらに「journey の行の `title` は card の `title` と同じ値で、card の field の規則が持つ」を足す。
+  - architect の合意 = yes, if 次の 3 つ。
+    - (i) journey の行と detail の `title` が、全部の行で card の `title` と等しいことを、test が固定する (V24)。
+    - (ii) `journeyrow_table_test.go` の `title` の行を card に移す PR に R1 が付く (追補 17 (1))。
+    - (iii) `scope.JourneyRowItems` から title を外す変更と、I16 の文の変更を、同じ PR に入れる。
+  - CTO の承認 = CTO 代行。
+- 参加者に見える変化: detail の見出しが、12 課題で card の名前に変わる。この変化を受け入れるかは、実装の最初の PR の前に CPO が決める。CPO が受け入れなければ (5) は実装に進まず、次の追補で 2 つの名前の役割を書き分ける。
+
+**(6) Scenario の文の会社名と、`welcome.txt` の見出し**
+- 事実:
+  - 架空の会社名は次の所に在る:
+    - 16 本の `welcome.txt` の 2 行目の先頭 (`CTF Company · `)
+    - 50・51 の journey の briefing
+    - 50・51 の証拠の file (`edition/*/preservation-note.txt`)
+    - `nimbusbreach-full` の bridge
+    - handbook と発表の資料
+  - A7 の PR1 (#758) は、01〜04 の briefing から会社名を「Story の声」として消した (追補 13 (7))。
+  - 見出しの形は、追補 11 (1) と `card_welcome_test.go` 36 行の定数が固定している。
+- 決定 (i) (今、決める):
+  - Scenario の文 (journey・README) に会社名を書いてよいのは、その課題の事実 (証拠・端末の中身) がその名を持つときだけとする。
+  - 50・51 はこれに当たる (証拠の file がその名を書いている)。01〜13 の journey は、今これを満たしている。
+  - Story の声としての会社名は、Story の文 (overlay の bridge・act の intro) に置く。
+  - 機械の検査は無い (文面の査定で守る。理由は追補 10 (3) と同じ)。
+- 決定 (ii) (CEO の判断を待つ): `welcome.txt` の見出しの先頭。
+  - 案 A: 会社名を kit 全体の固定の舞台とし、見出しは今のまま。費用は 0。ただし別の会社を舞台にする Story を作ると、全部の端末の見出しと食い違う。
+  - 案 B (推奨): 見出しの先頭を、物語の中の会社ではない kit の名 `Falco CTF · ` にする (値は CPO が変えてよい)。追補 11 (1) の形と test の定数を改める。
+  - 推奨の理由: 今の test は、物語の中の会社名を、kit の書式として全部の課題に固定している。物語の語が kit の検査に入り込み、境界が曖昧になっている。課題が増えるほど、後から案 B に移る費用が増える。
+- 案 B の実装の順 (1 PR 15 file の上限のため 2 本):
+  - PR-F1 = test が古い先頭と新しい先頭の両方を受ける形にする + 00〜07 の見出し 8 本。
+  - PR-F2 = 08〜51 の見出し 8 本 + test が新しい先頭だけを受ける形にする (V25)。
+  - 箱の幅は、右の詰めの空白で保つ (検査はしない。追補 11 (1))。
+
+**(7) 検査**
+- **V22 ((3))**:
+  - `LoadJourneys` は、`bridge` の key を持つ journey.yaml (空・null を含む) を、path と理由を名指して拒否する。
+  - trigger・evade・detect・investigate のどの型でも、未知の top level の key と、hints[] の要素の未知の key を拒否する。
+  - 実の木の 16 本が読める (floor 16)。V18 は残す。
+- **V23 ((2))**:
+  - lane の journeys に空でない `Bridge` を入れても (メモリの中の Journey)、開いた lane の行の `bridge` と detail の `leadIn` は空になる。
+  - `unranked_detail_test.go` の今の期待 (`leadIn` = 前の課題の bridge、236 行) を、この期待に置き換える。
+  - 閉じた lane の V-C9-4 は変えない。
+- **V24 ((5))**:
+  - ranked と lane の全部の行と detail で、`title` = card の `title`。
+  - `journey.yaml` の `title` の key は、理由を名指して拒否する (最後の PR)。
+  - `journeyrow_table_test.go` の `title` の行は card に分類する。
+- **V25 ((6)。案 B のときだけ)**: `welcome.txt` の 2 行目の先頭が、kit の名の定数と完全に一致する。古い先頭の行は赤になる。
+- (4) と (6) (i) は、規則にしないか文面の査定に置くので、機械の検査は無い。Hard Invariant には上げない。
+
+**(8) 後続の PR (順)**
+1. PR-J (R1): (2)(3)(4) をまとめて入れる。触る file:
+   - `internal/catalog/journey.go`
+   - `narrative_test.go` (V18 の隣に V22)、journey の strict の test、`hintinputs_test.go` (journey の file に `bridge:` を書いている 27 行)
+   - `internal/scoreboard/api/unranked.go`、`unranked_detail_test.go`
+   - `docs/openapi-scoreboard.yaml` (説明だけ。`make gen`)
+   - `stories/nimbusbreach-full/narrative.yaml` と `stories/nimbus-desk-incident/narrative.yaml` の header
+   - `stories/README.md`、CHANGELOG
+2. PR-E1 (R1。CPO の受け入れの後): 読み手が journey の `title` を任意にし、無いときは card の `title` を返す。code だけ。
+3. PR-E2a・PR-E2b (R1): 00〜07 と 08〜51 の journey から `title` を消す。どちらも story-api の golden を同じ PR で直す。
+4. PR-E3 (R1、I16): 次をまとめて入れる。
+   - `title` の key を拒否し、`Journey.Title` を消して、値を常に card から取る。
+   - `scope.JourneyRowItems` から title を外す。表の行と spec の説明を直す。
+   - I16 の文を改め、V24 を足す。
+5. PR-F1・PR-F2 (R1。案 B のときだけ): (6) のとおり。
+- PR-E3 は `journey.go` を触るので、PR-J の後に入れる。PR-F と、PR-J・PR-E は、触る file が重ならない。
+
+**Signposts に足す行**
+36. content か CPO が、unranked の lane の課題の間に bridge (前回からの引き) を求める → (2) の案 (b) に移る: overlay が lane の課題を名指せるようにし、C8 を seat に広げ、V20 の Target に lane の行を足す (Signpost 24 と同時に)。
+37. 全部の型を strict にしたことで、fork か新しい課題が、表示に要る key を持てずに止まる事例が 1 件でも出る → その key を schema に足す追補を書く。lenient の decode には戻さない。
+38. 課題の型を参加者に見せる前に伏せる画面か Story が出る (型が card・行・badge・welcome のどれかから消える) → (4) を見直し、bridge が型を言わない規則と、その検査を足す。
+39. (6) で案 A を選んだ後に、別の会社を舞台にする Story が計画される。または案 B の後に、証拠を共有しない 2 つ以上の課題の事実が、同じ会社名に依存する → 会社名を kit の 1 か所の定数として持つかを、もう一度判断する。
+
+**Advice**
+- architect (2026-12-09): 本追補の文案。(2) は空を返す形、(3) は全部の型を strict にする形、(4) は規則にしない、(5) は card を持ち主にする、(6) (ii) は案 B を推奨する。ADR-0056 V25 の範囲は `journey.go` 260〜263 行の comment から引いた (ADR-0056 の本文とは照合していない)。
