@@ -278,7 +278,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer st.Close()
-	logger.Info("store opened", "path", dbPath, "solved_loaded", st.SolvedCount())
+	logger.Info("store opened", "path", dbPath, "solved_loaded", st.SolvedCount(), "solved_at_unparsed", st.UnparsedSolveTimes())
 	// app#403: the display-name rule is enforced on write only; surface rows
 	// saved before it tightened (count + seats, never the value).
 	warnStoredDisplayNames(logger, st)

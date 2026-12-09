@@ -1076,6 +1076,127 @@ func TestLeaderboard_ScoreTie_BreaksByCompletionOrder_NotFirstSolve(t *testing.T
 	}
 }
 
+// stateChallenge is the /api/state challenges[] row for cid (nil if absent).
+func stateChallenge(state map[string]any, cid string) map[string]any {
+	for _, c := range state["challenges"].([]any) {
+		if row := c.(map[string]any); row["id"] == cid {
+			return row
+		}
+	}
+	return nil
+}
+
+// col joins the string field key of each row of a JSON list, in order.
+func col(rows any, key string) string {
+	var out []string
+	for _, r := range rows.([]any) {
+		out = append(out, r.(map[string]any)[key].(string))
+	}
+	return strings.Join(out, ",")
+}
+
+// TestSolveOrder_SubSecondFraction (ADR-0058 D3, V1): inside one second the `at` text
+// sorts against time ("…:05.2Z" < "…:05Z", "…:05.55Z" < "…:05.5Z"). bob is first in
+// time but second in text and seat order: every order point must put bob first
+// (leaderboard tiebreak, per-challenge solvers; recent_solves is newest first).
+func TestSolveOrder_SubSecondFraction(t *testing.T) {
+	for _, c := range []struct {
+		bobNs, aliceNs int
+		bobAt, aliceAt string
+	}{
+		{0, 200_000_000, "2026-05-11T10:00:05Z", "2026-05-11T10:00:05.2Z"},
+		{500_000_000, 550_000_000, "2026-05-11T10:00:05.5Z", "2026-05-11T10:00:05.55Z"},
+	} {
+		t.Run(c.aliceAt, func(t *testing.T) {
+			var clock time.Time
+			f := newFixture(t, func() time.Time { return clock })
+			clock = time.Date(2026, 5, 11, 10, 0, 5, c.bobNs, time.UTC)
+			f.do("POST", "/falco/events", falcoEventBody("Read sensitive file untrusted", "bob"))
+			clock = time.Date(2026, 5, 11, 10, 0, 5, c.aliceNs, time.UTC)
+			f.do("POST", "/falco/events", falcoEventBody("Read sensitive file untrusted", "alice"))
+			state := decode(t, f.doAdmin("GET", "/api/state", nil))
+			ch := stateChallenge(state, "01-read-shadow")
+			for _, g := range [][3]string{
+				{"leaderboard users", col(state["leaderboard"], "user"), "bob,alice"},
+				{"leaderboard earliest", col(state["leaderboard"], "earliest"), c.bobAt + "," + c.aliceAt},
+				{"solver_details", col(ch["solver_details"], "user"), "bob,alice"},
+				{"first_solver", ch["first_solver"].(string), "bob"},
+				{"recent_solves", col(state["recent_solves"], "user"), "alice,bob"},
+			} {
+				if g[1] != g[2] {
+					t.Errorf("%s = %s, want %s", g[0], g[1], g[2])
+				}
+			}
+		})
+	}
+}
+
+// TestLeaderboard_LastSolve_SubSecondFraction (ADR-0058 D3): the user's last solve is
+// chosen as an instant, not as text. alice solves at …:05Z then …:05.2Z (as text
+// "…:05.2Z" < "…:05Z", so a text compare takes …:05Z as her last); bob ties on score
+// and finishes at …:05.1Z, between her two. By time alice's last is …:05.2Z, so bob
+// ranks first and alice's earliest is the stored text "…:05.2Z".
+func TestLeaderboard_LastSolve_SubSecondFraction(t *testing.T) {
+	var clock time.Time
+	f := newFixture(t, func() time.Time { return clock })
+	at := func(sec, ns int) time.Time { return time.Date(2026, 5, 11, 10, 0, sec, ns, time.UTC) }
+	submit := func(user string) {
+		f.do("POST", "/api/challenges/02-evade/submit", map[string]any{"user": user, "flag": "FALCO{ok}"})
+	}
+	clock = at(5, 0)
+	f.do("POST", "/falco/events", falcoEventBody("Read sensitive file untrusted", "alice"))
+	clock = at(5, 200_000_000)
+	submit("alice")
+	clock = at(4, 0)
+	f.do("POST", "/falco/events", falcoEventBody("Read sensitive file untrusted", "bob"))
+	clock = at(5, 100_000_000)
+	submit("bob")
+	state := decode(t, f.doAdmin("GET", "/api/state", nil))
+	for _, g := range [][3]string{
+		{"leaderboard users", col(state["leaderboard"], "user"), "bob,alice"},
+		{"leaderboard earliest", col(state["leaderboard"], "earliest"), "2026-05-11T10:00:05.1Z,2026-05-11T10:00:05.2Z"},
+	} {
+		if g[1] != g[2] {
+			t.Errorf("%s = %s, want %s", g[0], g[1], g[2])
+		}
+	}
+}
+
+// TestUserMe_SolvedOrder_SubSecondFraction (ADR-0058 D3): Me's solved list is in
+// time order — 01 at …:05, 02 at …:05.2 (text order would list 02 first).
+func TestUserMe_SolvedOrder_SubSecondFraction(t *testing.T) {
+	clock := time.Date(2026, 5, 11, 10, 0, 5, 0, time.UTC)
+	f := newFixture(t, func() time.Time { return clock })
+	f.do("POST", "/falco/events", falcoEventBody("Read sensitive file untrusted", "alice"))
+	clock = clock.Add(200 * time.Millisecond)
+	f.do("POST", "/api/challenges/02-evade/submit", map[string]any{"user": "alice", "flag": "FALCO{ok}"})
+	solved := decode(t, f.doUser("GET", "/api/users/alice/me", "alice", nil))["solved"]
+	if got := col(solved, "challenge") + " " + col(solved, "at"); got != "01-read-shadow,02-evade 2026-05-11T10:00:05Z,2026-05-11T10:00:05.2Z" {
+		t.Fatalf("Me solved must be in time order with the stored texts; got %s", got)
+	}
+}
+
+// TestLeaderboard_UnparsedSolveTime_SortsLast (ADR-0058 D3): an unparsed `at` counts,
+// sorts after every parsed time and keeps its text. "0000-bad" < RFC3339 as text and
+// alice < bob in seat order: a text compare or "unparsed == parsed" puts alice first.
+func TestLeaderboard_UnparsedSolveTime_SortsLast(t *testing.T) {
+	f := newFixture(t, func() time.Time { return time.Date(2026, 5, 11, 10, 0, 5, 0, time.UTC) })
+	f.do("POST", "/falco/events", falcoEventBody("Read sensitive file untrusted", "bob"))
+	if _, err := f.st.MarkSolved("alice", "01-read-shadow", "0000-bad"); err != nil {
+		t.Fatal(err)
+	}
+	state := decode(t, f.doAdmin("GET", "/api/state", nil))
+	for _, g := range [][3]string{
+		{"leaderboard users", col(state["leaderboard"], "user"), "bob,alice"},
+		{"leaderboard earliest", col(state["leaderboard"], "earliest"), "2026-05-11T10:00:05Z,0000-bad"},
+		{"solver_details at", col(stateChallenge(state, "01-read-shadow")["solver_details"], "at"), "2026-05-11T10:00:05Z,0000-bad"},
+	} {
+		if g[1] != g[2] {
+			t.Errorf("%s = %s, want %s", g[0], g[1], g[2])
+		}
+	}
+}
+
 // Pins the bug fix: solve `at` must reflect when scoreboard received the
 // event, not Falco's event time. Falco/falcosidekick can buffer or batch,
 // delivering events with stale timestamps — that should not retro-date

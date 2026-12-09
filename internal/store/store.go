@@ -115,8 +115,8 @@ type Store struct {
 	mu sync.Mutex
 	db *sql.DB
 
-	solved        map[SolveKey]string // value = ISO-8601 timestamp
-	exfil         map[SolveKey]string // value = exfiltrated flag (collector receipt)
+	solved        map[SolveKey]SolveTime // value = stored RFC3339Nano text + its instant (ADR-0058 D3)
+	exfil         map[SolveKey]string    // value = exfiltrated flag (collector receipt)
 	eventsPerUser map[string]int
 	ruleFires     map[string][]ruleFire // user -> bounded list (RetentionSeconds)
 	displayNames  map[string]string     // user -> participant-chosen display name
@@ -133,6 +133,8 @@ type Store struct {
 	// package's doc comment on the expected_rule_fire table for why); only
 	// the admin's full Reset() clears it.
 	expectedRuleFire map[SolveKey]map[string]struct{}
+	// unparsedSolveTimes: `solved.at` values loadFromDB could not parse.
+	unparsedSolveTimes int
 }
 
 // stepCheckKey identifies one step of one challenge that a specific participant
@@ -194,7 +196,7 @@ func Open(path string) (*Store, error) {
 
 	s := &Store{
 		db:               db,
-		solved:           make(map[SolveKey]string),
+		solved:           make(map[SolveKey]SolveTime),
 		exfil:            make(map[SolveKey]string),
 		eventsPerUser:    make(map[string]int),
 		ruleFires:        make(map[string][]ruleFire),
@@ -226,7 +228,9 @@ func (s *Store) loadFromDB() error {
 			rows.Close()
 			return err
 		}
-		s.solved[k] = at
+		if s.solved[k] = ParseSolveTime(at); !s.solved[k].Valid() {
+			s.unparsedSolveTimes++
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -600,7 +604,7 @@ func (s *Store) MarkSolved(user, challenge, at string) (newly bool, err error) {
 	); err != nil {
 		return false, err
 	}
-	s.solved[key] = at
+	s.solved[key] = ParseSolveTime(at)
 	return true, nil
 }
 
@@ -984,7 +988,8 @@ func (s *Store) ResetDirty(user, challenge string) error {
 // Snapshot returns a deep-copied view of persisted state. Used by /api/state
 // to build the dashboard JSON without holding the lock during serialization.
 type Snapshot struct {
-	Solved        map[SolveKey]string
+	// Solved: order only with SolveTime.Compare (ADR-0058 D3), never the text.
+	Solved        map[SolveKey]SolveTime
 	EventsPerUser map[string]int
 	DisplayNames  map[string]string
 	Avatars       map[string]string // raw stored ids; resolve via avatar.Resolve
@@ -994,7 +999,7 @@ func (s *Store) Snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := Snapshot{
-		Solved:        make(map[SolveKey]string, len(s.solved)),
+		Solved:        make(map[SolveKey]SolveTime, len(s.solved)),
 		EventsPerUser: make(map[string]int, len(s.eventsPerUser)),
 		DisplayNames:  make(map[string]string, len(s.displayNames)),
 		Avatars:       make(map[string]string, len(s.avatars)),
@@ -1018,6 +1023,14 @@ func (s *Store) SolvedCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.solved)
+}
+
+// UnparsedSolveTimes is how many `solved.at` values did not parse when the
+// Store loaded (ADR-0058 D3; printed in the start-up log).
+func (s *Store) UnparsedSolveTimes() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.unparsedSolveTimes
 }
 
 // Reset clears all solves (DB + memory) and the in-memory event / rule-fire
@@ -1065,7 +1078,7 @@ func (s *Store) Reset() (clearedSolves int, err error) {
 		return 0, fmt.Errorf("reset commit: %w", err)
 	}
 	clearedSolves = len(s.solved)
-	s.solved = make(map[SolveKey]string)
+	s.solved = make(map[SolveKey]SolveTime)
 	s.exfil = make(map[SolveKey]string)
 	s.eventsPerUser = make(map[string]int)
 	s.ruleFires = make(map[string][]ruleFire)

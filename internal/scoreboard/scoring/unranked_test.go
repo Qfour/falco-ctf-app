@@ -229,7 +229,7 @@ func TestUnranked_OpenLaneGradesOnItsOwnStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := f.lane.Progress(ulAlice)
-	if p.Current != ulUEvade || len(p.Dirty[ulUEvade]) != 1 || p.Solved[ulUTrig] == "" || len(p.Hints[ulUTrig]) != 1 {
+	if p.Current != ulUEvade || len(p.Dirty[ulUEvade]) != 1 || p.Solved[ulUTrig].String() == "" || len(p.Hints[ulUTrig]) != 1 {
 		t.Fatalf("progress %+v", p)
 	}
 	if p.Score != scoring.DefaultPointsPerSolve {
@@ -258,7 +258,7 @@ func TestUnranked_OpenLaneGradesOnItsOwnStore(t *testing.T) {
 		t.Fatal("the ranked Store moved while the lane was played")
 	}
 	for k, at := range before.Solved {
-		if after.Solved[k] != at {
+		if after.Solved[k].String() != at.String() {
 			t.Fatalf("ranked solve %v moved", k)
 		}
 	}
@@ -341,7 +341,7 @@ func TestUnranked_SurvivesARestart(t *testing.T) {
 		t.Fatal("the lane closed across a restart")
 	}
 	got := g.lane.Progress(ulAlice)
-	if got.Solved[ulUTrig] != want.Solved[ulUTrig] || len(got.Hints[ulUTrig]) != 1 || got.Current != want.Current {
+	if got.Solved[ulUTrig].String() != want.Solved[ulUTrig].String() || len(got.Hints[ulUTrig]) != 1 || got.Current != want.Current {
 		t.Fatalf("after the restart %+v, before %+v", got, want)
 	}
 }

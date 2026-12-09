@@ -652,12 +652,13 @@ func (f *g93Fixture) participants(users []string) map[string]g93Participant {
 		}
 		for k, at := range snap.Solved {
 			if k.User == u {
-				p.Solved = append(p.Solved, g93Solve{Challenge: k.Challenge, At: at})
+				p.Solved = append(p.Solved, g93Solve{Challenge: k.Challenge, At: at.String()})
 			}
 		}
+		// By the solve instant, then the challenge (ADR-0058 D3: never the text).
 		sort.Slice(p.Solved, func(i, j int) bool {
-			if p.Solved[i].At != p.Solved[j].At {
-				return p.Solved[i].At < p.Solved[j].At
+			if c := store.ParseSolveTime(p.Solved[i].At).Compare(store.ParseSolveTime(p.Solved[j].At)); c != 0 {
+				return c < 0
 			}
 			return p.Solved[i].Challenge < p.Solved[j].Challenge
 		})

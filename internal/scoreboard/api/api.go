@@ -2201,6 +2201,8 @@ func (h *Handler) userMe(w http.ResponseWriter, r *http.Request) {
 	type solveEntry struct {
 		Challenge string `json:"challenge"`
 		At        string `json:"at"`
+		// t is the order key (ADR-0058 D3: the instant, not the text); not serialized.
+		t store.SolveTime
 	}
 	solved := make([]solveEntry, 0)
 	solvedSet := make(map[string]struct{})
@@ -2211,10 +2213,10 @@ func (h *Handler) userMe(w http.ResponseWriter, r *http.Request) {
 		if _, ok := idSet[k.Challenge]; !ok {
 			continue
 		}
-		solved = append(solved, solveEntry{Challenge: k.Challenge, At: at})
+		solved = append(solved, solveEntry{Challenge: k.Challenge, At: at.String(), t: at})
 		solvedSet[k.Challenge] = struct{}{}
 	}
-	sort.SliceStable(solved, func(i, j int) bool { return solved[i].At < solved[j].At })
+	sort.SliceStable(solved, func(i, j int) bool { return solved[i].t.Before(solved[j].t) })
 
 	// Next unsolved by catalog order. nil if user has solved everything.
 	var nextUnsolved *string
@@ -2955,6 +2957,8 @@ type lbEntry struct {
 	Earliest string `json:"earliest"`
 	Events   int    `json:"events"`
 	Rank     int    `json:"rank"`
+	// latest is Earliest as an instant, the tiebreak key (ADR-0058 D3); not serialized.
+	latest store.SolveTime
 }
 
 // computeLeaderboard is the single source of the event-wide rank/score
@@ -3020,12 +3024,12 @@ func (h *Handler) computeLeaderboard(snap store.Snapshot, ids []string) []lbEntr
 	}
 	sort.Strings(users)
 
-	perUserSolves := map[string][][2]string{}
+	perUserSolves := map[string][]store.SolveTime{}
 	for k, at := range snap.Solved {
 		if _, ok := idSet[k.Challenge]; !ok {
 			continue
 		}
-		perUserSolves[k.User] = append(perUserSolves[k.User], [2]string{k.Challenge, at})
+		perUserSolves[k.User] = append(perUserSolves[k.User], at)
 	}
 
 	displayOf := func(u string) string {
@@ -3037,18 +3041,18 @@ func (h *Handler) computeLeaderboard(snap store.Snapshot, ids []string) []lbEntr
 	leaderboard := make([]lbEntry, 0, len(users))
 	for _, u := range users {
 		// Track the MOST RECENT solve (not the first) — see lbEntry.Score doc
-		// comment above (2026-09-03 CEO decision). "" sorts before every real
-		// RFC3339 timestamp, so any real solve overwrites it; the "9999"
-		// sentinel is applied after the loop for zero-solve users so it still
-		// sorts last in the ascending tiebreak comparison below.
-		latest := ""
-		for _, p := range perUserSolves[u] {
-			if p[1] > latest {
-				latest = p[1]
+		// comment above (2026-09-03 CEO decision), as an instant (ADR-0058 D3;
+		// an unparsed time is the latest). Earliest keeps the stored text;
+		// zero-solve users keep "9999" and the zero SolveTime (sorts last).
+		var latest store.SolveTime
+		for i, at := range perUserSolves[u] {
+			if i == 0 || at.After(latest) {
+				latest = at
 			}
 		}
-		if latest == "" {
-			latest = "9999"
+		earliest := latest.String()
+		if len(perUserSolves[u]) == 0 {
+			earliest = "9999"
 		}
 		solved := len(perUserSolves[u])
 		leaderboard = append(leaderboard, lbEntry{
@@ -3060,8 +3064,9 @@ func (h *Handler) computeLeaderboard(snap store.Snapshot, ids []string) []lbEntr
 			// the same catalog-filtered solved count used for the Solved column so
 			// the two agree, and the Grader adds the per-hint reveal penalty.
 			Score:    h.grader.UserScore(u, solved),
-			Earliest: latest,
+			Earliest: earliest,
 			Events:   snap.EventsPerUser[u],
+			latest:   latest,
 		})
 	}
 	// Rank by Score desc (#40, CEO decision — the leaderboard order now reflects
@@ -3073,7 +3078,7 @@ func (h *Handler) computeLeaderboard(snap store.Snapshot, ids []string) []lbEntr
 		if leaderboard[i].Score != leaderboard[j].Score {
 			return leaderboard[i].Score > leaderboard[j].Score
 		}
-		return leaderboard[i].Earliest < leaderboard[j].Earliest
+		return leaderboard[i].latest.Before(leaderboard[j].latest)
 	})
 	// Rank only participants who have solved something (Solved > 0). Ranking off
 	// Score would also rank a 0-solve player whose score is 0 the same as a
@@ -3130,27 +3135,28 @@ func (h *Handler) buildState() map[string]any {
 		SolverDetails  []chSolver `json:"solver_details"` // ranked by solve time; powers the per-challenge leaderboard
 		FirstSolver    *string    `json:"first_solver"`
 	}
-	perChalSolvers := map[string][][2]string{}
-	for k, at := range snap.Solved {
+	perChalSolvers := map[string][]store.SolveKey{}
+	for k := range snap.Solved {
 		if _, ok := idSet[k.Challenge]; !ok {
 			continue
 		}
-		perChalSolvers[k.Challenge] = append(perChalSolvers[k.Challenge], [2]string{k.User, at})
+		perChalSolvers[k.Challenge] = append(perChalSolvers[k.Challenge], k)
 	}
 	challenges := make([]chStat, 0, len(ids))
 	for _, cid := range ids {
 		ch := h.cat[cid]
 		solvers := perChalSolvers[cid]
-		sort.SliceStable(solvers, func(i, j int) bool { return solvers[i][1] < solvers[j][1] })
+		// Earliest solve first, by instant (ADR-0058 D3).
+		sort.SliceStable(solvers, func(i, j int) bool { return snap.Solved[solvers[i]].Before(snap.Solved[solvers[j]]) })
 		names := make([]string, 0, len(solvers))
 		details := make([]chSolver, 0, len(solvers))
 		for _, s := range solvers {
-			names = append(names, s[0])
-			details = append(details, chSolver{User: s[0], DisplayName: displayOf(s[0]), Avatar: avatarOf(s[0]), At: s[1]})
+			names = append(names, s.User)
+			details = append(details, chSolver{User: s.User, DisplayName: displayOf(s.User), Avatar: avatarOf(s.User), At: snap.Solved[s].String()})
 		}
 		var first *string
 		if len(solvers) > 0 {
-			first = &solvers[0][0]
+			first = &solvers[0].User
 		}
 		expectedRules := ch.ExpectedRules
 		if expectedRules == nil {
@@ -3181,6 +3187,8 @@ func (h *Handler) buildState() map[string]any {
 		Avatar      string `json:"avatar"`
 		Challenge   string `json:"challenge"`
 		At          string `json:"at"`
+		// t is the order key (ADR-0058 D3: the instant, not the text); not serialized.
+		t store.SolveTime
 	}
 	allSolves := make([]recentEntry, 0, len(snap.Solved))
 	for k, at := range snap.Solved {
@@ -3192,10 +3200,12 @@ func (h *Handler) buildState() map[string]any {
 			DisplayName: displayOf(k.User),
 			Avatar:      avatarOf(k.User),
 			Challenge:   k.Challenge,
-			At:          at,
+			At:          at.String(),
+			t:           at,
 		})
 	}
-	sort.SliceStable(allSolves, func(i, j int) bool { return allSolves[i].At > allSolves[j].At })
+	// Newest solve first, by instant (ADR-0058 D3).
+	sort.SliceStable(allSolves, func(i, j int) bool { return allSolves[i].t.After(allSolves[j].t) })
 	recent := allSolves
 	if len(recent) > 15 {
 		recent = recent[:15]
