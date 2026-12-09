@@ -37,6 +37,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -2216,7 +2217,13 @@ func (h *Handler) userMe(w http.ResponseWriter, r *http.Request) {
 		solved = append(solved, solveEntry{Challenge: k.Challenge, At: at.String(), t: at})
 		solvedSet[k.Challenge] = struct{}{}
 	}
-	sort.SliceStable(solved, func(i, j int) bool { return solved[i].t.Before(solved[j].t) })
+	// By instant (ADR-0058 D3); the same instant by challenge id.
+	slices.SortFunc(solved, func(a, b solveEntry) int {
+		if c := a.t.Compare(b.t); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Challenge, b.Challenge)
+	})
 
 	// Next unsolved by catalog order. nil if user has solved everything.
 	var nextUnsolved *string
@@ -2953,11 +2960,18 @@ type lbEntry struct {
 	// ranking. JSON field name kept as "earliest" (no frontend renders it
 	// directly — verified 2026-09-03 — so the rename is deploy-safe without a
 	// wider contract change).
+	//
+	// ADR-0058 D1 replaces that rule: the order is rankLeaderboard's
+	// (rankorder.go), and Earliest is deprecated (D4) with its value unchanged.
 	Score    int    `json:"score"`
 	Earliest string `json:"earliest"`
-	Events   int    `json:"events"`
-	Rank     int    `json:"rank"`
-	// latest is Earliest as an instant, the tiebreak key (ADR-0058 D3); not serialized.
+	// CompletedAt is the stored text of the last counted solve (ADR-0058 D2,
+	// D4): nil (JSON null, key always present) with no solve or when that time
+	// did not parse.
+	CompletedAt *string `json:"completed_at"`
+	Events      int     `json:"events"`
+	Rank        int     `json:"rank"`
+	// latest is the last solve as an instant, the completion key (ADR-0058 D3); not serialized.
 	latest store.SolveTime
 }
 
@@ -3043,16 +3057,21 @@ func (h *Handler) computeLeaderboard(snap store.Snapshot, ids []string) []lbEntr
 		// Track the MOST RECENT solve (not the first) — see lbEntry.Score doc
 		// comment above (2026-09-03 CEO decision), as an instant (ADR-0058 D3;
 		// an unparsed time is the latest). Earliest keeps the stored text;
-		// zero-solve users keep "9999" and the zero SolveTime (sorts last).
+		// zero-solve users keep "9999" and the zero SolveTime. Of two solves at
+		// the same instant (or both unparsed) the larger text is taken, so the
+		// text does not depend on the map's order.
 		var latest store.SolveTime
 		for i, at := range perUserSolves[u] {
-			if i == 0 || at.After(latest) {
+			if c := at.Compare(latest); i == 0 || c > 0 || (c == 0 && at.String() > latest.String()) {
 				latest = at
 			}
 		}
 		earliest := latest.String()
+		var completedAt *string
 		if len(perUserSolves[u]) == 0 {
 			earliest = "9999"
+		} else if latest.Valid() {
+			completedAt = &earliest
 		}
 		solved := len(perUserSolves[u])
 		leaderboard = append(leaderboard, lbEntry{
@@ -3063,37 +3082,16 @@ func (h *Handler) computeLeaderboard(snap store.Snapshot, ids []string) []lbEntr
 			// Score is the Grader's arithmetic; the handler only projects it. Pass
 			// the same catalog-filtered solved count used for the Solved column so
 			// the two agree, and the Grader adds the per-hint reveal penalty.
-			Score:    h.grader.UserScore(u, solved),
-			Earliest: earliest,
-			Events:   snap.EventsPerUser[u],
-			latest:   latest,
+			Score:       h.grader.UserScore(u, solved),
+			Earliest:    earliest,
+			CompletedAt: completedAt,
+			Events:      snap.EventsPerUser[u],
+			latest:      latest,
 		})
 	}
-	// Rank by Score desc (#40, CEO decision — the leaderboard order now reflects
-	// the hint-penalty score, so a player who solved the same set with fewer
-	// hints outranks one who leaned on hints), with Earliest (now: most recent
-	// solve) as the tiebreak — this is a completion-order tiebreak, not
-	// first-blood (2026-09-03 CEO decision, see lbEntry.Score doc above).
-	sort.SliceStable(leaderboard, func(i, j int) bool {
-		if leaderboard[i].Score != leaderboard[j].Score {
-			return leaderboard[i].Score > leaderboard[j].Score
-		}
-		return leaderboard[i].latest.Before(leaderboard[j].latest)
-	})
-	// Rank only participants who have solved something (Solved > 0). Ranking off
-	// Score would also rank a 0-solve player whose score is 0 the same as a
-	// solver whose hints dragged their score to 0, so we keep the "has a solve"
-	// gate: it is the has-participated signal, and a clamped-to-0 solver still
-	// sorts above a 0-solve player by the Solved>0 rank assignment order (the
-	// board is Score-desc then Earliest-asc, and a real solver's pre-clamp
-	// standing is preserved by Earliest). Zero-solve keep Rank 0 → UI renders "-".
-	rank := 0
-	for i := range leaderboard {
-		if leaderboard[i].Solved > 0 {
-			rank++
-			leaderboard[i].Rank = rank
-		}
-	}
+	// ADR-0058 D1: score desc (#40), solved desc, completion time asc; the same
+	// keys share a rank (1, 2, 2, 4); rows with no solve last with Rank 0 (UI "-").
+	rankLeaderboard(leaderboard)
 	return leaderboard
 }
 
@@ -3146,8 +3144,13 @@ func (h *Handler) buildState() map[string]any {
 	for _, cid := range ids {
 		ch := h.cat[cid]
 		solvers := perChalSolvers[cid]
-		// Earliest solve first, by instant (ADR-0058 D3).
-		sort.SliceStable(solvers, func(i, j int) bool { return snap.Solved[solvers[i]].Before(snap.Solved[solvers[j]]) })
+		// Earliest solve first, by instant (ADR-0058 D3); the same instant by seat.
+		slices.SortFunc(solvers, func(a, b store.SolveKey) int {
+			if c := snap.Solved[a].Compare(snap.Solved[b]); c != 0 {
+				return c
+			}
+			return naturalSeatCompare(a.User, b.User)
+		})
 		names := make([]string, 0, len(solvers))
 		details := make([]chSolver, 0, len(solvers))
 		for _, s := range solvers {
@@ -3204,8 +3207,16 @@ func (h *Handler) buildState() map[string]any {
 			t:           at,
 		})
 	}
-	// Newest solve first, by instant (ADR-0058 D3).
-	sort.SliceStable(allSolves, func(i, j int) bool { return allSolves[i].t.After(allSolves[j].t) })
+	// Newest solve first, by instant (ADR-0058 D3); the same instant by seat, then challenge.
+	slices.SortFunc(allSolves, func(a, b recentEntry) int {
+		if c := b.t.Compare(a.t); c != 0 {
+			return c
+		}
+		if c := naturalSeatCompare(a.User, b.User); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Challenge, b.Challenge)
+	})
 	recent := allSolves
 	if len(recent) > 15 {
 		recent = recent[:15]
