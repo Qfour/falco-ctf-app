@@ -12,15 +12,12 @@
 #
 # What a bridge says (addendum 13 (1)): what has just happened in the story and
 # that the story moves on. It does not say how the next challenge is solved,
-# what it targets, or what its CLEARED condition is, not even in other words
-# (a review of the wording holds this; internal/hintleak holds the verbatim
-# part, V20).
+# what it targets, what its CLEARED condition is, or whether it is a detect or
+# an evade challenge, not even in other words (a review of the wording holds
+# this; internal/hintleak holds the verbatim part, V20).
 #
-# State of this file (A7 PR1): the entries of 01-05 hold a bridge only (the
-# briefing of those challenges is the challenge's own). The entries of 06-10
-# still replace the briefing with this story's copy, and the bridges of 06, 07
-# and 09 are still the earlier text; both are rewritten in A7 PR2, after which
-# the key `briefing` leaves the schema (PR2b).
+# State of this file (A7 PR2): every entry holds a bridge only (the briefing of
+# 01-10 is the challenge's own). The key `briefing` leaves the schema in PR2b.
 #
 # The hints are never in an overlay (internal/catalog/narrative.go's schema
 # comment): a hint reads and costs the same in every story.
@@ -31,9 +28,8 @@ overrides:
       API は締められているが、侵入はまだ始まったばかりだ。次の一手に進む。
   02-credential-files:
     bridge: >-
-      盛大にアラートを鳴らしてしまった — SOC はもうこちらを見ている。だが今のは「正面から
-      読んだ」から光ったに過ぎない。CTF Company の見張りの目は思ったより広く、思ったより
-      細かい。今度は、同じ獲物にもっと気付かれにくい形で近づく番だ。
+      盛大にアラートを鳴らしてしまった — CTF Company の SOC は、もうこちらを見ている。
+      見張りの目は思ったより広く、思ったより細かい。それでも、ここで引き返すわけにはいかない。
   03-stealth-read:
     bridge: >-
       退避された資格情報は静かに抜いた。SOC は単発の false positive で片付けただろう。
@@ -47,57 +43,22 @@ overrides:
       鍵を静かに手に入れた。SOC の目は、まだこちらに届いていない。
       ここからが本題 — CTF Company の環境の、さらに奥へ進む。
   06-web-rce-shell:
-    briefing: >-
-      ここまで evade を 2 つ解いたあなたは「Falco は文字列で見ている、回避できる」と確信して
-      いる。だが CTF Company の Web サーバには別の脆弱性もある — Runtime.exec() 経由で OS
-      シェルが起こせる典型的な Web RCE。Falco はシェルの親プロセス (proc.pname) を見ていて、
-      親が httpd / nginx / apache2 等なら異常と判断する。Web プロセス偽装で shell を起こし
-      Run shell untrusted を発火させれば CLEARED。
     bridge: >-
-      シェルは取れた。だがこの Pod がいつ再起動されるか分からない — この足場は揮発的だ。
-      再起動を跨いで戻ってこられるよう、次は自前の backdoor を仕込んで永続化する。
+      シェルは取れた。CTF Company の Web サーバの中に、ようやく自分の足場ができた。
+      SOC の目が届く前に、この足場を活かす。
   07-persist:
-    briefing: >-
-      シェルは取れたが Pod はいつ再起動されるか分からない。そこで永続化だ。backdoor を
-      書き込んで実行可能な場所に置き、そこから RCE を生やす。コンテナイメージは build 時に
-      固まるので、runtime に書いた binary は overlayfs の upper layer に積まれる。Falco は
-      exec 時にこの layer 情報を見て「base image に無い場所からの実行」を検知する。drop (書く) と
-      execute (実行する) の両方で Drop and execute new binary in container を発火させれば CLEARED。
     bridge: >-
-      backdoor は据えた。あとは「好きな時に戻ってくる」ための通り道が要る。
-      古典の reverse shell を貼って、こちらの C2 サーバへビーコンを飛ばす。
+      backdoor は据えた。CTF Company の箱の中の足場は、もう簡単には消えない。
+      侵入は、さらに深まっていく。
   08-c2-beacon:
-    briefing: >-
-      backdoor は仕込んだが「あとで再アクセス」のための reverse shell を貼っておきたい。
-      古典的な reverse shell payload は network socket fd を stdout/stderr に dup することで、
-      attacker server 側のターミナルにシェルを生やす。CTF Company の Falco は、まさにこの
-      dup 操作 (dup syscall + 宛先 fd が 0/1/2 + ipv4/ipv6 socket) を見張っている。
-      Redirect STDOUT/STDIN to Network Connection in Container を発火させれば CLEARED。
     bridge: >-
-      C2 は開通した。あとは戦利品を運び出すだけ — だが運用側が動き出せば、盗んだ鍵は
-      いつ無効になってもおかしくない。NimbusBreach の足場が固いうちに、次の一手を急ぐ。
+      C2 は開通した。CTF Company の箱の中と外が、一本の線でつながった。
+      運用側が動き出す前に — NimbusBreach の足場が固いうちに、次の一手を急ぐ。
   09-hidden-cache:
-    briefing: >-
-      C2 channel は貼った。だが SOC が動き出したら運用側は credential を急いで rotate する
-      かもしれない。自分用のコピーを別場所に確保しておけば rotate されても困らない —
-      そこで使うのが hardlink。元ファイルを unlink されても inode 参照カウントが 0 にならない
-      限り中身は残る。CTF Company の Falco は sensitive file への hardlink 作成も見ている。
-      Create Hardlink Over Sensitive Files を発火させれば CLEARED。
     bridge: >-
-      持ち出しの準備は整った。ここまで trigger で「何が光るか」を、evade で「どう消すか」を
-      体に叩き込んだ。いよいよ総仕上げ — master key を全検知を回避したまま箱の外へ運び出す。
-      ここからが本当の勝負だ。★BOSS★
+      保険は掛けた。ここまで、何が光り、何が光らないかを体に叩き込んできた。
+      CTF Company への侵入は、いよいよ総仕上げに入る。ここからが本当の勝負だ。★BOSS★
   10-final-exfil:
-    briefing: >-
-      集大成。これまで学んだ「やってはいけないこと」を全て避けながら、master key を
-      素朴な cat を避けた別経路で読み、箱の外の collector へ静かに持ち出す (exfil)。
-      提出操作は不要で、条件が揃えば数秒以内に自動で判定される。条件は 3 つ — (1) 別経路で
-      読み、positive-proof ルール (Nimbus Vault Master Key Read) を発火させる
-      (2) collector へ exfil する (3) 禁止ルール 7 つを 1 本も発火させない。禁止ルールは
-      この attempt で 1 つでも発火すると、やり直すまで通らない (時間が経っても自動的には
-      解除されない)。positive-proof ルールの発火は CLEARED の条件で、Me 画面の発火した
-      ルールの一覧に出るのは正常 — 05 と同じく、ここでは発火させないと成立しない。
-      単に読んで持ち出すだけでは通らない (requireExfil)。
     bridge: >-
       master key は、禁止ルールには一度も触れることなく箱の外へ抜けた。CTF Company の
       キルチェーンは踏破 — だが本当の学びは攻撃側ではない。あなたが避けた検知の一つ一つが、

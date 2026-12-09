@@ -1,12 +1,12 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
 challengeId: 13-archive-loot
-title: Archive Loot — 収集データの圧縮検知 (bonus)
+title: 集めたデータのアーカイブ
 tagline: 漁り集めたファイルを1本にまとめようとした瞬間を、Falco に検知させろ
 briefing: >-
-  独立したボーナス課題。侵入者はホスト上のあちこちから「使えそうなファイル」を
-  漁り集めたあと、持ち出しやすくするために1つのアーカイブへまとめる。CTF Company
-  の Falco は、収集済みデータの置き場所に対して圧縮/アーカイブツールが読み取りを
+  侵入者はホスト上のあちこちから「使えそうなファイル」を
+  漁り集めたあと、持ち出しやすくするために1つのアーカイブへまとめる。
+  Falco は、収集済みデータの置き場所に対して圧縮/アーカイブツールが読み取りを
   行った、その瞬間を見張っている。対象ディレクトリをアーカイブすれば CLEARED。
 steps:
   - label: 収集済みデータの置き場所を知る
