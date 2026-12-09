@@ -225,6 +225,24 @@ func (f *fakeStore) SolvedAt(user, challenge string) (store.SolveTime, bool) {
 	return store.ParseSolveTime(at), ok
 }
 
+// Snapshot satisfies the ScoreStore port (Tally's read): the solves and the hint
+// records above, no deadline (the deadline tests use the real store).
+func (f *fakeStore) Snapshot() store.Snapshot {
+	snap := store.Snapshot{Solved: map[store.SolveKey]store.SolveTime{}, HintRecords: map[string][]store.HintView{},
+		EventsPerUser: map[string]int{}, DisplayNames: map[string]string{}, Avatars: map[string]string{}}
+	for k, at := range f.solved {
+		user, cid, _ := strings.Cut(k, "|")
+		snap.Solved[store.SolveKey{User: user, Challenge: cid}] = store.ParseSolveTime(at)
+	}
+	for user := range f.hintViews {
+		snap.HintRecords[user] = f.HintViewRecords(user)
+	}
+	for user := range f.hintRecords {
+		snap.HintRecords[user] = f.HintViewRecords(user)
+	}
+	return snap
+}
+
 // HintViewIfOpened mirrors the real store: after_solve 1 iff the pair is solved.
 func (f *fakeStore) HintViewIfOpened(user, challenge string, idx int, at string) (store.HintView, store.SolveTime, bool) {
 	solve, solved := f.SolvedAt(user, challenge)
