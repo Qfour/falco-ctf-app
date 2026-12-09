@@ -779,8 +779,14 @@
     let lockedHTML = '';
     if (hints.lockedCount > 0 && hints.nextIndex > 0) {
       const costLabel = penalty > 0 ? `（-${penalty}点）` : '';
+      // ADR-0058 追補 1 (6): one static sentence, shown to everyone BEFORE they
+      // solve (not only after), so that knowing hints on solved missions are free
+      // is not an information edge. Only where a cost is shown at all (penalty > 0):
+      // the Free play lane and the tutorial project 0, and saying "not deducted"
+      // there would only confuse. A constant, no server value: nothing to escape.
+      const freeNote = penalty > 0 ? '<br>解いた課題のヒントは減点されません' : '';
       lockedHTML = `<div class="hint-locked">
-        <span>🔒 ヒント ${hints.nextIndex} / ${hints.total}（未開封 ${hints.lockedCount}）${penalty > 0 ? ` · 開封で <span class="pen">-${penalty}点</span>` : ''}</span>
+        <span>🔒 ヒント ${hints.nextIndex} / ${hints.total}（未開封 ${hints.lockedCount}）${penalty > 0 ? ` · 開封で <span class="pen">-${penalty}点</span>` : ''}${freeNote}</span>
         <button class="btn" id="pane-journey-open-hint" data-next="${hints.nextIndex}" data-cid="${esc(det.id)}" data-penalty="${penalty}">ヒントを開く${costLabel}</button>
       </div>`;
     }
