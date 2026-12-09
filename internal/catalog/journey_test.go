@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -182,39 +183,41 @@ tagline: obj
 	}
 }
 
-// TestLoadJourneys_A57E1_TitleIsOptional (ADR-0057 addendum 19 (5), (8) PR-E1): a journey.yaml
-// may leave the title key out (it loads with an empty Title, and the API shows the card's
-// title). This case was TestLoadJourneys_TitleRequired's, inverted. A title key that is
-// written with an empty value ("" or null) is still refused, with the reason: only the
-// absence of the key is newly accepted. A title with text is loaded as written.
-func TestLoadJourneys_A57E1_TitleIsOptional(t *testing.T) {
-	for _, tc := range []struct {
-		name, title, wantTitle, wantErr string
-	}{
-		{name: "no title key: loads, Title is empty", title: "", wantTitle: ""},
-		{name: "a title: loads as written", title: "title: 潜入\n", wantTitle: "潜入"},
-		{name: "title: \"\" is refused", title: "title: \"\"\n", wantErr: "leave the key out"},
-		{name: "title with no value (null) is refused", title: "title:\n", wantErr: "leave the key out"},
-		{name: "title: ~ (null) is refused", title: "title: ~\n", wantErr: "leave the key out"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeJourney(t, dir, "01-initial-recon", "challengeId: 01-initial-recon\n"+tc.title+"tagline: obj\n")
-			js, err := catalog.LoadJourneys(dir, journeyCatalog())
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.Contains(err.Error(), "01-initial-recon") {
-					t.Fatalf("LoadJourneys = %v; want an error naming the journey and %q", err, tc.wantErr)
+// TestLoadJourneys_A57V24a_ReaderRefusesATitleKey is ADR-0057 V24-a (addendum 21 (2), (10)): a
+// top-level `title` key of journey.yaml is refused for every type (trigger, evade, detect,
+// investigate) whatever its value (a text, "", no value, ~): errors.Is(err, errJourneyTitle) and
+// the error names the file. The same tree without the key loads, and so does the real tree
+// (every journey.yaml, at least v18MinJourneys: v18Check reads it through LoadJourneys).
+//
+// Mutants: while Journey.Title is a field (until PR-E3c), taking the by-name check out of
+// checkJourneyStrict makes the strict decode accept `title`, so LoadJourneys returns no error
+// and every red case here fails on err == nil. After PR-E3c the strict decode refuses the key
+// as an unknown field with another sentence, and the errors.Is check is the one that fails.
+func TestLoadJourneys_A57V24a_ReaderRefusesATitleKey(t *testing.T) {
+	for _, typ := range []string{catalog.TypeTrigger, catalog.TypeEvade, catalog.TypeDetect, catalog.TypeInvestigate} {
+		dir, cat, _ := a57v22Tree(t, typ, "", "")
+		if js, err := catalog.LoadJourneys(dir, cat); err != nil || len(js) != 4 {
+			t.Fatalf("the control tree (one journey of each type, no title) must load all 4: %d %v", len(js), err)
+		}
+		for _, c := range []struct{ name, top string }{
+			{"a title with text", "title: x\n"},
+			{"title: \"\"", "title: \"\"\n"},
+			{"title with no value (null)", "title:\n"},
+			{"title: ~ (null)", "title: ~\n"},
+		} {
+			t.Run(typ+": "+c.name, func(t *testing.T) {
+				dir, cat, id := a57v22Tree(t, typ, "", c.top)
+				_, err := catalog.LoadJourneys(dir, cat)
+				if !errors.Is(err, catalog.ErrJourneyTitle) {
+					t.Fatalf("LoadJourneys = %v; want an error that is errJourneyTitle", err)
 				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("LoadJourneys: %v", err)
-			}
-			j, ok := js["01-initial-recon"]
-			if !ok || j.Title != tc.wantTitle || j.Tagline != "obj" {
-				t.Fatalf("journey %+v (loaded %v); want title %q and tagline %q", j, ok, tc.wantTitle, "obj")
-			}
-		})
+				wantLoadError(t, err, filepath.Join(dir, id, "journey.yaml"))
+				wantLoadError(t, err, "title is not in the schema of journey.yaml")
+			})
+		}
+	}
+	if err := v18Check("../../challenges"); err != nil {
+		t.Fatalf("the real tree must load with no title key: %v", err)
 	}
 }
 
@@ -302,7 +305,7 @@ func TestLoadJourneys_MalformedHintEntryIsLoudError(t *testing.T) {
 	dir := t.TempDir()
 	// A hint entry that is neither a scalar nor a mapping (here: a nested
 	// sequence) must fail loudly at load, same posture as any other content
-	// typo (TestLoadJourneys_A57E1_TitleIsOptional's empty-title cases) — never silently drop hints.
+	// typo (TestLoadJourneys_A57V22_EveryTypeIsStrictAndRefusesABridge's cases) — never silently drop hints.
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
 hints:

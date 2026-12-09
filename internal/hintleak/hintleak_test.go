@@ -521,15 +521,61 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 		}
 	})
 
-	for _, field := range []string{"title", "tagline", "bridge"} {
+	// Guards ADR-0057 addendum 21 (2), (5) (V24): a journey.yaml has no title, so no scope reads
+	// one: a `title:` line written into one journey.yaml of the copy (appendFile; editJourney
+	// would encode the field, not write the line the reader sees) stops the read of every scope
+	// (full and each story) at the journeys stage of catalog.LoadHintInputs, naming the file and
+	// the reason. Without the line the same copy reads, so the refusal is the title's. This
+	// replaces the case "title is NOT free-display text": the name is the card's, and the
+	// positive case for it (a card title is free, shown by the seat) is seat_test.go's.
+	t.Run("replica: a title line in a journey.yaml stops the read of every scope (V24)", func(t *testing.T) {
+		const id = "01-initial-recon"
+		root := copyRepo(t)
+		chalDir := filepath.Join(root, "challenges")
+		manifests, err := filepath.Glob(filepath.Join(root, "stories", "*", "story.gen.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		scopes := append([]string{""}, manifests...)
+		if len(scopes) < 2 {
+			t.Fatalf("content の前提が変わった: %d scopes; want full and at least one story", len(scopes))
+		}
+		read := func(storyFile string) error {
+			t.Helper()
+			scored, err := catalog.LoadScored(chalDir, storyFile, "")
+			if err != nil {
+				t.Fatalf("scope %q: catalog.LoadScored: %v", storyFile, err)
+			}
+			_, err = catalog.LoadHintInputs(chalDir, storyFile, scored.SeatView().Catalog)
+			return err
+		}
+		for _, sf := range scopes {
+			if err := read(sf); err != nil {
+				t.Fatalf("scope %q without the title line: %v", sf, err)
+			}
+		}
+		p := filepath.Join(chalDir, id, "journey.yaml")
+		appendFile(t, p, "title: a synthetic title written by the replica test\n")
+		for _, sf := range scopes {
+			err := read(sf)
+			var he *catalog.HintInputsError
+			if !errors.As(err, &he) || he.Stage != catalog.HintStageJourneys {
+				t.Errorf("scope %q: err = %v; want the journeys stage of catalog.LoadHintInputs to refuse the title", sf, err)
+				continue
+			}
+			if !strings.Contains(err.Error(), p) || !strings.Contains(err.Error(), "title is not in the schema of journey.yaml") {
+				t.Errorf("scope %q: the error must name %s and the reason: %v", sf, p, err)
+			}
+		}
+	})
+
+	for _, field := range []string{"tagline", "bridge"} {
 		t.Run("replica: "+field+" is NOT free-display text — RED in every scope that has the mission", func(t *testing.T) {
 			const id = "01-initial-recon"
 			marker := "field-marker-3c9e-" + field + "-sentence-epsilon"
 			root := copyRepo(t)
 			editJourney(t, root, id, func(j *catalog.Journey) {
 				switch field {
-				case "title":
-					j.Title += " " + marker
 				case "tagline":
 					j.Tagline += " " + marker
 				case "bridge":
@@ -540,7 +586,7 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 			addFixture(t, root, "13-archive-loot/fixtures/MUTATION.txt", marker)
 			r := loadRepo(t, root)
 			red := redSet(t, r)
-			// The marker is only in title/tagline/bridge + a hint: RED wherever the mission is in scope.
+			// The marker is only in tagline/bridge + a hint: RED wherever the mission is in scope.
 			// (A scope without it has no such hint, so it is GREEN; derive both from the manifests.)
 			wantRed(t, r, red, func(s scopeData) bool { return s.has(id) }, field+" must not count as free text", false)
 		})

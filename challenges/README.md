@@ -9,7 +9,7 @@
 | ファイル | 所有 | 役割 |
 |---|---|---|
 | `README.md` (課題ごと) | operator doc | 運営・出題者向けの想定解 / 運用メモ (docs サイトの元ネタにもなる) |
-| `journey.yaml` | **content-lead** | 参加者向けの guided journey narrative (title / tagline / briefing / steps / hints / docsUrl)。**表示専用 — 採点には一切影響しない** |
+| `journey.yaml` | **content-lead** | 参加者向けの guided journey narrative (tagline / briefing / steps / hints / docsUrl。investigate は questions。名前は持たない = card の title。title の key は読み手が拒否する、ADR-0057 V24)。**表示専用 — 採点には一切影響しない** |
 | `card.yaml` | content-lead | シナリオの card (ADR-0057 D2): 名前 (`title`)・要約 (`summary`)・宣言した分 (`minutes`)・★ (`level`)・`requires`・ATT&CK の `attack.primary` (前置きの課題は代わりに `prologue: true`)。名前・★・主の Technique の 1 か所。**`title` と `summary` は公開の文** (ヒント・答え・flag を書かない)。型は書かない (`falco-rule.yaml` の `type:`)。下の「card.yaml」節 |
 | `falco-rule.yaml` | content-lead + security-lead | scoreboard の採点メタ (type / expectedRules / forbiddenRules / expectedFlag)。採点真正性の一次ソース。ATT&CK の対応は持たない (`card.yaml`) |
 | `rule.yaml` | content-lead | docs サイト表示用の Falco ルール抜粋 (デプロイ中の実ルールセットから抽出) |
