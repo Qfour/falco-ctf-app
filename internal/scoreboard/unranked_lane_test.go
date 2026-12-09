@@ -131,7 +131,7 @@ type lnFixture struct {
 // as cmd/scoreboard does. A second call on the same dir is a restart.
 func newLnFixture(t *testing.T, dir string, clock *testClock) *lnFixture {
 	t.Helper()
-	journeys := catalog.Journeys{lnUT: {ChallengeID: lnUT, Title: "Unranked trigger", Hints: catalog.JourneyHints{{Text: "one"}, {Text: "two"}}}}
+	journeys := catalog.Journeys{lnUT: {ChallengeID: lnUT, Hints: catalog.JourneyHints{{Text: "one"}, {Text: "two"}}}}
 	return newLnFixtureWith(t, dir, clock, journeys, nil)
 }
 

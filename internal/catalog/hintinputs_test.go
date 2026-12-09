@@ -24,8 +24,8 @@ func hiTree(t *testing.T) (string, string, catalog.Catalog) {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "challenges")
-	writeJourney(t, dir, "01-initial-recon", "challengeId: 01-initial-recon\ntitle: t1\nbriefing: \"local briefing one\"\n")
-	writeJourney(t, dir, "03-stealth-read", "challengeId: 03-stealth-read\ntitle: t3\nbriefing: \"local briefing three\"\n")
+	writeJourney(t, dir, "01-initial-recon", "challengeId: 01-initial-recon\ntagline: \"local tagline one\"\nbriefing: \"local briefing one\"\n")
+	writeJourney(t, dir, "03-stealth-read", "challengeId: 03-stealth-read\ntagline: \"local tagline three\"\nbriefing: \"local briefing three\"\n")
 	if err := os.MkdirAll(filepath.Join(root, "story"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -47,8 +47,8 @@ func TestLoadHintInputs_AppliesTheNarrativeAndSaysWhatItOverrode(t *testing.T) {
 	if got := shown.Journeys["03-stealth-read"]; got.Bridge != "story bridge three" || got.Briefing != "local briefing three" {
 		t.Errorf("03 = %+v; want the narrative's bridge and the journey's briefing", got)
 	}
-	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "local briefing one" || got.Bridge != "story bridge one" || got.Title != "t1" {
-		t.Errorf("01 = %+v; want the narrative's bridge, and the briefing and the title kept", got)
+	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "local briefing one" || got.Bridge != "story bridge one" || got.Tagline != "local tagline one" {
+		t.Errorf("01 = %+v; want the narrative's bridge, and the briefing and the tagline kept", got)
 	}
 	if want := []string{"01-initial-recon", "03-stealth-read"}; !slices.Equal(shown.BridgeOverridden, want) {
 		t.Errorf("BridgeOverridden = %v; want %v, in byte order", shown.BridgeOverridden, want)

@@ -56,13 +56,13 @@ const (
 // dtJourneys are the lane's journeys for these tests (every text starts with "DT-", so a
 // leak of any of them into a body is one substring check).
 func dtJourneys() catalog.Journeys {
-	ut := catalog.Journey{ChallengeID: lnUT, Title: "DT-Unranked trigger", Briefing: dtBriefUT, Bridge: dtBridgeUT}
+	ut := catalog.Journey{ChallengeID: lnUT, Briefing: dtBriefUT, Bridge: dtBridgeUT}
 	ut.Steps = []catalog.JourneyStep{{Label: dtStepUT0, Detail: "DT-detail zero"}, {Label: "DT-step one"}}
 	ut.Hints = catalog.JourneyHints{{Text: dtHintUT1}, {Text: dtHintUT2}}
-	ue := catalog.Journey{ChallengeID: lnUE, Title: "DT-Unranked evade", Briefing: dtBriefUE}
+	ue := catalog.Journey{ChallengeID: lnUE, Briefing: dtBriefUE}
 	ue.Steps = []catalog.JourneyStep{{Label: "DT-evade step"}}
 	ue.Hints = catalog.JourneyHints{{Text: "DT-evade hint"}}
-	ui := catalog.Journey{ChallengeID: lnUI, Title: "DT-Unranked investigate", Briefing: "DT-briefing of the unranked investigate"}
+	ui := catalog.Journey{ChallengeID: lnUI, Briefing: "DT-briefing of the unranked investigate"}
 	ui.Questions = []catalog.JourneyQuestion{{ID: "who", Prompt: dtPrompt}}
 	return catalog.Journeys{lnUT: ut, lnUE: ue, lnUI: ui}
 }
@@ -204,7 +204,7 @@ func TestUnrankedDetail_OpenServesTheLane(t *testing.T) {
 	hints, _ := d["hints"].(map[string]any)
 	rule, _ := d["falcoRule"].(map[string]any)
 	rules, _ := rule["rules"].([]any)
-	if d["id"] != lnUT || d["status"] != "current" || d["title"] != "DT-Unranked trigger" || d["briefing"] != dtBriefUT ||
+	if d["id"] != lnUT || d["status"] != "current" || d["title"] != lnUT || d["briefing"] != dtBriefUT ||
 		d["leadIn"] != "" || d["type"] != "trigger" || d["hasJourney"] != true || d["hasFalcoRule"] != true || len(rules) != 1 ||
 		len(steps) != 2 || hints["total"] != float64(2) || hints["nextIndex"] != float64(1) || hints["penalty"] != float64(0) {
 		t.Fatalf("the lane's detail of %s: %v", lnUT, d)

@@ -395,7 +395,7 @@ const invTwoQ = invHexQ + "    - id: q2\n      format: hexid\n      params: {len
 
 func TestLoadJourneys_Questions_SetMustMatchTheCatalog(t *testing.T) {
 	cat := invCatalog(t, invTwoQ)
-	head := "challengeId: 14-ir-demo\ntitle: IR\nquestions:\n"
+	head := "challengeId: 14-ir-demo\nquestions:\n"
 	cases := []struct {
 		name string
 		yaml string
@@ -407,7 +407,7 @@ func TestLoadJourneys_Questions_SetMustMatchTheCatalog(t *testing.T) {
 		{"an id twice", head + "  - {id: q1, prompt: a}\n  - {id: q1, prompt: b}\n", "appears twice"},
 		{"an empty prompt", head + "  - {id: q1, prompt: a}\n  - {id: q2, prompt: '  '}\n", "empty prompt"},
 		{"an answer key", head + "  - {id: q1, prompt: a, answer: deadbeef}\n  - {id: q2, prompt: b}\n", "field answer not found"},
-		{"no questions at all", "challengeId: 14-ir-demo\ntitle: IR\n", "0 of the challenge's 2"},
+		{"no questions at all", "challengeId: 14-ir-demo\ntagline: IR\n", "0 of the challenge's 2"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -450,7 +450,7 @@ func TestLoadJourneys_V25_NoJourneyDirAtAllStillFailsAnInvestigateChallenge(t *t
 	}
 	// and a directory that exists but holds another challenge's journey only
 	other := t.TempDir()
-	writeJourney(t, other, "01-initial-recon", "title: t\n")
+	writeJourney(t, other, "01-initial-recon", "tagline: t\n")
 	both := journeyCatalog()
 	for id, ch := range cat {
 		both[id] = ch
@@ -467,22 +467,22 @@ func TestLoadJourneys_V25_TopLevelIsStrictForAnInvestigateChallenge(t *testing.T
 	qs := "questions:\n  - {id: q1, prompt: first}\n  - {id: q2, prompt: second}\n"
 	for _, key := range []string{"answer: deadbeef\n", "futureKey: 1\n", "solution: x\n"} {
 		dir := t.TempDir()
-		writeJourney(t, dir, "14-ir-demo", "challengeId: 14-ir-demo\ntitle: IR\n"+key+qs)
+		writeJourney(t, dir, "14-ir-demo", "challengeId: 14-ir-demo\n"+key+qs)
 		_, err := catalog.LoadJourneys(dir, cat)
 		wantLoadError(t, err, "not found in type catalog.Journey")
 	}
 	ok := t.TempDir()
-	writeJourney(t, ok, "14-ir-demo", "challengeId: 14-ir-demo\ntitle: IR\n"+qs)
+	writeJourney(t, ok, "14-ir-demo", "challengeId: 14-ir-demo\n"+qs)
 	if _, err := catalog.LoadJourneys(ok, cat); err != nil {
 		t.Fatalf("the control journey must load: %v", err)
 	}
 
 	trigger := t.TempDir()
-	writeJourney(t, trigger, "01-initial-recon", "title: t\nfutureKey: 1\n")
+	writeJourney(t, trigger, "01-initial-recon", "futureKey: 1\n")
 	_, err := catalog.LoadJourneys(trigger, journeyCatalog())
 	wantLoadError(t, err, "field futureKey not found")
 	wantLoadError(t, err, filepath.Join(trigger, "01-initial-recon", "journey.yaml"))
-	writeJourney(t, trigger, "01-initial-recon", "title: t\n")
+	writeJourney(t, trigger, "01-initial-recon", "tagline: t\n")
 	if _, err := catalog.LoadJourneys(trigger, journeyCatalog()); err != nil {
 		t.Fatalf("the trigger journey without the key must load: %v", err)
 	}
@@ -495,7 +495,7 @@ func TestLoadJourneys_V25_TopLevelIsStrictForAnInvestigateChallenge(t *testing.T
 // elements are strict too (the case below held the lenient decode until then).
 func TestLoadJourneys_V25_HintElementsAreStrictForAnInvestigateChallenge(t *testing.T) {
 	cat := invCatalog(t, invTwoQ)
-	head := "challengeId: 14-ir-demo\ntitle: IR\nquestions:\n  - {id: q1, prompt: first}\n  - {id: q2, prompt: second}\n"
+	head := "challengeId: 14-ir-demo\nquestions:\n  - {id: q1, prompt: first}\n  - {id: q2, prompt: second}\n"
 
 	good := t.TempDir()
 	writeJourney(t, good, "14-ir-demo", head+"hints:\n  - a legacy scalar hint\n  - {kind: command, text: look at the log, ruleRefs: [r], cheatsheetRef: c}\n")
@@ -510,11 +510,11 @@ func TestLoadJourneys_V25_HintElementsAreStrictForAnInvestigateChallenge(t *test
 	wantLoadError(t, err, "field answer not found")
 
 	trigger := t.TempDir()
-	writeJourney(t, trigger, "01-initial-recon", "title: t\nhints:\n  - {kind: rule, text: x, future: 1}\n")
+	writeJourney(t, trigger, "01-initial-recon", "hints:\n  - {kind: rule, text: x, future: 1}\n")
 	_, err = catalog.LoadJourneys(trigger, journeyCatalog())
 	wantLoadError(t, err, "hints[0]")
 	wantLoadError(t, err, "field future not found")
-	writeJourney(t, trigger, "01-initial-recon", "title: t\nhints:\n  - {kind: rule, text: x}\n")
+	writeJourney(t, trigger, "01-initial-recon", "hints:\n  - {kind: rule, text: x}\n")
 	if _, err := catalog.LoadJourneys(trigger, journeyCatalog()); err != nil {
 		t.Fatalf("the trigger journey's hint without the key must load: %v", err)
 	}
@@ -522,7 +522,7 @@ func TestLoadJourneys_V25_HintElementsAreStrictForAnInvestigateChallenge(t *test
 
 func TestLoadJourneys_Questions_OtherTypesHaveNone(t *testing.T) {
 	dir := t.TempDir()
-	writeJourney(t, dir, "01-initial-recon", "title: t\nquestions:\n  - {id: q1, prompt: p}\n")
+	writeJourney(t, dir, "01-initial-recon", "questions:\n  - {id: q1, prompt: p}\n")
 	_, err := catalog.LoadJourneys(dir, journeyCatalog())
 	wantLoadError(t, err, "belongs to type")
 }
