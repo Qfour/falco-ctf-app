@@ -417,18 +417,37 @@ func (s *Store) RecordHintView(user, challenge string, hintIdx int, at string) (
 	if _, seen := s.hintViews[key]; seen {
 		return false, nil
 	}
-	var afterSolve int64
-	if _, solved := s.solved[SolveKey{User: user, Challenge: challenge}]; solved {
-		afterSolve = 1
-	}
+	v, _, _ := s.hintViewLocked(user, challenge, hintIdx, at)
 	if _, err := s.db.Exec(
 		`INSERT OR IGNORE INTO hint_views (user, challenge, hint_idx, at, after_solve) VALUES (?, ?, ?, ?, ?)`,
-		user, challenge, hintIdx, at, afterSolve,
+		user, challenge, hintIdx, at, v.AfterSolve,
 	); err != nil {
 		return false, err
 	}
-	s.hintViews[key] = hintView{at: ParseHintTime(at), afterSolve: afterSolve}
+	s.hintViews[key] = hintView{at: v.At, afterSolve: v.AfterSolve}
 	return true, nil
+}
+
+// hintViewLocked is the record an open of hint idx of (user, challenge) at `at`
+// writes, with the pair's solve: after_solve is 1 iff a `solved` row exists now.
+// It is the one place after_solve is decided (RecordHintView writes it,
+// HintViewIfOpened shows it). s.mu must be held.
+func (s *Store) hintViewLocked(user, challenge string, idx int, at string) (HintView, SolveTime, bool) {
+	solve, solved := s.solved[SolveKey{User: user, Challenge: challenge}]
+	v := HintView{User: user, Challenge: challenge, HintIdx: idx, At: ParseHintTime(at)}
+	if solved {
+		v.AfterSolve = 1
+	}
+	return v, solve, solved
+}
+
+// HintViewIfOpened is the record RecordHintView would write for an open at `at`
+// now, and the solve it would be compared with: the displayed price's input
+// (scoring.Grader.RevealCost). It writes nothing.
+func (s *Store) HintViewIfOpened(user, challenge string, idx int, at string) (HintView, SolveTime, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hintViewLocked(user, challenge, idx, at)
 }
 
 // Freeze is the deadline in effect (ADR-0058 D6): the last freeze_log row, or

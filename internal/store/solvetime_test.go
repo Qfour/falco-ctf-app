@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"path/filepath"
@@ -39,6 +40,20 @@ func TestSolveTime_Compare(t *testing.T) {
 		b := store.ParseSolveTime(s)
 		if b.Valid() || b.String() != s || !late.Before(b) || b.Compare(late) != 1 || b.Compare(store.SolveTime{}) != 0 {
 			t.Errorf("unparsed %q: valid=%v text=%q, must sort after every parsed time", s, b.Valid(), b.String())
+		}
+	}
+}
+
+// TestSolveTime_JSON: the JSON of a SolveTime is its stored text, as a string (not
+// "{}", which an encoding of the unexported fields would give, and not the instant
+// re-formatted), parsed or not.
+func TestSolveTime_JSON(t *testing.T) {
+	for _, s := range []string{"2026-09-03T10:00:05.2Z", "2026-09-03T19:00:05+09:00", "0000-bad", ""} {
+		b, err := json.Marshal(struct {
+			At store.SolveTime `json:"at"`
+		}{store.ParseSolveTime(s)})
+		if want, _ := json.Marshal(map[string]string{"at": s}); err != nil || string(b) != string(want) {
+			t.Errorf("JSON of %q = %s (err %v), want %s", s, b, err, want)
 		}
 	}
 }

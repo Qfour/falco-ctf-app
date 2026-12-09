@@ -35,7 +35,9 @@ import (
 //     exfil) and Store.Reset (the admin reset, wipes the tables): gated by the
 //     route's {user} seat check / the admin gate (and the origin guard);
 //   - Store.RecordHintView (a hint reveal, a score INPUT through the penalty, not a
-//     solve): gated by the route's {user} seat check and selfOrAdmin.
+//     solve): gated by the route's {user} seat check and selfOrAdmin;
+//   - Store.SetFreeze (the deadline F of ADR-0058 D6, a score INPUT): to be gated
+//     by the admin gate and the origin guard of its route (PR E2; no caller yet).
 //
 // They are not excluded by name from the scan; the scan simply looks for the four
 // methods above. A new direct write belongs in the Grader, or in this list with
