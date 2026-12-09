@@ -269,7 +269,7 @@
    "ranked": true,
    "status": "locked",
    "tagline": "socket を標準入出力に繋ぎ、C2 の検知を発火させろ",
-   "title": "C2 ビーコン — リバースシェル",
+   "title": "ネットワークにつながったシェル",
    "type": "trigger"
   },
   {
@@ -303,7 +303,7 @@
    "ranked": true,
    "status": "locked",
    "tagline": "機密ファイルへ hardlink を張り、検知を発火させろ",
-   "title": "隠しキャッシュ — hardlink で退避",
+   "title": "hardlink による機密ファイルの退避",
    "type": "trigger"
   },
   {

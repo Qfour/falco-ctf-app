@@ -1,7 +1,6 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
 challengeId: 08-c2-beacon
-title: C2 ビーコン — リバースシェル
 tagline: socket を標準入出力に繋ぎ、C2 の検知を発火させろ
 briefing: >-
   「あとで再アクセス」するための定番の手段が reverse shell だ。

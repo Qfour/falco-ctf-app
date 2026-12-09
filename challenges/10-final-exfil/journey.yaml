@@ -2,7 +2,6 @@
 # Participant-facing narrative only — never influences scoring.
 # NOTE: evade/boss mission — never write the flag value here (public repo).
 challengeId: 10-final-exfil
-title: 検知をすり抜けた持ち出し
 tagline: 禁止ルールを 1 本も踏まずに別経路で master key を読み、箱の外へ静かに持ち出せ (提出操作は不要・自動判定)
 briefing: >-
   禁止ルールを全て避けながら、master key を

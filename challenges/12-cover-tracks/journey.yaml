@@ -1,7 +1,6 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
 challengeId: 12-cover-tracks
-title: ログの消去
 tagline: 侵入の証跡を消そうとした瞬間を、Falco に検知させろ
 briefing: >-
   攻撃を終えた侵入者に残る仕事は「跡を消すこと」だ。

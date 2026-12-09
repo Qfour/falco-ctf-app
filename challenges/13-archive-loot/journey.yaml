@@ -1,7 +1,6 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
 challengeId: 13-archive-loot
-title: 集めたデータのアーカイブ
 tagline: 漁り集めたファイルを1本にまとめようとした瞬間を、Falco に検知させろ
 briefing: >-
   侵入者はホスト上のあちこちから「使えそうなファイル」を
