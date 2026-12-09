@@ -254,10 +254,11 @@ type ScoreStore interface {
 	HintViewRecords(user string) []store.HintView
 	SolvedAt(user, challenge string) (store.SolveTime, bool)
 	// HintViewIfOpened is the record an open now would write (the store's one
-	// decision of after_solve) and its solve: RevealCost's input. The deadline F
-	// (store.Freeze, ADR-0058 D6) is deliberately not on this port yet: E2 wires
-	// it together with the cut of the solve count.
+	// decision of after_solve) and its solve: RevealCost's input.
 	HintViewIfOpened(user, challenge string, idx int, at string) (store.HintView, store.SolveTime, bool)
+	// Snapshot is one copy, under one lock, of the solves, the hint records and
+	// the deadline F (ADR-0058 D6): Tally's only read of F (addendum 2 (1)).
+	Snapshot() store.Snapshot
 }
 
 // Grader is the scoring domain service. It owns the catalog (challenge rules),
@@ -486,6 +487,9 @@ func (g *Grader) Finished(user string) bool {
 // count every solve, and cutting the hints alone would make a solve after F
 // score while a hint after F is free. E2 moves the callers to UserScoreAt with
 // the store's F in the same PR as the cut of the solve count.
+//
+// Tally.Standing is its replacement (the same values without a deadline, V5a
+// 10): E2b moves the api's callers to it and removes UserScore and UserScoreAt.
 func (g *Grader) UserScore(user string, solvedCount int) int {
 	return g.UserScoreAt(user, solvedCount, store.Cutoff{})
 }
