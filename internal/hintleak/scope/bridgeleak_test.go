@@ -8,8 +8,8 @@ package scope
 // replicas of bridge_test.go.
 //
 // The world: the ranked lane c-a, c-b, c-c (in this order; c-c has no hint) and the unranked
-// lane c-u. Every challenge has a bridge; in TestJourneyRowHintLeaks_TitleTagline every
-// challenge also has a title and a tagline. Each case edits a copy, and every case is also run
+// lane c-u. Every challenge has a bridge; in TestJourneyRowHintLeaks_Tagline every
+// challenge also has a tagline. Each case edits a copy, and every case is also run
 // with the ranked ids in other orders, which must not change the result.
 //
 // Which case kills which mutant (the mutants were applied by hand, one at a time, and the red
@@ -26,8 +26,8 @@ package scope
 //	M7 the unranked lane's bridges are targets too                 "not a target: c-a's hint in the unranked c-u's bridge", checked of the control
 //	M8 a card is Free                                              "red: the words are free only in c-a's card"
 //	B1 rowItems drops the tagline                                  "red: c-a's hint in c-b's tagline", the control's checked
-//	B2 the unranked lane's rows are targets too                    the control's checked, "not a target: ... c-u's title and tagline"
-//	B3 a row's title is Free for its own challenge's hints         "red: c-a's hint in c-a's own title"
+//	B2 the unranked lane's rows are targets too                    the control's checked, "not a target: ... c-u's tagline"
+//	B3 a row's tagline is Free for its own challenge's hints       "red: c-a's hint in c-a's own tagline"
 //	B4 rowItems drops the bridge                                   the bridge cases of TestJourneyRowHintLeaks_Bridges
 
 import (
@@ -67,12 +67,12 @@ func newBridgeLeakWorld() cardLeakWorld {
 	return w
 }
 
-// newRowLeakWorld is newBridgeLeakWorld with a title and a tagline on every journey (each 10
-// runes or more without whitespace, so a hint's words in it are an n-gram away from a red).
+// newRowLeakWorld is newBridgeLeakWorld with a tagline on every journey (10 runes or more
+// without whitespace, so a hint's words in it are an n-gram away from a red).
 func newRowLeakWorld() cardLeakWorld {
 	w := newBridgeLeakWorld()
 	for _, id := range []string{"c-a", "c-b", "c-c", "c-u"} {
-		w.setJourney(id, func(j *catalog.Journey) { j.Title, j.Tagline = "the title of "+id, "the tagline of "+id })
+		w.setJourney(id, func(j *catalog.Journey) { j.Tagline = "the tagline of " + id })
 	}
 	return w
 }
@@ -184,42 +184,36 @@ func TestJourneyRowHintLeaks_Bridges(t *testing.T) {
 	})
 }
 
-// TestJourneyRowHintLeaks_TitleTagline is addendum 16 (9), V20 widened: the title and the
-// tagline of a ranked row are held like its bridge; the unranked rows' are not.
-func TestJourneyRowHintLeaks_TitleTagline(t *testing.T) {
-	appendTo := func(id, field, text string) func(w cardLeakWorld) {
+// TestJourneyRowHintLeaks_Tagline is addendum 16 (9), V20 widened: the tagline of a ranked row
+// is held like its bridge; the unranked rows' are not. A row's title is its card's
+// (ADR-0057 V24): CardHintLeaks holds it, so no row holds a title here (addendum 21 (5)).
+func TestJourneyRowHintLeaks_Tagline(t *testing.T) {
+	appendTo := func(id, text string) func(w cardLeakWorld) {
 		return func(w cardLeakWorld) {
-			w.setJourney(id, func(j *catalog.Journey) {
-				*map[string]*string{"title": &j.Title, "tagline": &j.Tagline}[field] += " " + text
-			})
+			w.setJourney(id, func(j *catalog.Journey) { j.Tagline += " " + text })
 		}
 	}
 	ca := []string{"c-a hints[1]"}
 	runRowLeakCases(t, newRowLeakWorld, []rowLeakCase{
-		{name: "green: no title or tagline carries a hint (3 ranked rows x 3 texts)", edit: func(cardLeakWorld) {}, wantChecked: 9},
-		{name: "red: c-a's hint in c-b's title", edit: appendTo("c-b", "title", cardLeakHint),
-			wantTargets: []string{"c-b title"}, wantSources: ca, wantChecked: 9},
-		{name: "red: c-a's hint in c-b's tagline", edit: appendTo("c-b", "tagline", cardLeakHint),
-			wantTargets: []string{"c-b tagline"}, wantSources: ca, wantChecked: 9},
-		{name: "red: c-a's hint in c-a's own title (a row's text is not Free for its own challenge)", edit: appendTo("c-a", "title", cardLeakHint),
-			wantTargets: []string{"c-a title"}, wantSources: ca, wantChecked: 9},
-		{name: "red: c-a's hint in c-a's own tagline", edit: appendTo("c-a", "tagline", cardLeakHint),
-			wantTargets: []string{"c-a tagline"}, wantSources: ca, wantChecked: 9},
-		{name: "red: the unranked c-u's hint in c-c's title", edit: appendTo("c-c", "title", bridgeLeakHintU),
-			wantTargets: []string{"c-c title"}, wantSources: []string{"c-u hints[1]"}, wantChecked: 9},
+		{name: "green: no tagline carries a hint (3 ranked rows x 2 texts)", edit: func(cardLeakWorld) {}, wantChecked: 6},
+		{name: "red: c-a's hint in c-b's tagline", edit: appendTo("c-b", cardLeakHint),
+			wantTargets: []string{"c-b tagline"}, wantSources: ca, wantChecked: 6},
+		{name: "red: c-a's hint in c-a's own tagline (a row's text is not Free for its own challenge)", edit: appendTo("c-a", cardLeakHint),
+			wantTargets: []string{"c-a tagline"}, wantSources: ca, wantChecked: 6},
+		{name: "red: the unranked c-u's hint in c-c's tagline", edit: appendTo("c-c", bridgeLeakHintU),
+			wantTargets: []string{"c-c tagline"}, wantSources: []string{"c-u hints[1]"}, wantChecked: 6},
 		{name: "green: the hint's challenge c-a shows the words in its own briefing",
-			edit: both(appendTo("c-b", "title", cardLeakHint), appendTo("c-b", "tagline", cardLeakHint), func(w cardLeakWorld) {
+			edit: both(appendTo("c-b", cardLeakHint), func(w cardLeakWorld) {
 				w.setJourney("c-a", func(j *catalog.Journey) { j.Briefing += " " + cardLeakHint })
-			}), wantChecked: 9},
+			}), wantChecked: 6},
 		{name: "red: only the row's own challenge c-b shows the words in its briefing",
-			edit: both(appendTo("c-b", "title", cardLeakHint), func(w cardLeakWorld) {
+			edit: both(appendTo("c-b", cardLeakHint), func(w cardLeakWorld) {
 				w.setJourney("c-b", func(j *catalog.Journey) { j.Briefing += " " + cardLeakHint })
-			}), wantTargets: []string{"c-b title"}, wantSources: ca, wantChecked: 9},
-		{name: "not a target: c-a's hint in the unranked c-u's title and tagline",
-			edit: both(appendTo("c-u", "title", cardLeakHint), appendTo("c-u", "tagline", cardLeakHint)), wantChecked: 9},
-		{name: "not held: c-a's empty title and tagline", edit: func(w cardLeakWorld) {
-			w.setJourney("c-a", func(j *catalog.Journey) { j.Title, j.Tagline = "", "" })
-		}, wantChecked: 7},
+			}), wantTargets: []string{"c-b tagline"}, wantSources: ca, wantChecked: 6},
+		{name: "not a target: c-a's hint in the unranked c-u's tagline", edit: appendTo("c-u", cardLeakHint), wantChecked: 6},
+		{name: "not held: c-a's empty tagline", edit: func(w cardLeakWorld) {
+			w.setJourney("c-a", func(j *catalog.Journey) { j.Tagline = "" })
+		}, wantChecked: 5},
 	})
 }
 
@@ -261,10 +255,10 @@ func runRowLeakCases(t *testing.T, newWorld func() cardLeakWorld, cases []rowLea
 }
 
 func TestJourneyRowHintLeaks_Errors(t *testing.T) {
-	for _, field := range []string{"title", "tagline", "bridge"} {
+	for _, field := range []string{"tagline", "bridge"} {
 		w := newRowLeakWorld()
 		w.setJourney("c-b", func(j *catalog.Journey) {
-			*map[string]*string{"title": &j.Title, "tagline": &j.Tagline, "bridge": &j.Bridge}[field] += " \u200B"
+			*map[string]*string{"tagline": &j.Tagline, "bridge": &j.Bridge}[field] += " \u200B"
 		})
 		if _, _, err := bridgeLeaks(w, bridgeLeakRanked, bridgeLeakUnranked); !errors.Is(err, hintleak.ErrFormatChar) {
 			t.Errorf("a hidden rune in a %s: err = %v, want ErrFormatChar", field, err)

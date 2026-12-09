@@ -262,16 +262,16 @@ func CardHintLeaks(ids, unranked []string, journeys catalog.Journeys, excerpts c
 	return heldToOwnHints(all, journeys, excerpts, func(string) []hintleak.Item { return targets }, "cards")
 }
 
-// rowItems is the text of one challenge's journey row as targets: the title, the tagline and
-// the bridge (an empty value is no item; none when journeys has no journey for id). A row
-// whose journey has no title shows the card's title (ADR-0057 addendum 19 (8) PR-E1), which
-// CardHintLeaks holds in every scope. The journeys are the shown ones, with the story's overlay applied
+// rowItems is the text of one challenge's journey row as targets: the tagline and the bridge
+// (an empty value is no item; none when journeys has no journey for id). A row's title is its
+// card's title (ADR-0057 V24-b), which CardHintLeaks holds in every scope; a journey.yaml has
+// no title (V24-a). The journeys are the shown ones, with the story's overlay applied
 // (catalog.LoadHintInputs, inherited entries included), so the bridge is the one the portal
 // shows.
 func rowItems(id string, journeys catalog.Journeys) []hintleak.Item {
 	j := journeys[id]
 	var out []hintleak.Item
-	for _, f := range []struct{ what, text string }{{"title", j.Title}, {"tagline", j.Tagline}, {"bridge", j.Bridge}} {
+	for _, f := range []struct{ what, text string }{{"tagline", j.Tagline}, {"bridge", j.Bridge}} {
 		if f.text != "" {
 			out = append(out, hintleak.Item{Source: id + " " + f.what, Text: f.text})
 		}

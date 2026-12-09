@@ -1014,8 +1014,10 @@ type MissionDetail struct {
 	Status                  MissionDetailStatus `json:"status"`
 	Steps                   []Step              `json:"steps"`
 	Tagline                 string              `json:"tagline"`
-	Title                   string              `json:"title"`
-	Type                    MissionDetailType   `json:"type"`
+
+	// Title the challenge's card title (the same value as `card.title`, ADR-0057 V24); journey.yaml has no title. The challenge id only on a scoreboard without its story view (a test's fixture)
+	Title string            `json:"title"`
+	Type  MissionDetailType `json:"type"`
 }
 
 // MissionDetailStatus defines model for MissionDetail.Status.
@@ -1121,7 +1123,7 @@ type MissionSummary struct {
 	Status  *MissionSummaryStatus `json:"status,omitempty"`
 	Tagline *string               `json:"tagline,omitempty"`
 
-	// Title journey.yaml title when it has one (the key is optional), else the challenge's card title (ADR-0057 addendum 19 (5)); the challenge id only on a scoreboard without its story view
+	// Title the challenge's card title (the same value as `card.title`, ADR-0057 V24); journey.yaml has no title. The challenge id only on a scoreboard without its story view (a test's fixture)
 	Title *string             `json:"title,omitempty"`
 	Type  *MissionSummaryType `json:"type,omitempty"`
 }

@@ -1,20 +1,28 @@
 package api
 
-// ADR-0057 addendum 19 (5) and (8) PR-E1: a journey.yaml's title is optional, and the title of
-// a journey row and of a detail (ranked, and of the open unranked lane) is the journey's title
-// when it has one, else the card's title, else the id (a handler without a story view only:
-// cmd/scoreboard refuses to start without a card). The real tree's 16 journeys all have a
-// title today, so the story-api goldens pin that the value a participant sees does not move.
+// ADR-0057 V24-b (addendum 21 (2), (3), (10)): the title of a journey row and of a detail
+// (ranked, and of the open unranked lane) is the challenge's card's title, and nothing else
+// names a challenge (a journey.yaml has no title: the reader refuses the key, V24-a). The one
+// method that decides it is rowName. Without a story view (a test's fixture only:
+// cmd/scoreboard refuses to start without one) the title is the id. With a view and no card
+// for a row's challenge (a wiring fault), the journey is refused with errMsgJourneyFailed and
+// an Error line of its own (errRowHasNoCard), never answered with the id, "" or a journey's
+// text.
 //
-// This is not ADR-0057 V24 (the title always the card's, and the key refused): that is PR-E3.
-//
-// Mutant (by hand): rowTitle without the card's case (a journey without a title showing the
-// id again) is killed by TestJourneyTitle_A57E1_JourneyElseCardElseID.
+// Mutants (by hand, one at a time) and their killers: a view with no card falling back to the
+// id (TestJourneyTitle_A57V24_NoCardWithAViewIsA500); no view giving "" (the "without a story
+// view" case of TestJourneyTitle_A57V24_CardElseID); a detail naming its challenge by another
+// path (the details of TestJourneyTitle_A57V24_CardElseID).
 
 import (
+	"bytes"
+	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,17 +31,17 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/store"
 )
 
-const e1JourneyTitle = "the journey's own title of c-a"
-
-// e1Handler is a handler over markedStory's challenges: the ranked c-a (a journey with a
-// title), c-b (a journey without one) and c-c (no journey), and the unranked c-u (a journey
-// without a title). With view false it has no story view (no card). user has solved the
-// ranked lane, so the unranked lane is open for user.
-func e1Handler(t *testing.T, view bool, user string) *Handler {
+// v24Handler is a handler over markedStory's challenges: the ranked c-a and c-b (each with a
+// journey), c-c (no journey), and the unranked c-u (a journey). With view false it has no
+// story view; drop (when not "") is a challenge whose card the view does not have. user has
+// solved the ranked lane, so the unranked lane is open for user. log receives the Error lines.
+func v24Handler(t *testing.T, view bool, drop, user string, log io.Writer) *Handler {
 	t.Helper()
 	_, v := markedStory(t)
 	if !view {
 		v = nil
+	} else if drop != "" {
+		delete(v.rows, drop)
 	}
 	dir := t.TempDir()
 	s, err := store.Open(filepath.Join(dir, "s.db"))
@@ -59,7 +67,7 @@ func e1Handler(t *testing.T, view bool, user string) *Handler {
 		t.Fatal(err)
 	}
 	journeys := catalog.Journeys{
-		"c-a": {ChallengeID: "c-a", Title: e1JourneyTitle, Tagline: "tagline of c-a"},
+		"c-a": {ChallengeID: "c-a", Tagline: "tagline of c-a"},
 		"c-b": {ChallengeID: "c-b", Tagline: "tagline of c-b"},
 	}
 	now := func() time.Time { return time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC) }
@@ -67,7 +75,7 @@ func e1Handler(t *testing.T, view bool, user string) *Handler {
 	if err := lane.Attach(grader); err != nil {
 		t.Fatal(err)
 	}
-	h := New(cat, grader, s, slog.New(slog.NewJSONHandler(io.Discard, nil)), now, nil, nil, nil,
+	h := New(cat, grader, s, slog.New(slog.NewJSONHandler(log, nil)), now, nil, nil, nil,
 		JourneyConfig{Journeys: journeys, Order: ranked},
 		DetectConfig{}, BoardConfig{}, IdentityConfig{ExpectedEmailDomain: "ctf.local"}).
 		WithStory(v).WithUnranked(lane, catalog.Journeys{"c-u": {ChallengeID: "c-u", Tagline: "tagline of c-u"}}, nil)
@@ -77,12 +85,13 @@ func e1Handler(t *testing.T, view bool, user string) *Handler {
 	return h
 }
 
-// e1Titles are the title of every row (by id) and of the detail of every challenge (by id)
-// of user's journey on h.
-func e1Titles(t *testing.T, h *Handler, user string) (rows, details map[string]string) {
+// v24Titles are the title of every row (by id) and of the detail of every challenge (by id)
+// of user's journey on h: the ranked rows and details (rankedJourney) and the open lane's
+// (laneRows).
+func v24Titles(t *testing.T, h *Handler, user string) (rows, details map[string]string) {
 	t.Helper()
 	rows, details = map[string]string{}, map[string]string{}
-	for _, id := range []string{"c-a", "c-b", "c-c"} {
+	for _, id := range h.order {
 		body, missions, _, err := h.rankedJourney(user, id)
 		if err != nil {
 			t.Fatalf("rankedJourney ?mission=%s: %v", id, err)
@@ -97,20 +106,27 @@ func e1Titles(t *testing.T, h *Handler, user string) (rows, details map[string]s
 		}
 		details[id], _ = d["title"].(string)
 	}
-	laneRows, d, _, err := h.laneRows(user, "c-u")
-	if err != nil || d == nil || len(laneRows) != 1 {
-		t.Fatalf("laneRows ?mission=c-u: %d rows, detail %v, %v; want the open lane's 1 row and its detail", len(laneRows), d, err)
+	if h.unranked == nil {
+		return rows, details
 	}
-	mv, ok := laneRows[0].(missionView)
-	if !ok {
-		t.Fatalf("the lane's row is %T, want an open row (missionView)", laneRows[0])
+	for _, id := range h.unranked.IDs() {
+		laneRows, d, _, err := h.laneRows(user, id)
+		if err != nil || d == nil {
+			t.Fatalf("laneRows ?mission=%s: detail %v, %v; want the open lane's detail", id, d, err)
+		}
+		for _, r := range laneRows {
+			mv, ok := r.(missionView)
+			if !ok {
+				t.Fatalf("a row of the lane is %T, want an open row (missionView)", r)
+			}
+			rows[mv.ID] = mv.Title
+		}
+		details[id], _ = d["title"].(string)
 	}
-	rows[mv.ID] = mv.Title
-	details["c-u"], _ = d["title"].(string)
 	return rows, details
 }
 
-func TestJourneyTitle_A57E1_JourneyElseCardElseID(t *testing.T) {
+func TestJourneyTitle_A57V24_CardElseID(t *testing.T) {
 	const user = "user1"
 	_, v := markedStory(t)
 	card := func(id string) string {
@@ -126,20 +142,20 @@ func TestJourneyTitle_A57E1_JourneyElseCardElseID(t *testing.T) {
 		want map[string]string
 	}{
 		{
-			name: "with the story view: the journey's title, else the card's",
+			name: "with the story view: the card's title, with a journey or without",
 			view: true,
-			want: map[string]string{"c-a": e1JourneyTitle, "c-b": card("c-b"), "c-c": card("c-c"), "c-u": card("c-u")},
+			want: map[string]string{"c-a": card("c-a"), "c-b": card("c-b"), "c-c": card("c-c"), "c-u": card("c-u")},
 		},
 		{
-			name: "without a story view (no card): the journey's title, else the id",
+			name: "without a story view (no card): the id",
 			view: false,
-			want: map[string]string{"c-a": e1JourneyTitle, "c-b": "c-b", "c-c": "c-c", "c-u": "c-u"},
+			want: map[string]string{"c-a": "c-a", "c-b": "c-b", "c-c": "c-c", "c-u": "c-u"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rows, details := e1Titles(t, e1Handler(t, tc.view, user), user)
-			if len(rows) != len(tc.want) || len(details) != len(tc.want) {
-				t.Fatalf("%d rows and %d details, want %d of each (a comparison of fewer is not a pass)", len(rows), len(details), len(tc.want))
+			rows, details := v24Titles(t, v24Handler(t, tc.view, "", user, io.Discard), user)
+			if len(rows) != 4 || len(details) != 4 {
+				t.Fatalf("%d rows and %d details, want 4 of each (a comparison of fewer is not a pass)", len(rows), len(details))
 			}
 			for id, want := range tc.want {
 				if rows[id] != want {
@@ -148,6 +164,43 @@ func TestJourneyTitle_A57E1_JourneyElseCardElseID(t *testing.T) {
 				if details[id] != want {
 					t.Errorf("the detail of %s: title %q, want %q", id, details[id], want)
 				}
+			}
+		})
+	}
+}
+
+// TestJourneyTitle_A57V24_NoCardWithAViewIsA500: a view with no card for a ranked row's or
+// the open lane's challenge refuses the journey (addendum 21 (3)).
+func TestJourneyTitle_A57V24_NoCardWithAViewIsA500(t *testing.T) {
+	const user = "user1"
+	for _, drop := range []string{"c-b", "c-u"} {
+		t.Run("no card for "+drop, func(t *testing.T) {
+			h := v24Handler(t, true, drop, user, io.Discard)
+			_, _, failed, err := h.rankedJourney(user, "")
+			if err == nil {
+				_, _, failed, err = h.laneRows(user, "")
+			}
+			if !errors.Is(err, errRowHasNoCard) || failed != drop {
+				t.Fatalf("the journey's rows: failed %q, err %v; want %q and errRowHasNoCard", failed, err, drop)
+			}
+
+			var log bytes.Buffer
+			h = v24Handler(t, true, drop, user, &log)
+			r := httptest.NewRequest(http.MethodGet, "/api/users/"+user+"/journey", nil)
+			r.SetPathValue("user", user)
+			r.Header.Set("X-Auth-Request-Email", user+"@ctf.local")
+			w := httptest.NewRecorder()
+			h.journey(w, r)
+			if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), errMsgJourneyFailed) {
+				t.Fatalf("GET journey: %d %s; want 500 with %q", w.Code, w.Body.String(), errMsgJourneyFailed)
+			}
+			if strings.Contains(w.Body.String(), drop) {
+				t.Errorf("the body %s names the challenge: the body is fixed text", w.Body.String())
+			}
+			out := log.String()
+			if !strings.Contains(out, "the story view has no card for the challenge") || !strings.Contains(out, `"cid":"`+drop+`"`) ||
+				strings.Contains(out, "could not read the mission's questions") {
+				t.Errorf("the Error line %q: want the no-card message with cid %s, not the questions' message", out, drop)
 			}
 		})
 	}

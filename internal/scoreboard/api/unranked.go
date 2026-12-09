@@ -110,7 +110,10 @@ type closedRow struct {
 // attempt budget). A row's bridge and the detail's leadIn are always empty, whatever the
 // lane's journeys hold: no story overlay names a challenge of the lane, and a text no n-gram
 // check holds must not reach a participant through a path that is empty today
-// (ADR-0057 addendum 19 (2), V23; the keys stay, as on a ranked row). On an error (an investigate challenge's attempt budget could not be read) failed is selected.
+// (ADR-0057 addendum 19 (2), V23; the keys stay, as on a ranked row). A row's title and the
+// detail's are rowName's (the card's title, ADR-0057 V24-b). On an error (a challenge of the
+// lane has no card in the story view: failed is that challenge; an investigate challenge's
+// attempt budget could not be read: failed is selected) the journey answers 500.
 func (h *Handler) laneRows(user, selected string) (rows []any, detail map[string]any, failed string, err error) {
 	if h.unranked == nil {
 		return nil, nil, "", nil
@@ -128,8 +131,10 @@ func (h *Handler) laneRows(user, selected string) (rows []any, detail map[string
 	for _, id := range ids {
 		ch, _ := h.unranked.Challenge(id)
 		j, hasJourney := h.unrankedJourneys[id]
-		card := h.story.rowOf(id).card
-		title := rowTitle(id, j, hasJourney, card)
+		title, err := h.rowName(id)
+		if err != nil {
+			return nil, nil, id, err
+		}
 		status := "locked"
 		if _, solved := p.Solved[id]; solved {
 			status = "solved"
@@ -146,7 +151,7 @@ func (h *Handler) laneRows(user, selected string) (rows []any, detail map[string
 			HasJourney: hasJourney,
 			Bridge:     "", // never the journey's (ADR-0057 addendum 19 (2), V23)
 			DocsURL:    h.docsURL(j.DocsURL),
-			Card:       card,
+			Card:       h.story.rowOf(id).card,
 			Lane:       laneUnranked,
 		})
 	}
