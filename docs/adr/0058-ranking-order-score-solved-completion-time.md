@@ -397,6 +397,7 @@ hint (user, cid, idx) の扱い。F = 締切 (D6)、solve = (user, cid) の solv
 - `Grader.Tally()` は、store の 1 回の lock で読んだ写し (solved・hint_views の記録・F) を持つ値を返す。
   - store の `Snapshot` (`store.go:1131-1150`) に F とヒントの記録を足し、それを使う。
   - Tally の零値は使えない。呼び手が「締切なし」を作れないようにするため。
+    - 仕組み: Tally の field は全部 unexported で、`Grader.Tally()` だけが立てる印を持つ。印の無い Tally (零値、composite literal) の method は panic する。「締切なし」の値を返さない (fail-closed。review の指摘の反映)。
 - `Tally.Standing(user)` は、順位の 3 つの鍵を一緒に返す。件数を外から受けない。
   - 解いた数: catalog の scope の中で `CountsSolve` が数える solve の数。
   - 点: 同じ締切で `HintCost` を通す。
@@ -480,6 +481,7 @@ rec   := tally.Records()            // 記録 (締切で切らない)
   - `f` が nil でなく零の時刻なら拒否する。UTC の RFC3339Nano にして読み戻せない値 (4 桁を超える年など) も拒否する (今の `store.go:472-478` のまま)。
   - 効いている F と同じ値なら (時刻が等しい、または両方とも締切なし)、行を足さずに `changed = false` を返す。比べることと足すことは、同じ lock の下で行う。
   - 拒否や書き込みの失敗では、効いている F を変えない (E1 のまま)。
+  - 入力の拒否 (零の時刻、読み戻せない時刻、空の identity) は、store の 1 つの sentinel error (`errors.Is` で判定できるもの) で返す。handler はそれを 400 の固定の文に、それ以外の失敗 (書き込みの失敗) を 500 の固定の文に写す (review の指摘の反映)。
 - 理由。
   - 文字列で受けると、空の値や RFC3339 でない `set_at` がそのまま保存され、log の「いつ」が読めなくなる。型で受ければ、handler が時刻の形式を作る経路が無くなる。
   - 同じ値で行を足さないのは、log の行を「F を変えた操作」だけにするため。こうすれば、同じボタンの連打で Signpost S4 (1 回の event で締切を 2 回以上付け直した) を誤って満たすことが無い。
@@ -497,7 +499,7 @@ route は `POST /api/admin/freeze` (本文 D6 の名前のまま)。
 | 冪等性 | 同じ状態にする操作は、何回呼んでも結果が同じ。効いている F と同じ値なら行を足さない ((5)) |
 | 200 | `AdminFreezeResult` = `{"ok": true, "frozen_at": "<RFC3339Nano UTC>" \| null, "changed": bool}`。`frozen_at` は呼んだ後に効いている F (保存した文字列) |
 | error | 400 `{"error": <固定の文>}` (`errMsgInvalidBody` と、`at` の形の誤りの固定の文)。403 (origin guard、または admin でない)。415。500 `{"error": "could not set the deadline"}` (固定の文。DB の driver の文を出さない)。2xx の応答に `error` は出さない |
-| 生成型 | request と応答は `oapi` の生成型で組む (Board と profile の形。手書きの map にしない) |
+| 生成型 | 応答は `oapi` の生成型 (`AdminFreezeResult`) で組む (Board と profile の形。手書きの map にしない)。request は、先に key の有無を確かめる読み (`map[string]json.RawMessage`。profile の body の読みと同じ型) を通す: 生成型の nullable な `at` は、key の無い `{}` (400) と `{"at": null}` (消す) を区別できないため。知らない key と `at` の欠落をここで 400 にし、`at` の値だけを時刻に parse する (review の指摘の反映) |
 | log | 成功したら Info の `freeze set` に `by` (admin の identity。reset の `api.go:1227` と同じ)・`frozen_at`・`previous`・`changed` を出す |
 
 - 締切を消すための 2 本目の route (DELETE) は作らない。作ると締切の扉が 2 つになり、V12 の「1 か所」が崩れ、parity の件数も 2 つ増える。null で消せるので、扉は 1 つで足りる。
@@ -558,7 +560,7 @@ route は `POST /api/admin/freeze` (本文 D6 の名前のまま)。
 - E2a → E2b → E2c → E2d の順に出す。同じ file を触るので並べずに直列にする。
 - 締切を付ける route (扉) は最後の E2d に入れる。route が先にあると、F を付けられるのに一部の投影だけが切る状態ができる (E1 の review が止めた形)。
 - D6 が効くのは、E2a〜E2d と E3 が merge され、V5a〜V5d・V12〜V14 が緑になったとき。
-- E3 (画面の操作と締切の帯) の無い prod の pin では、締切を付ける操作が画面に無い。origin guard があるので curl でも付けられない。prod の pin で締切に頼るのは、E3 を含む pin からにする。
+- E3 (画面の操作と締切の帯) の無い prod の pin では、締切を付ける操作が画面に無い。route を呼べるのは admin (`isAdmin`) だけである。origin guard は CSRF の防御で、browser でない client の認証ではない (admin の identity の header を持つ request が届く経路からは、画面が無くても呼べる。既存の admin の route と同じ)。prod の pin で締切に頼るのは、E3 を含む pin からにする。
 
 **Verification (V5 の書き直しと追加)**
 - **V5 (書き直し)**: 4 つに分ける。
@@ -573,6 +575,7 @@ route は `POST /api/admin/freeze` (本文 D6 の名前のまま)。
     8. `RevealCost` は、now > F なら 0、now ≤ F なら表の値。解いた課題のヒントは 0 (追補 1)。
     9. lane の Grader の Tally は、lane の DB に締切の行があっても切らない。
     10. F が無いとき、`Standing` の 3 つの値は、E1 の `UserScore` と leaderboard の計算が出す値と同じ (移し替えの等価性)。E2b で古い関数を消す前に 1 回確かめる。
+      11. 零値の Tally と、composite literal で作った Tally は、どの method でも「締切なし」の値を返さない (panic する)。
   - **V5b (E2c)**: HTTP の test。F は fixture が store に直接付ける。4 経路 = `/api/state` の leaderboard、Me の rank と score、journey の score と `detail.hints.penalty`。
     1. F の後の solve・ヒント・解いた後のヒントで、4 経路の点と順位が変わらない。一方で記録 (Me の solved、journey の status、state の challenges と recent_solves) は増える。
     2. 同点の 2 人のうち 1 人が F の後に解いても、順位は変わらない。
@@ -584,7 +587,8 @@ route は `POST /api/admin/freeze` (本文 D6 の名前のまま)。
     - 追補 1 の V9 にある「F の前後の case は E2 で足す」は、この V5b の 1 で満たす。
   - **V5c (E2c)**: 3 つの応答の `frozen_at` が、同じ応答の Tally の F と一致する。未来の F も出る。V4 (key 集合の parity) が `frozen_at` を含めて緑。
   - **V5d (E2d)**: route の test。
-    - 成功の case: admin が締切を付ける (200 と `frozen_at`)、消す (null)、同じ値で呼ぶ (`changed=false` で行が増えない)、後ろへ付け直す (延長)。
+    - 成功の case: admin が締切を付ける (200 と `frozen_at`)、消す (null)、同じ値で呼ぶ (`changed=false` で行が増えない)、後ろへ付け直す (延長)。`{"at": null}` は 200 で消す。key の無い `{}` は 400。この 2 つは別の case にする。
+      - store が拒否する入力 (零の時刻、UTC にすると 4 桁を超える年) は 400。行数と効いている F は変わらない。
     - 拒否の case: (4) の negative と、(6) の 400 (`at` の key が無い、知らない key、offset の無い時刻、数、後ろの余り、1 KiB 超) と 415。どの拒否でも、行数と効いている F は変わらない。
     - 成功の後、`/api/state` の `frozen_at` が同じ値になる。
     - parity の件数が 34・17・29。
@@ -595,6 +599,7 @@ route は `POST /api/admin/freeze` (本文 D6 の名前のまま)。
 - **V13 (E2b)**: `internal/scoreboard/api` の非 test file に、次の参照が 0 であること。
   - store の `Snapshot()` を直に呼ぶこと。今は `api.go:2190,2398,3094` の 3 か所で、全部 Tally に移る。
   - `Freeze(`・`NewCutoff`・`store.Cutoff`。
+  - `scoring.Tally` の composite literal (api が Tally を自分で作ること) も 0。
   - 合成した source で、それぞれが赤になる case を持つ。
   - 走査が api の file を読んでいること (抽出が 0 件でないこと) を assert する。
 - **V14 (E2c)**: 起動の log。締切なし・未来の締切・効いている締切の 3 つの場合で、`freeze_state` の値と Warn が出るかどうかを確かめる。
