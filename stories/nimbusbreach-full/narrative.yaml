@@ -16,25 +16,16 @@
 # (a review of the wording holds this; internal/hintleak holds the verbatim
 # part, V20).
 #
-# State of this file (A7 PR1): the entries of 02-05 hold a bridge only (the
-# briefing of those challenges is the challenge's own). 01 still replaces the
-# briefing with this story's earlier opening: a mutation test of
-# internal/hintleak (the bridge-only replica) needs a story that replaces 01's
-# briefing, and that test changes under a security-engineer review; the
-# briefing goes with that change. The entries of 06-10 still replace the
-# briefing with this story's copy, and the bridges of 06, 07 and 09 are still
-# the earlier text; both are rewritten in A7 PR2, after which the key
-# `briefing` leaves the schema (PR2b).
+# State of this file (A7 PR1): the entries of 01-05 hold a bridge only (the
+# briefing of those challenges is the challenge's own). The entries of 06-10
+# still replace the briefing with this story's copy, and the bridges of 06, 07
+# and 09 are still the earlier text; both are rewritten in A7 PR2, after which
+# the key `briefing` leaves the schema (PR2b).
 #
 # The hints are never in an overlay (internal/catalog/narrative.go's schema
 # comment): a hint reads and costs the same in every story.
 overrides:
   01-initial-recon:
-    briefing: >-
-      CTF Company のネットワークに足がかりを得た。まず攻撃者が真っ先にやること —
-      Kubernetes API Server に直接話しかけ、この環境で何ができるかを探る。
-      無 ServiceAccount の Pod からの匿名 connect は Falco が即座に検知する。
-      検知させること自体がこの Scenario のゴールだ。
     bridge: >-
       CTF Company のネットワークに足がかりを得て、環境の輪郭は掴んだ。
       API は締められているが、侵入はまだ始まったばかりだ。次の一手に進む。

@@ -399,37 +399,98 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 		}, "hint host in scope, free host's briefing not shown", true)
 	})
 
+	// The two overlay cases below write their own synthetic narrative entries into the copy
+	// (setNarrativeEntry), so they need no overlay of the real tree to hold a briefing and no
+	// narrative.yaml to exist. storiesRanking picks the story to write into: the stories (dir
+	// names, in scope order) whose ranked lane in the unmutated copy has id and for which keep holds.
+	storiesRanking := func(id string, keep func(scopeData) bool) []string {
+		var out []string
+		for _, s := range control.scopes {
+			if name, ok := strings.CutPrefix(s.name, "story/"); ok && s.has(id) && keep(s) {
+				out = append(out, name)
+			}
+		}
+		return out
+	}
+	const synthBriefing, synthBridge = "synthetic overlay briefing written by the replica test", "synthetic overlay bridge written by the replica test"
+
+	// Guards ADR-0026 D5-1 / ADR-0014: a narrative entry with a briefing REPLACES the challenge's
+	// briefing in what the scope shows for free; it is never appended to it. The marker is in
+	// 02's journey briefing (free wherever that briefing is shown) and in one of its hints. The
+	// test writes a briefing-shaped entry for 02 into a story whose briefing of 02 the unmutated
+	// copy does not replace, so the RED there comes from this entry. RED exactly where 02's
+	// briefing is replaced; "full" (no narrative) shows it and is GREEN.
+	//
+	// PR2b (ADR-0057 addendum 13 (6)): REMOVE this case ("replica: a narrative override REPLACES
+	// the briefing ...") when `briefing` leaves the narrative schema. It means something only
+	// while an entry can replace a briefing, and its entry is then refused by the strict decode (V19).
 	t.Run("replica: a narrative override REPLACES the briefing (does not append) — RED only where it overrides", func(t *testing.T) {
 		const marker, id = "override-marker-5d21-sentence-gamma-delta", "02-credential-files"
+		stories := storiesRanking(id, func(s scopeData) bool { return !s.overrides[id] })
+		if len(stories) == 0 {
+			t.Fatalf("content の前提が変わった: every story that ranks %s already replaces its briefing (or none ranks it); there is no story to write the entry into", id)
+		}
+		story := stories[0]
 		root := copyRepo(t)
 		editJourney(t, root, id, func(j *catalog.Journey) {
 			j.Briefing += "\n" + marker
 			addHint(j, "追加ヒント: "+marker)
 		})
 		addFixture(t, root, "13-archive-loot/fixtures/MUTATION.txt", marker)
+		setNarrativeEntry(t, root, story, id, synthBriefing, synthBridge)
 		r := loadRepo(t, root)
+		// Not a test of nothing: the entry written above is the one that replaces the briefing.
+		if !r.scope(t, "story/"+story).overrides[id] {
+			t.Fatalf("story %s: the briefing-shaped entry written for %s does not replace its briefing; the case would test nothing", story, id)
+		}
+		t.Logf("briefing-shaped entry for %s written into story %s", id, story)
 		// Base briefing carries the marker (free) — unless a story's narrative replaces it.
 		wantRed(t, r, redSet(t, r), func(s scopeData) bool { return s.has(id) && s.overrides[id] },
 			"02 in scope and its briefing replaced by the story narrative", true)
 	})
 
+	// Guards ADR-0057 addendum 13 (2): a narrative entry WITHOUT a briefing replaces the bridge
+	// only; the challenge's briefing is still shown, so it stays free in that scope. The marker
+	// is in 01's journey briefing and in one of its hints. The test writes two entries for 01: a
+	// bridge-only one into a story with no entry for 01 (GREEN there), and a briefing-shaped one
+	// into another story (RED there, and where that entry is inherited). The RED side shows the
+	// marker is free only through the briefing, so the GREEN of the bridge-only story is the
+	// briefing still being shown, not the marker being free for another reason.
+	//
+	// PR2b (ADR-0057 addendum 13 (6)): the briefing-shaped entry (the RED side) is refused once
+	// `briefing` leaves the schema. REWORK this case ("replica: a bridge-only narrative entry
+	// leaves the briefing free ...") then: keep the bridge-only entry and the narrated check, and
+	// take the RED side from elsewhere (for example a second marker in the hint only); do not
+	// drop wantRed's lower bound on RED.
 	t.Run("replica: a bridge-only narrative entry leaves the briefing free — RED only where a briefing is replaced", func(t *testing.T) {
-		// The marker is in 01's briefing (free) and in one of its hints. nimbusbreach-full's
-		// narrative replaces 01's briefing, so the marker is a hint there only. tutorial-intro
-		// gets a bridge-only entry for 01 below: its briefing is still shown, so GREEN.
 		const marker, id = "bridge-only-marker-8b64-sentence-zeta-eta", "01-initial-recon"
+		bare := storiesRanking(id, func(s scopeData) bool { return !s.narrated[id] })
+		if len(bare) == 0 {
+			t.Fatalf("content の前提が変わった: every story that ranks %s already has a narrative entry for it (or none ranks it); there is no story for the bridge-only entry", id)
+		}
+		bridgeOnly := bare[len(bare)-1]
+		replacers := storiesRanking(id, func(s scopeData) bool { return !s.overrides[id] && s.name != "story/"+bridgeOnly })
+		if len(replacers) == 0 {
+			t.Fatalf("content の前提が変わった: no second story ranks %s without replacing its briefing; there is no story for the briefing-shaped entry", id)
+		}
+		replacer := replacers[0]
 		root := copyRepo(t)
 		editJourney(t, root, id, func(j *catalog.Journey) {
 			j.Briefing += "\n" + marker
 			addHint(j, "追加ヒント: "+marker)
 		})
 		addFixture(t, root, "13-archive-loot/fixtures/MUTATION.txt", marker)
-		appendFile(t, filepath.Join(root, "stories", "tutorial-intro", "narrative.yaml"), "  "+id+":\n    bridge: bridge-only entry\n")
+		setNarrativeEntry(t, root, bridgeOnly, id, "", synthBridge)
+		setNarrativeEntry(t, root, replacer, id, synthBriefing, synthBridge)
 		r := loadRepo(t, root)
-		tutorial := r.scope(t, "story/tutorial-intro")
-		if !tutorial.has(id) || tutorial.overrides[id] {
-			t.Fatalf("a bridge-only entry must not count as a replaced briefing: has=%v overrides=%v", tutorial.has(id), tutorial.overrides[id])
+		// Not a test of nothing: the bridge-only entry is applied, and the RED side is this case's own.
+		if bo := r.scope(t, "story/"+bridgeOnly); !bo.narrated[id] || bo.overrides[id] {
+			t.Fatalf("story %s: the bridge-only entry written for %s must be applied (narrated=%v) and must not count as a replaced briefing (overrides=%v)", bridgeOnly, id, bo.narrated[id], bo.overrides[id])
 		}
+		if !r.scope(t, "story/"+replacer).overrides[id] {
+			t.Fatalf("story %s: the briefing-shaped entry written for %s does not replace its briefing; the case has no RED side of its own", replacer, id)
+		}
+		t.Logf("bridge-only entry for %s written into story %s, briefing-shaped entry into story %s", id, bridgeOnly, replacer)
 		wantRed(t, r, redSet(t, r), func(s scopeData) bool { return s.has(id) && s.overrides[id] },
 			"01 in scope and its briefing replaced by a story narrative (not by a bridge-only entry)", true)
 	})
