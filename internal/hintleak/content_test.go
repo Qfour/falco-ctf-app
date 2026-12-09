@@ -15,6 +15,7 @@ package hintleak_test
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -337,6 +338,59 @@ func editJourney(t *testing.T, root, id string, fn func(*catalog.Journey)) {
 	}
 	fn(&j)
 	out, err := yaml.Marshal(&j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, p, out)
+}
+
+// setNarrativeEntry writes the entry of id into <root>/stories/<story>/narrative.yaml, creating
+// the file when the story has none and replacing an entry the file has for id: a bridge-only
+// entry when briefing is "", a briefing-shaped one otherwise (ADR-0057 addendum 13 (2)). A
+// replica case writes its own synthetic entry, so it does not depend on what the real overlays
+// hold. Briefing-shaped entries are refused once `briefing` leaves the schema (A7 PR2b).
+func setNarrativeEntry(t *testing.T, root, story, id, briefing, bridge string) {
+	t.Helper()
+	p := filepath.Join(root, "stories", story, catalog.NarrativeFile)
+	b, err := os.ReadFile(p)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		t.Fatalf("parse %s: %v", p, err)
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 { // no file, or no document in it
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+	}
+	str := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+	entry := &yaml.Node{Kind: yaml.MappingNode}
+	if briefing != "" {
+		entry.Content = append(entry.Content, str("briefing"), str(briefing))
+	}
+	entry.Content = append(entry.Content, str("bridge"), str(bridge))
+	set := func(m *yaml.Node, key string, v *yaml.Node) *yaml.Node {
+		for i := 0; i+1 < len(m.Content); i += 2 {
+			if m.Content[i].Value == key {
+				m.Content[i+1] = v
+				return v
+			}
+		}
+		m.Content = append(m.Content, str(key), v)
+		return v
+	}
+	top := doc.Content[0]
+	if top.Kind != yaml.MappingNode {
+		t.Fatalf("%s: the document is not a mapping", p)
+	}
+	overrides := &yaml.Node{Kind: yaml.MappingNode}
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		if top.Content[i].Value == "overrides" && top.Content[i+1].Kind == yaml.MappingNode {
+			overrides = top.Content[i+1]
+		}
+	}
+	set(set(top, "overrides", overrides), id, entry)
+	out, err := yaml.Marshal(&doc)
 	if err != nil {
 		t.Fatal(err)
 	}

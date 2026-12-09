@@ -259,7 +259,7 @@ title: 潜入
 //   - the challenge-local briefing of 03-stealth-read names no other challenge (the
 //     callback to 02 that P27-2 removed stays removed), and
 //   - for 00-05, every story that ranks the challenge shows the challenge's own briefing:
-//     the overlays of nimbusbreach-full and tutorial-intro no longer replace it (a story's
+//     the overlay of nimbusbreach-full no longer replaces it, tutorial-intro has none (a story's
 //     voice is its bridge, addendum 13 (1)). main.go's wiring (LoadStory -> Restrict ->
 //     LoadHintInputs, which reads the journeys and applies the narrative) is replayed
 //     end-to-end.
@@ -313,11 +313,9 @@ func TestStoryNarratives_ShowTheChallengeBriefing_00to05(t *testing.T) {
 		shown := loadStoryJourneys("../../stories/" + story + "/story.gen.yaml")
 		for _, id := range ids {
 			j, ok := shown[id]
-			if !ok || (story == "nimbus-desk-incident" && id == "02-credential-files") ||
-				(strings.HasPrefix(story, "nimbusbreach-") && id == "01-initial-recon") {
+			if !ok || (story == "nimbus-desk-incident" && id == "02-credential-files") {
 				// Not ranked in this story, or not yet: nimbus-desk-incident's 02 entry is A7
-				// PR2's, and nimbusbreach-full's 01 briefing goes with the change of the
-				// hintleak replica that needs it (the overlay's header).
+				// PR2's.
 				continue
 			}
 			if baseline[id].Briefing == "" {
@@ -329,9 +327,9 @@ func TestStoryNarratives_ShowTheChallengeBriefing_00to05(t *testing.T) {
 			checked++
 		}
 	}
-	// nimbusbreach-full and nimbusbreach-with-tutorial: 02-05 (4 each, with-tutorial its 00
+	// nimbusbreach-full and nimbusbreach-with-tutorial: 01-05 (5 each, with-tutorial its 00
 	// too), tutorial-intro 00, 01, 03, onboarding 00.
-	if checked < 4+5+3+1 {
+	if checked < 5+6+3+1 {
 		t.Fatalf("checked %d (story, challenge) pairs; the stories rank fewer of 00-05 than expected", checked)
 	}
 }
