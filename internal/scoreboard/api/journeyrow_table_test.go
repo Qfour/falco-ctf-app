@@ -2,10 +2,15 @@ package api
 
 // ADR-0057 addendum 16 (3) and (9), V20 widened: the closed table of the string fields of the
 // journey's rows (missionView; closedRow while the unranked lane is closed). Every string leaf
-// is in one class: target (V20, scope.JourneyRowItems: title, tagline, bridge), v21 (the act's
+// is in one class: target (V20, scope.JourneyRowItems: tagline, bridge), v21 (the act's
 // title, scope.StoryTextItems holds it), card (scope.CardHintLeaks holds it; the rows of
-// storyStringTable's cards[].card, so the two tables class oapi.Card alike) or excluded (with
-// why). The walker and the class type are storytext_table_test.go's.
+// storyStringTable's cards[].card, so the two tables class oapi.Card alike, and `title`, the
+// card's title, ADR-0057 V24) or excluded (with why). The walker and the class type are
+// storytext_table_test.go's.
+//
+// The class card is no way out of the checks (ADR-0057 addendum 21 (2)): a leaf that carries a
+// card's mark must be classed card, and a card leaf that is not under `card.` must declare the
+// `card.` leaf it copies (journeyRowCardCopies), whose value it has on every row that has it.
 //
 // The tests: the string leaves of missionView and closedRow = the keys of the table, and a
 // closed row has no target; a handler over journeys with a unique mark in every string field
@@ -45,11 +50,15 @@ const (
 	whyDocsURL = "a URL of the docs site, which renders no hint (docs-site/gen-pages.py 13-16)"
 )
 
+// journeyRowCardCopies are the card leaves of journeyRowTable that are not under `card.`: each
+// with the `card.` leaf it copies (ADR-0057 addendum 21 (2); a second one is Signpost 43).
+var journeyRowCardCopies = map[string]string{"title": "card.title"}
+
 // journeyRowTable is addendum 16 (9)'s table of the journey's rows, one row per path. It is
 // the source of truth.
 var journeyRowTable = func() map[string]storyTextRow {
 	t := map[string]storyTextRow{
-		"title":         {classTarget, whyRowText},
+		"title":         {classCard, "the copy of the card's `title`: the same value as card.title on every row (ADR-0057 V24); scope.CardHintLeaks holds it"},
 		"tagline":       {classTarget, whyRowText},
 		"bridge":        {classTarget, whyRowText + " (after the story's overlay)"},
 		"chapter.title": {classV21, "the act's title (story.yaml acts[].title), a V21 target"},
@@ -90,6 +99,51 @@ func TestJourneyRowTable_IsTheLeavesOfTheRows(t *testing.T) {
 		}
 		if r := journeyRowTable[p]; !slices.Contains([]storyTextClass{classTarget, classV21, classCard, classExcluded}, r.class) || r.why == "" {
 			t.Errorf("the table's row %q is %+v: a class of the four and a why are needed", p, r)
+		}
+		src, declared := journeyRowCardCopies[p]
+		underCard := strings.HasPrefix(p, "card.")
+		switch {
+		case journeyRowTable[p].class == classCard && !underCard && !declared:
+			t.Errorf("%q is classed card, is not under card. and declares no card leaf it copies (journeyRowCardCopies)", p)
+		case declared && (underCard || journeyRowTable[p].class != classCard || !strings.HasPrefix(src, "card.") || journeyRowTable[src].class != classCard):
+			t.Errorf("%q declares it copies %q: a copy is a card leaf outside card. of a card leaf under card.", p, src)
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(journeyRowCardCopies)) {
+		if _, ok := journeyRowTable[p]; !ok {
+			t.Errorf("journeyRowCardCopies declares %q, which is no row of the table", p)
+		}
+	}
+}
+
+// TestJourneyRowTable_CardCopiesEqualTheCard: on every marked row that has a copy's leaf, its
+// value is the value of the card leaf it copies (ADR-0057 addendum 21 (2)).
+func TestJourneyRowTable_CardCopiesEqualTheCard(t *testing.T) {
+	_, _, _, rows, _ := markedJourneyRows(t)
+	compared := map[string]int{}
+	for _, row := range rows {
+		leaves, err := jsonStringLeaves(row)
+		if err != nil {
+			t.Fatalf("walking the row %+v: %v", row, err)
+		}
+		values := map[string]string{}
+		for _, l := range leaves {
+			values[l.path] = l.value
+		}
+		for p, src := range journeyRowCardCopies {
+			v, ok := values[p]
+			if !ok {
+				continue
+			}
+			if w, has := values[src]; !has || v != w || cardMarkRE.FindString(v) != v {
+				t.Errorf("the row of %v: %q is %q, %q is %q; want the card's value (a card mark) at both", values["id"], p, v, src, w)
+			}
+			compared[p]++
+		}
+	}
+	for p := range journeyRowCardCopies {
+		if compared[p] == 0 {
+			t.Errorf("no marked row has %q: a comparison of nothing is not a pass", p)
 		}
 	}
 }
@@ -179,6 +233,8 @@ func TestJourneyRowTable_TargetsAreJourneyRowItems(t *testing.T) {
 				t.Errorf("the journey.yaml's text %s is at %q, which the table classes %s: text a row shows is a target", jm, l.path, r.class)
 			case dm != "":
 				t.Errorf("the story.yaml's text %s is at %q, which the table classes %s", dm, l.path, r.class)
+			case cardMarkRE.FindString(l.value) != "" && r.class != classCard:
+				t.Errorf("a card's text %s is at %q, which the table classes %s: a card's text is classed card", cardMarkRE.FindString(l.value), l.path, r.class)
 			}
 		}
 	}

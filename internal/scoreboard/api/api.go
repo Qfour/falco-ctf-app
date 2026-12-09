@@ -177,8 +177,9 @@ const (
 	// errMsgDetectIdentityInflight is submit-detect's 429 when the same identity
 	// already has a grade running (app#341): the participant has to wait for it.
 	errMsgDetectIdentityInflight = "your previous grade is still running; wait for it to finish, then submit again"
-	// errMsgJourneyFailed is the journey read's 500 (ADR-0056 D4): only an
-	// investigate mission's questions can fail it (a store read).
+	// errMsgJourneyFailed is the journey read's 500. Two things fail it: an
+	// investigate mission's questions (a store read, ADR-0056 D4), and a row with
+	// no card in the story view (errRowHasNoCard, ADR-0057 addendum 21 (3)).
 	errMsgJourneyFailed = "could not read the mission"
 	// errMsgFlagShapeRejected is flagShapePattern's stable, non-leaking
 	// rejection text — deliberately does not echo back the offending text
@@ -2347,12 +2348,18 @@ func (h *Handler) journey(w http.ResponseWriter, r *http.Request) {
 		lane, laneDetail, failed, err = h.laneRows(user, selected)
 	}
 	if err != nil {
-		// Only an investigate mission can get here (its questions are the one read of
-		// the store that can fail, ADR-0056 D4). The body is fixed text, because err
-		// can name a table; the Error line is the operator's. A wrong `remaining` is
-		// never shown instead: the response is a refusal, not a guess. failed is a
-		// catalog id, so it is safe as a log field.
-		h.logger.Error("journey: could not read the mission's questions", "err", err, "cid", failed, "remote_addr", r.RemoteAddr)
+		// Two errors get here, and the Error line tells them apart (the operator's):
+		// a challenge of a row with no card in the story view (errRowHasNoCard: a
+		// wiring fault, ADR-0057 addendum 21 (3); no name is made up instead), and an
+		// investigate mission's questions (the one read of the store that can fail,
+		// ADR-0056 D4; a wrong `remaining` is never shown instead). The body is fixed
+		// text, because err can name a table: the response is a refusal, not a guess.
+		// failed is a catalog id, so it is safe as a log field.
+		msg := "journey: could not read the mission's questions"
+		if errors.Is(err, errRowHasNoCard) {
+			msg = "journey: the story view has no card for the challenge (no name to show)"
+		}
+		h.logger.Error(msg, "err", err, "cid", failed, "remote_addr", r.RemoteAddr)
 		httpx.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": errMsgJourneyFailed})
 		return
 	}
@@ -2393,7 +2400,8 @@ type missionView struct {
 // rankedJourney is the journey's ranked projection for user: every key of the
 // response, with `missions` (the ranked rows) returned apart for journey to add
 // the lane's rows to. It never reads the unranked lane (V-C9-5). On an error (an
-// investigate mission's questions could not be read) failed is the mission.
+// investigate mission's questions could not be read, or a row has no card: rowName) failed is
+// the mission.
 func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]any, missions []any, failed string, err error) {
 	snap := h.store.Snapshot()
 	stepChecks := h.store.StepChecks(user)
@@ -2437,7 +2445,10 @@ func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]a
 	for _, id := range order {
 		j, hasJourney := h.journeys[id]
 		row := h.story.rowOf(id)
-		title := rowTitle(id, j, hasJourney, row.card)
+		title, err := h.rowName(id)
+		if err != nil {
+			return nil, nil, id, err
+		}
 		var status string
 		switch {
 		case containsKey(solvedSet, id):
@@ -2537,20 +2548,27 @@ func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]a
 	}, missions, "", nil
 }
 
-// rowTitle is the title of a journey row and of a detail, ranked or of the unranked lane: the
-// journey.yaml's title when it has one, else the card's title (the card owns the name; a
-// journey.yaml's title is optional, ADR-0057 addendum 19 (5), (8) PR-E1), else the id. card is
-// nil only on a handler assembled without a story view (a test's fixture): cmd/scoreboard
-// refuses to start when a challenge has no card (loadStoryView). The card's title is a target
-// of scope.CardHintLeaks in every scope, so a title taken from it is held as the card is.
-func rowTitle(id string, j catalog.Journey, hasJourney bool, card *oapi.Card) string {
-	switch {
-	case hasJourney && j.Title != "":
-		return j.Title
-	case card != nil:
-		return card.Title
+// errRowHasNoCard: the story view has no card for a challenge of a row (rowName). The journey
+// answers it with errMsgJourneyFailed and its own Error line (ADR-0057 addendum 21 (3)).
+var errRowHasNoCard = errors.New("the story view has no card for the challenge")
+
+// rowName is the title of a journey row and of a detail, ranked or of the open unranked lane
+// (ADR-0057 V24-b): the challenge's card's title, the same pointer as the row's `card`. A
+// journey.yaml has no title (the reader refuses the key, V24-a), so nothing else names a
+// challenge. Without a story view (a test's fixture only: cmd/scoreboard refuses to start
+// without one, or when a challenge has no card) the name is the id. With a view and no card
+// for id, a wiring fault, it is errRowHasNoCard, never the id, "" or a journey's text
+// (ADR-0057 addendum 21 (3)). The card's title is a target of scope.CardHintLeaks in every
+// scope. The three callers (rankedJourney, laneRows, missionDetail) take the name only here.
+func (h *Handler) rowName(id string) (string, error) {
+	if h.story == nil {
+		return id, nil
 	}
-	return id
+	c := h.story.rowOf(id).card
+	if c == nil {
+		return "", fmt.Errorf("challenge %q: %w", id, errRowHasNoCard)
+	}
+	return c.Title, nil
 }
 
 // docsURL absolutises a mission's relative docsUrl (e.g. "/missions/01-x/")
@@ -2639,9 +2657,9 @@ func (h *Handler) rankedDetailSource(user, cid string) detailSource {
 // here and its steps were forced unchecked; CEO decision 2026-10-04 reversed
 // that. `hints.lockedCount` keeps its name and means "not opened yet".
 //
-// The error is the one store read here that can fail: an investigate
-// mission's questions (missionQuestions). Every other key is read from memory
-// or from the catalog.
+// The error is the one store read here that can fail, an investigate
+// mission's questions (missionQuestions), or errRowHasNoCard (rowName). Every
+// other key is read from memory or from the catalog.
 //
 // src is what the detail is read from (ADR-0057 S7c): the challenge, its
 // journey and rule excerpt, the cost of a hint and the participant's state in
@@ -2700,7 +2718,10 @@ func (h *Handler) missionDetail(src detailSource, user, cid, status, leadIn stri
 	}
 	sort.SliceStable(openedList, func(a, b int) bool { return openedList[a].Idx < openedList[b].Idx })
 
-	title := rowTitle(cid, j, hasJourney, h.story.rowOf(cid).card)
+	title, err := h.rowName(cid)
+	if err != nil {
+		return nil, err
+	}
 	// exfilReceived drives the auto-solve live status in the Journey UI: once the
 	// collector has *any* receipt for this (user, challenge), the UI shows
 	// "collector received → waiting for a clean window → auto-clear" instead of
