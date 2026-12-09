@@ -8,7 +8,8 @@ package catalog
 // Schema (content contract — changing it requires VP approval):
 //
 //	challengeId: <must equal the challenge's catalog id>
-//	title:       <mission name>
+//	title:       <optional; non-empty when written. The card's title is the name: a row
+//	             and a detail with no journey title show the card's (ADR-0057 addendum 19 (5))>
 //	tagline:     <one-line objective>
 //	briefing:    <2-4 sentence intro narrative>
 //	steps:
@@ -120,7 +121,7 @@ func (hs *JourneyHints) UnmarshalYAML(node *yaml.Node) error {
 // Journey is the narrative wrapper around a challenge for the /journey UI.
 type Journey struct {
 	ChallengeID string        `yaml:"challengeId" json:"challengeId"`
-	Title       string        `yaml:"title" json:"title"`
+	Title       string        `yaml:"title" json:"title"` // "" when the key is left out (parseJourney)
 	Tagline     string        `yaml:"tagline" json:"tagline"`
 	Briefing    string        `yaml:"briefing" json:"briefing"`
 	Steps       []JourneyStep `yaml:"steps" json:"steps"`
@@ -211,7 +212,7 @@ type Journeys map[string]Journey
 //     when the challenge is restricted out of the story.
 //
 // A missing journey.yaml is not an error (graceful degrade). A malformed one
-// (parse error, empty title, or a key outside the schema, `bridge` included:
+// (parse error, a title key with an empty value, or a key outside the schema, `bridge` included:
 // checkJourneyStrict) IS an error so a content typo is loud rather than silently
 // dropping the mission's briefing. Every journey.yaml the scan parses is held to
 // that, a restricted-out one too (the parse comes before the skip below).
@@ -343,9 +344,18 @@ func checkJourneyStrict(data []byte) error {
 	return nil
 }
 
+// errJourneyTitleEmpty is the reason a journey.yaml whose title key has an empty value (""
+// or null) is refused. Leaving the key out is the way to show the card's title.
+var errJourneyTitleEmpty = fmt.Errorf("title is written with an empty value: leave the key out "+
+	"and the card's title (%s) is the name (ADR-0057 addendum 19 (5))", CardFile)
+
 // parseJourney returns the parsed journey. Every type's top level is strict
 // (ADR-0057 addendum 19 (3) widens V25): checkJourneyStrict runs before the decode,
 // so a `bridge` key is refused with its reason whatever else the file holds.
+//
+// title is optional (ADR-0057 addendum 19 (8) PR-E1): a file without the key loads with an
+// empty Title, and the API shows the card's title. A title key that is written is still
+// held to a non-empty value, as before: only the absence of the key is newly accepted.
 func parseJourney(path, dirName string) (Journey, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -362,9 +372,34 @@ func parseJourney(path, dirName string) (Journey, error) {
 		j.ChallengeID = dirName
 	}
 	if j.Title == "" {
-		return Journey{}, fmt.Errorf("journey %q: title must not be empty", j.ChallengeID)
+		written, err := journeyHasTopKey(data, "title")
+		if err != nil {
+			return Journey{}, err
+		}
+		if written {
+			return Journey{}, fmt.Errorf("journey %q: %w", j.ChallengeID, errJourneyTitleEmpty)
+		}
 	}
 	return j, nil
+}
+
+// journeyHasTopKey reports whether the top-level mapping of a journey.yaml has key, whatever
+// its value. A file that holds no document, or whose root is not a mapping, has no key.
+func journeyHasTopKey(data []byte, key string) (bool, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return false, err
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return false, nil
+	}
+	top := doc.Content[0].Content
+	for i := 0; i+1 < len(top); i += 2 {
+		if top[i].Value == key {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // ValidateHintRuleRefs checks that every JourneyHint.RuleRefs entry names a

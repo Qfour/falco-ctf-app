@@ -183,14 +183,39 @@ title: 静かな探索
 	}
 }
 
-func TestLoadJourneys_TitleRequired(t *testing.T) {
-	dir := t.TempDir()
-	writeJourney(t, dir, "01-initial-recon", `
-challengeId: 01-initial-recon
-tagline: no title here
-`)
-	if _, err := catalog.LoadJourneys(dir, journeyCatalog()); err == nil {
-		t.Fatal("expected error when title is empty")
+// TestLoadJourneys_A57E1_TitleIsOptional (ADR-0057 addendum 19 (5), (8) PR-E1): a journey.yaml
+// may leave the title key out (it loads with an empty Title, and the API shows the card's
+// title). This case was TestLoadJourneys_TitleRequired's, inverted. A title key that is
+// written with an empty value ("" or null) is still refused, with the reason: only the
+// absence of the key is newly accepted. A title with text is loaded as written.
+func TestLoadJourneys_A57E1_TitleIsOptional(t *testing.T) {
+	for _, tc := range []struct {
+		name, title, wantTitle, wantErr string
+	}{
+		{name: "no title key: loads, Title is empty", title: "", wantTitle: ""},
+		{name: "a title: loads as written", title: "title: 潜入\n", wantTitle: "潜入"},
+		{name: "title: \"\" is refused", title: "title: \"\"\n", wantErr: "leave the key out"},
+		{name: "title with no value (null) is refused", title: "title:\n", wantErr: "leave the key out"},
+		{name: "title: ~ (null) is refused", title: "title: ~\n", wantErr: "leave the key out"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeJourney(t, dir, "01-initial-recon", "challengeId: 01-initial-recon\n"+tc.title+"tagline: obj\n")
+			js, err := catalog.LoadJourneys(dir, journeyCatalog())
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.Contains(err.Error(), "01-initial-recon") {
+					t.Fatalf("LoadJourneys = %v; want an error naming the journey and %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("LoadJourneys: %v", err)
+			}
+			j, ok := js["01-initial-recon"]
+			if !ok || j.Title != tc.wantTitle || j.Tagline != "obj" {
+				t.Fatalf("journey %+v (loaded %v); want title %q and tagline %q", j, ok, tc.wantTitle, "obj")
+			}
+		})
 	}
 }
 

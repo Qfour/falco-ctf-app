@@ -128,10 +128,8 @@ func (h *Handler) laneRows(user, selected string) (rows []any, detail map[string
 	for _, id := range ids {
 		ch, _ := h.unranked.Challenge(id)
 		j, hasJourney := h.unrankedJourneys[id]
-		title := id
-		if hasJourney && j.Title != "" {
-			title = j.Title
-		}
+		card := h.story.rowOf(id).card
+		title := rowTitle(id, j, hasJourney, card)
 		status := "locked"
 		if _, solved := p.Solved[id]; solved {
 			status = "solved"
@@ -148,7 +146,7 @@ func (h *Handler) laneRows(user, selected string) (rows []any, detail map[string
 			HasJourney: hasJourney,
 			Bridge:     "", // never the journey's (ADR-0057 addendum 19 (2), V23)
 			DocsURL:    h.docsURL(j.DocsURL),
-			Card:       h.story.rowOf(id).card,
+			Card:       card,
 			Lane:       laneUnranked,
 		})
 	}
