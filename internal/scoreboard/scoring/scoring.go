@@ -246,11 +246,13 @@ type ScoreStore interface {
 	// -flag gates before solving (see Sweep). Kept on the same port so the
 	// concrete *store.Store satisfies it and tests can drive a fake queue.
 	PendingExfilSolves() []store.ExfilReceipt
-	// HintViews returns, for `user`, the set of self-revealed hint indices per
-	// challenge (challenge -> 1-based indices). The Grader sums the reveal count
-	// across challenges to apply the per-hint score penalty (#40). Kept on the
-	// same port so *store.Store satisfies it and tests drive a fake reveal set.
-	HintViews(user string) map[string][]int
+	// HintViewRecords returns every hint `user` opened, one record per hint with
+	// its stored time and after_solve; SolvedAt returns (user, challenge)'s solve
+	// time and whether it has one. They are the two inputs of HintCost, the one
+	// rule of a hint's cost (#40 schedule, ADR-0058 addendum 1 D7′). Kept on the
+	// same port so *store.Store satisfies it and tests drive fake records.
+	HintViewRecords(user string) []store.HintView
+	SolvedAt(user, challenge string) (store.SolveTime, bool)
 }
 
 // Grader is the scoring domain service. It owns the catalog (challenge rules),
@@ -456,39 +458,33 @@ func (g *Grader) Finished(user string) bool {
 }
 
 // UserScore computes `user`'s current score: the base award per solved
-// challenge minus the per-hint-index schedule penalty for every hint the user
-// self-revealed, clamped at 0 (see ComputeScore). `solvedCount` is supplied by
+// challenge minus the per-hint-index schedule penalty for every hint HintCost
+// bills, clamped at 0 (see ComputeScore). `solvedCount` is supplied by
 // the caller — the api projections already filter solves to catalog membership
 // (excluding solves for since-removed challenges), so passing that same count
 // keeps score consistent with the displayed solved_count without duplicating
 // the catalog-membership filter here.
 //
-// Revealed hint indices are collected ONLY over challenges that are still in
-// the active catalog (g.cat), symmetric with how the caller filters
-// solvedCount. Without this filter a stale hint_views row for a
-// since-removed challenge (e.g. a story reshuffle) would keep deducting the
-// penalty forever, over-penalising a user for a challenge they can no longer
-// even see — an unfair asymmetry with the catalog-filtered solve side. Each
-// hint is counted once (RecordHintView is idempotent per (user, challenge,
-// hintIdx)); the SAME hint index revealed on two different challenges is
-// charged the schedule's per-index penalty independently for each (the
-// schedule prices "which hint slot", not "how many hints total").
+// Which hint costs what is HintCost's alone: a hint of a challenge no longer
+// in the catalog is not counted (a story reshuffle must not keep deducting for
+// a challenge the user can no longer see), a NoHintPenalty challenge's and one
+// opened strictly after the user's own solve are free, every other is billed.
+// Each hint is counted once (RecordHintView is idempotent per (user,
+// challenge, hintIdx)); the SAME hint index revealed on two different
+// challenges is charged the schedule's per-index penalty independently for
+// each (the schedule prices "which hint slot", not "how many hints total").
 //
 // Pure over the store's persisted state: the score is fully reconstructible
 // after a restart from `solved` + `hint_views`, with no running total to lose.
 func (g *Grader) UserScore(user string, solvedCount int) int {
-	var revealed []int
-	for cid, idxs := range g.store.HintViews(user) {
-		ch, ok := g.cat[cid]
-		if !ok {
-			continue // stale reveal for a challenge no longer in the catalog
+	var billed []int
+	for _, h := range g.store.HintViewRecords(user) {
+		solve, solved := g.store.SolvedAt(user, h.Challenge)
+		if charge, _ := g.HintCost(HintCase{Hint: h, Solve: solve, Solved: solved}); charge == HintBilled {
+			billed = append(billed, h.HintIdx)
 		}
-		if ch.NoHintPenalty {
-			continue // e.g. 00-tutorial: hints are free on this challenge
-		}
-		revealed = append(revealed, idxs...)
 	}
-	return ComputeScore(g.points, solvedCount, revealed)
+	return ComputeScore(g.points, solvedCount, billed)
 }
 
 // TriggerResult reports, per challenge, whether a Falco rule fire solved it.
