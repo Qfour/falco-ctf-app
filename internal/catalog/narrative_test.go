@@ -252,31 +252,21 @@ title: 潜入
 	}
 }
 
-// TestNimbusbreachFullNarrative_RestoresMission02Callback is the P27-2
-// successor to the original ADR-0014 Verification item 3 proof. It reads the
-// REAL challenges/ and stories/ trees (not fixtures) and confirms the
-// post-neutralization state:
+// TestStoryNarratives_ShowTheChallengeBriefing_00to05 is the successor of the P27-2 proof
+// (ADR-0014 Verification item 3) after ADR-0057 A7 PR1 (addendum 13 (1)(6)). It reads the
+// REAL challenges/ and stories/ trees (not fixtures) and confirms:
 //
-//   - challenges/03-stealth-read/journey.yaml's challenge-local briefing
-//     (the fallback every story without an override sees) no longer
-//     contains a "Mission 02" reference — content-engineer's P27-2
-//     neutralization pass rewrote it to a technique-name reference instead,
-//     so it no longer contradicts stories that skip mission 02,
-//   - story `tutorial-intro` (00, 01, 03 — no 02), which still ships
-//     stories/tutorial-intro/narrative.yaml (now kept for its `bridge: ""`
-//     clear rather than to fix a briefing contradiction — see that file's
-//     header comment), sees no "Mission 02" reference either, once main.go's
-//     wiring (LoadStory -> Restrict -> LoadHintInputs, which reads the
-//     journeys and applies the narrative) is replayed end-to-end, and
-//   - story `nimbusbreach-full`, which as of P27-2 ships its own
-//     stories/nimbusbreach-full/narrative.yaml, uses the ADR-0014
-//     mechanism in the opposite direction from tutorial-intro: it restores
-//     the "Mission 02" callback into 03's briefing for this story only,
-//     because the full 01->10 order it runs makes that callback true rather
-//     than contradictory. This is what keeps nimbusbreach-full's narrative
-//     from losing punch to the neutralization (ADR-0014 Consequences).
-func TestNimbusbreachFullNarrative_RestoresMission02Callback(t *testing.T) {
-	// The callback to 02 as the overlay writes it, without the display word for a
+//   - the challenge-local briefing of 03-stealth-read names no other challenge (the
+//     callback to 02 that P27-2 removed stays removed), and
+//   - for 00-05, every story that ranks the challenge shows the challenge's own briefing:
+//     the overlays of nimbusbreach-full and tutorial-intro no longer replace it (a story's
+//     voice is its bridge, addendum 13 (1)). main.go's wiring (LoadStory -> Restrict ->
+//     LoadHintInputs, which reads the journeys and applies the narrative) is replayed
+//     end-to-end.
+//
+// 06-10 are A7 PR2's; this test takes them in when their overlay briefings go.
+func TestStoryNarratives_ShowTheChallengeBriefing_00to05(t *testing.T) {
+	// A callback to 02 as the earlier overlay wrote it, without the display word for a
 	// challenge (that word may change; the reference to 02 is what is pinned).
 	const mission02Ref = "02 で正面から"
 
@@ -303,14 +293,8 @@ func TestNimbusbreachFullNarrative_RestoresMission02Callback(t *testing.T) {
 		return shown.Journeys
 	}
 
-	// Sanity check the premise: the challenge-local fallback (as loaded with
-	// no restriction/override at all) must NOT contain the "Mission 02"
-	// reference — P27-2's neutralization pass removed it from
-	// challenges/03-stealth-read/journey.yaml directly. If a future change
-	// reintroduces a direct mission-number reference in the fallback, this
-	// assertion (not the override behavior below) is the one that should go
-	// red first, since it would reopen the contradiction ADR-0014/P27-2 both
-	// exist to prevent for stories that skip mission 02.
+	// The challenge-local text (loaded with no restriction or overlay) must not
+	// carry the callback to 02: a story that skips 02 would show a contradiction.
 	full, err := catalog.Load("../../challenges")
 	if err != nil {
 		t.Fatalf("Load real challenges: %v", err)
@@ -320,21 +304,35 @@ func TestNimbusbreachFullNarrative_RestoresMission02Callback(t *testing.T) {
 		t.Fatalf("LoadJourneys baseline: %v", err)
 	}
 	if strings.Contains(baseline["03-stealth-read"].Briefing, mission02Ref) {
-		t.Fatalf("premise broken: challenges/03-stealth-read/journey.yaml still contains %q; "+
-			"P27-2 neutralization of the challenge-local fallback needs re-validating", mission02Ref)
+		t.Fatalf("challenges/03-stealth-read/journey.yaml contains %q: the challenge's text names another challenge", mission02Ref)
 	}
 
-	tutorial := loadStoryJourneys("../../stories/tutorial-intro/story.gen.yaml")
-	if strings.Contains(tutorial["03-stealth-read"].Briefing, mission02Ref) {
-		t.Fatalf("tutorial-intro must not surface a Mission 02 reference (it never runs mission 02); got briefing: %q",
-			tutorial["03-stealth-read"].Briefing)
+	ids := []string{"00-tutorial", "01-initial-recon", "02-credential-files", "03-stealth-read", "04-key-search", "05-silent-search"}
+	checked := 0
+	for _, story := range []string{"nimbusbreach-full", "nimbusbreach-with-tutorial", "tutorial-intro", "onboarding", "nimbus-desk-incident"} {
+		shown := loadStoryJourneys("../../stories/" + story + "/story.gen.yaml")
+		for _, id := range ids {
+			j, ok := shown[id]
+			if !ok || (story == "nimbus-desk-incident" && id == "02-credential-files") ||
+				(strings.HasPrefix(story, "nimbusbreach-") && id == "01-initial-recon") {
+				// Not ranked in this story, or not yet: nimbus-desk-incident's 02 entry is A7
+				// PR2's, and nimbusbreach-full's 01 briefing goes with the change of the
+				// hintleak replica that needs it (the overlay's header).
+				continue
+			}
+			if baseline[id].Briefing == "" {
+				t.Fatalf("%s: the challenge-local briefing is empty", id)
+			}
+			if j.Briefing != baseline[id].Briefing {
+				t.Errorf("story %s shows another briefing for %s than its journey.yaml: %q", story, id, j.Briefing)
+			}
+			checked++
+		}
 	}
-
-	full1010 := loadStoryJourneys("../../stories/nimbusbreach-full/story.gen.yaml")
-	if !strings.Contains(full1010["03-stealth-read"].Briefing, mission02Ref) {
-		t.Fatalf("nimbusbreach-full ships stories/nimbusbreach-full/narrative.yaml to restore the "+
-			"Mission 02 callback for its own full 01->10 order; got: %q",
-			full1010["03-stealth-read"].Briefing)
+	// nimbusbreach-full and nimbusbreach-with-tutorial: 02-05 (4 each, with-tutorial its 00
+	// too), tutorial-intro 00, 01, 03, onboarding 00.
+	if checked < 4+5+3+1 {
+		t.Fatalf("checked %d (story, challenge) pairs; the stories rank fewer of 00-05 than expected", checked)
 	}
 }
 

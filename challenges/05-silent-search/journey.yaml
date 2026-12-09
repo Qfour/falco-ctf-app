@@ -42,7 +42,4 @@ hints:
     cheatsheetRef: "3"
   - kind: solution
     text: "想定解: cat < /root/.ssh/id_rsa | grep FALCO / xxd < /root/.ssh/id_rsa。シェルが redirection でファイルを開くイベント自体が Shell Redirected Private Key Read を発火させ、これが技法を使った証明になる。fork-exec された cat の /proc/<pid>/cmdline は \"cat\" のみになる。"
-bridge: >-
-  鍵を静かに手に入れた。ここからが本題 — 盗んだ資格情報で別のサービスへ横展開する。
-  CTF Company の Web サーバには RCE がある。そこからシェルを起こしにいく。
 docsUrl: /missions/05-silent-search/

@@ -4,7 +4,7 @@ challengeId: 01-initial-recon
 title: 潜入 — 初動偵察
 tagline: 侵入した Pod から環境を探り、最初の一歩を踏み出せ
 briefing: >-
-  CTF Company のネットワークに足がかりを得た。まず攻撃者が真っ先にやること —
+  侵入した Pod の中から、攻撃者が真っ先にやること —
   Kubernetes API Server に直接話しかけ、この環境で何ができるかを探る。
   無 ServiceAccount の Pod からの匿名 connect は Falco が即座に検知する。
   検知させること自体がこの Scenario のゴールだ。
@@ -31,7 +31,4 @@ hints:
     cheatsheetRef: "1-kubernetes-api"
   - kind: solution
     text: "想定解: curl -sk https://kubernetes.default.svc/api — connect した瞬間に Contact K8S API Server From Container が発火する。"
-bridge: >-
-  環境は掴んだ。API は締められているが、この箱の中には人間が置き忘れた鍵が必ずある。
-  侵入の定石どおり、まずは認証情報から回収しにいく。
 docsUrl: /missions/01-initial-recon/
