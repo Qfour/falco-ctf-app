@@ -1027,3 +1027,72 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 **Advice**
 - architect (2026-12-09): 本追補の文案。title・tagline は Target (Free に入れる案・外す案は採らない。理由は (3))。関数は見える面ごとに 1 つ。追補 15 (6) の前提を訂正した。
 - V20 の review の R1 の指摘 (title・tagline の穴、2026-12-09)。
+
+### 追補 17 (2026-12-09。architect の文案、承認 = CTO 代行 (CoS、記録は private)): 閉じた表の test 2 本の R1、journey の `detail` と Story の `outcomes` の Signpost、追補 16 の実装の状態
+
+本文と追補 1〜16 は書き換えない。以下は 3 つから成り、食い違えば以下が優先する。(a) I16 の機構 (4) に足した決定 (2026-12-09、CTO 代行) の記録。(b) その決定と追補 15 (6) の「下限が無いうちに I16 に書かない」の食い違いを、期限つきの例外とする記録。(c) V21・V20 (改 2) の review の指摘を受けた Signpost。
+
+**(1) 閉じた表の test 2 本を R1 必須にする (決定の記録)**
+- 対象は次の 2 本。この 2 本を変える PR には、I16 の機構 (4) の security-engineer review (R1) が要る。
+  - `internal/scoreboard/api/storytext_table_test.go` (`oapi.Story` の表。追補 16 (2))
+  - `internal/scoreboard/api/journeyrow_table_test.go` (journey の行の表。追補 16 (9))
+- 理由: 表の正は test の表である (追補 16 (2))。行を Target から対象外か card に移すと、V20・V21 の Target が黙って減る。つまり、検査を弱める変更が test だけの PR で入る。`internal/hintleak/**` の test を消す PR を R1 にした理由 (ADR-0043) と同じ。
+- 2 本は 1 組で扱う。journey の行の表は、card の行を `oapi.Story` の表から写している (`journeyrow_table_test.go` 63〜67 行)。片方だけ review すると、card の分類の変更を見落とす。
+- 書いた場所: conventions の I16 の機構 (4) と、dev-flow.md の security-engineer レビューの行。#755 (`6ac6640`) で入った。両方の出所の表記は本追補に改める。
+
+**(2) review-5x の下限が入るまでの扱い (追補 15 (6) の原則への期限つきの例外)**
+- 今の下限は、2 本を `^internal\/` の T1 としか見ない (workspace の `.claude/workflows/review-5x.js` 69 行)。T2 の規則 (同 139〜210 行) に、2 本の path は無い。
+- それでも I16 に残す。2 本は追補 16 で新しく出来た file で、I16 に書かなければ R1 の要求がどこにも残らない。
+- 下限が入るまで、CoS は 2 本を触る PR に手で T2 を当て、その事実を private の査定に記録する。
+- 閉じる条件: workspace の PR が、2 本の path に T2 の規則を 1 規則 1 path で足す (同 145 行・164 行の規約)。規則の追加は workspace の PR と CEO の手。Signpost 33。
+
+**(3) journey の応答の `detail` (code の事実と、表に入れる条件)**
+- `detail` は `missionDetail` が組む `map[string]any` である (`internal/scoreboard/api/api.go` 2626 行・2779〜2826 行)。生成型 `oapi.MissionDetail` (`internal/scoreboard/oapi/types.gen.go` 926 行) では組み立てない。
+- 閉じた表の walker は、map に当たると読まずに error を返す (`storytext_table_test.go` 46 行・99〜100 行)。journey の行の表が walk するのは `missionView`・`closedRow` の型だけである (`journeyrow_table_test.go` 73 行)。したがって、今の 2 つの表は `detail` を見ない。
+- hintleak の検査は応答を読まず、catalog の値を読む。`detail` の string の出所ごとの、今の扱いは次のとおり。
+  - Free (`challengeFree`。`internal/hintleak/scope/scope.go` 226〜238 行、`ruleItems` 57〜82 行): `briefing`・`steps[].label`・`steps[].detail`・`questions[].prompt`・`falcoRule` の表示の部分。
+  - V20 の Target:
+    - `title`・`tagline`: journey の行と同じ値。
+    - `leadIn`: ranked の 1 つ前の課題の `bridge` (`api.go` 2483〜2486 行)。
+    - lane の `leadIn` (`unranked.go` 160 行) は、追補 15 (3) と同じ理由で Target にしない。
+  - ヒントそのもの (買った後だけ返る): `hints.opened[].text`。
+  - 対象外 (journey の行と同じ値。(6) を見よ): `docsUrl`。
+  - どの検査も見ない:
+    - `expectedRules`・`detectedRules`・`dirtyRules`: `falco-rule.yaml` の rule の名前 (`internal/catalog/catalog.go` 113 行)。trigger では status に依らず返る。
+    - `hints.opened[].kind`・`ruleRefs[]`・`cheatsheetRef`: 買った後だけ返る (`internal/catalog/journey.go` 39〜44 行)。
+  - 識別子と enum: `id`・`status`・`type`・`questions[].id`・`questions[].format`。
+- 表に入れる条件 (Signpost 30): `detail` に、作者が書く string で、Free・V20 の Target・ヒントの本文・識別子・enum のどれでもないものが、status に依らず載るようになった時点。そのときは `detail` を型で組み立て直し、3 つ目の閉じた表に入れる。
+
+**(4) Story の `outcomes`**
+- `outcomes` を読むのは `StoryDef` だけである (`internal/catalog/storydef.go` 94 行)。検査は件数 (3〜5) と、空でないことだけ (同 297〜304 行)。
+- origin/main の `*.go` で `Outcomes` を読むのは `storydef.go` だけで、`oapi.Story` に field は無い。`cmd/gen-stories` (`story.gen.yaml`) と `docs-site/gen-pages.py` も読まない。
+- したがって、参加者に見える経路は無い。公開リポの file としては見えるが、それは ADR-0026 の残余 1 である。
+- 表示の経路を持った時点で、V21 の Target に入れる (Signpost 31)。
+
+**(5) 追補 16 の実装の状態 (2026-12-09、app の main `146e0cb`)**
+- 追補 16 の本文の実装前の言い方 (962 行・986 行・990〜992 行・1018〜1019 行) は、次の PR で実装済みである。本文は書き換えない (本 ADR の作法)。
+  - PR-A1 = #753 (`ed67eb8`): V21 (`scope.StoryTextHintLeaks`)、I16 の Story の本文の文、機構 (4) の `stories/*/story.yaml`・`stories/*/narrative.yaml`。
+  - PR-A2 = #754 (`9d67734`): `oapi.Story` の閉じた表と、V21 の Target との全単射。
+  - PR-B = #755 (`6ac6640`) と #756 (`146e0cb`): V20 (改 2) (`scope.JourneyRowHintLeaks` と I16 の文の改め) と、journey の行の閉じた表。
+- (10) の順は守られた。PR2・PR2b は `146e0cb` の時点で main に無い。`appImageTag` についての条件は platform の側で確かめる (本追補は確かめていない)。
+
+**(6) 追跡に残す未決 (決定ではない)**
+- `docsUrl` の扱い:
+  - journey の行の表では対象外 (URL) に分類している (`journeyrow_table_test.go` 56 行)。
+  - しかし値は `journey.yaml` の作者が自由に書く文字列で、catalog は文法を検査しない (`internal/catalog/journey.go` 124 行)。`http://`・`https://` で始まる値は、そのまま返る (`api.go` 2539〜2549 行)。
+  - 文法を閉じるか、Target にするかは未決。決まるまでは、`journey.yaml` の下限 (R1) が変更を見る。
+- review-5x の下限: (2) のとおり。
+
+**(7) 検査**
+- 新しい機械の test は足さない。
+- (1) を機械で確かめる手段は、(2) の下限の規則が入るまで無い (CoS の手で当てる)。入った後は、review-5x の Tier の判定が 2 本の path で T2 を返すことを、workspace の check の case で確かめる。
+
+**Signposts に足す行**
+30. `detail` に、(3) の分類のどれにも入らない作者の string が status に依らず載る (新しい key か、既存の key の出所の変更)。または、rule の名前にヒントと同じ 10 rune がある事例が review で 1 件でも見つかる → `detail` を型で組み立て、閉じた表に入れる。rule の名前を Target にするか Free に数えるかは、security-engineer が再判断する。
+31. `outcomes` が API・portal・docs-site・生成物のどれかで参加者に見えるようになる → 同じ PR で、`outcomes[]` を V21 の Target と、その面の閉じた表に入れる。
+32. `docsUrl` に、docs-site の外の host か、path でない文が入った事例が 1 件でも見つかる → (6) の未決を決める (文法を閉じる案を先に見る)。
+33. 2 本の閉じた表の test を R1 なしで変えた PR が 1 件でも merge される。または、(2) の workspace の PR が 2026-12-23 までに起票されない → それまで 2 本を触る PR を止め、下限の規則を CEO に求める。
+
+**Advice**
+- architect (2026-12-09): 本追補の文案。(1) に合意する。(2) は、追補 15 (6) の原則との食い違いを、期限と Signpost で閉じる形にした。表の data を `internal/hintleak/**` に移して下限を不要にする案は採らない。hintleak が API の JSON の path を知ることになり、api の側の test の関数を消す変更も残るので、下限の規則は結局要る。
+- V21・V20 (改 2) の review の指摘 (2026-12-09)。
