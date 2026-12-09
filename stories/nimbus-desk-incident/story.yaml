@@ -4,8 +4,8 @@
 # detection); two of them are acts here:
 #   - reenact (main): 06 then 02, the two challenges of the 9/3 story whose rules the incident's
 #     alerts name, in the incident's time order (06 is the harder one, so the level dips once on
-#     purpose). The briefing and bridge of both are this story's own (narrative.yaml); their
-#     steps and hints are the challenges' own.
+#     purpose). Their journey text (briefing, steps, hints) is the challenges' own; this
+#     story's voice is the intro below and the bridges of narrative.yaml (ADR-0057 addendum 13).
 #   - triage (main) and egress (extra) are taken with from: from ir-nimbus-desk (one step;
 #     addendum 2: the challenge ids only, so the titles and text below are this story's).
 #     51 is ranked (extra = the brief's "追加", for the fast participants).
@@ -39,7 +39,8 @@ acts:
     intro: >-
       保全の前に出ていた Falco のアラートのうち 2 つを手がかりに、侵入者が使ったと思われる手口を
       自分の terminal でなぞる。目的は攻撃の手順を覚えることではなく、アラートの 1 行が、どんな操作を
-      観測した結果なのかを自分の目で確かめること。
+      観測した結果なのかを自分の目で確かめること。最初の 1 つは、Web サーバが shell を起こしたときに
+      鳴るアラートだった。侵入者がどうやって shell を得たのかは、まだ分からない。
     challenges:
       - 06-web-rce-shell
       - 02-credential-files

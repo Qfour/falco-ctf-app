@@ -252,25 +252,23 @@ title: 潜入
 	}
 }
 
-// TestStoryNarratives_ShowTheChallengeBriefing_00to05 is the successor of the P27-2 proof
-// (ADR-0014 Verification item 3) after ADR-0057 A7 PR1 (addendum 13 (1)(6)). It reads the
-// REAL challenges/ and stories/ trees (not fixtures) and confirms:
+// TestStoryNarratives_ShowTheChallengeBriefing is the successor of the P27-2 proof
+// (ADR-0014 Verification item 3) after ADR-0057 A7 PR1 and PR2 (addendum 13 (1)(6), addendum
+// 18). It reads the REAL challenges/ and stories/ trees (not fixtures) and confirms:
 //
 //   - the challenge-local briefing of 03-stealth-read names no other challenge (the
 //     callback to 02 that P27-2 removed stays removed), and
-//   - for 00-05, every story that ranks the challenge shows the challenge's own briefing:
-//     the overlay of nimbusbreach-full no longer replaces it, tutorial-intro has none (a story's
-//     voice is its bridge, addendum 13 (1)). main.go's wiring (LoadStory -> Restrict ->
-//     LoadHintInputs, which reads the journeys and applies the narrative) is replayed
-//     end-to-end.
-//
-// 06-10 are A7 PR2's; this test takes them in when their overlay briefings go.
-func TestStoryNarratives_ShowTheChallengeBriefing_00to05(t *testing.T) {
+//   - every story (each stories/*/story.gen.yaml) shows, for every challenge it ranks, the
+//     challenge's own briefing: no overlay replaces a briefing any more (a story's voice is
+//     its bridge and its act intros, addendum 13 (1)), so LoadHintInputs reports no replaced
+//     briefing for any story. main.go's wiring (LoadStory -> Restrict -> LoadHintInputs,
+//     which reads the journeys and applies the narrative) is replayed end-to-end.
+func TestStoryNarratives_ShowTheChallengeBriefing(t *testing.T) {
 	// A callback to 02 as the earlier overlay wrote it, without the display word for a
 	// challenge (that word may change; the reference to 02 is what is pinned).
 	const mission02Ref = "02 で正面から"
 
-	loadStoryJourneys := func(storyPath string) catalog.Journeys {
+	loadStoryInputs := func(storyPath string) catalog.HintInputs {
 		t.Helper()
 		full, err := catalog.Load("../../challenges")
 		if err != nil {
@@ -290,7 +288,10 @@ func TestStoryNarratives_ShowTheChallengeBriefing_00to05(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LoadHintInputs(%s): %v", storyPath, err)
 		}
-		return shown.Journeys
+		if len(shown.Journeys) != len(sc.Challenges) {
+			t.Fatalf("%s: %d journeys for %d ranked challenges", storyPath, len(shown.Journeys), len(sc.Challenges))
+		}
+		return shown
 	}
 
 	// The challenge-local text (loaded with no restriction or overlay) must not
@@ -307,30 +308,34 @@ func TestStoryNarratives_ShowTheChallengeBriefing_00to05(t *testing.T) {
 		t.Fatalf("challenges/03-stealth-read/journey.yaml contains %q: the challenge's text names another challenge", mission02Ref)
 	}
 
-	ids := []string{"00-tutorial", "01-initial-recon", "02-credential-files", "03-stealth-read", "04-key-search", "05-silent-search"}
+	// Every story of the tree, not a list written here: a story added later is checked too.
+	stories, err := filepath.Glob("../../stories/*/story.gen.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stories) < 6 {
+		t.Fatalf("found %d stories/*/story.gen.yaml; the tree has at least 6", len(stories))
+	}
 	checked := 0
-	for _, story := range []string{"nimbusbreach-full", "nimbusbreach-with-tutorial", "tutorial-intro", "onboarding", "nimbus-desk-incident"} {
-		shown := loadStoryJourneys("../../stories/" + story + "/story.gen.yaml")
-		for _, id := range ids {
-			j, ok := shown[id]
-			if !ok || (story == "nimbus-desk-incident" && id == "02-credential-files") {
-				// Not ranked in this story, or not yet: nimbus-desk-incident's 02 entry is A7
-				// PR2's.
-				continue
-			}
+	for _, storyPath := range stories {
+		shown := loadStoryInputs(storyPath)
+		if len(shown.Overridden) != 0 {
+			t.Errorf("%s: the narrative replaces the briefing of %v; a story's voice is its bridge (ADR-0057 addendum 13 (1))", storyPath, shown.Overridden)
+		}
+		for id, j := range shown.Journeys {
 			if baseline[id].Briefing == "" {
 				t.Fatalf("%s: the challenge-local briefing is empty", id)
 			}
 			if j.Briefing != baseline[id].Briefing {
-				t.Errorf("story %s shows another briefing for %s than its journey.yaml: %q", story, id, j.Briefing)
+				t.Errorf("%s shows another briefing for %s than its journey.yaml: %q", storyPath, id, j.Briefing)
 			}
 			checked++
 		}
 	}
-	// nimbusbreach-full and nimbusbreach-with-tutorial: 01-05 (5 each, with-tutorial its 00
-	// too), tutorial-intro 00, 01, 03, onboarding 00.
-	if checked < 5+6+3+1 {
-		t.Fatalf("checked %d (story, challenge) pairs; the stories rank fewer of 00-05 than expected", checked)
+	// The ranked challenges of the six stories: nimbusbreach-full 10, nimbusbreach-with-tutorial
+	// 11, tutorial-intro 3, onboarding 1, nimbus-desk-incident 4, ir-nimbus-desk 2.
+	if checked < 10+11+3+1+4+2 {
+		t.Fatalf("checked %d (story, challenge) pairs; the stories rank fewer challenges than expected", checked)
 	}
 }
 
