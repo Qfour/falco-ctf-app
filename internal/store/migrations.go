@@ -190,6 +190,23 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		// ADR-0058 D6: the deadline F, as an append-only log (who set what when).
+		// The last row is in effect; freeze_at NULL clears it. Reset empties it.
+		version: 5,
+		name:    "freeze_log (ADR-0058 D6)",
+		apply: func(tx *sql.Tx) error {
+			_, err := tx.Exec(`
+				CREATE TABLE IF NOT EXISTS freeze_log (
+				  id        INTEGER PRIMARY KEY,
+				  set_at    TEXT NOT NULL,
+				  freeze_at TEXT,
+				  set_by    TEXT NOT NULL CHECK (set_by <> '')
+				);
+			`)
+			return err
+		},
+	},
 }
 
 // latestSchemaVersion is the highest version number in migrations, i.e. the

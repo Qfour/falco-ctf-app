@@ -25,6 +25,8 @@
 //   - hint_views  (user, challenge, hint_idx, at, after_solve)  PRIMARY KEY (user, challenge, hint_idx)
 //     Journey UI: per-participant hint reveals (progressive hint gating).
 //     after_solve (migration 4, ADR-0058 addendum 1 D7′): see RecordHintView.
+//   - freeze_log  (id, set_at, freeze_at, set_by)  append-only; the last row is
+//     the deadline in effect (migration 5, ADR-0058 D6): see SetFreeze, Freeze.
 //     Mission `steps` are info-only (no per-step auto-detect / persistence) —
 //     the CLEARED verdict stays with solve (trigger fire / evade flag).
 //   - evade_dirty (user, challenge, rule, at)      PRIMARY KEY (user, challenge, rule)
@@ -93,6 +95,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -138,6 +141,8 @@ type Store struct {
 	unparsedSolveTimes int
 	// hintAfterSolveUnordered: see HintAfterSolveUnordered.
 	hintAfterSolveUnordered int
+	// freeze mirrors the last freeze_log row (ADR-0058 D6); zero = no deadline.
+	freeze Cutoff
 }
 
 // hintView is the in-memory mirror of one hint_views row (the key is the PK).
@@ -323,6 +328,22 @@ func (s *Store) loadFromDB() error {
 		return err
 	}
 
+	// The last freeze_log row is in effect. A deadline that does not parse
+	// refuses the Open: read as none, it would count every late record.
+	var f sql.NullString
+	err = s.db.QueryRow("SELECT freeze_at FROM freeze_log ORDER BY id DESC LIMIT 1").Scan(&f)
+	switch {
+	case err == sql.ErrNoRows:
+	case err != nil:
+		return err
+	case f.Valid:
+		t, perr := time.Parse(time.RFC3339Nano, f.String)
+		if perr != nil {
+			return fmt.Errorf("freeze_log: the deadline in effect (freeze_at %q) does not parse", f.String)
+		}
+		s.freeze = NewCutoff(t)
+	}
+
 	sc, err := s.db.Query("SELECT user, challenge, step_idx FROM step_checks")
 	if err != nil {
 		return err
@@ -408,6 +429,43 @@ func (s *Store) RecordHintView(user, challenge string, hintIdx int, at string) (
 	}
 	s.hintViews[key] = hintView{at: ParseHintTime(at), afterSolve: afterSolve}
 	return true, nil
+}
+
+// Freeze is the deadline in effect (ADR-0058 D6): the last freeze_log row, or
+// the zero Cutoff (none).
+func (s *Store) Freeze() Cutoff {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.freeze
+}
+
+// SetFreeze appends a freeze_log row: the deadline f (nil clears it), who set it
+// (by, the admin's identity; empty is refused) and when (setAt). The last row is
+// in effect; the in-memory mirror moves only after the write. f is stored as
+// RFC3339Nano UTC and read back from that text, so a restart sees the same F.
+func (s *Store) SetFreeze(f *time.Time, by, setAt string) error {
+	if by == "" {
+		return fmt.Errorf("set freeze: empty identity")
+	}
+	var text sql.NullString
+	next := Cutoff{}
+	if f != nil {
+		text = sql.NullString{String: f.UTC().Format(time.RFC3339Nano), Valid: true}
+		t, err := time.Parse(time.RFC3339Nano, text.String)
+		if err != nil {
+			return fmt.Errorf("set freeze: %w", err)
+		}
+		next = NewCutoff(t)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.db.Exec(
+		`INSERT INTO freeze_log (set_at, freeze_at, set_by) VALUES (?, ?, ?)`, setAt, text, by,
+	); err != nil {
+		return err
+	}
+	s.freeze = next
+	return nil
 }
 
 // HintView is one revealed hint as stored (ADR-0058 addendum 1 D7′). AfterSolve
@@ -1141,6 +1199,8 @@ func (s *Store) Reset() (clearedSolves int, err error) {
 		"expected_rule_fire",
 		// ADR-0056 D7: the answer counts. ResetDirty does not touch this table.
 		"answer_attempts",
+		// ADR-0058 D6: a deadline set in a trial run never reaches the event.
+		"freeze_log",
 	} {
 		// table is one of the literals above, never external input.
 		if _, err := tx.Exec("DELETE FROM " + table); err != nil {
@@ -1159,5 +1219,6 @@ func (s *Store) Reset() (clearedSolves int, err error) {
 	s.stepChecks = make(map[stepCheckKey]bool)
 	s.dirtyRules = make(map[SolveKey]map[string]struct{})
 	s.expectedRuleFire = make(map[SolveKey]map[string]struct{})
+	s.freeze = Cutoff{}
 	return clearedSolves, nil
 }

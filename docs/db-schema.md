@@ -84,6 +84,12 @@ erDiagram
         INTEGER n "attempts spent; never the text of an answer"
         INTEGER correct "0 or 1"
     }
+    freeze_log {
+        INTEGER id PK "the highest id is the deadline in effect"
+        TEXT set_at
+        TEXT freeze_at "RFC3339Nano UTC; NULL clears the deadline"
+        TEXT set_by "admin identity, never empty"
+    }
     ruleFires["ruleFires (in-memory only)"] {
         TEXT user PK
         TEXT rule
@@ -293,6 +299,28 @@ are equal); deadline checks use `store.HintTime.CountsBefore` (an unparsed
 the start-up log (`hint_after_solve_unordered`). `loadFromDB` reads both
 columns, so a database without `after_solve` fails `Open`.
 
+### `freeze_log`
+
+Added by migration 5 (ADR-0058 D6). The deadline F, as an append-only log:
+`Store.SetFreeze` appends one row (F, or NULL to clear it, the admin identity
+and when); the row with the highest `id` is in effect, mirrored in memory
+(`Store.Freeze`, a `store.Cutoff`). Records (`solved`, `hint_views`) keep being
+written after F; only the score and the rank are to leave them out (the
+cut-off in scoring is ADR-0058 PR E1b, the projections PR E2). `freeze_at`
+is written as RFC3339Nano UTC and must read back (`SetFreeze` refuses one that
+does not); a deadline in effect that does not parse fails `Open` (read as none,
+it would count every late record). `POST /api/admin/reset` clears it in the
+same transaction as the solves.
+
+```sql
+CREATE TABLE freeze_log (
+  id        INTEGER PRIMARY KEY,
+  set_at    TEXT NOT NULL,
+  freeze_at TEXT,
+  set_by    TEXT NOT NULL CHECK (set_by <> '')
+);
+```
+
 ### `step_checks`
 
 Journey UI: per-participant self-check ticks for a mission's `steps`.
@@ -415,7 +443,8 @@ Test: `TestFalcoEvents_SolveTimestampUsesReceiptTime`.
 | v2.1    | 2026-08-18 | ADR-0003 (attempt scope, same-day follow-up after PR #124 was found to block every regular participant — see the ADR): no schema change. `evade_dirty` writes are now scoped to the participant's CURRENT mission (was: unconditional fan-out to every evade challenge sharing the fired rule name — #124's regression). `ResetDirty` now also deletes the pair's `exfil` row (A2-2 enforce decision) |
 | `PRAGMA user_version` 2 | 2026-10-13 | ADR-0034 D10 (migration 2): `avatars (user PRIMARY KEY, avatar, set_at)` added; `display_names` unchanged. `POST /api/admin/reset` preserves it like `display_names`. Column set pinned by a test (no email / name / image column) |
 | `PRAGMA user_version` 3 | 2026-11-16 | ADR-0056 D7 (migration 3): `answer_attempts (user, challenge, question, n, correct)` added (the answer budget of an investigate challenge; no answer text). `POST /api/admin/reset` clears it and is now one transaction over all the tables it clears; `ResetDirty` leaves it alone. Rolling back to a build without migration 3 needs `PRAGMA user_version = 2` **and `DELETE FROM answer_attempts;`** (the table is additive and the older build never reads it, but its admin reset does not clear it: a re-upgrade after such a reset would keep answered rows while the solves are gone) |
-| `PRAGMA user_version` 4 | 2026-12-10 | ADR-0058 addendum 1 D7′ (migration 4): `hint_views.after_solve INTEGER NOT NULL DEFAULT 0` added (existing rows read 0 = billed). Scoring does not read it yet. The migration adds the column only when absent and refuses one with another definition. Rolling back to a build without migration 4 needs the database rolled back too: restore the pre-migration copy, or `PRAGMA user_version = 3` (the older build ignores the column; its rows read 0 = billed; a re-upgrade keeps the column and its values). The same image opens a second SQLite file, `unranked.db`, through the same `store.Open` (only when the story has unranked challenges), so it is also stamped v4: apply the rollback to `scoreboard.db` and, if it exists, `unranked.db`, and when restoring copies keep the two files from the same point |
+| `PRAGMA user_version` 4 | 2026-12-10 | ADR-0058 addendum 1 D7′ (migration 4): `hint_views.after_solve INTEGER NOT NULL DEFAULT 0` added (existing rows read 0 = billed). Scoring reads it since ADR-0058 PR F2 (#781): `scoring.Grader.HintCost` frees a hint only with `after_solve = 1`. The migration adds the column only when absent and refuses one with another definition. Rolling back to a build without migration 4 needs the database rolled back too: restore the pre-migration copy, or `PRAGMA user_version = 3` (the older build ignores the column; its rows read 0 = billed; a re-upgrade keeps the column and its values). The same image opens a second SQLite file, `unranked.db`, through the same `store.Open` (only when the story has unranked challenges), so it is also stamped v4: apply the rollback to `scoreboard.db` and, if it exists, `unranked.db`, and when restoring copies keep the two files from the same point |
+| `PRAGMA user_version` 5 | 2026-12-10 | ADR-0058 D6 (migration 5): `freeze_log (id, set_at, freeze_at, set_by)` added (the deadline; no row = none). Rolling back to a build without migration 5 needs `PRAGMA user_version = 4` **and `DELETE FROM freeze_log;`** (the older build never reads it and its admin reset does not clear it: a deadline set before the rollback would be in effect again after a re-upgrade). Apply it to `scoreboard.db` and, if it exists, `unranked.db` |
 
 **Upgrade note (app#124 5x review, R1 LOW):** the `d24fe02` build (App-H2
 before ADR-0003's attempt scope landed) wrote `evade_dirty` rows with NO

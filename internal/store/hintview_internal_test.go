@@ -52,8 +52,8 @@ func TestMigrate_V3HintViewsStayBilled(t *testing.T) {
 		t.Fatalf("Open on a v3 db: %v", err)
 	}
 	defer func() { _ = s.Close() }()
-	if got := userVersion(t, s.db); got != 4 || latestSchemaVersion(migrations) != 4 {
-		t.Fatalf("user_version = %d, want 4 (the latest)", got)
+	if got := userVersion(t, s.db); got != 5 || latestSchemaVersion(migrations) != 5 {
+		t.Fatalf("user_version = %d, want 5 (the latest)", got)
 	}
 	r := s.HintViewRecords("alice")
 	if len(r) != 2 || r[0].AfterSolve != 0 || r[1].AfterSolve != 0 || r[1].At.String() != "2026-09-03T11:00:00Z" {
