@@ -693,7 +693,7 @@ type Health struct {
 // hint's `penalty` (for a mission that has at least one hint; when the
 // mission has none, `nextIndex == 0`, and a `NoHintPenalty` mission
 // always reports `penalty == 0`); opening a hint (write route, in order, billed at the
-// scheduled cost) makes it appear here. `lockedCount` is the number of
+// scheduled cost unless the mission is already solved, see `penalty`) makes it appear here. `lockedCount` is the number of
 // hints not yet opened (the name predates ADR-0027 and is kept).
 type HintsBlock struct {
 	LockedCount int `json:"lockedCount"`
@@ -702,7 +702,11 @@ type HintsBlock struct {
 	NextIndex int          `json:"nextIndex"`
 	Opened    []OpenedHint `json:"opened"`
 
-	// Penalty points forfeited by revealing hint `nextIndex` (0 when nextIndex is 0)
+	// Penalty points the score loses if hint `nextIndex` is opened now (the score's
+	// own rule, ADR-0058 addendum 1 D7′). 0 when: `nextIndex` is 0; the
+	// participant already has a solve of this mission that the score
+	// counts; the mission is `NoHintPenalty`; the mission is in the
+	// unranked lane. Otherwise the schedule's value for `nextIndex`.
 	Penalty int `json:"penalty"`
 	Total   int `json:"total"`
 }
@@ -985,7 +989,7 @@ type MissionDetail struct {
 	// hint's `penalty` (for a mission that has at least one hint; when the
 	// mission has none, `nextIndex == 0`, and a `NoHintPenalty` mission
 	// always reports `penalty == 0`); opening a hint (write route, in order, billed at the
-	// scheduled cost) makes it appear here. `lockedCount` is the number of
+	// scheduled cost unless the mission is already solved, see `penalty`) makes it appear here. `lockedCount` is the number of
 	// hints not yet opened (the name predates ADR-0027 and is kept).
 	Hints HintsBlock `json:"hints"`
 	Id    string     `json:"id"`

@@ -443,20 +443,14 @@ func (s *Store) HintViewRecords(user string) []HintView {
 }
 
 // HintViews returns, for `user`, the set of hint indices revealed per challenge
-// (challenge -> sorted 1-based indices). Used by the Journey /me projection so
-// a revealed hint stays open across polls.
+// (challenge -> sorted 1-based indices): which hints are open, for the Journey
+// projection and the in-order reveal check. It is a projection of
+// HintViewRecords and decides no cost: the score and the displayed price read
+// HintViewRecords through scoring.Grader.HintCost (ADR-0058 addendum 1 D7′).
 func (s *Store) HintViews(user string) map[string][]int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	out := make(map[string][]int)
-	for k := range s.hintViews {
-		if k.User != user {
-			continue
-		}
-		out[k.Challenge] = append(out[k.Challenge], k.HintIdx)
-	}
-	for _, idxs := range out {
-		sort.Ints(idxs)
+	for _, h := range s.HintViewRecords(user) { // sorted by (challenge, index)
+		out[h.Challenge] = append(out[h.Challenge], h.HintIdx)
 	}
 	return out
 }
@@ -679,6 +673,16 @@ func (s *Store) IsSolved(user, challenge string) bool {
 	defer s.mu.Unlock()
 	_, ok := s.solved[SolveKey{User: user, Challenge: challenge}]
 	return ok
+}
+
+// SolvedAt returns the time of (user, challenge)'s solve and whether it has
+// one: the solve the hint rule compares a hint's time with (ADR-0058
+// addendum 1 D7′). Order the time only with SolveTime / HintTime methods.
+func (s *Store) SolvedAt(user, challenge string) (SolveTime, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at, ok := s.solved[SolveKey{User: user, Challenge: challenge}]
+	return at, ok
 }
 
 // RecordExfil records that `user` exfiltrated `flag` for `challenge` at `at`

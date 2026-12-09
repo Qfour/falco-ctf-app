@@ -2498,7 +2498,7 @@ func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]a
 	// to show at all — every mission solved AND no valid ?mission= override).
 	var detail any
 	if viewMission != "" {
-		d, derr := h.missionDetail(h.rankedDetailSource(viewMission), user, viewMission, statusOf[viewMission], leadIn, stepChecks[viewMission], hintViews[viewMission])
+		d, derr := h.missionDetail(h.rankedDetailSource(user, viewMission), user, viewMission, statusOf[viewMission], leadIn, stepChecks[viewMission], hintViews[viewMission])
 		if derr != nil {
 			// journey answers 500 with fixed text (see there).
 			return nil, nil, viewMission, derr
@@ -2597,10 +2597,14 @@ type detailSource struct {
 	reads      progressReads
 }
 
-// rankedDetailSource is cid's detailSource in the ranked lane: the ranked
-// catalog, journeys and rule excerpts, the Grader's hint schedule and the
-// ranked Store. It never reads the unranked lane (V-C9-5).
-func (h *Handler) rankedDetailSource(cid string) detailSource {
+// rankedDetailSource is user's detailSource for cid in the ranked lane: the
+// ranked catalog, journeys and rule excerpts, the Grader's price of user's next
+// reveal and the ranked Store. It never reads the unranked lane (V-C9-5).
+//
+// The price is Grader.RevealCost: the one rule the score applies (HintCost,
+// ADR-0058 addendum 1 D7′) over the record an open would write now. The
+// handler decides no part of it (not NoHintPenalty, not "solved").
+func (h *Handler) rankedDetailSource(user, cid string) detailSource {
 	j, hasJourney := h.journeys[cid]
 	rule, hasRule := h.falcoRules[cid]
 	return detailSource{
@@ -2609,7 +2613,7 @@ func (h *Handler) rankedDetailSource(cid string) detailSource {
 		hasJourney: hasJourney,
 		rule:       rule,
 		hasRule:    hasRule,
-		penaltyFor: h.grader.HintPenaltyFor,
+		penaltyFor: func(idx int) int { return h.grader.RevealCost(user, cid, idx) },
 		reads:      h.store,
 	}
 }
@@ -2822,24 +2826,15 @@ func (h *Handler) missionDetail(src detailSource, user, cid, status, leadIn stri
 			"lockedCount": len(j.Hints) - len(openedList),
 			"nextIndex":   nextHint,
 			// penalty: points forfeited for revealing the NEXT unopened hint
-			// (nextHint, 1-based) — #40's per-hint-index schedule (HINT1/HINT2/
-			// HINT3 cost different amounts). The Grader owns the schedule; the UI
-			// shows this value on the "open hint" button so a participant makes an
-			// informed reveal ("opening costs N points") for the SPECIFIC hint
-			// they are about to open, not a flat figure. HintPenaltyFor(0) (when
-			// nextHint is 0 — all opened) costs
-			// nothing, matching "there is nothing left to reveal". Projection
-			// only — the score arithmetic stays in the scoring layer.
-			// NoHintPenalty challenges (00-tutorial) always project 0 here —
-			// must agree with scoring.Grader.UserScore's own exemption, or the
-			// "open hint" button would advertise a cost that never actually
-			// gets deducted.
-			"penalty": func() int {
-				if ch.NoHintPenalty {
-					return 0
-				}
-				return src.penaltyFor(nextHint)
-			}(),
+			// (nextHint, 1-based), as src prices it: in the ranked lane
+			// Grader.RevealCost, i.e. the score's own rule (HintCost: the
+			// #40 per-index schedule, 0 for a NoHintPenalty challenge, 0 once
+			// the participant has solved this challenge, ADR-0058 addendum 1
+			// D7′); in the unranked lane 0. The UI shows it on the "open hint"
+			// button (and asks no confirmation when it is 0). nextHint 0 (all
+			// opened) costs nothing. This function decides no part of the price,
+			// so the button cannot advertise a cost the score does not deduct.
+			"penalty": src.penaltyFor(nextHint),
 		},
 		"questions": questions,
 	}, nil

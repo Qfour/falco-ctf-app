@@ -1109,8 +1109,11 @@ paths:
         jumping to the last hint. Idempotent — re-opening returns the text again
         with `newly: false`.
 
-        Revealing costs points (the per-index schedule lives in the scoring
-        layer; `Journey.detail.hints.penalty` prices the NEXT reveal). Hint copy
+        Revealing costs points unless the participant has already solved the
+        mission (ADR-0058 addendum 1 D7′: decided when the hint is opened, from
+        the participant's own solve; a hint opened before the solve stays
+        billed). The per-index schedule lives in the scoring layer;
+        `Journey.detail.hints.penalty` prices the NEXT reveal. Hint copy
         comes from `journey.yaml` and by convention carries no flag values
         (conventions I10).
 
@@ -3046,7 +3049,7 @@ components:
         hint's `penalty` (for a mission that has at least one hint; when the
         mission has none, `nextIndex == 0`, and a `NoHintPenalty` mission
         always reports `penalty == 0`); opening a hint (write route, in order, billed at the
-        scheduled cost) makes it appear here. `lockedCount` is the number of
+        scheduled cost unless the mission is already solved, see `penalty`) makes it appear here. `lockedCount` is the number of
         hints not yet opened (the name predates ADR-0027 and is kept).
       required: [total, opened, lockedCount, nextIndex, penalty]
       properties:
@@ -3060,7 +3063,12 @@ components:
           description: 1-based index of the next unopened hint; 0 = nothing left to reveal (every hint is opened, or the mission has none)
         penalty:
           type: integer
-          description: points forfeited by revealing hint `nextIndex` (0 when nextIndex is 0)
+          description: |
+            points the score loses if hint `nextIndex` is opened now (the score's
+            own rule, ADR-0058 addendum 1 D7′). 0 when: `nextIndex` is 0; the
+            participant already has a solve of this mission that the score
+            counts; the mission is `NoHintPenalty`; the mission is in the
+            unranked lane. Otherwise the schedule's value for `nextIndex`.
 
     FalcoListItem:
       type: object
