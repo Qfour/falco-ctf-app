@@ -37,13 +37,11 @@ const (
 	welcomeNameAt = 1              // the 0-based line of the name: the line under the top rule
 
 	// welcomeBrandOld is the head the 16 welcome.txt had before plan B: the name of a
-	// company inside one story. PR-F1 accepts it beside welcomeBrand while the 16 files
-	// move; PR-F2 removes it and adds ADR-0057 V25 (the head is welcomeBrand, exactly).
+	// company inside one story, not the kit. ADR-0057 V25: it is not accepted any more
+	// (a welcome.txt that still starts with it is red); it stays here only so the
+	// reader's negative case and the V25 test can name it.
 	welcomeBrandOld = "CTF Company · "
 )
-
-// welcomeBrands are the heads of the 2nd line the reader accepts (PR-F1: both).
-var welcomeBrands = []string{welcomeBrand, welcomeBrandOld}
 
 // welcomeSeriesRE is the optional "Scenario NN — " between the brand and the name
 // (challenges 00 to 13). The investigate challenges (50, 51) have none.
@@ -159,7 +157,7 @@ func TestCards_TheWelcomeStarsAndTypeAreTheCards(t *testing.T) {
 // welcomeTitle reads the name from the 2nd line of a welcome.txt. The rule (ADR-0057
 // addendum 11): the line is "│ <brand>[Scenario NN — ]<title>" and the box's rule
 // again at the end, the right side padded with spaces to the box's width (the brand is
-// "Falco CTF · " or, until PR-F2, the old "CTF Company · "; ADR-0057 addendum 19 (6)). Take off the
+// "Falco CTF · " exactly, ADR-0057 addendum 19 (6) and V25). Take off the
 // frame at both ends, the one space after the left frame, the padding, the leading brand and, when there,
 // "Scenario NN — " (NN = two digits); what is left, without the padding, is the title. A line of another shape,
 // or an empty title, is an error. The box's width (68 columns, a CJK character = 2) is not
@@ -174,16 +172,9 @@ func welcomeTitle(text string) (string, error) {
 		return "", fmt.Errorf("the 2nd line %q is not framed by %q at both ends", ln, welcomeFrame)
 	}
 	inner := strings.TrimSuffix(strings.TrimPrefix(ln, welcomeFrame), welcomeFrame)
-	var rest string
-	ok := false
-	for _, brand := range welcomeBrands {
-		if r, found := strings.CutPrefix(inner, " "+brand); found { // one space after the frame
-			rest, ok = r, true
-			break
-		}
-	}
+	rest, ok := strings.CutPrefix(inner, " "+welcomeBrand) // one space after the frame
 	if !ok {
-		return "", fmt.Errorf("the 2nd line %q does not start with %q and one of %q", ln, welcomeFrame+" ", welcomeBrands)
+		return "", fmt.Errorf("the 2nd line %q does not start with %q and %q", ln, welcomeFrame+" ", welcomeBrand)
 	}
 	rest = welcomeSeriesRE.ReplaceAllString(rest, "")
 	title := strings.TrimRight(rest, " ") // the padding up to the right frame
@@ -215,26 +206,24 @@ func TestWelcomeTitle_TheReader(t *testing.T) {
 		cardTitle string
 		wantErr   string
 	}{
-		{"with the series word, padded", box("│ CTF Company · Scenario 03 — 監視の目を外れた読み取り      │"), "監視の目を外れた読み取り", ""},
-		{"no series (investigate), padded", box("│ CTF Company · 事案調査 — Web から始まった侵入を辿る   │"), "事案調査 — Web から始まった侵入を辿る", ""},
-		{"the title has its own dash after the series", box("│ CTF Company · Scenario 00 — はじめての Falco — 遊び方 │"), "はじめての Falco — 遊び方", ""},
-		{"no padding at all", box("│ CTF Company · Scenario 13 — アーカイブ│"), "アーカイブ", ""},
-		{"one character of the title differs", box("│ CTF Company · Scenario 03 — 監視の目を外れた読取り      │"), "監視の目を外れた読み取り", "the card's title is"},
-		{"the series is kept in the card's title", box("│ CTF Company · Scenario 03 — x │"), "Scenario 03 — x", "the card's title is"},
-		{"a space is not trimmed off the card's title", box("│ CTF Company · Scenario 03 — x │"), "x ", "the card's title is"},
-		{"one-digit series is part of the name", box("│ CTF Company · Scenario 3 — x │"), "x", "the card's title is"},
-		{"ascii hyphen for the series is part of the name", box("│ CTF Company · Scenario 03 - x │"), "x", "the card's title is"},
-		{"no frame at the start", box("  CTF Company · Scenario 03 — x │"), "x", "not framed"},
-		{"no frame at the end", box("│ CTF Company · Scenario 03 — x"), "x", "not framed"},
-		{"the kit's name as the head (plan B)", box("│ Falco CTF · Scenario 03 — x    │"), "x", ""},
-		{"the kit's name as the head, no series", box("│ Falco CTF · 事案調査 — x │"), "事案調査 — x", ""},
+		{"with the series word, padded", box("│ Falco CTF · Scenario 03 — 監視の目を外れた読み取り        │"), "監視の目を外れた読み取り", ""},
+		{"no series (investigate), padded", box("│ Falco CTF · 事案調査 — Web から始まった侵入を辿る     │"), "事案調査 — Web から始まった侵入を辿る", ""},
+		{"the title has its own dash after the series", box("│ Falco CTF · Scenario 00 — はじめての Falco — 遊び方 │"), "はじめての Falco — 遊び方", ""},
+		{"no padding at all", box("│ Falco CTF · Scenario 13 — アーカイブ│"), "アーカイブ", ""},
+		{"one character of the title differs", box("│ Falco CTF · Scenario 03 — 監視の目を外れた読取り        │"), "監視の目を外れた読み取り", "the card's title is"},
+		{"the series is kept in the card's title", box("│ Falco CTF · Scenario 03 — x │"), "Scenario 03 — x", "the card's title is"},
+		{"a space is not trimmed off the card's title", box("│ Falco CTF · Scenario 03 — x │"), "x ", "the card's title is"},
+		{"one-digit series is part of the name", box("│ Falco CTF · Scenario 3 — x │"), "x", "the card's title is"},
+		{"ascii hyphen for the series is part of the name", box("│ Falco CTF · Scenario 03 - x │"), "x", "the card's title is"},
+		{"no frame at the start", box("  Falco CTF · Scenario 03 — x │"), "x", "not framed"},
+		{"no frame at the end", box("│ Falco CTF · Scenario 03 — x"), "x", "not framed"},
+		{"the old head (a company in one story) is red (ADR-0057 V25)", box("│ " + welcomeBrandOld + "Scenario 03 — x │"), "x", "does not start with"},
 		{"another brand", box("│ Other Co · Scenario 03 — x │"), "x", "does not start with"},
-		{"the kit's name without the middle dot", box("│ Falco CTF Scenario 03 — x │"), "x", "does not start with"},
-		{"brand without the middle dot", box("│ CTF Company Scenario 03 — x │"), "x", "does not start with"},
-		{"no title", box("│ CTF Company · Scenario 03 — │"), "x", "no title"},
-		{"only the brand", box("│ CTF Company ·  │"), "x", "no title"},
-		{"two spaces after the left frame", box("│  CTF Company · Scenario 03 — x │"), "x", "does not start with"},
-		{"a single line", "│ CTF Company · x │", "x", "no 2nd line"},
+		{"brand without the middle dot", box("│ Falco CTF Scenario 03 — x │"), "x", "does not start with"},
+		{"no title", box("│ Falco CTF · Scenario 03 — │"), "x", "no title"},
+		{"only the brand", box("│ Falco CTF ·  │"), "x", "no title"},
+		{"two spaces after the left frame", box("│  Falco CTF · Scenario 03 — x │"), "x", "does not start with"},
+		{"a single line", "│ Falco CTF · x │", "x", "no 2nd line"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := checkWelcomeTitle(tc.text, tc.cardTitle)
@@ -273,6 +262,62 @@ func TestCards_TheWelcomeTitleIsTheCardsTitle(t *testing.T) {
 		examined++
 		if err := checkWelcomeTitle(string(b), cards[id].Title); err != nil {
 			t.Errorf("%s/fixtures/welcome.txt: %v (ADR-0057 A9: the card is the one place)", id, err)
+		}
+	}
+	if examined == 0 {
+		t.Fatal("no welcome.txt was examined: the root is wrong or the fixtures moved")
+	}
+}
+
+// welcomeHeadIsKit reports whether the 2nd line starts with the frame, one space and the
+// kit's name exactly (ADR-0057 V25). It says nothing about the title after it.
+func welcomeHeadIsKit(text string) bool {
+	lines := strings.Split(text, "\n")
+	return len(lines) > welcomeNameAt && strings.HasPrefix(lines[welcomeNameAt], welcomeFrame+" "+welcomeBrand)
+}
+
+func TestA57V25_TheWelcomeHeadReaderTakesOnlyTheKitName(t *testing.T) {
+	box := func(second string) string { return "┌────┐\n" + second + "\n└────┘\n" }
+	for _, tc := range []struct {
+		name string
+		text string
+		want bool
+	}{
+		{"the kit's name", box("│ Falco CTF · Scenario 03 — x │"), true},
+		{"the old company name", box("│ " + welcomeBrandOld + "Scenario 03 — x │"), false},
+		{"the kit's name without the middle dot", box("│ Falco CTF Scenario 03 — x │"), false},
+		{"the kit's name not at the 2nd line", "│ Falco CTF · x │", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := welcomeHeadIsKit(tc.text); got != tc.want {
+				t.Fatalf("welcomeHeadIsKit = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestA57V25_EveryWelcomeHeadStartsWithTheKitName is ADR-0057 V25 (addendum 19 (6) (ii),
+// plan B): the 2nd line of every welcome.txt starts with the kit's name, exactly. A file
+// that still has the old head (the name of a company inside one story) is red. The name
+// after the head is the card's title (TestCards_TheWelcomeTitleIsTheCardsTitle).
+func TestA57V25_EveryWelcomeHeadStartsWithTheKitName(t *testing.T) {
+	const dir = "../../challenges"
+	cat, err := catalog.Load(dir)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	examined := 0
+	for _, id := range cat.IDs() {
+		b, err := os.ReadFile(filepath.Join(dir, id, "fixtures", "welcome.txt"))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // no welcome.txt: no surface to compare
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		examined++
+		if !welcomeHeadIsKit(string(b)) {
+			t.Errorf("%s/fixtures/welcome.txt: the 2nd line does not start with %q (ADR-0057 V25: the kit's name, not a company in one story)", id, welcomeFrame+" "+welcomeBrand)
 		}
 	}
 	if examined == 0 {
