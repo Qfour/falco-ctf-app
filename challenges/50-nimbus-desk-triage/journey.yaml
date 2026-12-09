@@ -4,7 +4,6 @@
 # schema. The answers are never here (they are rendered per edition, ADR-0056 D12):
 # neither the prompts nor the hints carry a value that answers a question.
 challengeId: 50-nimbus-desk-triage
-title: 事案調査 — nimbus-desk の夜
 tagline: 保全された痕跡から、何が・いつ・どの順に起きたかを組み立てろ
 briefing: >-
   架空の事案。CTF Company は、顧客の問い合わせを受け付ける公開の web service「nimbus-desk」を、

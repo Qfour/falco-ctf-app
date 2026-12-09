@@ -4,7 +4,6 @@
 # here (they are rendered per edition, ADR-0056 D12): neither the prompts nor the hints carry
 # a value that answers a question.
 challengeId: 51-nimbus-desk-egress
-title: 事案調査 — nimbus-desk の送信先
 tagline: 拒否された送信が、どこへ向かおうとしていたかを突き止めろ
 briefing: >-
   架空の事案。CTF Company の公開の web service「nimbus-desk」が侵入された夜、Pod の中で

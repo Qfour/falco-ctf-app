@@ -1,7 +1,6 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
 challengeId: 09-hidden-cache
-title: 隠しキャッシュ — hardlink で退避
 tagline: 機密ファイルへ hardlink を張り、検知を発火させろ
 briefing: >-
   侵入に気づけば、運用側は credential を急いで rotate するかもしれない。
