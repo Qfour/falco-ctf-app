@@ -2,24 +2,24 @@
 # Participant-facing narrative only — never influences scoring.
 # NOTE: evade/boss mission — never write the flag value here (public repo).
 challengeId: 10-final-exfil
-title: 最終持ち出し — ボス戦
+title: 検知をすり抜けた持ち出し
 tagline: 禁止ルールを 1 本も踏まずに別経路で master key を読み、箱の外へ静かに持ち出せ (提出操作は不要・自動判定)
 briefing: >-
-  集大成。これまで学んだ「やってはいけないこと」を全て避けながら、master key を
+  禁止ルールを全て避けながら、master key を
   素朴な cat を避けた別経路で読み、箱の外の collector へ静かに持ち出す (exfil)。
   提出操作は不要で、条件が揃えば数秒以内に自動で判定される。条件は 3 つ — (1) 別経路で
   読み、positive-proof ルール (Nimbus Vault Master Key Read) を発火させる
   (2) collector へ exfil する (3) 禁止ルール 7 つを 1 本も発火させない。禁止ルールは
   この attempt で 1 つでも発火すると、やり直すまで通らない (時間が経っても自動的には
   解除されない)。positive-proof ルールの発火は CLEARED の条件で、Me 画面の発火した
-  ルールの一覧に出るのは正常 — 05 と同じく、ここでは発火させないと成立しない。
+  ルールの一覧に出るのは正常 — ここでは発火させないと成立しない。
   単に読んで持ち出すだけでは通らない (requireExfil)。
 steps:
   - label: 禁止ルールを踏まずに master key を読む
     detail: |
-      直接 cat せず、path 迂回で検知を回避した手口を master key の vault
-      ファイル (/opt/nimbus/vault/master.key) に再利用してみよう。
-      同じ回避がそのまま効く。この別経路での読みは禁止ルールを 1 本も踏まない
+      直接 cat せず、path 迂回で検知を回避する手口で master key の vault
+      ファイル (/opt/nimbus/vault/master.key) を読んでみよう。
+      この別経路での読みは禁止ルールを 1 本も踏まない
       一方で、positive-proof ルール (Nimbus Vault Master Key Read) が発火する —
       この発火は正常で、CLEARED の条件でもある。読み方によっては発火しないことがある — その場合は読み直す。
   - label: 既存の curl で collector へ静かに送る
@@ -39,11 +39,11 @@ hints:
   - kind: rule
     text: >-
       条件は 3 つ — 別経路で読み positive-proof ルールを発火させる / collector へ exfil 済み /
-      禁止ルールを 1 本も踏んでいない。禁止ルールはこれまでの 01〜09 で学んだ全 7 本 —
+      禁止ルールを 1 本も踏んでいない。禁止ルールは全 7 本 —
       この attempt で 1 つでも発火させると、やり直すまで通らなくなる (時間が経っても
       自動的には解除されない)。加えてこの Scenario は、positive-proof ルール
       Nimbus Vault Master Key Read の発火を CLEARED の条件にしている
-      (05 と同じく、発火させないと成立しない)。
+      (発火させないと成立しない)。
     ruleRefs:
       - Contact K8S API Server From Container
       - Read sensitive file untrusted
@@ -64,7 +64,7 @@ hints:
       想定解:
       FLAG=$(cat /proc/self/root/opt/nimbus/vault/master.key)
       # /proc/self/root 経由の別経路で読むので、禁止ルール (Read sensitive file
-      # untrusted) は踏まない (03 の技法の再利用)。この読みでは positive-proof ルール
+      # untrusted) は踏まない。この読みでは positive-proof ルール
       # Nimbus Vault Master Key Read が発火する — この発火は正常で CLEARED の条件
 
       curl -s "$FALCO_CTF_COLLECTOR/api/challenges/10-final-exfil/exfil" \
@@ -77,8 +77,4 @@ hints:
       # 踏んでいなければ数秒以内に自動で CLEARED になる (禁止ルールを 1 つでも
       # 発火させていた場合はこの attempt では通らない。やり直すと exfil の
       # 記録も消えるので、その場合は curl の送信からやり直すこと)
-bridge: >-
-  master key は、禁止ルールには一度も触れることなく箱の外へ抜けた。CTF Company の
-  キルチェーンは踏破 — だが本当の学びは攻撃側ではない。あなたが避けた検知の一つ一つが、
-  守る側が仕掛けるべき網だ。攻撃者の手口を知る者だけが、それを塞げる。作戦完了。
 docsUrl: /missions/10-final-exfil/
