@@ -467,14 +467,14 @@ func TestCheckEvent_B17IsWired(t *testing.T) {
 }
 
 // V89 (A4e-2c): B5 holds the bundles to what the server shows, and the server shows the
-// story's narrative overrides (catalog.LoadHintInputs is the one reader of both). A narrative
-// override can only replace a briefing and a bridge; the briefing is free text and the bridge is
-// shown to no hint check (hlscope.Assemble), so an override can take a free copy of a hint away.
-// The fixture: the journey's own briefing repeats the hint, so a bundle that holds words of the
-// hint is accepted (they are shown without paying). With a narrative.yaml beside the story
-// that replaces the briefing with other words, the participant is no longer shown them for
-// free, and the same bundle is refused by B5. A CheckEvent that read the journeys without the
-// override would accept it, and this test would be red. The bundle's words of the hint replace
+// story's narrative overrides (catalog.LoadHintInputs is the one reader of both). An override is
+// a bridge only (ADR-0057 addendum 13 (2), A7 PR2b): it leaves the briefing, which is free text,
+// as the journey has it, and a briefing in an entry is refused by the reader's strict decode
+// (V19). The fixture: the journey's own briefing repeats the hint, so a bundle that holds words
+// of the hint is accepted (they are shown without paying), with no narrative.yaml and with one
+// that sets the challenge's bridge. With a narrative.yaml whose entry has a briefing, CheckEvent
+// stops at the narrative step of the one reader; a CheckEvent that read the journeys without it
+// would accept the event, and this test would be red. The bundle's words of the hint replace
 // the template's first line, token for token (five tokens for five), so the bundle keeps the
 // template's layout and the later steps (B7, B8 (b)) see what they saw before.
 func TestCheckEvent_B5HoldsTheBundlesToTheNarrativeOverride(t *testing.T) {
@@ -483,7 +483,7 @@ func TestCheckEvent_B5HoldsTheBundlesToTheNarrativeOverride(t *testing.T) {
 		firstLine = "fixture record, placeholder text only\n"
 		hintWords = "alpha bravo charlie delta echo\n"
 	)
-	build := func(t *testing.T, override bool) *cevFix {
+	build := func(t *testing.T, entry string) *cevFix {
 		t.Helper()
 		f := newGoodCevFix(t)
 		f.rewrite("challenges/"+demoCID+"/journey.yaml", func(s string) string {
@@ -493,8 +493,8 @@ func TestCheckEvent_B5HoldsTheBundlesToTheNarrativeOverride(t *testing.T) {
 			}
 			return strings.Replace(s, local, "briefing: \""+hint+"\"\n", 1)
 		})
-		if override {
-			f.put("story/narrative.yaml", "overrides:\n  "+demoCID+":\n    briefing: plain placeholder briefing of the story\n")
+		if entry != "" {
+			f.put("story/narrative.yaml", "overrides:\n  "+demoCID+":\n"+entry)
 		}
 		f.rewrite("evidence/seat-a/"+demoCID+"/"+cevTemplateName, func(s string) string {
 			if !strings.HasPrefix(s, firstLine) {
@@ -505,17 +505,20 @@ func TestCheckEvent_B5HoldsTheBundlesToTheNarrativeOverride(t *testing.T) {
 		return f
 	}
 
-	t.Run("the journey's own briefing shows the hint: accepted", func(t *testing.T) {
-		f := build(t, false)
-		if ev, _, err := f.check(); err != nil || ev == nil {
-			t.Fatalf("CheckEvent = (%v, _, %v); want the event (the hint is shown for free by the briefing)", ev, err)
-		}
-	})
-	t.Run("the narrative replaces the briefing: B5", func(t *testing.T) {
-		f := build(t, true)
-		err, report := f.refused("a hint that only the replaced briefing showed")
-		if isInputErr(err) || !slices.Contains(cevRuleSet(err), edition.RuleBundleHint) || report.OverlapRan {
-			t.Errorf("rules %v, report %+v, err %v; want B5 among them, before B4", cevRuleSet(err), report, err)
+	const bridge = "    bridge: plain placeholder bridge of the story\n"
+	for name, entry := range map[string]string{"no narrative.yaml": "", "an entry that sets the bridge": bridge} {
+		t.Run("the journey's own briefing shows the hint, "+name+": accepted", func(t *testing.T) {
+			f := build(t, entry)
+			if ev, _, err := f.check(); err != nil || ev == nil {
+				t.Fatalf("CheckEvent = (%v, _, %v); want the event (the hint is shown for free by the briefing)", ev, err)
+			}
+		})
+	}
+	t.Run("an entry with a briefing: the reader stops", func(t *testing.T) {
+		f := build(t, "    briefing: plain placeholder briefing of the story\n"+bridge)
+		err, report := f.refused("a narrative entry with a briefing")
+		if !isInputErr(err) || !strings.Contains(err.Error(), "narrative: ") || !strings.Contains(err.Error(), "briefing is not in the schema") || report.OverlapRan {
+			t.Errorf("report %+v, err %v; want an input error of the narrative step, before B4", report, err)
 		}
 	})
 }

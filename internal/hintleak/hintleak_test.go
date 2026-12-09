@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -393,14 +394,15 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 		editJourney(t, root, freeHost, func(j *catalog.Journey) { j.Briefing += "\n" + marker })
 		addFixture(t, root, "13-archive-loot/fixtures/MUTATION.txt", marker)
 		r := loadRepo(t, root)
-		// RED where the marker is a hint but freeHost's (non-overridden) briefing is not shown.
+		// RED where the marker is a hint but freeHost's briefing is not shown (no overlay
+		// replaces a briefing, ADR-0057 addendum 13 (2)).
 		wantRed(t, r, redSet(t, r), func(s scopeData) bool {
-			return s.has(hintHost) && !(s.has(freeHost) && !s.overrides[freeHost])
+			return s.has(hintHost) && !s.has(freeHost)
 		}, "hint host in scope, free host's briefing not shown", true)
 	})
 
 	// The two overlay cases below write their own synthetic narrative entries into the copy
-	// (setNarrativeEntry), so they need no overlay of the real tree to hold a briefing and no
+	// (setNarrativeEntry), so they need no overlay of the real tree to hold an entry and no
 	// narrative.yaml to exist. storiesRanking picks the story to write into: the stories (dir
 	// names, in scope order) whose ranked lane in the unmutated copy has id and for which keep holds.
 	storiesRanking := func(id string, keep func(scopeData) bool) []string {
@@ -412,41 +414,44 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 		}
 		return out
 	}
-	const synthBriefing, synthBridge = "synthetic overlay briefing written by the replica test", "synthetic overlay bridge written by the replica test"
+	const synthBridge = "synthetic overlay bridge written by the replica test"
 
-	// Guards ADR-0026 D5-1 / ADR-0014: a narrative entry with a briefing REPLACES the challenge's
-	// briefing in what the scope shows for free; it is never appended to it. The marker is in
-	// 02's journey briefing (free wherever that briefing is shown) and in one of its hints. The
-	// test writes a briefing-shaped entry for 02 into a story whose briefing of 02 the unmutated
-	// copy does not replace, so the RED there comes from this entry. RED exactly where 02's
-	// briefing is replaced; "full" (no narrative) shows it and is GREEN.
-	//
-	// PR2b (ADR-0057 addendum 13 (6)): REMOVE this case ("replica: a narrative override REPLACES
-	// the briefing ...") when `briefing` leaves the narrative schema. It means something only
-	// while an entry can replace a briefing, and its entry is then refused by the strict decode (V19).
-	t.Run("replica: a narrative override REPLACES the briefing (does not append) — RED only where it overrides", func(t *testing.T) {
-		const marker, id = "override-marker-5d21-sentence-gamma-delta", "02-credential-files"
-		stories := storiesRanking(id, func(s scopeData) bool { return !s.overrides[id] })
+	// Guards ADR-0057 addendum 13 (2) on the hint-leak input path (V19): an entry with a
+	// briefing is refused when the scope is read (catalog.LoadScored, then catalog.LoadHintInputs
+	// on the seat, as loadScope reads it), so no overlay can take a challenge's briefing away
+	// from what a scope shows for free. Until A7 PR2b this case was "a narrative override
+	// REPLACES the briefing" (addendum 18 (2)). The same entry without the briefing is read and
+	// applied first, so the refusal is the briefing's and not the entry's or the story's.
+	t.Run("replica: a narrative entry with a briefing is refused when the scope is read (V19)", func(t *testing.T) {
+		const id = "02-credential-files"
+		stories := storiesRanking(id, func(scopeData) bool { return true })
 		if len(stories) == 0 {
-			t.Fatalf("content の前提が変わった: every story that ranks %s already replaces its briefing (or none ranks it); there is no story to write the entry into", id)
+			t.Fatalf("content の前提が変わった: no story ranks %s; there is no story to write the entry into", id)
 		}
 		story := stories[0]
 		root := copyRepo(t)
-		editJourney(t, root, id, func(j *catalog.Journey) {
-			j.Briefing += "\n" + marker
-			addHint(j, "追加ヒント: "+marker)
-		})
-		addFixture(t, root, "13-archive-loot/fixtures/MUTATION.txt", marker)
-		setNarrativeEntry(t, root, story, id, synthBridge, "briefing", synthBriefing)
-		r := loadRepo(t, root)
-		// Not a test of nothing: the entry written above is the one that replaces the briefing.
-		if !r.scope(t, "story/"+story).overrides[id] {
-			t.Fatalf("story %s: the briefing-shaped entry written for %s does not replace its briefing; the case would test nothing", story, id)
+		chalDir, storyFile := filepath.Join(root, "challenges"), filepath.Join(root, "stories", story, "story.gen.yaml")
+		read := func() (catalog.HintInputs, error) {
+			scored, err := catalog.LoadScored(chalDir, storyFile, "")
+			if err != nil {
+				t.Fatalf("story %s: catalog.LoadScored: %v", story, err)
+			}
+			return catalog.LoadHintInputs(chalDir, storyFile, scored.SeatView().Catalog)
 		}
-		t.Logf("briefing-shaped entry for %s written into story %s", id, story)
-		// Base briefing carries the marker (free) — unless a story's narrative replaces it.
-		wantRed(t, r, redSet(t, r), func(s scopeData) bool { return s.has(id) && s.overrides[id] },
-			"02 in scope and its briefing replaced by the story narrative", true)
+		setNarrativeEntry(t, root, story, id, synthBridge)
+		if shown, err := read(); err != nil || !slices.Contains(shown.BridgeOverridden, id) || shown.Journeys[id].Bridge != synthBridge {
+			t.Fatalf("story %s: the entry for %s without a briefing must be read and applied (err %v)", story, id, err)
+		}
+		setNarrativeEntry(t, root, story, id, synthBridge, "briefing", "synthetic overlay briefing written by the replica test")
+		_, err := read()
+		var he *catalog.HintInputsError
+		if !errors.As(err, &he) || he.Stage != catalog.HintStageNarrative || he.Path != filepath.Join(root, "stories", story, catalog.NarrativeFile) {
+			t.Fatalf("story %s: err = %v; want the narrative stage of catalog.LoadHintInputs to refuse the entry", story, err)
+		}
+		if !strings.Contains(err.Error(), id) || !strings.Contains(err.Error(), "briefing is not in the schema") {
+			t.Fatalf("story %s: the error must name %s and the schema: %v", story, id, err)
+		}
+		t.Logf("story %s: %v", story, err)
 	})
 
 	// Guards ADR-0057 addendum 13 (2) (reworked in A7 PR2b, addendum 18 (2)): a narrative entry

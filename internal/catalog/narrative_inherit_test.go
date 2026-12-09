@@ -35,7 +35,7 @@ func v17Shown(t *testing.T, storyFile string) catalog.HintInputs {
 func v17Differ(t *testing.T, fullFile, tutFile string) []string {
 	t.Helper()
 	full, tut := v17Shown(t, fullFile), v17Shown(t, tutFile)
-	ids := slices.Sorted(slices.Values(slices.Concat(full.Overridden, full.BridgeOverridden)))
+	ids := full.BridgeOverridden
 	if len(ids) != 10 {
 		t.Fatalf("the overlay of nimbusbreach-full names %d challenges, want the 10 of 01→10: %v", len(ids), ids)
 	}
@@ -139,8 +139,7 @@ func TestNarrativeInherit_V17_TheActsEntriesOnlyAndTheOwnEntryWhole(t *testing.T
 	chal, root := narrativeChallenges(t), t.TempDir()
 	for _, f := range [][2]string{
 		{"src/story.yaml", v17SrcDef},
-		{"src/narrative.yaml", "overrides:\n  01-initial-recon:\n    briefing: src briefing 01\n    bridge: src bridge 01\n" +
-			"  03-stealth-read:\n    briefing: src briefing 03\n    bridge: src bridge 03\n"},
+		{"src/narrative.yaml", "overrides:\n  01-initial-recon:\n    bridge: src bridge 01\n  03-stealth-read:\n    bridge: src bridge 03\n"},
 		{"dst/story.yaml", v17DstDef},
 		{"dst/story.gen.yaml", v17DstGen},
 	} {
@@ -160,23 +159,23 @@ func TestNarrativeInherit_V17_TheActsEntriesOnlyAndTheOwnEntryWhole(t *testing.T
 	}
 
 	shown := load()
-	if got := shown.Journeys["03-stealth-read"]; got.Briefing != "src briefing 03" || got.Bridge != "src bridge 03" {
-		t.Fatalf("03 (in the act) = %+v, want the inherited entry", got)
+	if got := shown.Journeys["03-stealth-read"]; got.Briefing != "local briefing 03" || got.Bridge != "src bridge 03" {
+		t.Fatalf("03 (in the act) = %+v, want the inherited entry's bridge over its journey's briefing", got)
 	}
 	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "local briefing 01" || got.Bridge != "local bridge 01" {
 		t.Fatalf("01 (outside the act) = %+v, want its journey: the entry of a challenge outside the act is not taken", got)
 	}
-	if !slices.Equal(shown.Overridden, []string{"03-stealth-read"}) || len(shown.BridgeOverridden) != 0 {
-		t.Fatalf("Overridden %v, BridgeOverridden %v; want [03-stealth-read] and none", shown.Overridden, shown.BridgeOverridden)
+	if !slices.Equal(shown.BridgeOverridden, []string{"03-stealth-read"}) {
+		t.Fatalf("BridgeOverridden %v; want [03-stealth-read]", shown.BridgeOverridden)
 	}
 
 	writeNarrative(t, filepath.Join(root, "dst", catalog.NarrativeFile), "overrides:\n  03-stealth-read:\n    bridge: dst bridge 03\n")
 	shown = load()
 	if got := shown.Journeys["03-stealth-read"]; got.Briefing != "local briefing 03" || got.Bridge != "dst bridge 03" {
-		t.Fatalf("03 = %+v, want the story's own bridge-only entry in place of the inherited one, whole (no field merge)", got)
+		t.Fatalf("03 = %+v, want the story's own entry in place of the inherited one", got)
 	}
-	if len(shown.Overridden) != 0 || !slices.Equal(shown.BridgeOverridden, []string{"03-stealth-read"}) {
-		t.Fatalf("Overridden %v, BridgeOverridden %v; want none and [03-stealth-read]", shown.Overridden, shown.BridgeOverridden)
+	if !slices.Equal(shown.BridgeOverridden, []string{"03-stealth-read"}) {
+		t.Fatalf("BridgeOverridden %v; want [03-stealth-read]", shown.BridgeOverridden)
 	}
 
 	if err := os.RemoveAll(filepath.Join(root, "src")); err != nil {
