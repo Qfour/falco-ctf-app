@@ -1,7 +1,6 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
 challengeId: 06-web-rce-shell
-title: Web RCE — シェル奪取
 tagline: Web プロセスを装ってシェルを起こし、検知を発火させろ
 briefing: >-
   この Web サーバには、Runtime.exec() 経由で OS シェルが起こせる典型的な Web RCE の

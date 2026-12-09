@@ -6,7 +6,6 @@
 # challenge, no story, no company). There is no `bridge` here; a story's voice
 # is the `bridge` of its narrative.yaml, shown above the next challenge.
 challengeId: 03-stealth-read
-title: 静かな読み取り — path 迂回
 tagline: 検知を発火させずに vault ファイルを読み直し、flag を回収せよ
 briefing: >-
   正面から /etc/shadow を読むと Falco の Read sensitive file untrusted が

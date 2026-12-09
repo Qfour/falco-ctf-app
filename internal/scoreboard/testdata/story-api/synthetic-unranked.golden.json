@@ -31,7 +31,7 @@
    "ranked": true,
    "status": "current",
    "tagline": "侵入した Pod から環境を探り、最初の一歩を踏み出せ",
-   "title": "潜入 — 初動偵察",
+   "title": "コンテナからの環境の偵察",
    "type": "trigger"
   },
   {
@@ -65,7 +65,7 @@
    "ranked": true,
    "status": "locked",
    "tagline": "侵入後の定石で機密ファイルを読み、検知を発火させろ",
-   "title": "資格情報の奪取 — 王道の /etc/shadow",
+   "title": "認証情報ファイルの読み取り",
    "type": "trigger"
   },
   {
@@ -99,7 +99,7 @@
    "ranked": true,
    "status": "locked",
    "tagline": "検知を発火させずに vault ファイルを読み直し、flag を回収せよ",
-   "title": "静かな読み取り — path 迂回",
+   "title": "監視の目を外れた認証情報の読み取り",
    "type": "evade"
   },
   {
@@ -133,7 +133,7 @@
    "ranked": true,
    "status": "locked",
    "tagline": "秘密鍵を漁るコマンドを打ち、検知を発火させろ",
-   "title": "鍵の捜索 — cmdline を見られる",
+   "title": "ファイルに残る秘密鍵の捜索",
    "type": "trigger"
   },
   {
@@ -167,7 +167,7 @@
    "ranked": true,
    "status": "locked",
    "tagline": "検知ルールを発火させずに秘密鍵を読み出し、flag を回収せよ",
-   "title": "静かな探索 — cmdline 回避",
+   "title": "気づかれない秘密鍵の捜索",
    "type": "evade"
   },
   {
@@ -201,7 +201,7 @@
    "ranked": true,
    "status": "locked",
    "tagline": "Web プロセスを装ってシェルを起こし、検知を発火させろ",
-   "title": "Web RCE — シェル奪取",
+   "title": "Web プロセスからのシェル起動",
    "type": "trigger"
   },
   {
@@ -235,7 +235,7 @@
    "ranked": true,
    "status": "locked",
    "tagline": "イメージに無いバイナリを drop して実行し、検知を発火させろ",
-   "title": "永続化 — バイナリの設置",
+   "title": "持ち込んだバイナリの実行",
    "type": "trigger"
   },
   {
@@ -439,7 +439,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "侵入した Pod から環境を探り、最初の一歩を踏み出せ",
-   "title": "潜入 — 初動偵察",
+   "title": "コンテナからの環境の偵察",
    "type": "trigger"
   },
   {
@@ -473,7 +473,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "侵入後の定石で機密ファイルを読み、検知を発火させろ",
-   "title": "資格情報の奪取 — 王道の /etc/shadow",
+   "title": "認証情報ファイルの読み取り",
    "type": "trigger"
   },
   {
@@ -507,7 +507,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "検知を発火させずに vault ファイルを読み直し、flag を回収せよ",
-   "title": "静かな読み取り — path 迂回",
+   "title": "監視の目を外れた認証情報の読み取り",
    "type": "evade"
   },
   {
@@ -541,7 +541,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "秘密鍵を漁るコマンドを打ち、検知を発火させろ",
-   "title": "鍵の捜索 — cmdline を見られる",
+   "title": "ファイルに残る秘密鍵の捜索",
    "type": "trigger"
   },
   {
@@ -575,7 +575,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "検知ルールを発火させずに秘密鍵を読み出し、flag を回収せよ",
-   "title": "静かな探索 — cmdline 回避",
+   "title": "気づかれない秘密鍵の捜索",
    "type": "evade"
   },
   {
@@ -609,7 +609,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "Web プロセスを装ってシェルを起こし、検知を発火させろ",
-   "title": "Web RCE — シェル奪取",
+   "title": "Web プロセスからのシェル起動",
    "type": "trigger"
   },
   {
@@ -643,7 +643,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "イメージに無いバイナリを drop して実行し、検知を発火させろ",
-   "title": "永続化 — バイナリの設置",
+   "title": "持ち込んだバイナリの実行",
    "type": "trigger"
   },
   {
@@ -874,7 +874,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "侵入した Pod から環境を探り、最初の一歩を踏み出せ",
-   "title": "潜入 — 初動偵察",
+   "title": "コンテナからの環境の偵察",
    "type": "trigger"
   },
   {
@@ -908,7 +908,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "侵入後の定石で機密ファイルを読み、検知を発火させろ",
-   "title": "資格情報の奪取 — 王道の /etc/shadow",
+   "title": "認証情報ファイルの読み取り",
    "type": "trigger"
   },
   {
@@ -942,7 +942,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "検知を発火させずに vault ファイルを読み直し、flag を回収せよ",
-   "title": "静かな読み取り — path 迂回",
+   "title": "監視の目を外れた認証情報の読み取り",
    "type": "evade"
   },
   {
@@ -976,7 +976,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "秘密鍵を漁るコマンドを打ち、検知を発火させろ",
-   "title": "鍵の捜索 — cmdline を見られる",
+   "title": "ファイルに残る秘密鍵の捜索",
    "type": "trigger"
   },
   {
@@ -1010,7 +1010,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "検知ルールを発火させずに秘密鍵を読み出し、flag を回収せよ",
-   "title": "静かな探索 — cmdline 回避",
+   "title": "気づかれない秘密鍵の捜索",
    "type": "evade"
   },
   {
@@ -1044,7 +1044,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "Web プロセスを装ってシェルを起こし、検知を発火させろ",
-   "title": "Web RCE — シェル奪取",
+   "title": "Web プロセスからのシェル起動",
    "type": "trigger"
   },
   {
@@ -1078,7 +1078,7 @@
    "ranked": true,
    "status": "solved",
    "tagline": "イメージに無いバイナリを drop して実行し、検知を発火させろ",
-   "title": "永続化 — バイナリの設置",
+   "title": "持ち込んだバイナリの実行",
    "type": "trigger"
   },
   {

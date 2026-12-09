@@ -1,7 +1,6 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
 challengeId: 07-persist
-title: 永続化 — バイナリの設置
 tagline: イメージに無いバイナリを drop して実行し、検知を発火させろ
 briefing: >-
   永続化の第一歩は、backdoor を書き込んで実行可能な場所に置き、そこから RCE を生やすことだ。コンテナイメージは build 時に

@@ -1,7 +1,6 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
 challengeId: 02-credential-files
-title: 資格情報の奪取 — 王道の /etc/shadow
 tagline: 侵入後の定石で機密ファイルを読み、検知を発火させろ
 briefing: >-
   侵入した環境で狙う王道は、credential の窃取だ。
