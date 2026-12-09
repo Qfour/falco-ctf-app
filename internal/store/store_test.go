@@ -33,7 +33,7 @@ func TestMarkSolved_IsIdempotent(t *testing.T) {
 		t.Fatal("second MarkSolved should report not-newly (first solve wins)")
 	}
 	snap := s.Snapshot()
-	if got := snap.Solved[store.SolveKey{User: "alice", Challenge: "01-read-shadow"}]; got != "2026-05-11T00:00:00Z" {
+	if got := snap.Solved[store.SolveKey{User: "alice", Challenge: "01-read-shadow"}].String(); got != "2026-05-11T00:00:00Z" {
 		t.Fatalf("first-solve timestamp must be preserved; got %q", got)
 	}
 }
@@ -148,7 +148,7 @@ func TestPersistence_ReopenLoadsState(t *testing.T) {
 	}
 	defer s2.Close()
 	snap := s2.Snapshot()
-	if snap.Solved[store.SolveKey{User: "alice", Challenge: "01-read"}] != "2026-05-11T00:00:00Z" {
+	if snap.Solved[store.SolveKey{User: "alice", Challenge: "01-read"}].String() != "2026-05-11T00:00:00Z" {
 		t.Fatal("solved row did not persist")
 	}
 	// eventsPerUser is in-memory only — resets to zero on restart by design.

@@ -370,8 +370,8 @@ func (u *Unranked) Sweeper(cadence time.Duration, logger *slog.Logger, onSolved 
 // UnrankedProgress is what the lane's Store holds for one participant, on the lane's
 // challenges. S7b projects it into the API; nothing that ranks reads it.
 type UnrankedProgress struct {
-	// Solved is challenge -> the time of the solve (RFC 3339).
-	Solved map[string]string
+	// Solved is challenge -> the time of the solve (order by instant: ADR-0058 D3).
+	Solved map[string]store.SolveTime
 	// Hints is challenge -> the opened hint indices (1-based, sorted).
 	Hints map[string][]int
 	// Dirty is challenge -> the forbidden rules fired since the last reset (sorted).
@@ -386,7 +386,7 @@ type UnrankedProgress struct {
 
 // Progress is user's UnrankedProgress (empty maps for a lane never attached).
 func (u *Unranked) Progress(user string) UnrankedProgress {
-	p := UnrankedProgress{Solved: map[string]string{}, Hints: map[string][]int{}, Dirty: map[string][]string{}}
+	p := UnrankedProgress{Solved: map[string]store.SolveTime{}, Hints: map[string][]int{}, Dirty: map[string][]string{}}
 	if u == nil || u.grader == nil {
 		return p
 	}

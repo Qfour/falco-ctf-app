@@ -262,7 +262,7 @@ func (f *lnFixture) rankedSnapshot() string {
 	}
 	solved := map[string]string{}
 	for k, at := range snap.Solved {
-		solved[k.User+"/"+k.Challenge] = at
+		solved[k.User+"/"+k.Challenge] = at.String()
 	}
 	per := map[string]any{"solved": solved, "events": snap.EventsPerUser, "names": snap.DisplayNames}
 	for _, u := range []string{lnAlice, "bob"} {
@@ -474,7 +474,7 @@ func TestUnrankedLane_RestartKeepsTheLane(t *testing.T) {
 		t.Fatal("the lane closed across the restart")
 	}
 	got := g.lane.Progress(lnAlice)
-	if got.Solved[lnUT] == "" || got.Solved[lnUT] != want.Solved[lnUT] || len(got.Hints[lnUT]) != 1 || got.Current != want.Current {
+	if got.Solved[lnUT].String() == "" || got.Solved[lnUT].String() != want.Solved[lnUT].String() || len(got.Hints[lnUT]) != 1 || got.Current != want.Current {
 		t.Fatalf("after the restart %+v, before %+v", got, want)
 	}
 	if w := g.hint(lnAlice, lnUT, 1); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"newly":false`) {

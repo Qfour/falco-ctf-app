@@ -373,8 +373,11 @@ Test: `TestFalcoEvents_SolveTimestampUsesReceiptTime`.
 2. `solved` rows are append-only. We never `UPDATE solved` after
    insert (use `INSERT OR IGNORE` to enforce first-solve-wins)
 3. `events_per_user` (in-memory) is monotonic non-decreasing
-4. `at` strings are RFC3339Nano UTC — string comparison gives correct
-   chronological ordering (relied on by the leaderboard tiebreaker)
+4. `at` is RFC3339Nano UTC text. Order is compared on the parsed time
+   (`store.SolveTime.Compare`), never the text: string comparison is wrong
+   inside one second (`…:05.2Z` < `…:05Z`). A value that does not parse
+   still counts, sorts after every parsed time, keeps its text, and is
+   counted in the start-up log (`solved_at_unparsed`). ADR-0058 D3
 5. Catalog ids (`solved.challenge`, `evade_dirty.challenge`, `exfil.challenge`,
    …) are case-sensitive matches against the keys of
    `internal/catalog.Catalog`. Renaming a challenge directory orphans

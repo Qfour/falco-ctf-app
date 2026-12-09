@@ -106,7 +106,7 @@ func g93LaneSeats(lane *scoring.Unranked, users []string) map[string]g93LaneSeat
 		}
 		s := g93LaneSeat{Solved: []g93Solve{}, Hints: p.Hints, Dirty: p.Dirty, Current: p.Current, Score: p.Score}
 		for cid, at := range p.Solved {
-			s.Solved = append(s.Solved, g93Solve{Challenge: cid, At: at})
+			s.Solved = append(s.Solved, g93Solve{Challenge: cid, At: at.String()})
 		}
 		sort.Slice(s.Solved, func(i, j int) bool { return s.Solved[i].Challenge < s.Solved[j].Challenge })
 		out[u] = s
