@@ -165,6 +165,31 @@ var migrations = []migration{
 			return err
 		},
 	},
+	{
+		// ADR-0058 addendum 1 (D7′): whether the pair was already solved when
+		// the hint was opened (RecordHintView). Default 0 = billed, so rows
+		// written before this migration stay billed (no backfill). Re-runnable
+		// like 1-3 (a database rolled back to user_version 3 keeps the column):
+		// added only when absent, and one with another definition is refused.
+		version: 4,
+		name:    "hint_views.after_solve (ADR-0058 addendum 1 D7′)",
+		apply: func(tx *sql.Tx) error {
+			var n int
+			var def string
+			if err := tx.QueryRow(`SELECT count(*), coalesce(max(type || ' ' || "notnull" || ' ' || coalesce(dflt_value, '')), '')
+				FROM pragma_table_info('hint_views') WHERE name = 'after_solve'`).Scan(&n, &def); err != nil {
+				return err
+			}
+			if n == 0 {
+				_, err := tx.Exec(`ALTER TABLE hint_views ADD COLUMN after_solve INTEGER NOT NULL DEFAULT 0`)
+				return err
+			}
+			if def != "INTEGER 1 0" {
+				return fmt.Errorf("hint_views.after_solve exists as %q, want INTEGER NOT NULL DEFAULT 0", def)
+			}
+			return nil
+		},
+	},
 }
 
 // latestSchemaVersion is the highest version number in migrations, i.e. the

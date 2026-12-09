@@ -80,8 +80,8 @@ func TestMigrate_V2DBGainsAnswerAttemptsAndKeepsItsRows(t *testing.T) {
 		t.Fatalf("Open on a v2 db: %v", err)
 	}
 	defer func() { _ = s.Close() }()
-	if got := userVersion(t, s.db); got != 3 || got != latestSchemaVersion(migrations) {
-		t.Fatalf("user_version = %d, want 3 (the latest)", got)
+	if got := userVersion(t, s.db); got < 3 || got != latestSchemaVersion(migrations) {
+		t.Fatalf("user_version = %d, want the latest (>= 3)", got)
 	}
 	if !s.IsSolved("user3", "01-x") {
 		t.Fatal("a solve was lost in the v2 -> v3 upgrade")
@@ -198,8 +198,8 @@ func TestMigrate_RollbackToV2(t *testing.T) {
 				t.Fatalf("Open (re-upgrade): %v", err)
 			}
 			defer func() { _ = s2.Close() }()
-			if got := userVersion(t, s2.db); got != 3 {
-				t.Fatalf("user_version = %d after the re-upgrade, want 3", got)
+			if got := userVersion(t, s2.db); got != latestSchemaVersion(migrations) {
+				t.Fatalf("user_version = %d after the re-upgrade, want the latest", got)
 			}
 			rows, err := s2.AnswerAttempts("user3", "90-investigate")
 			if err != nil {
