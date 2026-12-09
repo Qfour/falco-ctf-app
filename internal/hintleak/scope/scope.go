@@ -263,8 +263,9 @@ func CardHintLeaks(ids, unranked []string, journeys catalog.Journeys, excerpts c
 }
 
 // rowItems is the text of one challenge's journey row as targets: the title, the tagline and
-// the bridge (an empty value is no item; none when journeys has no journey for id, the row's
-// title then being the id). The journeys are the shown ones, with the story's overlay applied
+// the bridge (an empty value is no item; none when journeys has no journey for id). A row
+// whose journey has no title shows the card's title (ADR-0057 addendum 19 (8) PR-E1), which
+// CardHintLeaks holds in every scope. The journeys are the shown ones, with the story's overlay applied
 // (catalog.LoadHintInputs, inherited entries included), so the bridge is the one the portal
 // shows.
 func rowItems(id string, journeys catalog.Journeys) []hintleak.Item {

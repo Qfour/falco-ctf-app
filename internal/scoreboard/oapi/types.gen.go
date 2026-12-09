@@ -1106,7 +1106,7 @@ type MissionSummary struct {
 	Status  *MissionSummaryStatus `json:"status,omitempty"`
 	Tagline *string               `json:"tagline,omitempty"`
 
-	// Title journey.yaml title, falling back to the challenge id
+	// Title journey.yaml title when it has one (the key is optional), else the challenge's card title (ADR-0057 addendum 19 (5)); the challenge id only on a scoreboard without its story view
 	Title *string             `json:"title,omitempty"`
 	Type  *MissionSummaryType `json:"type,omitempty"`
 }

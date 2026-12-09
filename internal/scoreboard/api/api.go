@@ -2427,10 +2427,8 @@ func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]a
 	statusOf := make(map[string]string, len(order))
 	for _, id := range order {
 		j, hasJourney := h.journeys[id]
-		title := id
-		if hasJourney && j.Title != "" {
-			title = j.Title
-		}
+		row := h.story.rowOf(id)
+		title := rowTitle(id, j, hasJourney, row.card)
 		var status string
 		switch {
 		case containsKey(solvedSet, id):
@@ -2443,7 +2441,6 @@ func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]a
 			status = "locked"
 		}
 		statusOf[id] = status
-		row := h.story.rowOf(id)
 		missions = append(missions, missionView{
 			ID:         id,
 			Title:      title,
@@ -2529,6 +2526,22 @@ func (h *Handler) rankedJourney(user, selectedMission string) (body map[string]a
 		"hint_penalty": h.grader.HintPenaltyFor(1),
 		"now":          h.now().UTC().Format(time.RFC3339Nano),
 	}, missions, "", nil
+}
+
+// rowTitle is the title of a journey row and of a detail, ranked or of the unranked lane: the
+// journey.yaml's title when it has one, else the card's title (the card owns the name; a
+// journey.yaml's title is optional, ADR-0057 addendum 19 (5), (8) PR-E1), else the id. card is
+// nil only on a handler assembled without a story view (a test's fixture): cmd/scoreboard
+// refuses to start when a challenge has no card (loadStoryView). The card's title is a target
+// of scope.CardHintLeaks in every scope, so a title taken from it is held as the card is.
+func rowTitle(id string, j catalog.Journey, hasJourney bool, card *oapi.Card) string {
+	switch {
+	case hasJourney && j.Title != "":
+		return j.Title
+	case card != nil:
+		return card.Title
+	}
+	return id
 }
 
 // docsURL absolutises a mission's relative docsUrl (e.g. "/missions/01-x/")
@@ -2674,10 +2687,7 @@ func (h *Handler) missionDetail(src detailSource, user, cid, status, leadIn stri
 	}
 	sort.SliceStable(openedList, func(a, b int) bool { return openedList[a].Idx < openedList[b].Idx })
 
-	title := cid
-	if hasJourney && j.Title != "" {
-		title = j.Title
-	}
+	title := rowTitle(cid, j, hasJourney, h.story.rowOf(cid).card)
 	// exfilReceived drives the auto-solve live status in the Journey UI: once the
 	// collector has *any* receipt for this (user, challenge), the UI shows
 	// "collector received → waiting for a clean window → auto-clear" instead of

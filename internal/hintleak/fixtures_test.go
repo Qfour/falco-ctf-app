@@ -89,9 +89,10 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 				t.Fatalf("%d (journey row text, distinct n-gram) violation(s) in scope %s — a ranked row's title, tagline or bridge (after the story's overlay) carries a hint's words that the hint's challenge does not show for free; reword it (ADR-0057 addendum 15 (2) and 16 (3) V20, no exclusions):\n%s",
 					len(s.rowLeaks), s.name, describe(s.rowLeaks))
 			}
-			// Every ranked challenge's journey has a title (catalog.LoadJourney refuses an empty
-			// one), so a scope that holds hints holds a text per ranked row at least. Fewer means
-			// the titles are not reaching scope.JourneyRowHintLeaks.
+			// Every ranked challenge's journey in this tree has a title (the key is optional
+			// since ADR-0057 addendum 19 (8) PR-E1, and PR-E2a/E2b take it out: they move this
+			// floor), so a scope that holds hints holds a text per ranked row at least. Fewer
+			// means the titles are not reaching scope.JourneyRowHintLeaks.
 			if len(s.in.Hints) > 0 && s.rowTexts < len(s.ids) {
 				t.Fatalf("scope %s: %d journey row text(s) held (V20) for %d ranked challenge(s); want a title per ranked row at least", s.name, s.rowTexts, len(s.ids))
 			}

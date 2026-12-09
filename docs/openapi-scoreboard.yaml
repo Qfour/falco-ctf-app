@@ -2818,7 +2818,7 @@ components:
         title:
           type: string
           x-ctf-text-origin: operator
-          description: journey.yaml title, falling back to the challenge id
+          description: journey.yaml title when it has one (the key is optional), else the challenge's card title (ADR-0057 addendum 19 (5)); the challenge id only on a scoreboard without its story view
         tagline: { type: string, x-ctf-text-origin: operator }
         type:
           type: string
