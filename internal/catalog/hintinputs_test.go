@@ -39,19 +39,19 @@ func hiTree(t *testing.T) (string, string, catalog.Catalog) {
 func TestLoadHintInputs_AppliesTheNarrativeAndSaysWhatItOverrode(t *testing.T) {
 	dir, storyFile, cat := hiTree(t)
 	narrativeFile := filepath.Join(filepath.Dir(storyFile), "narrative.yaml")
-	writeNarrative(t, narrativeFile, "overrides:\n  03-stealth-read:\n    briefing: \"story briefing three\"\n  01-initial-recon:\n    briefing: \"story briefing one\"\n")
+	writeNarrative(t, narrativeFile, "overrides:\n  03-stealth-read:\n    bridge: \"story bridge three\"\n  01-initial-recon:\n    bridge: \"story bridge one\"\n")
 	shown, err := catalog.LoadHintInputs(dir, storyFile, cat)
 	if err != nil {
 		t.Fatalf("LoadHintInputs: %v", err)
 	}
-	if got := shown.Journeys["03-stealth-read"].Briefing; got != "story briefing three" {
-		t.Errorf("03's briefing = %q; want the narrative's", got)
+	if got := shown.Journeys["03-stealth-read"]; got.Bridge != "story bridge three" || got.Briefing != "local briefing three" {
+		t.Errorf("03 = %+v; want the narrative's bridge and the journey's briefing", got)
 	}
-	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "story briefing one" || got.Bridge != "" || got.Title != "t1" {
-		t.Errorf("01 = %+v; want the narrative's briefing, the bridge cleared (no partial merge) and the title kept", got)
+	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "local briefing one" || got.Bridge != "story bridge one" || got.Title != "t1" {
+		t.Errorf("01 = %+v; want the narrative's bridge, and the briefing and the title kept", got)
 	}
-	if want := []string{"01-initial-recon", "03-stealth-read"}; !slices.Equal(shown.Overridden, want) {
-		t.Errorf("Overridden = %v; want %v, in byte order", shown.Overridden, want)
+	if want := []string{"01-initial-recon", "03-stealth-read"}; !slices.Equal(shown.BridgeOverridden, want) {
+		t.Errorf("BridgeOverridden = %v; want %v, in byte order", shown.BridgeOverridden, want)
 	}
 	if shown.NarrativeFile != narrativeFile {
 		t.Errorf("NarrativeFile = %q; want %q", shown.NarrativeFile, narrativeFile)
@@ -69,8 +69,8 @@ func TestLoadHintInputs_NoStoryReadsNoNarrative(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadHintInputs with no story: %v", err)
 	}
-	if shown.NarrativeFile != "" || len(shown.Overridden) != 0 {
-		t.Errorf("NarrativeFile %q, Overridden %v; want none", shown.NarrativeFile, shown.Overridden)
+	if shown.NarrativeFile != "" || len(shown.BridgeOverridden) != 0 {
+		t.Errorf("NarrativeFile %q, BridgeOverridden %v; want none", shown.NarrativeFile, shown.BridgeOverridden)
 	}
 	if got := shown.Journeys["03-stealth-read"].Briefing; got != "local briefing three" {
 		t.Errorf("03's briefing = %q; want the journey's own", got)
@@ -94,7 +94,7 @@ func TestLoadHintInputs_EachStepsFailureNamesItsStepAndPath(t *testing.T) {
 			writeNarrative(t, filepath.Join(filepath.Dir(storyFile), "narrative.yaml"), "overrides: [this, is, not, a, map]")
 		}, catalog.HintStageNarrative, false, "narrative: "},
 		{"an override of a challenge that is not in the scope", func(t *testing.T, _, storyFile string) {
-			writeNarrative(t, filepath.Join(filepath.Dir(storyFile), "narrative.yaml"), "overrides:\n  99-ghost:\n    briefing: \"x\"\n")
+			writeNarrative(t, filepath.Join(filepath.Dir(storyFile), "narrative.yaml"), "overrides:\n  99-ghost:\n    bridge: \"x\"\n")
 		}, catalog.HintStageNarrativeOverrides, false, "narrative overrides: "},
 		{"a rule.yaml that does not parse", func(t *testing.T, dir, _ string) {
 			if err := os.WriteFile(filepath.Join(dir, "03-stealth-read", "rule.yaml"), []byte("- rule: [unclosed\n"), 0o644); err != nil {
@@ -121,7 +121,7 @@ func TestLoadHintInputs_EachStepsFailureNamesItsStepAndPath(t *testing.T) {
 			if !strings.HasPrefix(err.Error(), c.inMessage) {
 				t.Errorf("message %q; want it to start with %q", err.Error(), c.inMessage)
 			}
-			if shown.Journeys != nil || shown.Excerpts != nil || shown.Overridden != nil {
+			if shown.Journeys != nil || shown.Excerpts != nil || shown.BridgeOverridden != nil {
 				t.Errorf("a failure returned inputs: %+v", shown)
 			}
 		})

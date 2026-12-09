@@ -3,42 +3,30 @@ package catalog
 // narrative.go loads the optional, story-owned narrative overlay
 // (ADR-0014: docs/adr/0014-journey-narrative-*.md; the file keeps its pre-ADR-0057 name).
 //
-// Problem this solves: challenges/<NN>-<slug>/journey.yaml's `briefing`/
-// `bridge` are content contract fields (see journey.go's schema comment) that
-// were authored assuming the single 01-10 killchain (story
-// `nimbusbreach-full`). They directly reference other mission numbers (e.g.
-// 03's briefing says "Mission 02 で..."). A story that selects a different
-// subset/order (e.g. `tutorial-intro`: 00,01,03 — no 02) inherits those
-// references verbatim and the narrative contradicts itself.
+// The text of a challenge (title, tagline, briefing, steps, hints of
+// challenges/<NN>-<slug>/journey.yaml) is the challenge's own and names no other challenge
+// and no story (ADR-0057 A7). What leads from one challenge to the next is the story's: the
+// story decides which challenge comes next, so the `bridge` (the pull toward the next
+// challenge, shown above its briefing and in the banner when this one clears) is written in
+// the story's overlay, `stories/<name>/narrative.yaml`, and nowhere in journey.yaml
+// (ADR-0057 addendum 13 (1); the tree holds that, V18). A story's voice is that bridge and the
+// intro and bridge of its acts (story.yaml).
 //
-// Fix (ADR-0014 Option 2): a story may ship
-// `stories/<name>/narrative.yaml` with a challengeId -> {briefing, bridge}
-// map. If a challengeId appears here, it REPLACES that mission's
-// briefing/bridge from journey.yaml wholesale — never a field-by-field merge
-// with the challenge-local fallback (ADR-0014 Consequences: "静かな部分マージは
-// 禁止"). All other Journey fields (title/tagline/steps/hints/docsUrl) still
-// come from journey.yaml; narrative.yaml only ever speaks about the two
-// fields that carry inter-mission references.
-//
-// No narrative.yaml (the common case today — neither nimbusbreach-full nor
-// tutorial-intro ships one) is a no-op: LoadNarrative returns a zero-value
-// Narrative and ApplyNarrativeOverrides does nothing, so existing story
-// behavior is byte-for-byte unchanged.
-//
-// Schema (content contract, same governance as journey.yaml — VP approval to
-// change):
+// Schema (content contract, same governance as journey.yaml — VP approval to change; the
+// final form of ADR-0057 addendum 13 (2), reached in A7 PR2b):
 //
 //	overrides:
 //	  <challengeId>:
-//	    briefing: <replaces this mission's journey.yaml briefing entirely>
-//	    bridge:   <replaces this mission's journey.yaml bridge entirely>
+//	    bridge: <a non-empty sentence: this challenge's bridge in this story>
 //
-// Transition (ADR-0057 addendum 13 (2), A7 PR0b-1): an entry has one of two shapes. An
-// entry with a `briefing` key is the meaning above (the pair is replaced, an omitted bridge
-// is empty). An entry without one replaces the bridge only and leaves the briefing alone, and
-// its bridge must then be a non-empty sentence. An entry with neither key is an error, and so
-// is an unknown key anywhere in the file (the decode is strict). The final form, bridge only,
-// is reached when the briefing key is removed from the schema (A7 PR2b).
+// The decode is strict (V19): an unknown key anywhere in the file is an error, and so is an
+// entry with no bridge, an empty or blank one, or a `briefing` key. The overlay replaced the
+// briefing until A7 PR2b; it now adds the bridge the challenge does not have and leaves every
+// other Journey field as journey.yaml has it, so ADR-0014's "replace wholesale, no partial
+// merge" holds with nothing left to merge.
+//
+// A story with no narrative.yaml is a no-op: LoadNarrative returns a zero-value Narrative and
+// ApplyNarrativeOverrides does nothing.
 
 import (
 	"bytes"
@@ -133,17 +121,10 @@ func nextRanked(order []string, id string) string {
 	return "none"
 }
 
-// NarrativeOverride replaces a Journey's briefing/bridge pair, or (BridgeOnly) the bridge
-// alone. In the pair form both fields are always applied together (no partial merge) — an
-// override that omits `bridge` sets it to "" (no teaser for that mission in this story), it
-// does NOT fall back to the challenge-local bridge. The zero value of BridgeOnly is the pair
-// form, so an entry built without it keeps the meaning it had before addendum 13.
+// NarrativeOverride is a story's bridge of one challenge. readNarrative guarantees Bridge is
+// not blank.
 type NarrativeOverride struct {
-	Briefing string
-	Bridge   string
-	// BridgeOnly is true for an entry that had no `briefing` key: it replaces the bridge and
-	// does not touch the briefing. readNarrative guarantees its Bridge is not empty.
-	BridgeOnly bool
+	Bridge string
 }
 
 // narrativeFile and narrativeEntry are the strict-decoded shape of narrative.yaml. The
@@ -154,8 +135,10 @@ type narrativeFile struct {
 }
 
 type narrativeEntry struct {
+	Bridge yaml.Node `yaml:"bridge"`
+	// Briefing is not in the schema (ADR-0057 addendum 13 (2), A7 PR2b). It is decoded only so
+	// that the error names why the key is refused; any value of it, a null too, is an error.
 	Briefing yaml.Node `yaml:"briefing"`
-	Bridge   yaml.Node `yaml:"bridge"`
 }
 
 // Narrative is the parsed stories/<name>/narrative.yaml. A nil/empty
@@ -206,34 +189,28 @@ func readNarrative(path string) (Narrative, error) {
 		fail := func(format string, a ...any) error {
 			return fmt.Errorf("narrative %q: overrides.%s %s", path, id, fmt.Sprintf(format, a...))
 		}
-		briefing, hasBriefing, err := narrativeText(e.Briefing)
-		if err != nil {
-			return Narrative{}, fail("briefing: %v", err)
-		}
-		if hasBriefing && e.Briefing.ShortTag() == "!!null" {
-			return Narrative{}, fail("briefing is null: write the sentence, or remove the key to replace the bridge only")
+		if e.Briefing.Kind != 0 {
+			return Narrative{}, fail("has a briefing (line %d): briefing is not in the schema of %s (ADR-0057 addendum 13 (2)); "+
+				"the challenge's briefing is its journey.yaml's, and the entry holds the bridge only", e.Briefing.Line, NarrativeFile)
 		}
 		bridge, hasBridge, err := narrativeText(e.Bridge)
 		if err != nil {
 			return Narrative{}, fail("bridge: %v", err)
 		}
-		switch {
-		case hasBriefing:
-			n.Overrides[id] = NarrativeOverride{Briefing: briefing, Bridge: bridge}
-		case !hasBridge:
-			return Narrative{}, fail("has neither briefing nor bridge")
-		case strings.TrimSpace(bridge) == "":
-			return Narrative{}, fail("has no briefing, so it replaces the bridge only, and its bridge is empty")
-		default:
-			n.Overrides[id] = NarrativeOverride{Bridge: bridge, BridgeOnly: true}
+		if !hasBridge {
+			return Narrative{}, fail("has no bridge (ADR-0057 addendum 13 (2): an entry is a non-empty bridge)")
 		}
+		if strings.TrimSpace(bridge) == "" {
+			return Narrative{}, fail("has an empty bridge (ADR-0057 addendum 13 (2): an entry is a non-empty bridge)")
+		}
+		n.Overrides[id] = NarrativeOverride{Bridge: bridge}
 	}
 	return n, nil
 }
 
-// narrativeText is the string of a briefing or bridge node: ("", false) when the key is absent
-// (the zero Node), ("", true) for a null, the scalar's text otherwise; a mapping or a
-// sequence is an error.
+// narrativeText is the string of a bridge node: ("", false) when the key is absent (the zero
+// Node), ("", true) for a null, the scalar's text otherwise; a mapping or a sequence is an
+// error.
 func narrativeText(n yaml.Node) (text string, present bool, err error) {
 	switch {
 	case n.Kind == 0:
@@ -246,8 +223,8 @@ func narrativeText(n yaml.Node) (text string, present bool, err error) {
 	return n.Value, true, nil
 }
 
-// ApplyNarrativeOverrides replaces the briefing/bridge of each journey named
-// in n.Overrides (the bridge alone for a BridgeOnly entry), mutating j in place.
+// ApplyNarrativeOverrides sets the bridge of each journey named in n.Overrides, mutating j in
+// place; no other field of the journey is touched.
 // Journeys not named in n.Overrides are left completely untouched — this is what guarantees zero behavior change
 // for stories with no narrative.yaml (n.Overrides is nil, the loop body
 // never runs).
@@ -265,9 +242,6 @@ func ApplyNarrativeOverrides(j Journeys, n Narrative) error {
 		existing, ok := j[id]
 		if !ok {
 			return fmt.Errorf("narrative override references unknown or out-of-story challengeId %q", id)
-		}
-		if !ov.BridgeOnly {
-			existing.Briefing = ov.Briefing
 		}
 		existing.Bridge = ov.Bridge
 		j[id] = existing

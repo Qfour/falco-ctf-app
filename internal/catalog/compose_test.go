@@ -362,7 +362,7 @@ func TestCheckNarrativeScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	p := putFile(t, dir, NarrativeFile, "overrides:\n  01-a:\n    briefing: b\n  00-p:\n    bridge: c\n")
+	p := putFile(t, dir, NarrativeFile, "overrides:\n  01-a:\n    bridge: b\n  00-p:\n    bridge: c\n")
 	ids, err := NarrativeOverrideIDs(p)
 	if err != nil || !slices.Equal(ids, []string{"00-p", "01-a"}) {
 		t.Fatalf("NarrativeOverrideIDs = %v, %v; want [00-p 01-a]", ids, err)
