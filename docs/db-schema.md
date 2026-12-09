@@ -304,7 +304,10 @@ columns, so a database without `after_solve` fails `Open`.
 Added by migration 5 (ADR-0058 D6). The deadline F, as an append-only log:
 `Store.SetFreeze` appends one row (F, or NULL to clear it, the admin identity
 and when); the row with the highest `id` is in effect, mirrored in memory
-(`Store.Freeze`, a `store.Cutoff`). Records (`solved`, `hint_views`) keep being
+(`Store.Freeze`, a `store.Cutoff`). A value equal to the one in effect (the same
+instant, or none and none) appends no row; an input it refuses (an empty
+identity, a zero time, a time that does not read back) is `store.ErrInvalidFreeze`
+and leaves F as it was. Records (`solved`, `hint_views`) keep being
 written after F; only the score and the rank are to leave them out
 (`Cutoff.CountsSolve`: a parsed `at` at or before F; an unparsed one does not
 count. `Cutoff.CountsHint`: all but a parsed `at` strictly after F). Nothing

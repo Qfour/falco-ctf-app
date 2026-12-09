@@ -348,7 +348,7 @@ func openHCStore(t *testing.T, path string) *store.Store {
 
 func setHCFreeze(t *testing.T, st *store.Store, f *time.Time) {
 	t.Helper()
-	if err := st.SetFreeze(f, "admin@ctf.local", "t"); err != nil {
+	if _, _, err := st.SetFreeze(f, "admin@ctf.local", hcNow); err != nil {
 		t.Fatal(err)
 	}
 }
