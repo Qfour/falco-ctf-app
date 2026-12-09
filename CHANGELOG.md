@@ -15,6 +15,15 @@
 ## [Unreleased]
 
 ### Added
+- **ADR-0057 追補 19 を足した (docs だけ。挙動は変わらない)**。中身は次のとおり。
+  - A7 PR2b (#763・#764) で消えた `HintInputs.Overridden` を記録した (追補 13 (2) の読み替え)。
+  - 後続の PR で入れる決定:
+    - `journey.yaml` の top level を全部の型で strict に読み、`bridge` を理由つきで拒否する (ADR-0057 V22)。
+    - unranked の lane の行の `bridge` と detail の `leadIn` を常に空にする (ADR-0057 V23)。
+    - 課題の名前の持ち主を card の `title` にする (ADR-0057 V24。I16 の文を改める)。実装は CPO の受け入れの後。
+    - ADR-0057 V22 と ADR-0057 V24 は challenges スキーマの破壊的変更 = MAJOR。
+  - narrative の header の「型を言わない」句は規則にしない。
+  - Scenario の文の会社名の扱いを決め、`welcome.txt` の見出しの先頭は CEO の判断待ちとした。
 - **portal の仕上げ 1 (ADR-0057 S8b の後)**: 端末の dock の iframe の前後に、keyboard で端末を飛ばす link (`#pane-terminal-skip`) と端末の前に戻る link (`#pane-terminal-after`) を置いた (focus の時だけ見える。hash は変えない。E5 が確認)。Story の画面・card の head・pager・解いた banner・ATT&CK の表の描画の関数を、全部の文字列の field に payload を入れて実行する検査 (`scripts/check-portal-payload.js`、goja の `portal_payload_test.go` = CI と jsc の `make check-portal-render`) を足した。
 - 使われなくなった CSS (旧 mission map・kill-chain・CLEARED の card、`css-a11y.tmpl` の `.map li`) を消した。**互換**: 既存の id・API・表示は変わらない。
 - **開いた unranked の lane の課題の detail と step check を足した (ADR-0057 追補 9、作り直しの段 S7c)**。ranked の課題を全部解いて lane が開いた participant の `GET /api/users/{user}/journey?mission=<lane の課題>` は、その課題の `detail` (MissionDetail と同じ 22 key: briefing・steps・開いた hint・rule の抜粋・設問) を返す。本人ごとの値 (step の tick・開いた hint・exfil の受け取り・proof・発火の表示・taint・回答の残り回数) は lane の Store から読み、`hints.penalty` は 0、`status` は lane の Store の値、`leadIn` は lane の順で 1 つ前の課題の bridge。`POST /api/users/{user}/challenges/{cid}/steps/{idx}/check` は開いた lane の課題の tick を lane の Store に記録する。hint の開封 (S7a) は前の段を開いてからの規則・応答の形とも ranked と同じで、減点は 0。閉じている間・他人の lane・lane に無い id は今と同じ (`?mission=` は scope の外の id と同じに `current` に落ち、step check は scope の外の課題と同じ 404)。submit-detect は lane を見ない (lane に detect の課題が無い)。契約表の「Challenges path」に、platform が使う app の面 `charts/ctf-user/story-seat.sh` の `story_seat_ids` (名前・引数 1 つ・読めない file は rc 2) を書き、`scripts/check-story-seat-readers.sh` が名前と rc を検査する (故意の違反 2 つで赤)。**互換**: 応答の形・route・origin-guard・collector の forward は変わらない。ranked の挙動と 9/3 の golden・S7b の golden は変わらない。lane が開いて `?mission=` が無いときの `detail` は今と同じ (ranked を全部解いているので null)。spec は説明だけ (MissionDetail と `Journey.detail` の説明が生成型の comment に入るので `make gen`)。
