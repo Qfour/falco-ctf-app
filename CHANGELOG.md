@@ -18,10 +18,10 @@
 - **ADR-0057 追補 19 を足した (docs だけ。挙動は変わらない)**。中身は次のとおり。
   - A7 PR2b (#763・#764) で消えた `HintInputs.Overridden` を記録した (追補 13 (2) の読み替え)。
   - 後続の PR で入れる決定:
-    - `journey.yaml` の top level を全部の型で strict に読み、`bridge` を理由つきで拒否する (V22)。
-    - unranked の lane の行の `bridge` と detail の `leadIn` を常に空にする (V23)。
-    - 課題の名前の持ち主を card の `title` にする (V24。I16 の文を改める)。
-    - V22 と V24 は challenges スキーマの破壊的変更 = MAJOR。
+    - `journey.yaml` の top level を全部の型で strict に読み、`bridge` を理由つきで拒否する (ADR-0057 V22)。
+    - unranked の lane の行の `bridge` と detail の `leadIn` を常に空にする (ADR-0057 V23)。
+    - 課題の名前の持ち主を card の `title` にする (ADR-0057 V24。I16 の文を改める)。実装は CPO の受け入れの後。
+    - ADR-0057 V22 と ADR-0057 V24 は challenges スキーマの破壊的変更 = MAJOR。
   - narrative の header の「型を言わない」句は規則にしない。
   - Scenario の文の会社名の扱いを決め、`welcome.txt` の見出しの先頭は CEO の判断待ちとした。
 - **portal の仕上げ 1 (ADR-0057 S8b の後)**: 端末の dock の iframe の前後に、keyboard で端末を飛ばす link (`#pane-terminal-skip`) と端末の前に戻る link (`#pane-terminal-after`) を置いた (focus の時だけ見える。hash は変えない。E5 が確認)。Story の画面・card の head・pager・解いた banner・ATT&CK の表の描画の関数を、全部の文字列の field に payload を入れて実行する検査 (`scripts/check-portal-payload.js`、goja の `portal_payload_test.go` = CI と jsc の `make check-portal-render`) を足した。

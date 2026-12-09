@@ -1265,6 +1265,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
   - 箱の幅は、右の詰めの空白で保つ (検査はしない。追補 11 (1))。
 
 **(7) 検査**
+- 番号の読み: ADR-0056 も V22〜V25 を別の検査に使っている。本追補の V22〜V25 は、ADR の外 (test の名前・code の comment・CHANGELOG・PR の本文) では必ず `ADR-0057 V22` のように ADR の番号を付けて書く (test の名前は `A57V22` の形)。本追補の中で「ADR-0056 D1 の V25」と書いたものは ADR-0056 の検査である。
 - **V22 ((3))**:
   - `LoadJourneys` は、`bridge` の key を持つ journey.yaml (空・null を含む) を、path と理由を名指して拒否する。
   - trigger・evade・detect・investigate のどの型でも、未知の top level の key と、hints[] の要素の未知の key を拒否する。
@@ -1284,6 +1285,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 1. PR-J (R1): (2)(3)(4) をまとめて入れる。触る file:
    - `internal/catalog/journey.go`
    - `narrative_test.go` (V18 の隣に V22)、journey の strict の test、`hintinputs_test.go` (journey の file に `bridge:` を書いている 27 行)
+   - `internal/catalog/investigate_test.go` (ADR-0056 の V25 の test のうち、trigger の journey の未知の key が通ると固定している assert を、拒否の case に反転する。消さない)
    - `internal/scoreboard/api/unranked.go`、`unranked_detail_test.go`
    - `docs/openapi-scoreboard.yaml` (説明だけ。`make gen`)
    - `stories/nimbusbreach-full/narrative.yaml` と `stories/nimbus-desk-incident/narrative.yaml` の header
@@ -1295,7 +1297,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
    - `scope.JourneyRowItems` から title を外す。表の行と spec の説明を直す。
    - I16 の文を改め、V24 を足す。
 5. PR-F1・PR-F2 (R1。案 B のときだけ): (6) のとおり。
-- PR-E3 は `journey.go` を触るので、PR-J の後に入れる。PR-F と、PR-J・PR-E は、触る file が重ならない。
+- PR-E1 と PR-E3 は `journey.go` を触るので、PR-J の後に入れる。PR-F と、PR-J・PR-E は、触る file が重ならない。
 
 **Signposts に足す行**
 36. content か CPO が、unranked の lane の課題の間に bridge (前回からの引き) を求める → (2) の案 (b) に移る: overlay が lane の課題を名指せるようにし、C8 を seat に広げ、V20 の Target に lane の行を足す (Signpost 24 と同時に)。
