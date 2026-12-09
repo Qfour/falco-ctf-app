@@ -36,12 +36,10 @@ func TestApplyNarrativeOverrides_NoOverride_ExistingStoriesUnaffected(t *testing
 	dir := t.TempDir()
 	writeJourney(t, dir, "03-stealth-read", `
 challengeId: 03-stealth-read
-title: 静かな読み取り
 briefing: "Mission 02 で正面から /etc/shadow を読んだら盛大に検知された。"
 `)
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
-title: 潜入
 briefing: "recon briefing"
 `)
 	cat := catalog.Catalog{
@@ -110,7 +108,7 @@ func TestApplyNarrativeOverrides_UnknownChallengeIDFailsLoud(t *testing.T) {
 	dir := t.TempDir()
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
-title: 潜入
+tagline: obj
 `)
 	cat := catalog.Catalog{
 		"01-initial-recon": {ID: "01-initial-recon", Type: "trigger", ExpectedRules: []string{"r"}},
@@ -143,11 +141,11 @@ func TestApplyNarrativeOverrides_RestrictedOutChallengeIDFailsLoud(t *testing.T)
 	dir := t.TempDir()
 	writeJourney(t, dir, "02-credential-files", `
 challengeId: 02-credential-files
-title: 認証情報探索
+tagline: obj
 `)
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
-title: 潜入
+tagline: obj
 `)
 	// Active catalog is restricted to 01 only (mirrors tutorial-intro
 	// excluding 02) — LoadJourneys skips 02-credential-files as RESTRICT-OUT.
@@ -269,12 +267,10 @@ func narrativeChallenges(t *testing.T) string {
 	dir := t.TempDir()
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
-title: t1
 briefing: "local briefing 01"
 `)
 	writeJourney(t, dir, "03-stealth-read", `
 challengeId: 03-stealth-read
-title: t3
 briefing: "local briefing 03"
 `)
 	return dir
@@ -615,7 +611,7 @@ func a57v22Tree(t *testing.T, typ, hint, top string) (string, catalog.Catalog, s
 		if ch.Type == typ {
 			h, x, target = hint, top, id
 		}
-		body := fmt.Sprintf("challengeId: %s\ntitle: a synthetic title\nhints:\n  - a legacy scalar hint\n  - {kind: command, text: a synthetic hint, ruleRefs: [r]%s}\n%s", id, h, x)
+		body := fmt.Sprintf("challengeId: %s\nhints:\n  - a legacy scalar hint\n  - {kind: command, text: a synthetic hint, ruleRefs: [r]%s}\n%s", id, h, x)
 		if ch.Type == catalog.TypeInvestigate {
 			body += "questions:\n  - {id: q1, prompt: first}\n  - {id: q2, prompt: second}\n"
 		}
@@ -665,7 +661,7 @@ func TestLoadJourneys_A57V22_EveryTypeIsStrictAndRefusesABridge(t *testing.T) {
 	// A journey outside the catalog (restricted out of a story) is held to it too: it is
 	// parsed before the skip.
 	dir, cat, _ := a57v22Tree(t, catalog.TypeTrigger, "", "")
-	writeJourney(t, dir, "09-outside", "title: a synthetic title\nbridge: a synthetic bridge\n")
+	writeJourney(t, dir, "09-outside", "bridge: a synthetic bridge\n")
 	_, err := catalog.LoadJourneys(dir, cat)
 	for _, w := range append(bridge, filepath.Join(dir, "09-outside", "journey.yaml")) {
 		wantLoadError(t, err, w)

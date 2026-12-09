@@ -31,7 +31,6 @@ func TestLoadJourneys_ParsesAndKeysByChallengeID(t *testing.T) {
 	dir := t.TempDir()
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
-title: 潜入
 tagline: obj
 briefing: intro
 steps:
@@ -50,7 +49,7 @@ docsUrl: /missions/01-initial-recon/
 	if !ok {
 		t.Fatalf("journey not loaded; got keys %v", js)
 	}
-	if j.Title != "潜入" || j.Tagline != "obj" || j.Briefing != "intro" {
+	if j.Title != "" || j.Tagline != "obj" || j.Briefing != "intro" {
 		t.Fatalf("fields wrong: %+v", j)
 	}
 	if len(j.Steps) != 1 || j.Steps[0].Label != "step one" || j.Steps[0].Detail != "do the thing" {
@@ -106,11 +105,11 @@ func TestLoadJourneys_RestrictedOutChallengeIsSkipped(t *testing.T) {
 	// valid in-catalog journey alongside it must still load.
 	writeJourney(t, dir, "99-ghost", `
 challengeId: 99-ghost
-title: ghost
+tagline: ghost
 `)
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
-title: 潜入
+tagline: obj
 `)
 	js, err := catalog.LoadJourneys(dir, journeyCatalog())
 	if err != nil {
@@ -136,7 +135,7 @@ func TestLoadJourneys_ChallengeIDMismatchIsTypoError(t *testing.T) {
 	// loud error (fail-closed), restoring the pre-tutorial fatal behaviour.
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recom
-title: 潜入
+tagline: obj
 `)
 	_, err := catalog.LoadJourneys(dir, journeyCatalog())
 	if err == nil {
@@ -161,7 +160,7 @@ func TestLoadJourneys_TypoErrorsEvenInFullCatalog(t *testing.T) {
 	}
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recom
-title: 潜入
+tagline: obj
 `)
 	if _, err := catalog.LoadJourneys(dir, full); err == nil {
 		t.Fatal("typo must error even when the mistyped id happens to exist elsewhere in a full catalog")
@@ -172,7 +171,7 @@ func TestLoadJourneys_DefaultsChallengeIDToDirName(t *testing.T) {
 	dir := t.TempDir()
 	// No challengeId field -> defaults to the directory name, which IS in cat.
 	writeJourney(t, dir, "05-silent-search", `
-title: 静かな探索
+tagline: obj
 `)
 	js, err := catalog.LoadJourneys(dir, journeyCatalog())
 	if err != nil {
@@ -225,7 +224,6 @@ func TestLoadJourneys_StructuredHints_DecodesKindRuleRefsCheatsheetRef(t *testin
 	dir := t.TempDir()
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
-title: 潜入
 hints:
   - kind: rule
     text: watch for the recon rule
@@ -268,7 +266,6 @@ func TestLoadJourneys_MixedScalarAndStructuredHints(t *testing.T) {
 	// all-at-once).
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
-title: 潜入
 hints:
   - a plain legacy hint
   - kind: solution
@@ -308,7 +305,6 @@ func TestLoadJourneys_MalformedHintEntryIsLoudError(t *testing.T) {
 	// typo (TestLoadJourneys_A57E1_TitleIsOptional's empty-title cases) — never silently drop hints.
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
-title: 潜入
 hints:
   - [not, a, valid, hint, entry]
 `)
@@ -326,7 +322,6 @@ func TestValidateHintRuleRefs_UnknownRefIsWarned(t *testing.T) {
 	journeys := catalog.Journeys{
 		"01-initial-recon": {
 			ChallengeID: "01-initial-recon",
-			Title:       "潜入",
 			Hints: catalog.JourneyHints{
 				{Kind: "rule", Text: "ok", RuleRefs: []string{"Recon Rule"}},           // known (ExpectedRules)
 				{Kind: "command", Text: "bad", RuleRefs: []string{"Nonexistent Rule"}}, // unknown
@@ -349,7 +344,6 @@ func TestValidateHintRuleRefs_KnownFromRuleYamlExcerpt(t *testing.T) {
 	journeys := catalog.Journeys{
 		"02-evade": {
 			ChallengeID: "02-evade",
-			Title:       "回避",
 			Hints: catalog.JourneyHints{
 				{Kind: "rule", Text: "ok", RuleRefs: []string{"Read sensitive file untrusted"}},
 			},
@@ -368,7 +362,6 @@ func TestValidateHintRuleRefs_NoRefsNoWarnings(t *testing.T) {
 	journeys := catalog.Journeys{
 		"01-initial-recon": {
 			ChallengeID: "01-initial-recon",
-			Title:       "潜入",
 			Hints:       catalog.JourneyHints{{Kind: "rule", Text: "no refs here"}},
 		},
 	}

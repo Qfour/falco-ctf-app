@@ -76,7 +76,7 @@ func newSpecFixture(t *testing.T) *specFixture {
 	}
 	journeys := catalog.Journeys{
 		"01-recon": {
-			ChallengeID: "01-recon", Title: "偵察", Tagline: "obj-1", Briefing: "brief-1",
+			ChallengeID: "01-recon", Tagline: "obj-1", Briefing: "brief-1",
 			Steps:  []catalog.JourneyStep{{Label: "s0", Detail: "d0"}, {Label: "s1", Detail: "d1"}},
 			Hints:  catalog.JourneyHints{{Kind: "rule", Text: "h1", RuleRefs: []string{"Recon Rule"}}, {Kind: "command", Text: "h2"}},
 			Bridge: "bridge-1",

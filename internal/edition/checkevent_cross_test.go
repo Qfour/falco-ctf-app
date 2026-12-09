@@ -31,7 +31,7 @@ const (
 	ccSharedText = "2001-01-01T01:30:00Z relay accepted the batch from the queue\n"
 
 	// ccJourney is the journey.yaml of 02-demo: a hint of words no bundle holds, one prompt.
-	ccJourney = "challengeId: " + ccB + "\ntitle: Fixture two\nbriefing: plain placeholder briefing of the second fixture\n" +
+	ccJourney = "challengeId: " + ccB + "\nbriefing: plain placeholder briefing of the second fixture\n" +
 		"hints:\n  - \"kilo lima mike november oscar papa quebec romeo sierra tango\"\n" +
 		"questions:\n  - id: q1\n    prompt: \"the placeholder prompt of the second fixture\"\n"
 )
