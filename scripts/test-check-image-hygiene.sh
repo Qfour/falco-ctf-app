@@ -121,7 +121,7 @@ echo "== V1 reference set (docker-free): challenges/<id>/edition/** is a tracked
 G="$TR/repo"; E="$G/challenges/92-demo-invest"
 mkdir -p "$E/fixtures" "$E/edition"
 printf 'type: investigate\n' >"$E/falco-rule.yaml"
-printf 'title: t\n' >"$E/journey.yaml"
+printf 'tagline: t\n' >"$E/journey.yaml"
 printf 'x\n' >"$E/fixtures/note.txt"
 printf 'x\n' >"$E/edition/table.tsv"
 for tool in submit-all.sh submit-yaml.sh banner.sh; do printf 'x\n' >"$G/challenges/$tool"; done

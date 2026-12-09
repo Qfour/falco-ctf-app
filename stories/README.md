@@ -15,8 +15,10 @@ staying ascending-only is that story's own narrative choice, not a
 constraint the mechanism imposes on future stories.
 
 Who writes which text (ADR-0057 addendum 13 (1), A7): a challenge's
-`journey.yaml` holds the challenge's own text (`title`, `tagline`, `briefing`,
-`steps`, `hints`), which names no other challenge and no story. `bridge` is
+`journey.yaml` holds the challenge's own text (`tagline`, `briefing`, `steps`,
+`hints`; the challenge's name is its card's `title`, and the reader refuses a
+`title` key: ADR-0057 addendum 19 (5), V24), which names no other challenge and
+no story. `bridge` is
 not a key of `journey.yaml`: the reader refuses a `journey.yaml` that has one,
 with any value (an empty string and a null too), naming the file and the
 reason, and it refuses any other key outside the schema, at the top level and
