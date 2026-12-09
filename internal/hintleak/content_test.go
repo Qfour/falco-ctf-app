@@ -345,11 +345,11 @@ func editJourney(t *testing.T, root, id string, fn func(*catalog.Journey)) {
 }
 
 // setNarrativeEntry writes the entry of id into <root>/stories/<story>/narrative.yaml, creating
-// the file when the story has none and replacing an entry the file has for id: a bridge-only
-// entry when briefing is "", a briefing-shaped one otherwise (ADR-0057 addendum 13 (2)). A
-// replica case writes its own synthetic entry, so it does not depend on what the real overlays
-// hold. Briefing-shaped entries are refused once `briefing` leaves the schema (A7 PR2b).
-func setNarrativeEntry(t *testing.T, root, story, id, briefing, bridge string) {
+// the file when the story has none and replacing an entry the file has for id: the bridge, after
+// the key and value pairs of extra written as they are (a key the schema refuses, for a case
+// that expects the read to fail; ADR-0057 addendum 13 (2)). A replica case writes its own
+// synthetic entry, so it does not depend on what the real overlays hold.
+func setNarrativeEntry(t *testing.T, root, story, id, bridge string, extra ...string) {
 	t.Helper()
 	p := filepath.Join(root, "stories", story, catalog.NarrativeFile)
 	b, err := os.ReadFile(p)
@@ -364,9 +364,12 @@ func setNarrativeEntry(t *testing.T, root, story, id, briefing, bridge string) {
 		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
 	}
 	str := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+	if len(extra)%2 != 0 {
+		t.Fatalf("setNarrativeEntry: extra is key and value pairs, got %d strings", len(extra))
+	}
 	entry := &yaml.Node{Kind: yaml.MappingNode}
-	if briefing != "" {
-		entry.Content = append(entry.Content, str("briefing"), str(briefing))
+	for _, s := range extra {
+		entry.Content = append(entry.Content, str(s))
 	}
 	entry.Content = append(entry.Content, str("bridge"), str(bridge))
 	set := func(m *yaml.Node, key string, v *yaml.Node) *yaml.Node {
