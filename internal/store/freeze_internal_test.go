@@ -2,7 +2,9 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -138,6 +140,7 @@ func TestSetFreeze_RefusalsKeepTheDeadline(t *testing.T) {
 		setAt time.Time
 	}{
 		{"an empty identity", nil, "", setAt1},
+		{"an empty identity with the value in effect", &f, "", setAt1},
 		{"a deadline that does not read back", &far, freezeAdmin, setAt1},
 		{"a zero deadline (non-nil)", &zero, freezeAdmin, setAt1},
 		{"a zero setAt", nil, freezeAdmin, zero},
@@ -154,8 +157,12 @@ func TestSetFreeze_RefusalsKeepTheDeadline(t *testing.T) {
 	if _, err := s.db.Exec(`CREATE TRIGGER no_insert BEFORE INSERT ON freeze_log BEGIN SELECT RAISE(ABORT, 'x'); END;`); err != nil {
 		t.Fatal(err)
 	}
-	if _, changed, err := s.SetFreeze(nil, freezeAdmin, setAt1); err == nil || changed || errors.Is(err, ErrInvalidFreeze) {
+	cut, changed, err := s.SetFreeze(nil, freezeAdmin, setAt1)
+	if err == nil || changed || errors.Is(err, ErrInvalidFreeze) {
 		t.Errorf("a failed write: err %v changed %v, want a non-input error", err, changed)
+	}
+	if got, ok := cut.At(); !ok || !got.Equal(f) {
+		t.Errorf("a failed write: returned (%v, %v), want the deadline in effect", got, ok)
 	}
 	wantFreeze(t, s, &f)
 	if n := freezeRows(t, s); n != 1 {
@@ -190,6 +197,90 @@ func TestSetFreeze_TheSameValueAppendsNoRow(t *testing.T) {
 		wantFreeze(t, s, c.f)
 	}
 	wantFreeze(t, reopen(t, s, path), nil)
+}
+
+// Snapshot's HintRecords and Freeze are the store's own: per user, the records
+// HintViewRecords returns, in its order (after_solve 0 and 1, an unparsed time);
+// no key for a user without a hint; Freeze as Freeze() before and after a set
+// and after a clear.
+func TestSnapshot_HintRecordsAndFreezeAreTheStoresOwn(t *testing.T) {
+	s := reopen(t, nil, filepath.Join(t.TempDir(), "scoreboard.db"))
+	for _, op := range []struct {
+		user, cid string
+		idx       int
+		at        string
+	}{
+		{"alice", "02-b", 2, "2026-12-10T09:00:00Z"},
+		{"alice", "01-a", 0, "2026-12-10T10:00:00Z"}, // idx 0: the solve
+		{"alice", "01-a", 3, "garbage"},
+		{"alice", "01-a", 1, "2026-12-10T10:00:01Z"},
+		{"alice", "00-z", 1, "2026-12-10T08:00:00Z"},
+		{"alice", "02-b", 1, "2026-12-10T09:30:00Z"},
+		{"bob", "01-a", 1, "not-a-time"},
+		{"bob", "00-z", 2, "2026-12-10T11:00:00Z"},
+		{"carol", "01-a", 0, "2026-12-10T12:00:00Z"},
+	} {
+		var err error
+		if op.idx == 0 {
+			_, err = s.MarkSolved(op.user, op.cid, op.at)
+		} else {
+			_, err = s.RecordHintView(op.user, op.cid, op.idx, op.at)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := func(hs []HintView) (out []string) {
+		for _, h := range hs {
+			out = append(out, fmt.Sprintf("%s|%s|%d|%q|%v|%d", h.User, h.Challenge, h.HintIdx, h.At.String(), h.At.Valid(), h.AfterSolve))
+		}
+		return out
+	}
+	for i := 0; i < 5; i++ { // each Snapshot walks the records in a new map order
+		snap := s.Snapshot()
+		for _, u := range []string{"alice", "bob"} {
+			got, want := text(snap.HintRecords[u]), text(s.HintViewRecords(u))
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s: Snapshot().HintRecords = %v, HintViewRecords = %v", u, got, want)
+			}
+		}
+		kinds := map[string]bool{}
+		for _, h := range snap.HintRecords["alice"] {
+			kinds[fmt.Sprint("after_solve ", h.AfterSolve)] = true
+			kinds[fmt.Sprint("parsed ", h.At.Valid())] = true
+		}
+		if len(snap.HintRecords["alice"]) != 5 || len(kinds) != 4 {
+			t.Fatalf("alice's records %v: want 5 with after_solve 0 and 1, parsed and unparsed times", kinds)
+		}
+		if _, ok := snap.HintRecords["carol"]; ok || len(snap.HintRecords) != 2 || s.HintViewRecords("carol") != nil {
+			t.Fatalf("a user without a hint has a key: %v", snap.HintRecords)
+		}
+	}
+	same := func(step string) {
+		t.Helper()
+		sf, sok := s.Snapshot().Freeze.At()
+		ff, fok := s.Freeze().At()
+		if sok != fok || !sf.Equal(ff) {
+			t.Fatalf("%s: Snapshot().Freeze = (%v, %v), Freeze() = (%v, %v)", step, sf, sok, ff, fok)
+		}
+	}
+	same("no deadline")
+	f := time.Date(2026, 12, 10, 18, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		step string
+		f    *time.Time
+	}{{"set", &f}, {"moved", new(time.Time)}, {"cleared", nil}} {
+		if c.step == "moved" {
+			*c.f = f.Add(time.Hour)
+		}
+		if _, _, err := s.SetFreeze(c.f, freezeAdmin, setAt1); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := s.Freeze().At(); ok != (c.f != nil) {
+			t.Fatalf("%s: Freeze() has a deadline %v", c.step, ok)
+		}
+		same(c.step)
+	}
 }
 
 // Reset clears the log with the solves, in one transaction.
