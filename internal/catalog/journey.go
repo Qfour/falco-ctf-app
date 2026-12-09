@@ -23,14 +23,19 @@ package catalog
 //	    cheatsheetRef: <cheatsheet anchor/id>    # optional, omit for "no link"
 //	docsUrl:     </missions/<NN>-<slug>/>
 //
-// `bridge` (the pull toward the next challenge, shown when this one clears, #47) is not
-// written here: the next challenge is the story's to decide, so the bridge is the story's,
-// in stories/<id>/narrative.yaml (ADR-0057 addendum 13 (1); V18 holds the tree to it).
-// Journey.Bridge stays the field that carries the story's bridge to the API (catalog
-// ApplyNarrativeOverrides) and a key the decode still reads.
+// Every type's top level and every mapping element of hints[] are read strictly: a key not
+// above is an error (ADR-0057 addendum 19 (3), V22; it widens ADR-0056 V25 from the
+// investigate type to all of them).
+//
+// bridge is not a key of journey.yaml: the reader refuses it with any value (V22). The pull
+// toward the next challenge is the story's (stories/<id>/narrative.yaml; ADR-0057 addendum
+// 13 (1), 19 (3)). Journey.Bridge carries the story's bridge to the API; only
+// ApplyNarrativeOverrides sets it.
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -122,8 +127,10 @@ type Journey struct {
 	Hints       JourneyHints  `yaml:"hints" json:"hints"`
 	// Bridge is the narrative pull toward the next mission, surfaced when this
 	// mission clears (#47). Optional and display-only — empty means "no teaser".
-	// It is the story's overlay (narrative.yaml), never journey.yaml's (V18).
-	Bridge  string `yaml:"bridge" json:"bridge"`
+	// It is the story's overlay (narrative.yaml), never journey.yaml's: the yaml tag is "-" so
+	// no decode or encode of a journey file carries it, and checkJourneyStrict refuses the key
+	// by name (ADR-0057 addendum 19 (3), V22).
+	Bridge  string `yaml:"-" json:"bridge"`
 	DocsURL string `yaml:"docsUrl" json:"docsUrl"`
 	// Questions holds the prompts of an investigate challenge (ADR-0056 D1); its
 	// id set must equal the catalog's question ids (LoadJourneys). Empty for every
@@ -204,8 +211,10 @@ type Journeys map[string]Journey
 //     when the challenge is restricted out of the story.
 //
 // A missing journey.yaml is not an error (graceful degrade). A malformed one
-// (parse error, or empty title) IS an error so a content typo is loud rather
-// than silently dropping the mission's briefing.
+// (parse error, empty title, or a key outside the schema, `bridge` included:
+// checkJourneyStrict) IS an error so a content typo is loud rather than silently
+// dropping the mission's briefing. Every journey.yaml the scan parses is held to
+// that, a restricted-out one too (the parse comes before the skip below).
 //
 // Note on the skip predicate: skip keys off the DIRECTORY name (e.Name()), not
 // the declared challengeId. A declared id that disagrees with the directory is
@@ -238,7 +247,7 @@ func LoadJourneys(dir string, cat Catalog) (Journeys, error) {
 		if statErr != nil || info.IsDir() {
 			continue // no journey.yaml -> graceful degrade
 		}
-		j, raw, err := parseJourney(path, e.Name())
+		j, err := parseJourney(path, e.Name())
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
@@ -256,14 +265,6 @@ func LoadJourneys(dir string, cat Catalog) (Journeys, error) {
 		ch, ok := cat[e.Name()]
 		if !ok {
 			continue
-		}
-		// ADR-0056 D1 (V25): for an investigate challenge the journey's top level
-		// is strict too (an answer-looking key must fail, not sit ignored in a
-		// public file). The other types keep the lenient decode.
-		if ch.Type == TypeInvestigate {
-			if err := checkJourneyStrict(raw); err != nil {
-				return nil, fmt.Errorf("%s: %w", path, err)
-			}
 		}
 		// ADR-0056 D1: an investigate challenge's questions[] and the catalog's
 		// question ids are the same set (any other type has none).
@@ -291,27 +292,40 @@ func requireInvestigateJourneys(cat Catalog, got Journeys) error {
 	return nil
 }
 
-// checkJourneyStrict decodes the bytes of an investigate challenge's journey.yaml
-// with KnownFields(true): an unknown top-level key is an error, and so is an
-// unknown key inside a mapping element of hints[] (JourneyHints decodes its
-// elements with a lenient decoder of its own, so they are checked here). The
-// keys are the ones the real journey files use (challengeId, title, tagline,
-// briefing, steps, hints, bridge, docsUrl, questions; hint: kind, text, ruleRefs,
-// cheatsheetRef): TestStrictSchemas_CoverEveryRealFile reads the real tree.
-// steps[] elements are not made strict (ADR-0056 V25 names the top level).
+// errJourneyBridge is the reason a journey.yaml with a `bridge` key is refused (V22).
+var errJourneyBridge = fmt.Errorf("bridge is not in the schema of journey.yaml: a bridge is the story's, in stories/<id>/%s "+
+	"(ADR-0057 addendum 13 (1), addendum 19 (3))", NarrativeFile)
+
+// checkJourneyStrict decodes the bytes of a journey.yaml of any type with
+// KnownFields(true): an unknown top-level key is an error, and so is an unknown
+// key inside a mapping element of hints[] (JourneyHints decodes its elements with
+// a lenient decoder of its own, so they are checked here). A top-level `bridge`
+// is refused first and by name, whatever its value (an empty string and a null
+// too): the key an author is most likely to write by habit gets the reason, not
+// "field not found" (ADR-0057 addendum 19 (3), V22). The keys are the ones the
+// real journey files use (challengeId, title, tagline, briefing, steps, hints,
+// docsUrl, questions; hint: kind, text, ruleRefs, cheatsheetRef):
+// TestStrictSchemas_CoverEveryRealFile reads the real tree. steps[] elements are
+// not made strict (ADR-0056 V25 and addendum 19 (3) name the top level and
+// hints[]). A file that holds no document has no key to refuse.
 func checkJourneyStrict(data []byte) error {
-	var j Journey
-	if err := decodeStrictBytes(data, &j); err != nil {
-		return err
-	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return err
 	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil
+	var top []*yaml.Node
+	if doc.Kind == yaml.DocumentNode && len(doc.Content) == 1 && doc.Content[0].Kind == yaml.MappingNode {
+		top = doc.Content[0].Content
 	}
-	top := doc.Content[0].Content
+	for i := 0; i+1 < len(top); i += 2 {
+		if top[i].Value == "bridge" {
+			return fmt.Errorf("line %d: %w", top[i].Line, errJourneyBridge)
+		}
+	}
+	var j Journey
+	if err := decodeStrictBytes(data, &j); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
 	for i := 0; i+1 < len(top); i += 2 {
 		if top[i].Value != "hints" || top[i+1].Kind != yaml.SequenceNode {
 			continue
@@ -329,24 +343,28 @@ func checkJourneyStrict(data []byte) error {
 	return nil
 }
 
-// parseJourney returns the parsed journey and the bytes it was read from, so a
-// second (strict) decode does not read the file again.
-func parseJourney(path, dirName string) (Journey, []byte, error) {
+// parseJourney returns the parsed journey. Every type's top level is strict
+// (ADR-0057 addendum 19 (3) widens V25): checkJourneyStrict runs before the decode,
+// so a `bridge` key is refused with its reason whatever else the file holds.
+func parseJourney(path, dirName string) (Journey, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return Journey{}, nil, err
+		return Journey{}, err
+	}
+	if err := checkJourneyStrict(data); err != nil {
+		return Journey{}, err
 	}
 	var j Journey
 	if err := yaml.Unmarshal(data, &j); err != nil {
-		return Journey{}, nil, err
+		return Journey{}, err
 	}
 	if j.ChallengeID == "" {
 		j.ChallengeID = dirName
 	}
 	if j.Title == "" {
-		return Journey{}, nil, fmt.Errorf("journey %q: title must not be empty", j.ChallengeID)
+		return Journey{}, fmt.Errorf("journey %q: title must not be empty", j.ChallengeID)
 	}
-	return j, data, nil
+	return j, nil
 }
 
 // ValidateHintRuleRefs checks that every JourneyHint.RuleRefs entry names a

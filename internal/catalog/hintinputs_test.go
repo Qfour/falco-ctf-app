@@ -24,7 +24,7 @@ func hiTree(t *testing.T) (string, string, catalog.Catalog) {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "challenges")
-	writeJourney(t, dir, "01-initial-recon", "challengeId: 01-initial-recon\ntitle: t1\nbriefing: \"local briefing one\"\nbridge: \"local bridge one\"\n")
+	writeJourney(t, dir, "01-initial-recon", "challengeId: 01-initial-recon\ntitle: t1\nbriefing: \"local briefing one\"\n")
 	writeJourney(t, dir, "03-stealth-read", "challengeId: 03-stealth-read\ntitle: t3\nbriefing: \"local briefing three\"\n")
 	if err := os.MkdirAll(filepath.Join(root, "story"), 0o755); err != nil {
 		t.Fatal(err)

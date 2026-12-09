@@ -162,8 +162,8 @@ func TestNarrativeInherit_V17_TheActsEntriesOnlyAndTheOwnEntryWhole(t *testing.T
 	if got := shown.Journeys["03-stealth-read"]; got.Briefing != "local briefing 03" || got.Bridge != "src bridge 03" {
 		t.Fatalf("03 (in the act) = %+v, want the inherited entry's bridge over its journey's briefing", got)
 	}
-	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "local briefing 01" || got.Bridge != "local bridge 01" {
-		t.Fatalf("01 (outside the act) = %+v, want its journey: the entry of a challenge outside the act is not taken", got)
+	if got := shown.Journeys["01-initial-recon"]; got.Briefing != "local briefing 01" || got.Bridge != "" {
+		t.Fatalf("01 (outside the act) = %+v, want its journey (no bridge: V22): the entry of a challenge outside the act is not taken", got)
 	}
 	if !slices.Equal(shown.BridgeOverridden, []string{"03-stealth-read"}) {
 		t.Fatalf("BridgeOverridden %v; want [03-stealth-read]", shown.BridgeOverridden)

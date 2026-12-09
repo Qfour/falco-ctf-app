@@ -18,9 +18,8 @@
 # 50 and 51 have no entry: their briefing is already the incident's, and the act bridges of
 # story.yaml carry the story from 50 to 51.
 #
-# State of this file (A7 PR2): every entry holds a bridge only. The key `briefing` leaves the
-# schema in PR2b. The hints are never in an overlay: a hint reads and costs the same in every
-# story.
+# State of this file: every entry holds a bridge only; the schema has no other key (V19). The
+# hints are never in an overlay: a hint reads and costs the same in every story.
 overrides:
   06-web-rce-shell:
     bridge: >-
