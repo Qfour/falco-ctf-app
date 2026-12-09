@@ -11,9 +11,11 @@ package scope_test
 //     use the same definition) and the event validator: ADR-0056 A4e-2's
 //     internal/edition/checkevent.go (func hintInputs, which CheckEvent calls for
 //     B5's Hints and Free) calls both functions, once each. scope.CardHintLeaks (the
-//     cards held to the hints, fix A-M1) and scope.BridgeHintLeaks (the ranked bridges held
+//     cards held to the hints, fix A-M1), scope.BridgeHintLeaks (the ranked bridges held
 //     to the hints of the seat, each minus what the hint's challenge shows for free,
-//     ADR-0057 addendum 15 (2) V20) are called by content_test.go's loadScope only.
+//     ADR-0057 addendum 15 (2) V20) and scope.StoryTextHintLeaks (the story's text of
+//     GET /api/story held to the same hints, ADR-0057 addendum 16 V21) are called by
+//     content_test.go's loadScope only.
 //   - TestNoSecondAssemblyInHintleakTests: no _test.go under internal/hintleak
 //     builds Hints or Free from catalog values by itself (see assemblyProblems).
 //     Only the _test.go files of internal/hintleak are scanned; extending the scan
@@ -118,7 +120,7 @@ func importName(f *ast.File, path string) (name string, dot bool) {
 
 // scopeGuarded are the functions of this package that define a scope's inputs
 // and its count check: only the sites in wantScopeCalls may call them.
-var scopeGuarded = []string{"Assemble", "PromptCountProblem", "CardHintLeaks", "BridgeHintLeaks"}
+var scopeGuarded = []string{"Assemble", "PromptCountProblem", "CardHintLeaks", "BridgeHintLeaks", "StoryTextHintLeaks"}
 
 // guardedSelector returns e as a selector local.<guarded name>, or nil.
 func guardedSelector(e ast.Expr, local string) *ast.SelectorExpr {
@@ -192,6 +194,8 @@ var wantScopeCalls = map[string]int{
 	"CardHintLeaks@internal/hintleak/content_test.go (func loadScope)": 1,
 
 	"BridgeHintLeaks@internal/hintleak/content_test.go (func loadScope)": 1,
+
+	"StoryTextHintLeaks@internal/hintleak/content_test.go (func loadScope)": 1,
 
 	"Assemble@internal/hintleak/questionprompt_test.go (func v24Scope)": 1,
 

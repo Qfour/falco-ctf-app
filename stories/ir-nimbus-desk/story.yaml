@@ -11,7 +11,7 @@
 id: ir-nimbus-desk
 title: "事案調査 — nimbus-desk (防御側)"
 summary: >-
-  架空の事案。公開の web service が侵入された後に保全された痕跡 (Falco のアラート・process と file の書き込みの記録・
+  架空の事案。公開の web service への侵入の後に保全された痕跡 (Falco のアラート・process と file の書き込みの記録・
   container の log・外向きの通信の記録) を調べ、何が・いつ・どの順に起きたかを組み立てる。
 outcomes:
   - Falco のアラートを読んで事案の記録と正常な記録を区別し、事案の段階を起きた順に再構成できる
