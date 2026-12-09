@@ -42,11 +42,11 @@ const (
 func qJourneys() catalog.Journeys {
 	return catalog.Journeys{
 		ansOne: {
-			ChallengeID: ansOne, Title: "one", Tagline: "t1", Briefing: "b1",
+			ChallengeID: ansOne, Tagline: "t1", Briefing: "b1",
 			Questions: []catalog.JourneyQuestion{{ID: "who", Prompt: qPromptWho}},
 		},
 		ansTwo: {
-			ChallengeID: ansTwo, Title: "two", Tagline: "t2", Briefing: "b2",
+			ChallengeID: ansTwo, Tagline: "t2", Briefing: "b2",
 			Questions: []catalog.JourneyQuestion{{ID: "who", Prompt: qPromptWho}, {ID: "host", Prompt: qPromptHost}},
 		},
 	}
@@ -234,8 +234,8 @@ func TestMissionDetail_RemainingIsClampedAtZero(t *testing.T) {
 func TestMissionDetail_QuestionWithoutAPrompt(t *testing.T) {
 	f := newAnswerFixture(t, true, scoreboard.WithJourneys(catalog.Journeys{
 		ansTwo: {
-			ChallengeID: ansTwo, Title: "two",
-			Questions: []catalog.JourneyQuestion{{ID: "who", Prompt: qPromptWho}}, // no prompt for `host`
+			ChallengeID: ansTwo,
+			Questions:   []catalog.JourneyQuestion{{ID: "who", Prompt: qPromptWho}}, // no prompt for `host`
 		},
 	}))
 	checkQuestions(t, f.detailAs(ansAlice, ansTwo), []wantQ{

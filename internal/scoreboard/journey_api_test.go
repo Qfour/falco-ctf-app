@@ -36,14 +36,14 @@ func newJourneyFixture(t *testing.T, extra ...scoreboard.Option) *journeyFixture
 	}
 	journeys := catalog.Journeys{
 		"01-recon": {
-			ChallengeID: "01-recon", Title: "偵察", Tagline: "obj-1", Briefing: "brief-1",
+			ChallengeID: "01-recon", Tagline: "obj-1", Briefing: "brief-1",
 			Steps:   []catalog.JourneyStep{{Label: "s0", Detail: "d0"}, {Label: "s1", Detail: "d1"}},
 			Hints:   catalog.JourneyHints{{Kind: "rule", Text: "h1"}, {Kind: "command", Text: "h2"}, {Kind: "solution", Text: "h3"}},
 			Bridge:  "bridge-1",
 			DocsURL: "/missions/01-recon/",
 		},
 		"02-evade": {
-			ChallengeID: "02-evade", Title: "回避", Tagline: "obj-2", Briefing: "brief-2",
+			ChallengeID: "02-evade", Tagline: "obj-2", Briefing: "brief-2",
 			Steps: []catalog.JourneyStep{{Label: "s0", Detail: "d0"}},
 			Hints: catalog.JourneyHints{{Kind: "rule", Text: "eh1"}, {Kind: "command", Text: "eh2"}},
 		},
@@ -312,7 +312,7 @@ func TestJourney_ExfilReceivedProjection(t *testing.T) {
 		"01-boss": {ID: "01-boss", Type: "evade", ForbiddenRules: []string{"Reverse shell"}, ExpectedFlag: "FALCO{boss}", RequireExfil: true},
 	}
 	journeys := catalog.Journeys{
-		"01-boss": {ChallengeID: "01-boss", Title: "boss", Briefing: "b"},
+		"01-boss": {ChallengeID: "01-boss", Briefing: "b"},
 	}
 	st, err := store.Open(filepath.Join(t.TempDir(), "j.db"))
 	if err != nil {
@@ -384,7 +384,7 @@ func TestJourney_ExpectedRuleFiredProjection(t *testing.T) {
 		},
 	}
 	journeys := catalog.Journeys{
-		"01-proof": {ChallengeID: "01-proof", Title: "proof", Briefing: "b"},
+		"01-proof": {ChallengeID: "01-proof", Briefing: "b"},
 	}
 	st, err := store.Open(filepath.Join(t.TempDir(), "j.db"))
 	if err != nil {

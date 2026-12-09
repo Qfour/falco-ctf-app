@@ -37,7 +37,7 @@ const (
 const ibEvade = "00-evade"
 
 // block form with quoted prompts: a flow mapping with a bare "?" in a value is not valid YAML.
-const ibJourney = "challengeId: " + edCID + "\ntitle: IR demo\nquestions:\n" +
+const ibJourney = "challengeId: " + edCID + "\nquestions:\n" +
 	"  - id: who\n    prompt: \"Which account ran it?\"\n" +
 	"  - id: hx\n    prompt: \"Which id was used?\"\n"
 

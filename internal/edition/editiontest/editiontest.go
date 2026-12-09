@@ -148,7 +148,7 @@ const EvadeRule = "type: evade\nexpectedFlag: FALCO{dev-fixture}\nforbiddenRules
 
 // Journey is the journey.yaml of the investigate challenge: the prompts are placeholders, and
 // the hint has words that no bundle holds.
-const Journey = "challengeId: 01-demo\ntitle: Fixture\nbriefing: plain placeholder briefing of the fixture\n" +
+const Journey = "challengeId: 01-demo\nbriefing: plain placeholder briefing of the fixture\n" +
 	"hints:\n  - \"alpha bravo charlie delta echo foxtrot golf hotel india juliet\"\n" +
 	"questions:\n" +
 	"  - id: q1\n    prompt: \"first placeholder prompt\"\n" +

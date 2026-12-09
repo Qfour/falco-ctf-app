@@ -74,7 +74,7 @@ func newHFFixture(t *testing.T) *hfFixture {
 	}
 	journeys := catalog.Journeys{}
 	for id := range hfYAML {
-		journeys[id] = catalog.Journey{ChallengeID: id, Title: id, Hints: catalog.JourneyHints{{Text: "a"}, {Text: "b"}, {Text: "c"}}}
+		journeys[id] = catalog.Journey{ChallengeID: id, Hints: catalog.JourneyHints{{Text: "a"}, {Text: "b"}, {Text: "c"}}}
 	}
 	var b strings.Builder
 	b.WriteString("# falco-ctf answers v1 run=" + ansRun + "\n")
