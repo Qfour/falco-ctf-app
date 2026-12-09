@@ -1069,7 +1069,7 @@ type MissionQuestionFormat string
 //     once the lane is open for the caller): every key below.
 //   - `locked: true` (a row of the unranked lane while the lane is
 //     closed for the caller): ONLY `id`, `card`, `lane`, `ranked` and
-//     `locked`. Nothing of the challenge's journey (title, tagline,
+//     `locked`. No `title`, nothing of the challenge's journey (tagline,
 //     bridge, docs link) and no state (`status`) is returned.
 //
 // `required` is what both shapes carry; read the other keys only when

@@ -2,7 +2,7 @@
 # (docs/adr/0014-journey-narrative-*.md; the file keeps its pre-ADR-0057 name).
 #
 # Where this story's voice lives (ADR-0057 A7, addendum 13 (1)). A challenge's
-# journey.yaml text (title, tagline, briefing, steps, hints) is the challenge's
+# journey.yaml text (tagline, briefing, steps, hints) is the challenge's
 # own and reads the same in every story: it names no other challenge and no
 # story, and a company only where the challenge's own facts carry the name
 # (addendum 19 (6)). This story's voice (CTF Company, its SOC, the beat that

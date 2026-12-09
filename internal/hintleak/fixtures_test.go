@@ -9,7 +9,38 @@ import (
 
 	"github.com/Qfour/falco-ctf-app/internal/hintleak"
 	"github.com/Qfour/falco-ctf-app/internal/hintleak/scope"
+	"gopkg.in/yaml.v3"
 )
+
+// independentTaglineCount counts the non-empty top-level `tagline` values of the
+// challenges/<id>/journey.yaml of ids by a path that does not share code with the reader
+// (catalog.LoadJourneys): the yaml.Node of each file (ADR-0057 addendum 21 (5)).
+func independentTaglineCount(t *testing.T, root string, ids []string) int {
+	t.Helper()
+	n := 0
+	for _, id := range ids {
+		b, err := os.ReadFile(filepath.Join(root, "challenges", id, "journey.yaml"))
+		if os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		var doc yaml.Node
+		if err := yaml.Unmarshal(b, &doc); err != nil {
+			t.Fatalf("%s journey.yaml: %v", id, err)
+		}
+		if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+			continue
+		}
+		top := doc.Content[0].Content
+		for i := 0; i+1 < len(top); i += 2 {
+			if top[i].Value == "tagline" && top[i+1].Kind == yaml.ScalarNode && top[i+1].Value != "" {
+				n++
+			}
+		}
+	}
+	return n
+}
 
 // independentFixtureCount counts fixture files by a path that does not share
 // code with the loader: `git ls-files` in a checkout, otherwise a walk of each
@@ -44,11 +75,11 @@ func independentFixtureCount(t *testing.T, root string) int {
 // list. In the same scopes, no card value (title, summary, ATT&CK values: free in
 // every scope) carries a hint's n-gram that the hint's challenge does not show for
 // free without the cards (scope.CardHintLeaks, fix A-M1), and no ranked challenge's
-// journey row (title, tagline, and the bridge after the story's overlay) carries an n-gram
+// journey row (tagline, and the bridge after the story's overlay) carries an n-gram
 // of a hint of the seat that the hint's challenge does not show for free
-// (scope.JourneyRowHintLeaks, ADR-0057 addendum 15 (2) and 16 (3) V20). Every ranked row's
-// name is held: the journey's title by V20, or, when the journey has none, the card's title by
-// scope.CardHintLeaks (ADR-0057 addendum 19 (5)), and neither does the story's text that GET /api/story returns whatever the progress
+// (scope.JourneyRowHintLeaks, ADR-0057 addendum 15 (2) and 16 (3) V20). Every row's name
+// (ranked and unranked) is its card's title (ADR-0057 V24), held by scope.CardHintLeaks, and
+// neither does the story's text that GET /api/story returns whatever the progress
 // (scope.StoryTextHintLeaks, ADR-0057 addendum 16 V21: every story's scope holds 2 texts or
 // more, its title and summary; "full" has no story and holds none).
 func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
@@ -83,26 +114,31 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 				t.Fatalf("%d (card value, distinct n-gram) violation(s) in scope %s — a card carries a hint's words that the hint's challenge does not show for free without the cards; reword the card (no exclusions):\n%s",
 					len(s.cardLeaks), s.name, describe(s.cardLeaks))
 			}
-			// V20: a ranked row's title, tagline and bridge are shown for free but are not Free;
-			// they must not carry a hint's words that the hint's challenge does not show for free.
-			// Reword the title, tagline or bridge.
+			// V20: a ranked row's tagline and bridge are shown for free but are not Free; they
+			// must not carry a hint's words that the hint's challenge does not show for free.
+			// Reword the tagline or bridge.
 			if len(s.rowLeaks) > 0 {
-				t.Fatalf("%d (journey row text, distinct n-gram) violation(s) in scope %s — a ranked row's title, tagline or bridge (after the story's overlay) carries a hint's words that the hint's challenge does not show for free; reword it (ADR-0057 addendum 15 (2) and 16 (3) V20, no exclusions):\n%s",
+				t.Fatalf("%d (journey row text, distinct n-gram) violation(s) in scope %s — a ranked row's tagline or bridge (after the story's overlay) carries a hint's words that the hint's challenge does not show for free; reword it (ADR-0057 addendum 15 (2) and 16 (3) V20, no exclusions):\n%s",
 					len(s.rowLeaks), s.name, describe(s.rowLeaks))
 			}
-			// Every ranked row has a name: the journey's title, or the card's when the journey has
-			// none (ADR-0057 addendum 19 (5); the key is optional since PR-E1, and PR-E2a/E2b take
-			// it out of this tree). In a scope that holds hints, the name of EVERY ranked row is
-			// held: a journey's title by V20 (scope.JourneyRowHintLeaks), a card's by
-			// scope.CardHintLeaks. Fewer means a row's name reaches neither check.
-			if len(s.in.Hints) > 0 && s.rowNames != len(s.ids) {
-				t.Fatalf("scope %s: the name of %d of %d ranked row(s) is held (the journey's title by V20, else the card's title by the card check); want every ranked row's", s.name, s.rowNames, len(s.ids))
+			// Every row of the seat (ranked and unranked) is named by its card's title (ADR-0057
+			// V24). In a scope that holds hints, the name of EVERY row is held by
+			// scope.CardHintLeaks (its targets are every card of the tree). Fewer means a row's
+			// name reaches no check.
+			if want := len(s.ids) + len(s.unranked); len(s.in.Hints) > 0 && s.rowNames != want {
+				t.Fatalf("scope %s: the name of %d of %d row(s) is held (the card's title by the card check); want every row's of both lanes", s.name, s.rowNames, want)
 			}
-			// Every ranked challenge's journey in this tree writes a tagline, so a scope that holds
-			// hints holds a V20 text per ranked row at least, with no title. Fewer means the
-			// taglines are not reaching scope.JourneyRowHintLeaks.
-			if len(s.in.Hints) > 0 && s.rowTexts < len(s.ids) {
-				t.Fatalf("scope %s: %d journey row text(s) held (V20) for %d ranked challenge(s); want a tagline per ranked row at least", s.name, s.rowTexts, len(s.ids))
+			// V20 holds exactly the ranked rows' non-empty taglines and bridges, counted from the
+			// journeys' fields and not through scope.JourneyRowItems (ADR-0057 addendum 21 (5);
+			// the reader does not require a tagline, so the count is not the number of rows).
+			if len(s.in.Hints) > 0 && s.rowTexts != s.wantRowTexts {
+				t.Fatalf("scope %s: %d journey row text(s) held (V20); want %d (the ranked rows' non-empty taglines and bridges)", s.name, s.rowTexts, s.wantRowTexts)
+			}
+			// In the full scope, the taglines are also counted from the files (yaml.Node).
+			if s.name == "full" {
+				if n := independentTaglineCount(t, root, s.ids); n != s.taglines {
+					t.Fatalf("scope full: %d non-empty taglines in the journey.yaml files of the ranked rows, %d read by the reader", n, s.taglines)
+				}
 			}
 			// V21: the story's text is shown for free from the start but is not Free. Reword the
 			// story's text (story.yaml).
@@ -120,7 +156,7 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 		rowTexts += s.rowTexts
 	}
 	// A check that held no row text in any scope proves nothing (the journeys carry taglines and
-	// the stories' overlays bridges today).
+	// the stories' overlays bridges today; a count of 0 matches a reader that reads none).
 	if rowTexts == 0 {
 		t.Fatal("V20 held no journey row text in any scope: the rows are not reaching scope.JourneyRowHintLeaks")
 	}
