@@ -1343,3 +1343,230 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 
 **Advice**
 - architect (2026-12-09): 本追補の文案。(1) は CEO の決定の記録で、architect の判断を足していない。(4) は MINOR とした。公開 contract の外だが、fork の test が赤になる以上、PATCH では足りない。(5) は ADR の条件の文だけから引いた。
+
+### 追補 21 (2026-12-10。architect の文案、承認 = CTO 代行 (CoS、記録は private)): PR-E3 — ADR-0057 V24 の定義、I16 の文の改訂、card が無いときの扱い、V20 の floor の根拠、PR-E3 を 3 本に分ける
+
+本文と追補 1〜20 は書き換えない。以下は追補 19 の (5)、(7) の V24、(8) の 4 (PR-E3) を具体にする決定で、食い違えば以下が優先する。行番号は app の main `bd13095` のもの。
+
+**(1) 今の状態 (code の事実)**
+- 木の 16 本の `journey.yaml` は、どれも `title` の key を持たない。PR-E2a・E2b で消した。`git grep -E '^title:' -- 'challenges/*/journey.yaml'` は 0 件である。
+- 読み手は `title` の key を任意で受ける。値が空なら拒否する (`internal/catalog/journey.go` 347〜383 行、PR-E1)。
+- API の名前は `rowTitle` が決める。順は journey の `title`、card の `title`、id である (`internal/scoreboard/api/api.go` 2540〜2554 行)。
+  - 呼ぶ所は 3 つ: ranked の行 (2440 行)、detail (2703 行)、lane の行 (`unranked.go` 132 行)。
+- `Journey.Title` は V20 の Target に残っている (`internal/hintleak/scope/scope.go` 271〜280 行)。ただし木では常に空である。名前を実際に持っているのは `scope.CardHintLeaks` だけである (同 256〜263 行)。
+- したがって、PR-E3 は木の値も、参加者に見える値も変えない。変えるのは次の 3 つである。
+  - fork が書ける入力の集合
+  - 検査の形
+  - I16 の文
+
+**(2) V24 の定義**
+
+V24-a 読み手 (`journey.yaml` の `title` を拒否する)
+- 何を拒否するか: top level の `title` の key。
+  - 値は問わない (文、`""`、`title:`、`~`)。
+  - 型も問わない (trigger・evade・detect・investigate の全部)。
+- どこで拒否するか: `checkJourneyStrict` (journey.go 312 行) の中。`bridge` と同じく、strict な decode の前に key の名で拒否する (321〜325 行と同じ形)。
+- どの error か: 新しい `errJourneyTitle`。
+  - 文: 「title is not in the schema of journey.yaml: a challenge's name is its card's title (challenges/<id>/card.yaml; ADR-0057 addendum 19 (5), V24)」。
+  - 行番号を前に付け、`LoadJourneys` が file の path を付ける (253 行)。
+- 経路は 1 つしかない (strict と lenient の 2 経路は無い)。
+  - `parseJourney` は、`checkJourneyStrict` を通した bytes だけを lenient に decode する (364〜370 行。V22 で strict の検査が先になった)。
+  - 次の読み手は、全部この 1 か所を通る: scoreboard の起動、`edition check` と hintleak (`LoadHintInputs` から `LoadJourneys`、`hintinputs.go` 127 行)、e2e (`internal/e2e/harness/seed.go` 56 行)。
+  - lenient に読む経路を別に足さない。
+  - test の helper `editJourney` (`internal/hintleak/content_test.go` 368 行) も lenient に decode するが、これは読み手ではない。書いた後に、本物の読み手が読む。
+- 消すもの: `errJourneyTitleEmpty` と `journeyHasTopKey` (347〜403 行)。どちらも title のためだけにある。
+- `Journey.Title` (124 行) は PR-E3c で消す。field も yaml の tag も残さない。
+
+V24-b API (名前は card の `title` だけ)
+- 次の 3 つの `title` は、その課題の card の `title` と等しい。journey は読まない。
+  - ranked の行
+  - 開いた unranked の lane の行
+  - それぞれの detail
+- 名前を決める関数は、handler に 1 つだけ置く。3 つの呼ぶ所は、それを呼ぶ。
+- card が無いときの扱いは (3) のとおり。
+- 閉じた lane の行は、今のまま `title` を持たない (D4 境界 6)。
+
+V24-c 検査の表と hintleak
+- `scope.JourneyRowItems` は `tagline` と `bridge` だけを返す。`rowItems` から title を外す。
+- `internal/scoreboard/api/journeyrow_table_test.go` の `title` の行 (52 行) を card に分類する。
+  - 理由の文: 「card の `title` の写し。全部の行で `card.title` と同じ値 (ADR-0057 V24)。`scope.CardHintLeaks` が持つ」。
+- 「card」の分類を、検査を外す抜け道にしない。同じ test に次の 2 つを足す。
+  - card の印 (`@cNNN@`) を持つ leaf は、card に分類されていなければならない。`storytext_table_test.go` 305 行と同じ検査である。これが無いと、`title` を「対象外」に移す変更が赤にならない。今の 162〜182 行は journey の印と story の印しか見ていない。
+  - `card.` の下に無い leaf を card に分類するときは、写し元の `card.` の leaf を表に宣言する (今は `title` から `card.title` の 1 つだけ)。印を入れた全部の行で、2 つの値が等しくなければならない。宣言の無い leaf を card に分類すると赤になる。
+
+**(3) card が無いとき (fail-closed)**
+- card の無い課題では、scoreboard は起動しない。
+  - `LoadCards` が拒否する (`internal/catalog/card.go` 20 行・102〜105 行)。
+  - `NewStoryView` が拒否する (`internal/scoreboard/api/story.go` 111〜113 行)。
+  - scoreboard は exit する (`cmd/scoreboard/main.go` 256〜260 行)。
+  - card の `title` は空を許さない (`card.go` 196 行・229〜230 行)。
+- 残る経路は 2 つで、扱いを分ける。
+  - story view の無い handler (test の fixture だけ。`story.go` 299〜300 行): `title` は課題の id にする。
+    - id は文法の閉じた識別子で (`challenges/README.md` 5 行)、閉じた表では対象外に分類されている (`journeyrow_table_test.go` 57 行)。
+    - spec の今の説明 (`docs/openapi-scoreboard.yaml` 2826 行) と、view の有無を比べる test (`internal/scoreboard/story_api_test.go` 700〜719 行) をそのまま保つ。
+  - story view が在るのに、行の id の card が無い (`rowOf` が zero 値を返す、`story.go` 73〜78 行): 配線の誤りとして、journey の読みを失敗させる。
+    - 応答は今の固定の 500 (`errMsgJourneyFailed`、`api.go` 180〜182 行。経路は 2501〜2504 行と同じ)。
+    - log には id を名指す。
+    - id でも、空でも、journey の文でも代えない。
+- 理由:
+  - 「名前の出所は card の 1 つだけ」という主張を、「出所が無ければ出さない」で守る。代わりの値を出すと、配線の誤りが黙って通る。
+  - 今の起動の構成では、この経路には届かない。view の行は `scored.Order` と Story の unranked から作り (story.go 129〜135 行)、handler の順も同じ `scored.Order` から来る (main.go 218 行)。それでも、届かない経路に fail-soft の値を置かない。
+- 採らない案:
+  - (a) どの場合も id にする (今の PR-E1 の形): 配線の誤りが、名前の欠けとして黙って出る。
+  - (b) 空の文字列にする: portal の予備の枝 (`pane-story.tmpl` 476・522・1459 行の `|| row.title`) と組んで、空の見出しになって黙る。
+  - (c′) handler を作るときに view を必須にする: test の handler の大半を作り直すことになり、PR-E3 の範囲を超える。Signpost 44 で見直す。
+
+**(4) API の `title` の経路 (architect の助言、非拘束。追補 19 (5) が「engineer が決め、architect の助言を記録する」とした点)**
+- 推奨: handler が既に持つ `h.story.rowOf(id).card` (`story.go` 64〜78 行) から取る。
+  - 行の `card` の key と同じ pointer なので、V24-b の等しさは作りの上で成り立つ。
+  - 名前を決める method を 1 つにする (例: `rowName(id) (string, error)`)。3 つの呼ぶ所がそれを呼ぶので、1 つの test で 3 か所の誤りを捕まえられる。
+- 採らない案:
+  - catalog の読み手が card の `title` を `Journey` に写す: 名前を運ぶ field が 2 つに戻り、hintleak がどちらを数えるかの問いがまた出る。
+  - API から `title` の key を消す: 追補 19 (5) が key を残すと決めた。spec の互換も壊れる。
+  - spec に「写し」を示す `x-ctf-*` の印を足す: 照合する検査が無ければ紙の宣言になる。等しさは V24-b の test で足りる。
+- spec の変更:
+  - `MissionSummary.title` (2823〜2826 行) と `MissionDetail.title` (3142 行) の説明を、次の文にする。「課題の card の `title` (`card.title` と同じ値、ADR-0057 V24)。journey.yaml は title を持たない。story view の無い scoreboard (test の fixture) だけ課題の id」。
+  - `make gen` を走らせる。
+  - key・型・`required`・`x-ctf-text-origin` は変えない。
+
+**(5) hintleak の test の整理**
+- `heldRowNames` (`content_test.go` 232〜261 行):
+  - journey の枝を消す。
+  - 数えるのは、席の全部の行 (ranked と unranked) のうち、次の 2 つを満たす行である。card の `title` が空でない。`scope.Assemble` の Free に card の item (`<id> card.yaml title`、`scope.go` 144 行) として在る。
+  - floor は「ranked の行の数 + unranked の行の数」にする。今は ranked の数だけである (`fixtures_test.go` 98 行)。
+  - lane の行も含めてよい。`CardHintLeaks` の Target は木の全部の card なので (`scope.go` 257 行)、lane の行の名前も検査されている。
+  - item の Source の書き方が変われば、数が減って赤になる (fail-closed の向き)。
+- `editJourney` の title の除去 (`content_test.go` 376〜384 行):
+  - PR-E3c で消す。field が無くなれば、encode は title を書かない。
+  - PR-E3b の時点では、まだ要る。encode が `title: ""` を書き、それを読み手が拒否するからである。
+- title の replica (`hintleak_test.go` 524〜547 行):
+  - 「title は free でない」の正の case を消し、次の 2 つに置き換える。
+  - 負の replica を足す: 木の copy の journey.yaml 1 本に、`title:` の行を file に直接書き足す (`appendFile`、content_test.go 350 行。`editJourney` は使わない)。scope の読み (`LoadHintInputs`) が V24 の理由で止まることを確かめる。形は V19 の replica (425 行) と同じ。
+  - 名前の正の replica は、既に在る card の title の case (`seat_test.go` 56 行) が持つ。comment でそこを指す。
+  - tagline と bridge の case は残す。
+- V20 の floor (`fixtures_test.go` 101〜106 行):
+  - 今の floor の根拠は「木の journey は全部 tagline を書いている」という content の習慣である。読み手は tagline を要求しない (journey.go 13 行)。journey.yaml が無い課題も読める (5〜6 行・249 行)。
+  - per-scope の floor を「ヒントを持つ scope では、`s.rowTexts` が、席の ranked の行の空でない `tagline` の数と空でない `bridge` の数の和に完全に一致する」に改める。数は `shown.Journeys` の field から、`rowItems` を通さずに数える。
+  - full の scope では、tagline の数を catalog を通さない読み (`yaml.Node`) でも数え、上の数の tagline の分と一致させる。`independentFixtureCount` と同じ型の、独立な抽出である。
+  - 「全 scope で 0 なら赤」(124 行) は残す。
+  - 行ごとの floor は、`heldRowNames` (card の名前) が持つ。
+  - tagline を schema で必須にする変更はしない。CPO の判断に関わり、検査の正しさにも要らない。
+- comment の書き直し:
+  - 対象: `fixtures_test.go` の header (40〜53 行)、`content_test.go` 52〜61 行、`scope.go` 8〜24 行と 265〜312 行。
+  - 内容: 名前は card が持ち、V20 は tagline と bridge だけを見る。
+  - `scope.go` 296〜297 行の「portal は title と tagline を mission map に出す」は、今の portal の形 (card の tile) に合わせる。
+- `bridgeleak_test.go`:
+  - 187〜262 行のうち title の case を外す。
+  - `wantChecked` を「3 行 × 2 文」に直す。
+  - 「unranked の行は Target でない」の case は tagline で保つ。
+
+**(6) I16 の文の改訂 (Hard Invariant の変更)**
+- 入れる PR: PR-E3c。`rowItems` の変更と同じ PR に入れる (追補 19 (5) の条件 (iii))。
+- 置き場: app の `.claude/rules/falco-ctf-app-conventions.md` 37 行。app の `CLAUDE.md` には I16 の文は無い。
+- 太字が、変わる語である。
+
+(a) 無料表示の定義
+- 改訂前: 「無料表示 = story ごとの scope の ranked の journey (briefing・steps・設問。**title・**tagline・bridge は含まない)・…」
+- 改訂後: 「無料表示 = story ごとの scope の ranked の journey (briefing・steps・設問。tagline・bridge は含まない。**journey は title を持たない**)・…」
+
+(b) journey の行の文
+- 改訂前: 「ranked の課題の **`title`・**`tagline`・`bridge` (journey の行が status に依らず返す文。`bridge` は Story の overlay を当てた後の値) は無料表示に数えず、… (`scope.JourneyRowHintLeaks`。同じ V5 の test が全 scope に当てる。ADR-0057 追補 15・追補 16 (3))。」
+- 改訂後: 「ranked の課題の `tagline`・`bridge` (journey の行が status に依らず返す文。`bridge` は Story の overlay を当てた後の値) は無料表示に数えず、… (`scope.JourneyRowHintLeaks`。同じ V5 の test が全 scope に当てる。ADR-0057 追補 15・追補 16 (3)**・追補 21**)。**起動した scoreboard の journey の行と detail が返す `title` (ranked と、開いた unranked の lane) は、その課題の card の `title` と同じ値で、`journey.yaml` は `title` の key を持たない (読み手が理由を名指して拒否する)。課題の名前は上の card の field の値の規則が持つ (ADR-0057 追補 19 (5)・追補 21、ADR-0057 V24)。**」
+
+(c) 機構 (3) の末尾に足す文
+- 「**名前が card の値であることは ADR-0057 V24 が固定する (`internal/catalog` の読み手の `title` の拒否と、`internal/scoreboard/api` の全部の行と detail で `title` = card の `title` の test)。**」
+
+(d) 機構 (4) の閉じた表の文
+- 改訂前: 「(行を「対象外」に移すと検査の Target が減る。ADR-0057 追補 17 (1)。…)」
+- 改訂後: 「(行を「対象外」に移すと検査の Target が減る。**「card」に分類してよいのは、`card.` の下の leaf と、写し元の card の leaf を表に宣言し、全部の行で値が等しいと test が固定する leaf だけ (ADR-0057 追補 21)。** ADR-0057 追補 17 (1)。…)」
+
+変わらないもの:
+- 主張 (missions の fixtures の allowlist と、fixtures のヒント非同梱)
+- 機構 (1) と (2)
+- 例外を持たないこと
+- 残余 1〜4
+
+追補 19 の時の architect の文案 (private) は採らず、この (6) を正とする。違いは 3 つある。
+- title の文を、括弧の中ではなく独立の文にした。
+- lane の行と detail を含めた。
+- V24 の検査を機構 (3) で名指した。
+
+**(7) 古い記述**
+PR-E3b で直すもの:
+- `challenges/README.md` 12 行
+  - 今: `(title / tagline / briefing / steps / hints / docsUrl)`
+  - 新: `(tagline / briefing / steps / hints / docsUrl。investigate は questions。名前は持たない = card の title。title の key は読み手が拒否する、ADR-0057 V24)`
+- `stories/README.md` 18〜19 行
+  - 今: `` (`title`, `tagline`, `briefing`, `steps`, `hints`) ``
+  - 新: `` (`tagline`, `briefing`, `steps`, `hints`; the challenge's name is its card's `title`, and the reader refuses a `title` key: ADR-0057 addendum 19 (5), V24) ``
+- `internal/catalog/journey.go` の comment: schema の header (11〜12 行)、215 行、307 行、356〜358 行。
+
+PR-E3c で直すもの:
+- `internal/scoreboard/api/journey_title_test.go` の header (3〜12 行)
+  - 6〜7 行の「The real tree's 16 journeys all have a title today」は、PR-E2a・E2b の後は偽である。
+  - header を V24-b の文に書き直し、test の名前を `…_A57V24_…` にする。
+
+**(8) 契約と互換**
+- PR-E3b: challenges スキーマが受けていた key を拒むので MAJOR (CHANGELOG に書く)。
+  - この repo の木は影響を受けない (PR-E2 で title は消えている)。
+  - fork の直し方: journey.yaml の `title:` の行を消す。残したい名前は `card.yaml` の `title` に書く。参加者に見える名前は、PR-E1 の時点で既に card の値になっている。
+- PR-E3c: 公開 contract は変わらない (PATCH)。
+  - PR-E3b を通る木では、API の key・形・値は変わらない。
+  - story-api の golden 2 本は 1 byte も変わらない。
+- platform は journey.yaml を書かない (追補 19 (3))。
+  - 両リポの同時 PR は要らない。
+  - platform#370 (Story の名前の両読み) とは、触る契約が重ならない。
+- pin と rollback: PR-E1 (#771) 以後の image は、title の無い journey.yaml を読める。したがって PR-E3 の前後のどの pin でも木は互換で、pin を戻してもよい。
+- release の tag は、PR-E3b と PR-E3c の間で切ってもよい。PR-E3b の後は読み手が title を拒むので、title が黙って無視される期間は無い。
+
+**(9) PR の分け方と順**
+- 1 PR は 400 行・15 file が上限なので、追補 19 (8) の PR-E3 を 3 本に分ける。
+- 3 本は同じ file を触るので、直列に入れる。
+- PR-E3a (test だけ。挙動は変わらない): 名前を見ない test の入力から title を消す。
+  - 名前を見る test は触らない (journey_test.go の E1 の test、journey_title_test.go、bridgeleak_test.go の title の case)。
+- PR-E3b: V24-a を入れる (MAJOR)。
+- PR-E3c: V24-b と V24-c を入れ、I16 の文を改める。
+
+**(10) 検査 (Verification)**
+- **ADR-0057 V24-a** (`internal/catalog/journey_test.go`。PR-E1 の `TestLoadJourneys_A57E1_TitleIsOptional` を置き換える)
+  - 赤になる case: `title: x`・`title: ""`・`title:`・`title: ~` の 4 つ × trigger・evade・detect・investigate の 4 型。どれも `errors.Is(err, errJourneyTitle)` が真で、error の文に file の path がある。
+  - 緑になる case: title の無い file は読める。木の 16 本が読める (floor 16)。
+  - 同じ所で止まること: hintleak の負の replica で、`LoadHintInputs` も同じ error を返す。
+  - mutant: 名で拒否する検査を消すと、strict の decode が別の文で拒否するので `errors.Is` が赤になる。
+- **ADR-0057 V24-b** (`journey_title_test.go`。合成の木: ranked 3 課題と lane 1 課題、journey の有る課題と無い課題を混ぜる)
+  - view が在る: 全部の行と、全部の課題の detail で、`title` が card の `title` と等しい。比べた数の floor は、行 4 と detail 4。
+  - view が無い: `title` は id。
+  - view が在り、ある行の card が無い: `rankedJourney` と `laneRows` が error を返し、HTTP は 500 で `errMsgJourneyFailed`。
+  - 実の木: Story の無い full の scope で、全部の行と detail の `title` が、同じ行の `card.title` と等しい。行の floor は 16 で、この数は `challenges/*/card.yaml` を数えて独立に取る。
+  - mutant と、それを殺す case:
+    - view が在るのに id に落ちる → 500 の case。
+    - view が無いのに空を返す → view が無い case。
+    - detail だけ別の経路で名前を作る → detail の case。
+    - journey を読む → field が無いので compile が通らない。
+- **ADR-0057 V24-c**
+  - `journeyrow_table_test.go`: `title` の行が card に分類されている。card の印を持つ leaf は card に分類されている。`card.` の下に無い card の leaf は、写しの宣言があり、値が等しい。
+  - 表の mutant と、それを殺す検査:
+    - `title` を「対象外」に移す → card の印の検査。
+    - `title` を target に移す → `JourneyRowItems` との全単射。
+    - `rowItems` に title を戻す → 同じく全単射。
+    - 写しの宣言の無い card の leaf を足す → 宣言の検査。
+  - hintleak: `bridgeleak_test.go` の checked が 6 になる。`heldRowNames` の floor が ranked と unranked の行の数の和になる。V20 の floor が (5) の完全一致になる。V24 の負の replica が入る。
+- 木の検査:
+  - `git grep -n -E '^title:' -- 'challenges/*/journey.yaml'` が 0 行。
+  - PR-E3c で `internal/scoreboard/testdata/story-api/*.golden.json` の差分が 0。
+- 上の test は全部、`make test` (required の `test`) で走る。機械で確かめられるので、I16 に書いてよい。
+
+**Signposts に足す行**
+41. 課題の名前を Story ごとに変えたいという要求か、そうしたい fork が 1 件でも出る → journey.yaml に title を戻さない。Story の overlay に名前を足すなら、Story の文として V20 か V21 の Target に入れる追補を書く。
+42. 課題の名前を card の `title` 以外から出す面 (API・portal・docs-site・生成物) が 1 つでも現れる。または Signpost 10 の型の食い違いが再び出る → その面を V24 の検査に足す (閉じた表か、等しさの test)。
+43. 2 本の閉じた表のどちらかで、`card.` の下に無い leaf を card に分類する宣言が 2 つ目になる → 「card」を「card」と「card の写し」の 2 つの分類に分けるかを、security-engineer が再判断する。
+44. journey の読みが「card が無い」で 500 を返した log が、どの環境でも 1 件でも出る。または、story view の無い handler を本番の経路で作る変更が入る → (3) の案 (c′) に移る (handler を作るときに view を必須にする)。
+
+**Advice**
+- architect (2026-12-10): 本追補の文案。
+  - card が無いときは、view が在れば 500、view が無ければ id とする。
+  - API の名前は `rowOf(id).card` から取り、method は 1 つにする (非拘束の助言)。
+  - 閉じた表の「card」の分類に、写しの宣言と等しさの検査を足した。
+  - V20 の floor の根拠を、content の習慣から独立な数え方に移した。
+  - PR は 15 file の上限のため 3 本に分けた。
+- PR-E2a・E2b の review (2026-12-09): 9 点を PR-E3 に回した。答えは (2)〜(7)。
