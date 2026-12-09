@@ -219,3 +219,65 @@ func TestOpen_TheDeadlineInEffectMustParse(t *testing.T) {
 		_ = s2.Close()
 	}
 }
+
+func TestCutoff(t *testing.T) {
+	f := time.Date(2026, 12, 10, 18, 0, 0, 0, time.UTC)
+	solve := func(s string) SolveTime { return ParseSolveTime(s) }
+	hint := func(s string) HintTime { return ParseHintTime(s) }
+	var none Cutoff
+	cut := NewCutoff(f)
+	for _, c := range []struct {
+		name string
+		got  bool
+		want bool
+	}{
+		{"no F: a solve counts", none.CountsSolve(solve("2099-01-01T00:00:00Z")), true},
+		{"no F: an unparsed solve counts", none.CountsSolve(solve("garbage")), true},
+		{"no F: a hint counts", none.CountsHint(hint("2099-01-01T00:00:00Z")), true},
+		{"solve before F", cut.CountsSolve(solve("2026-12-10T17:59:59.999999999Z")), true},
+		{"solve at F", cut.CountsSolve(solve("2026-12-11T03:00:00+09:00")), true},
+		{"solve 1ns after F", cut.CountsSolve(solve("2026-12-10T18:00:00.000000001Z")), false},
+		{"unparsed solve with F (later than every time)", cut.CountsSolve(solve("garbage")), false},
+		{"empty solve with F", cut.CountsSolve(solve("")), false},
+		{"hint at F", cut.CountsHint(hint("2026-12-10T18:00:00Z")), true},
+		{"hint 1ns after F", cut.CountsHint(hint("2026-12-10T18:00:00.000000001Z")), false},
+		{"unparsed hint with F (counts: billed side)", cut.CountsHint(hint("garbage")), true},
+		{"empty hint with F", cut.CountsHint(hint("")), true},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
+		}
+	}
+	if _, ok := none.At(); ok {
+		t.Error("the zero Cutoff has a deadline")
+	}
+}
+
+// HintViewIfOpened is the record RecordHintView writes, and it writes nothing.
+func TestHintViewIfOpened_IsWhatRecordHintViewWrites(t *testing.T) {
+	s := reopen(t, nil, filepath.Join(t.TempDir(), "scoreboard.db"))
+	for i, solveFirst := range []bool{false, true} {
+		user := []string{"bob", "alice"}[i]
+		if solveFirst {
+			if _, err := s.MarkSolved(user, "01-c", "2026-12-10T10:00:00Z"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h, solve, solved := s.HintViewIfOpened(user, "01-c", 2, "2026-12-10T10:00:01Z")
+		if len(s.HintViewRecords(user)) != 0 {
+			t.Fatal("HintViewIfOpened wrote a record")
+		}
+		if want := int64(i); h.AfterSolve != want || solved != solveFirst || h.HintIdx != 2 || h.At.String() != "2026-12-10T10:00:01Z" {
+			t.Fatalf("%s: HintViewIfOpened = %+v solved %v, want after_solve %d", user, h, solved, want)
+		}
+		if solveFirst && solve.String() != "2026-12-10T10:00:00Z" {
+			t.Fatalf("%s: solve = %q", user, solve.String())
+		}
+		if _, err := s.RecordHintView(user, "01-c", 2, "2026-12-10T10:00:01Z"); err != nil {
+			t.Fatal(err)
+		}
+		if r := s.HintViewRecords(user); len(r) != 1 || r[0].AfterSolve != h.AfterSolve {
+			t.Fatalf("%s: written %+v, shown after_solve %d", user, r, h.AfterSolve)
+		}
+	}
+}

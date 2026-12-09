@@ -224,3 +224,131 @@ func TestRevealCost_EqualsTheScoreDelta(t *testing.T) {
 		}
 	}
 }
+
+// ADR-0058 D6 (PR E1): V6 case 7 with F, 9 and 10. The solve is 10:00, F 10:30.
+func TestHintCost_V6_Cutoff(t *testing.T) {
+	g := scoring.New(hcCatalog(), newFakeStore(), fixedClock(time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))).WithPoints(hcPolicy())
+	solve := store.ParseSolveTime(hcSolve)
+	f := store.NewCutoff(time.Date(2026, 12, 10, 10, 30, 0, 0, time.UTC))
+	early := store.NewCutoff(time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)) // F before the solve
+	in := func(h store.HintView, cut store.Cutoff) scoring.HintCase {
+		return scoring.HintCase{Hint: h, Solve: solve, Solved: true, Cutoff: cut}
+	}
+	cases := []struct {
+		name   string
+		c      scoring.HintCase
+		charge scoring.HintCharge
+		cost   int
+	}{
+		{"F: opened after the solve, before F -> free", in(hcHint("01-trigger", 2, hcAfter, 1), f), scoring.HintFree, 0},
+		{"F: opened after the solve, at F -> free", in(hcHint("01-trigger", 2, "2026-12-10T10:30:00Z", 1), f), scoring.HintFree, 0},
+		{"F: opened before the solve -> billed", in(hcHint("01-trigger", 2, hcBefore, 0), f), scoring.HintBilled, 30},
+		{"F: unsolved, opened at F -> billed", scoring.HintCase{Hint: hcHint("01-trigger", 2, "2026-12-10T10:30:00Z", 0), Cutoff: f}, scoring.HintBilled, 30},
+		// 10: opened after F.
+		{"10 unsolved, opened 1ns after F -> not counted", scoring.HintCase{Hint: hcHint("01-trigger", 3, "2026-12-10T10:30:00.000000001Z", 0), Cutoff: f}, scoring.HintNotCounted, 0},
+		{"10 after_solve 0, opened after F -> not counted", in(hcHint("01-trigger", 3, "2026-12-10T11:00:00Z", 0), f), scoring.HintNotCounted, 0},
+		{"10 the same record without F -> billed", in(hcHint("01-trigger", 3, "2026-12-10T11:00:00Z", 0), store.Cutoff{}), scoring.HintBilled, 50},
+		{"10 the same record, F moved later -> billed", in(hcHint("01-trigger", 3, "2026-12-10T11:00:00Z", 0), store.NewCutoff(time.Date(2026, 12, 10, 11, 0, 0, 0, time.UTC))), scoring.HintBilled, 50},
+		// 7 with F: an unparsed hint time counts as before F, and bills.
+		{"7 F: hint.at does not parse -> billed", in(hcHint("01-trigger", 1, "not-a-time", 1), f), scoring.HintBilled, 10},
+		{"7 F: hint.at empty -> billed", in(hcHint("01-trigger", 1, "", 0), f), scoring.HintBilled, 10},
+		// 9: the solve is after F.
+		{"9 solve after F, hint after F too -> not counted", in(hcHint("01-trigger", 2, hcAfter, 1), early), scoring.HintNotCounted, 0},
+		{"9 solve after F, after_solve 1, hint before F (clock back) -> billed", in(hcHint("01-trigger", 2, "2026-12-10T09:00:00Z", 1), early), scoring.HintBilled, 30},
+		{"9 solve after F, after_solve 1, hint.at does not parse -> billed", in(hcHint("01-trigger", 2, "x", 1), early), scoring.HintBilled, 30},
+		{"9 F: solve.at does not parse -> billed", scoring.HintCase{Hint: hcHint("01-trigger", 2, hcAfter, 1), Solve: store.ParseSolveTime("garbage"), Solved: true, Cutoff: f}, scoring.HintBilled, 30},
+		// 11 and 12 are unchanged by F.
+		{"11 NoHintPenalty after F -> free", in(hcHint("00-tutorial", 1, "2026-12-10T11:00:00Z", 0), f), scoring.HintFree, 0},
+		{"12 outside the scope with F -> not counted", in(hcHint("99-removed", 1, hcBefore, 0), f), scoring.HintNotCounted, 0},
+	}
+	for _, c := range cases {
+		charge, cost := g.HintCost(c.c)
+		if charge != c.charge || cost != c.cost {
+			t.Errorf("%s: HintCost = (%d, %d), want (%d, %d)", c.name, charge, cost, c.charge, c.cost)
+		}
+	}
+}
+
+// V6 case 10 on the stored records and the store's F, passed explicitly
+// (UserScoreAt): the score F gives, F cleared, moved later, moved earlier, and
+// after a restart. The displayed price after F is HintCost's (TestHintCost_V6_Cutoff,
+// "10 unsolved, opened 1ns after F"): RevealCost takes no F until E2.
+func TestUserScore_V6_10_StoreFreeze(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.db")
+	st := openHCStore(t, path)
+	g := scoring.New(hcCatalog(), st, fixedClock(hcNow)).WithPoints(hcPolicy())
+	at := func(h, m int) *time.Time { v := time.Date(2026, 12, 10, h, m, 0, 0, time.UTC); return &v }
+	for _, c := range []struct {
+		name string
+		f    *time.Time
+		want int
+	}{
+		{"no F", nil, 60},
+		{"F 10:30: HINT2 is after F", at(10, 30), 90},
+		{"F cleared", nil, 60},
+		{"F moved later, 12:00: HINT2 counted again", at(12, 0), 60},
+		{"F at HINT1's instant: HINT1 counts", at(10, 0), 90},
+		{"F before both", at(9, 0), 100},
+	} {
+		setHCFreeze(t, st, c.f)
+		if got := g.UserScoreAt("bob", 1, st.Freeze()); got != c.want {
+			t.Errorf("%s: UserScoreAt(the store's F) = %d, want %d", c.name, got, c.want)
+		}
+	}
+	if got := g.UserScoreAt("bob", 1, store.Cutoff{}); got != 60 {
+		t.Errorf("UserScoreAt with no F = %d, want 60", got)
+	}
+	setHCFreeze(t, st, at(10, 30))
+	st.Close()
+	st = openHCStore(t, path)
+	g = scoring.New(hcCatalog(), st, fixedClock(hcNow)).WithPoints(hcPolicy())
+	if got := g.UserScoreAt("bob", 1, st.Freeze()); got != 90 {
+		t.Errorf("after a restart: UserScoreAt(the store's F) = %d, want 90 (F kept)", got)
+	}
+}
+
+// E1 changes no score: a deadline in freeze_log is not read by UserScore or
+// RevealCost (their callers do not cut the solve count yet). E2 replaces this
+// test when it wires F to the score, the price and the solve cut together.
+func TestE1_StoreFreezeIsNotWiredIntoTheScore(t *testing.T) {
+	st := openHCStore(t, filepath.Join(t.TempDir(), "s.db"))
+	g := scoring.New(hcCatalog(), st, fixedClock(hcNow)).WithPoints(hcPolicy())
+	score, price := g.UserScore("bob", 1), g.RevealCost("bob", "01-trigger", 3)
+	if score != 60 || price != 50 {
+		t.Fatalf("no F: UserScore = %d, RevealCost = %d, want 60, 50", score, price)
+	}
+	f := time.Date(2026, 12, 10, 10, 30, 0, 0, time.UTC) // after HINT1, before HINT2 and now
+	setHCFreeze(t, st, &f)
+	if got := g.UserScore("bob", 1); got != score {
+		t.Errorf("UserScore with F in the store = %d, want %d (as without F)", got, score)
+	}
+	if got := g.RevealCost("bob", "01-trigger", 3); got != price {
+		t.Errorf("RevealCost with F in the store = %d, want %d (as without F)", got, price)
+	}
+}
+
+// hcNow is 11:00. openHCStore opens path with bob (unsolved): HINT1 at 10:00
+// (10) and HINT2 at 11:00 (30), unless they are already there.
+var hcNow = time.Date(2026, 12, 10, 11, 0, 0, 0, time.UTC)
+
+func openHCStore(t *testing.T, path string) *store.Store {
+	t.Helper()
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	for i, at := range []string{"2026-12-10T10:00:00Z", "2026-12-10T11:00:00Z"} {
+		if _, err := st.RecordHintView("bob", "01-trigger", i+1, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return st
+}
+
+func setHCFreeze(t *testing.T, st *store.Store, f *time.Time) {
+	t.Helper()
+	if err := st.SetFreeze(f, "admin@ctf.local", "t"); err != nil {
+		t.Fatal(err)
+	}
+}

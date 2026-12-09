@@ -253,6 +253,11 @@ type ScoreStore interface {
 	// same port so *store.Store satisfies it and tests drive fake records.
 	HintViewRecords(user string) []store.HintView
 	SolvedAt(user, challenge string) (store.SolveTime, bool)
+	// HintViewIfOpened is the record an open now would write (the store's one
+	// decision of after_solve) and its solve: RevealCost's input. The deadline F
+	// (store.Freeze, ADR-0058 D6) is deliberately not on this port yet: E2 wires
+	// it together with the cut of the solve count.
+	HintViewIfOpened(user, challenge string, idx int, at string) (store.HintView, store.SolveTime, bool)
 }
 
 // Grader is the scoring domain service. It owns the catalog (challenge rules),
@@ -476,11 +481,23 @@ func (g *Grader) Finished(user string) bool {
 //
 // Pure over the store's persisted state: the score is fully reconstructible
 // after a restart from `solved` + `hint_views`, with no running total to lose.
+//
+// It applies no deadline (ADR-0058 D6), whatever freeze_log holds: its callers
+// count every solve, and cutting the hints alone would make a solve after F
+// score while a hint after F is free. E2 moves the callers to UserScoreAt with
+// the store's F in the same PR as the cut of the solve count.
 func (g *Grader) UserScore(user string, solvedCount int) int {
+	return g.UserScoreAt(user, solvedCount, store.Cutoff{})
+}
+
+// UserScoreAt is UserScore under the deadline cut (the zero Cutoff: none):
+// HintCost leaves out the hints cut cuts off. `solvedCount` must count only the
+// solves cut counts (store.Cutoff.CountsSolve), read from the same F.
+func (g *Grader) UserScoreAt(user string, solvedCount int, cut store.Cutoff) int {
 	var billed []int
 	for _, h := range g.store.HintViewRecords(user) {
 		solve, solved := g.store.SolvedAt(user, h.Challenge)
-		if charge, _ := g.HintCost(HintCase{Hint: h, Solve: solve, Solved: solved}); charge == HintBilled {
+		if charge, _ := g.HintCost(HintCase{Hint: h, Solve: solve, Solved: solved, Cutoff: cut}); charge == HintBilled {
 			billed = append(billed, h.HintIdx)
 		}
 	}
