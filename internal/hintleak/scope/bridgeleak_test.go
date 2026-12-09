@@ -2,8 +2,9 @@ package scope
 
 // JourneyRowHintLeaks on synthetic in-memory scopes (ADR-0057
 // addendum 15 (2) and (8), addendum 16 (3) and (9), V20): every ranked challenge's journey row
-// (title, tagline, bridge) is held to the hints of every challenge of the seat (ranked and
-// unranked), each hint minus what the hint's challenge alone shows for free. The real tree,
+// (tagline, bridge; the row's title is its card's, ADR-0057 V24) is held to the hints of every
+// challenge of the seat (ranked and unranked), each hint minus what the hint's challenge alone
+// shows for free. The real tree,
 // with the stories' overlays, is held to it by content_test.go (every scope, V5) and the
 // replicas of bridge_test.go.
 //

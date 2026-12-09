@@ -7,12 +7,14 @@ package api
 // cmd/scoreboard refuses to start without one) the title is the id. With a view and no card
 // for a row's challenge (a wiring fault), the journey is refused with errMsgJourneyFailed and
 // an Error line of its own (errRowHasNoCard), never answered with the id, "" or a journey's
-// text.
+// text. On the real tree (no story: the full scope) every row's and every detail's title is
+// its card's title, for as many rows as there are challenges/*/card.yaml (16 or more).
 //
 // Mutants (by hand, one at a time) and their killers: a view with no card falling back to the
 // id (TestJourneyTitle_A57V24_NoCardWithAViewIsA500); no view giving "" (the "without a story
 // view" case of TestJourneyTitle_A57V24_CardElseID); a detail naming its challenge by another
-// path (the details of TestJourneyTitle_A57V24_CardElseID).
+// path (the details of TestJourneyTitle_A57V24_CardElseID and of the real tree). Reading a
+// journey's title does not compile (catalog.Journey has no field for it).
 
 import (
 	"bytes"
@@ -26,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Qfour/falco-ctf-app/internal/attack"
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/scoring"
 	"github.com/Qfour/falco-ctf-app/internal/store"
@@ -203,5 +206,69 @@ func TestJourneyTitle_A57V24_NoCardWithAViewIsA500(t *testing.T) {
 				t.Errorf("the Error line %q: want the no-card message with cid %s, not the questions' message", out, drop)
 			}
 		})
+	}
+}
+
+// TestJourneyTitle_A57V24_RealTree: the real tree with no story (the full scope), assembled
+// as cmd/scoreboard does: every row's and every detail's title is the card's title of its
+// challenge (the row's card, and catalog.LoadCards' value), for as many rows as there are
+// challenges/*/card.yaml, counted by a glob that shares no code with the readers.
+func TestJourneyTitle_A57V24_RealTree(t *testing.T) {
+	const user = "user1"
+	root := filepath.Join("..", "..", "..")
+	dir := filepath.Join(root, "challenges")
+	files, err := filepath.Glob(filepath.Join(dir, "*", "card.yaml"))
+	if err != nil || len(files) < 16 {
+		t.Fatalf("challenges/*/card.yaml: %d files, %v; want 16 or more", len(files), err)
+	}
+	scored, err := catalog.LoadScored(dir, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown, err := catalog.LoadHintInputs(dir, "", scored.Catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tbl, err := attack.Enterprise()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards, matrix, err := scored.Table(tbl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := NewStoryView(StoryConfig{Table: tbl, Cards: cards, Matrix: matrix}, scored.Catalog, scored.Order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	now := func() time.Time { return time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC) }
+	h := New(scored.Catalog, scoring.New(scored.Catalog, s, now).WithOrder(scored.Order), s,
+		slog.New(slog.NewJSONHandler(io.Discard, nil)), now, nil, nil, nil,
+		JourneyConfig{Journeys: shown.Journeys, Order: scored.Order},
+		DetectConfig{}, BoardConfig{}, IdentityConfig{ExpectedEmailDomain: "ctf.local"}).WithStory(v)
+
+	_, missions, _, err := h.rankedJourney(user, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range missions {
+		mv := m.(missionView)
+		if mv.Card == nil || mv.Title != mv.Card.Title || mv.Title != cards[mv.ID].Title || mv.Title == "" {
+			t.Errorf("the row of %s: title %q, card %+v, catalog card title %q; want the card's title", mv.ID, mv.Title, mv.Card, cards[mv.ID].Title)
+		}
+	}
+	rows, details := v24Titles(t, h, user)
+	if len(missions) != len(files) || len(rows) != len(files) || len(details) != len(files) {
+		t.Fatalf("%d rows (%d by id) and %d details, want %d of each (challenges/*/card.yaml)", len(missions), len(rows), len(details), len(files))
+	}
+	for id, title := range details {
+		if title != cards[id].Title || title != rows[id] {
+			t.Errorf("the detail of %s: title %q, want the card's title %q (= its row's %q)", id, title, cards[id].Title, rows[id])
+		}
 	}
 }

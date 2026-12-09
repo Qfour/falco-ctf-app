@@ -3,7 +3,7 @@
 #
 # Where this story's voice lives (ADR-0057 A7, addendum 13 (1)(6)). The act reenact runs 06
 # then 02 as the re-enactment of a fictional incident, seen by the defender. The journey.yaml
-# text of both (title, tagline, briefing, steps, hints) is the challenge's own and reads the
+# text of both (tagline, briefing, steps, hints) is the challenge's own and reads the
 # same in every story. This story's voice is in two places only: the act reenact's intro in
 # story.yaml (which alerts the re-enactment starts from) and the bridge of each entry below,
 # shown above the next challenge's briefing as 「前回からの引き」 and in the banner when the

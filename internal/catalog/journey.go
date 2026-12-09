@@ -120,7 +120,6 @@ func (hs *JourneyHints) UnmarshalYAML(node *yaml.Node) error {
 // Journey is the narrative wrapper around a challenge for the /journey UI.
 type Journey struct {
 	ChallengeID string        `yaml:"challengeId" json:"challengeId"`
-	Title       string        `yaml:"title" json:"title"` // always "" (the reader refuses the key, V24-a); removed in PR-E3c
 	Tagline     string        `yaml:"tagline" json:"tagline"`
 	Briefing    string        `yaml:"briefing" json:"briefing"`
 	Steps       []JourneyStep `yaml:"steps" json:"steps"`
@@ -353,9 +352,9 @@ func checkJourneyStrict(data []byte) error {
 
 // parseJourney returns the parsed journey. Every type's top level is strict
 // (ADR-0057 addendum 19 (3) widens V25): checkJourneyStrict runs before the decode,
-// so a `bridge` or `title` key is refused with its reason whatever else the file holds. The
-// file has no title: Journey.Title stays empty until the field is removed (ADR-0057
-// addendum 21 (9), PR-E3c).
+// so a `bridge` or `title` key is refused with its reason whatever else the file holds.
+// Journey has no field for a title (ADR-0057 addendum 21 (2), V24-a): without the by-name
+// check, the strict decode would still refuse the key, as an unknown field.
 func parseJourney(path, dirName string) (Journey, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
