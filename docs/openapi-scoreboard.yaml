@@ -913,7 +913,8 @@ paths:
         per-participant value (step ticks, opened hints, exfil receipt, proof,
         live cue, taint, attempt budget) read from the lane's Store, never the
         ranked one; `hints.penalty` is 0 (the lane is not ranked); `status` is
-        the lane's; `leadIn` is the bridge of the lane's challenge before it.
+        the lane's; `leadIn` is empty (a row of the lane carries no bridge:
+        ADR-0057 addendum 19 (2)).
         While the lane is closed (some ranked challenge is unsolved), the id of
         a row of the lane is treated as an id outside the scope: it falls back
         to `current`, and the response is the one an unknown id gets. With no
@@ -2838,7 +2839,7 @@ components:
         bridge:
           type: string
           x-ctf-text-origin: operator
-          description: narrative teaser toward the next mission, shown in the CLEARED overlay (#47)
+          description: narrative teaser toward the next mission, shown in the CLEARED overlay (#47); always empty on a row of the unranked lane (ADR-0057 addendum 19 (2))
         docsUrl:
           type: string
           x-ctf-text-origin: operator
@@ -3134,7 +3135,7 @@ components:
         leadIn:
           type: string
           x-ctf-text-origin: operator
-          description: previous mission's `bridge`; empty for the first mission (#47)
+          description: previous mission's `bridge`; empty for the first mission and on the unranked lane (#47; ADR-0057 addendum 19 (2))
         type:
           type: string
           x-ctf-text-origin: enum

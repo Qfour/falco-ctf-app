@@ -979,7 +979,7 @@ type MissionDetail struct {
 	Hints HintsBlock `json:"hints"`
 	Id    string     `json:"id"`
 
-	// LeadIn previous mission's `bridge`; empty for the first mission (#47)
+	// LeadIn previous mission's `bridge`; empty for the first mission and on the unranked lane (#47; ADR-0057 addendum 19 (2))
 	LeadIn string `json:"leadIn"`
 
 	// Questions An `investigate` challenge's questions, in the catalog's order, each
@@ -1064,7 +1064,7 @@ type MissionSummary struct {
 	// when no story is pinned.
 	Act *string `json:"act,omitempty"`
 
-	// Bridge narrative teaser toward the next mission, shown in the CLEARED overlay (#47)
+	// Bridge narrative teaser toward the next mission, shown in the CLEARED overlay (#47); always empty on a row of the unranked lane (ADR-0057 addendum 19 (2))
 	Bridge *string `json:"bridge,omitempty"`
 
 	// Card the challenge's card (ADR-0057 D2), the same value `GET /api/story`
