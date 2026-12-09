@@ -437,7 +437,7 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 			addHint(j, "追加ヒント: "+marker)
 		})
 		addFixture(t, root, "13-archive-loot/fixtures/MUTATION.txt", marker)
-		setNarrativeEntry(t, root, story, id, synthBriefing, synthBridge)
+		setNarrativeEntry(t, root, story, id, synthBridge, "briefing", synthBriefing)
 		r := loadRepo(t, root)
 		// Not a test of nothing: the entry written above is the one that replaces the briefing.
 		if !r.scope(t, "story/"+story).overrides[id] {
@@ -449,50 +449,71 @@ func TestHintLeakChecker_Mutation(t *testing.T) {
 			"02 in scope and its briefing replaced by the story narrative", true)
 	})
 
-	// Guards ADR-0057 addendum 13 (2): a narrative entry WITHOUT a briefing replaces the bridge
-	// only; the challenge's briefing is still shown, so it stays free in that scope. The marker
-	// is in 01's journey briefing and in one of its hints. The test writes two entries for 01: a
-	// bridge-only one into a story with no entry for 01 (GREEN there), and a briefing-shaped one
-	// into another story (RED there, and where that entry is inherited). The RED side shows the
-	// marker is free only through the briefing, so the GREEN of the bridge-only story is the
-	// briefing still being shown, not the marker being free for another reason.
-	//
-	// PR2b (ADR-0057 addendum 13 (6)): the briefing-shaped entry (the RED side) is refused once
-	// `briefing` leaves the schema. REWORK this case ("replica: a bridge-only narrative entry
-	// leaves the briefing free ...") then: keep the bridge-only entry and the narrated check, and
-	// take the RED side from elsewhere (for example a second marker in the hint only); do not
-	// drop wantRed's lower bound on RED.
-	t.Run("replica: a bridge-only narrative entry leaves the briefing free — RED only where a briefing is replaced", func(t *testing.T) {
-		const marker, id = "bridge-only-marker-8b64-sentence-zeta-eta", "01-initial-recon"
+	// Guards ADR-0057 addendum 13 (2) (reworked in A7 PR2b, addendum 18 (2)): a narrative entry
+	// is a bridge; the challenge's briefing is still shown, so it stays free, and the bridge is
+	// not free (V20 holds it as a target). Two markers, each in a hint of 01 and in a fixture of
+	// its own: the first is in 01's journey briefing too, the second in the bridge of a
+	// bridge-only entry the test writes for 01 into a story that has no entry for it. The second
+	// is the RED side: RED wherever 01 is ranked, the bridge-only story too (its bridge washes
+	// nothing), so the GREEN of the first there is the briefing still being shown.
+	t.Run("replica: a bridge-only narrative entry leaves the briefing free and the bridge not free", func(t *testing.T) {
+		const id = "01-initial-recon"
+		const inBriefing, inBridge = "bridge-only-marker-8b64-sentence-zeta-eta", "bridge-only-marker-2c7d-sentence-omicron-pi"
+		const fixBriefing, fixBridge = "13-archive-loot/fixtures/MUTATION-briefing.txt", "13-archive-loot/fixtures/MUTATION-bridge.txt"
 		bare := storiesRanking(id, func(s scopeData) bool { return !s.narrated[id] })
 		if len(bare) == 0 {
 			t.Fatalf("content の前提が変わった: every story that ranks %s already has a narrative entry for it (or none ranks it); there is no story for the bridge-only entry", id)
 		}
 		bridgeOnly := bare[len(bare)-1]
-		replacers := storiesRanking(id, func(s scopeData) bool { return !s.overrides[id] && s.name != "story/"+bridgeOnly })
-		if len(replacers) == 0 {
-			t.Fatalf("content の前提が変わった: no second story ranks %s without replacing its briefing; there is no story for the briefing-shaped entry", id)
-		}
-		replacer := replacers[0]
 		root := copyRepo(t)
 		editJourney(t, root, id, func(j *catalog.Journey) {
-			j.Briefing += "\n" + marker
-			addHint(j, "追加ヒント: "+marker)
+			j.Briefing += "\n" + inBriefing
+			addHint(j, "追加ヒント: "+inBriefing)
+			addHint(j, "追加ヒント: "+inBridge)
 		})
-		addFixture(t, root, "13-archive-loot/fixtures/MUTATION.txt", marker)
-		setNarrativeEntry(t, root, bridgeOnly, id, "", synthBridge)
-		setNarrativeEntry(t, root, replacer, id, synthBriefing, synthBridge)
+		addFixture(t, root, fixBriefing, inBriefing)
+		addFixture(t, root, fixBridge, inBridge)
+		setNarrativeEntry(t, root, bridgeOnly, id, synthBridge+" "+inBridge)
 		r := loadRepo(t, root)
-		// Not a test of nothing: the bridge-only entry is applied, and the RED side is this case's own.
-		if bo := r.scope(t, "story/"+bridgeOnly); !bo.narrated[id] || bo.overrides[id] {
-			t.Fatalf("story %s: the bridge-only entry written for %s must be applied (narrated=%v) and must not count as a replaced briefing (overrides=%v)", bridgeOnly, id, bo.narrated[id], bo.overrides[id])
+		// Not a test of nothing: the bridge-only entry written above is the one applied.
+		if bo := r.scope(t, "story/"+bridgeOnly); !bo.narrated[id] {
+			t.Fatalf("story %s: the bridge-only entry written for %s is not applied; the case would test nothing", bridgeOnly, id)
 		}
-		if !r.scope(t, "story/"+replacer).overrides[id] {
-			t.Fatalf("story %s: the briefing-shaped entry written for %s does not replace its briefing; the case has no RED side of its own", replacer, id)
+		t.Logf("bridge-only entry for %s written into story %s", id, bridgeOnly)
+		redOf := map[string]map[string]bool{fixBriefing: {}, fixBridge: {}}
+		for _, s := range r.scopes {
+			vs := check(t, r, s.name)
+			for _, v := range vs {
+				if _, ok := redOf[v.Target]; !ok {
+					t.Errorf("scope %s: a violation in an unmutated target: %s %q", s.name, v.Target, v.Gram)
+					continue
+				}
+				redOf[v.Target][s.name] = true
+			}
+			t.Logf("scope %-40s briefing-fixture red=%v bridge-fixture red=%v", s.name, redOf[fixBriefing][s.name], redOf[fixBridge][s.name])
 		}
-		t.Logf("bridge-only entry for %s written into story %s, briefing-shaped entry into story %s", id, bridgeOnly, replacer)
-		wantRed(t, r, redSet(t, r), func(s scopeData) bool { return s.has(id) && s.overrides[id] },
-			"01 in scope and its briefing replaced by a story narrative (not by a bridge-only entry)", true)
+		wantRed(t, r, redOf[fixBridge], func(s scopeData) bool { return s.has(id) },
+			"01 in scope: the marker is a hint of 01 and free nowhere, the bridge-only entry's bridge included", true)
+		// GREEN everywhere: 01's briefing is shown by every scope that ranks 01, the bridge-only
+		// story included (an entry that touched the briefing would make that story red).
+		for name, red := range redOf[fixBriefing] {
+			if red {
+				t.Errorf("scope %s: the marker in 01's briefing is red; the briefing is not shown there", name)
+			}
+		}
+		// V20: the bridge of the entry is a target, red in the bridge-only story only.
+		for _, s := range r.scopes {
+			got := false
+			for _, v := range s.rowLeaks {
+				if v.Target != id+" bridge" {
+					t.Errorf("scope %s: a row violation in an unmutated text: %s", s.name, v.Target)
+				}
+				got = true
+			}
+			if want := s.name == "story/"+bridgeOnly; got != want {
+				t.Errorf("scope %s: bridge red=%v, want %v\n%s", s.name, got, want, describe(s.rowLeaks))
+			}
+		}
 	})
 
 	for _, field := range []string{"title", "tagline", "bridge"} {

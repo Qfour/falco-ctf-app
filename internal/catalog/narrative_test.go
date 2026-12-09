@@ -1,9 +1,11 @@
 package catalog_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -545,6 +547,106 @@ func TestLoadNarrative_ReadLikeTheOtherSourceFiles(t *testing.T) {
 		}
 		if _, err := catalog.LoadNarrative(link); err == nil {
 			t.Fatal("a symlink must be refused, as it is for story.yaml")
+		}
+	})
+}
+
+// v18MinJourneys is the fewest journeys V18 accepts to have read (the tree has 16).
+const v18MinJourneys = 16
+
+// v18Check is V18 on the challenges directory dir: the journeys read by the reader the
+// scoreboard uses (catalog.Load and LoadJourneys, no story) are every journey.yaml of dir and at
+// least v18MinJourneys, and none has a non-blank bridge.
+func v18Check(dir string) error {
+	files, err := filepath.Glob(filepath.Join(dir, "*", "journey.yaml"))
+	if err != nil {
+		return err
+	}
+	full, err := catalog.Load(dir)
+	if err != nil {
+		return err
+	}
+	js, err := catalog.LoadJourneys(dir, full)
+	if err != nil {
+		return err
+	}
+	if len(js) < v18MinJourneys || len(js) != len(files) {
+		return fmt.Errorf("read %d journeys of %d journey.yaml files; want them all, and at least %d (a scan that reads nothing must not pass)", len(js), len(files), v18MinJourneys)
+	}
+	var with []string
+	for id, j := range js {
+		if strings.TrimSpace(j.Bridge) != "" {
+			with = append(with, id)
+		}
+	}
+	if len(with) > 0 {
+		slices.Sort(with)
+		return fmt.Errorf("the journey.yaml of %v has a bridge: the bridge is the story's, in stories/<id>/%s (ADR-0057 addendum 13 (1))", with, catalog.NarrativeFile)
+	}
+	return nil
+}
+
+// TestJourneys_V18_NoBridgeInTheChallenges is V18 (ADR-0057 addendum 13 (5)): no
+// challenges/*/journey.yaml has a non-empty bridge. The mutants run on a copy of the tree: a
+// bridge added to one journey is red, and so is a tree with one journey fewer than the floor.
+func TestJourneys_V18_NoBridgeInTheChallenges(t *testing.T) {
+	const real = "../../challenges"
+	if err := v18Check(real); err != nil {
+		t.Fatalf("V18: %v", err)
+	}
+	mutate := func(t *testing.T, edit func(dir string)) error {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.CopyFS(dir, os.DirFS(real)); err != nil {
+			t.Fatal(err)
+		}
+		if err := v18Check(dir); err != nil {
+			t.Fatalf("the unmutated copy: %v", err)
+		}
+		edit(dir)
+		return v18Check(dir)
+	}
+	const id = "01-initial-recon"
+	t.Run("mutant: a bridge in one journey", func(t *testing.T) {
+		err := mutate(t, func(dir string) {
+			p := filepath.Join(dir, id, "journey.yaml")
+			b, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeNarrative(t, p, string(b)+"\nbridge: a bridge written by the mutant\n")
+		})
+		if err == nil || !strings.Contains(err.Error(), "["+id+"] has a bridge") {
+			t.Fatalf("err = %v; want V18 to name %s", err, id)
+		}
+	})
+	t.Run("mutant: fewer journeys than the floor", func(t *testing.T) {
+		err := mutate(t, func(dir string) {
+			files, err := filepath.Glob(filepath.Join(dir, "*", "journey.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Remove journeys until one fewer than the floor is left; an investigate challenge's
+			// journey (it has questions:) is kept, as LoadJourneys requires it.
+			left := len(files)
+			for _, p := range files {
+				if left < v18MinJourneys {
+					break
+				}
+				if b, err := os.ReadFile(p); err != nil || strings.Contains(string(b), "\nquestions:") {
+					continue
+				}
+				if err := os.Remove(p); err != nil {
+					t.Fatal(err)
+				}
+				left--
+			}
+			if left != v18MinJourneys-1 {
+				t.Fatalf("could not bring the copy to %d journeys", v18MinJourneys-1)
+			}
+		})
+		if err == nil || !strings.Contains(err.Error(), "at least 16") {
+			t.Fatalf("err = %v; want V18's floor", err)
 		}
 	})
 }
