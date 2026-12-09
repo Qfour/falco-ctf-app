@@ -32,10 +32,18 @@ const (
 var welcomeTypeRE = regexp.MustCompile(`Type: ([A-Z]+) `)
 
 const (
-	welcomeFrame  = "│"              // the box's vertical rule (U+2502), at both ends of the 2nd line
-	welcomeBrand  = "CTF Company · " // the head of the 2nd line, then the name
-	welcomeNameAt = 1                // the 0-based line of the name: the line under the top rule
+	welcomeFrame  = "│"            // the box's vertical rule (U+2502), at both ends of the 2nd line
+	welcomeBrand  = "Falco CTF · " // the head of the 2nd line, then the name: the kit's name (ADR-0057 addendum 19 (6) (ii), plan B)
+	welcomeNameAt = 1              // the 0-based line of the name: the line under the top rule
+
+	// welcomeBrandOld is the head the 16 welcome.txt had before plan B: the name of a
+	// company inside one story. PR-F1 accepts it beside welcomeBrand while the 16 files
+	// move; PR-F2 removes it and adds ADR-0057 V25 (the head is welcomeBrand, exactly).
+	welcomeBrandOld = "CTF Company · "
 )
+
+// welcomeBrands are the heads of the 2nd line the reader accepts (PR-F1: both).
+var welcomeBrands = []string{welcomeBrand, welcomeBrandOld}
 
 // welcomeSeriesRE is the optional "Scenario NN — " between the brand and the name
 // (challenges 00 to 13). The investigate challenges (50, 51) have none.
@@ -149,9 +157,10 @@ func TestCards_TheWelcomeStarsAndTypeAreTheCards(t *testing.T) {
 }
 
 // welcomeTitle reads the name from the 2nd line of a welcome.txt. The rule (ADR-0057
-// addendum 11): the line is "│ CTF Company · [Scenario NN — ]<title>" and the box's rule
-// again at the end, the right side padded with spaces to the box's width. Take off the
-// frame at both ends, the one space after the left frame, the padding, the leading "CTF Company · " and, when there,
+// addendum 11): the line is "│ <brand>[Scenario NN — ]<title>" and the box's rule
+// again at the end, the right side padded with spaces to the box's width (the brand is
+// "Falco CTF · " or, until PR-F2, the old "CTF Company · "; ADR-0057 addendum 19 (6)). Take off the
+// frame at both ends, the one space after the left frame, the padding, the leading brand and, when there,
 // "Scenario NN — " (NN = two digits); what is left, without the padding, is the title. A line of another shape,
 // or an empty title, is an error. The box's width (68 columns, a CJK character = 2) is not
 // checked: it is a looks matter, not the name.
@@ -165,9 +174,16 @@ func welcomeTitle(text string) (string, error) {
 		return "", fmt.Errorf("the 2nd line %q is not framed by %q at both ends", ln, welcomeFrame)
 	}
 	inner := strings.TrimSuffix(strings.TrimPrefix(ln, welcomeFrame), welcomeFrame)
-	rest, ok := strings.CutPrefix(inner, " "+welcomeBrand) // one space after the frame
+	var rest string
+	ok := false
+	for _, brand := range welcomeBrands {
+		if r, found := strings.CutPrefix(inner, " "+brand); found { // one space after the frame
+			rest, ok = r, true
+			break
+		}
+	}
 	if !ok {
-		return "", fmt.Errorf("the 2nd line %q does not start with %q and %q", ln, welcomeFrame+" ", welcomeBrand)
+		return "", fmt.Errorf("the 2nd line %q does not start with %q and one of %q", ln, welcomeFrame+" ", welcomeBrands)
 	}
 	rest = welcomeSeriesRE.ReplaceAllString(rest, "")
 	title := strings.TrimRight(rest, " ") // the padding up to the right frame
@@ -210,7 +226,10 @@ func TestWelcomeTitle_TheReader(t *testing.T) {
 		{"ascii hyphen for the series is part of the name", box("│ CTF Company · Scenario 03 - x │"), "x", "the card's title is"},
 		{"no frame at the start", box("  CTF Company · Scenario 03 — x │"), "x", "not framed"},
 		{"no frame at the end", box("│ CTF Company · Scenario 03 — x"), "x", "not framed"},
-		{"another brand", box("│ Falco CTF · Scenario 03 — x │"), "x", "does not start with"},
+		{"the kit's name as the head (plan B)", box("│ Falco CTF · Scenario 03 — x    │"), "x", ""},
+		{"the kit's name as the head, no series", box("│ Falco CTF · 事案調査 — x │"), "事案調査 — x", ""},
+		{"another brand", box("│ Other Co · Scenario 03 — x │"), "x", "does not start with"},
+		{"the kit's name without the middle dot", box("│ Falco CTF Scenario 03 — x │"), "x", "does not start with"},
 		{"brand without the middle dot", box("│ CTF Company Scenario 03 — x │"), "x", "does not start with"},
 		{"no title", box("│ CTF Company · Scenario 03 — │"), "x", "no title"},
 		{"only the brand", box("│ CTF Company ·  │"), "x", "no title"},
