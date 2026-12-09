@@ -22,13 +22,13 @@ const (
 )
 
 // HintCase is one hint as HintCost reads it: the record as stored (challenge,
-// index, time, after_solve) and the solve of its (user, challenge), if any.
-// The deadline F of ADR-0058 D6 is added here as one more field (PR E1); this
-// PR has none, so no hint is cut off.
+// index, time, after_solve), the solve of its (user, challenge), if any, and
+// the deadline F of ADR-0058 D6 (the zero Cutoff: none, so nothing is cut off).
 type HintCase struct {
 	Hint   store.HintView
 	Solve  store.SolveTime
 	Solved bool
+	Cutoff store.Cutoff
 }
 
 // HintCost is the ONE rule of what a hint costs (ADR-0058 addendum 1 D7′). The
@@ -38,13 +38,18 @@ type HintCase struct {
 //
 //   - challenge not in the catalog  -> HintNotCounted, 0
 //   - challenge is NoHintPenalty    -> HintFree, 0
-//   - after_solve is exactly 1, the challenge has a solve, and the hint's time is
+//   - a deadline F, and the hint's time parses and is strictly after F
+//     (store.Cutoff.CountsHint)     -> HintNotCounted, 0
+//   - after_solve is exactly 1, the challenge has a solve that F counts
+//     (store.Cutoff.CountsSolve: at or before F, parsed), and the hint's time is
 //     strictly after the solve's (both parse) -> HintFree, 0
 //   - anything else                 -> HintBilled, the schedule's value for the index
 //
 // Every missing condition bills: after_solve 0 or any value other than 1, no
-// solve, a time that does not parse (either side), the same instant, a hint
-// before the solve (a clock that went back). The time condition only keeps a
+// solve, a solve after F or one whose time does not parse while F is set, a
+// time that does not parse (either side; an unparsed hint time counts as before
+// F), the same instant, a hint before the solve (a clock that went back). Without
+// F the result is the one before the deadline existed. The time condition only keeps a
 // skewed clock from making a hint free; the time alone never does.
 // store.HintTime.StrictlyAfter carries that (it is false when either time does
 // not parse), never SolveTime.Compare (unparsed is "later" there).
@@ -56,31 +61,23 @@ func (g *Grader) HintCost(c HintCase) (HintCharge, int) {
 	if ch.NoHintPenalty {
 		return HintFree, 0
 	}
-	if c.Hint.AfterSolve == 1 && c.Solved && c.Hint.At.StrictlyAfter(c.Solve) {
+	if !c.Cutoff.CountsHint(c.Hint.At) {
+		return HintNotCounted, 0
+	}
+	if c.Hint.AfterSolve == 1 && c.Solved && c.Cutoff.CountsSolve(c.Solve) && c.Hint.At.StrictlyAfter(c.Solve) {
 		return HintFree, 0
 	}
 	return HintBilled, g.points.normalise().penaltyFor(c.Hint.HintIdx)
 }
 
 // RevealCost is what opening hint idx of cid would cost user now: HintCost of
-// the record an open at this instant would write (at = the Grader's clock now,
-// after_solve = 1 iff (user, cid) has a solve now, as store.RecordHintView
-// decides). It is the api's hints.penalty for the next hint; idx < 1 (nothing
-// left to open) is the schedule's 0.
+// the record an open at this instant would write (store.HintViewIfOpened, the
+// store's one decision of after_solve, at = the Grader's clock now) under the
+// deadline in effect (after F it is 0: not counted). It is the api's
+// hints.penalty for the next hint; idx < 1 (nothing left to open) is the
+// schedule's 0.
 func (g *Grader) RevealCost(user, cid string, idx int) int {
-	solve, solved := g.store.SolvedAt(user, cid)
-	var after int64
-	if solved {
-		after = 1
-	}
-	_, cost := g.HintCost(HintCase{
-		Hint: store.HintView{
-			User: user, Challenge: cid, HintIdx: idx,
-			At:         store.ParseHintTime(g.now().UTC().Format(time.RFC3339Nano)),
-			AfterSolve: after,
-		},
-		Solve:  solve,
-		Solved: solved,
-	})
+	h, solve, solved := g.store.HintViewIfOpened(user, cid, idx, g.now().UTC().Format(time.RFC3339Nano))
+	_, cost := g.HintCost(HintCase{Hint: h, Solve: solve, Solved: solved, Cutoff: g.store.Freeze()})
 	return cost
 }

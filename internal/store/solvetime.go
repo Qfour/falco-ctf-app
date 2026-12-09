@@ -26,6 +26,10 @@ func ParseSolveTime(raw string) SolveTime {
 // String is the stored text, unchanged (what the API returns).
 func (s SolveTime) String() string { return s.raw }
 
+// MarshalText is the stored text, unchanged, so JSON (and any text encoding) shows
+// what String shows, never the instant re-formatted and never an empty object.
+func (s SolveTime) MarshalText() ([]byte, error) { return []byte(s.raw), nil }
+
 // Valid reports whether the stored text parsed as RFC3339Nano.
 func (s SolveTime) Valid() bool { return s.valid }
 
