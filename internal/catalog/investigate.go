@@ -123,8 +123,8 @@ func decodeStrict(node *yaml.Node, out any) error {
 
 // decodeStrictBytes decodes a whole yaml document into out, refusing keys out
 // knows nothing about. It is the top-level counterpart of decodeStrict: an
-// investigate challenge's falco-rule.yaml and journey.yaml are read through it
-// (ADR-0056 D1, V25), and no other type's file is.
+// investigate challenge's falco-rule.yaml (ADR-0056 D1, V25) and the journey.yaml
+// of every type (ADR-0057 addendum 19 (3), V22) are read through it.
 func decodeStrictBytes(data []byte, out any) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)

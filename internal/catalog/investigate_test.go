@@ -459,8 +459,9 @@ func TestLoadJourneys_V25_NoJourneyDirAtAllStillFailsAnInvestigateChallenge(t *t
 	wantLoadError(t, err, "14-ir-demo")
 }
 
-// V25: an investigate challenge's journey.yaml top level is strict. The existing
-// types keep the lenient decode (an unknown key is ignored, as before).
+// V25: an investigate challenge's journey.yaml top level is strict. Since ADR-0057
+// addendum 19 (3) (V22) every other type's is too: the trigger case below, which held
+// the lenient decode until then, is now a refusal.
 func TestLoadJourneys_V25_TopLevelIsStrictForAnInvestigateChallenge(t *testing.T) {
 	cat := invCatalog(t, invTwoQ)
 	qs := "questions:\n  - {id: q1, prompt: first}\n  - {id: q2, prompt: second}\n"
@@ -476,17 +477,22 @@ func TestLoadJourneys_V25_TopLevelIsStrictForAnInvestigateChallenge(t *testing.T
 		t.Fatalf("the control journey must load: %v", err)
 	}
 
-	lenient := t.TempDir()
-	writeJourney(t, lenient, "01-initial-recon", "title: t\nfutureKey: 1\n")
-	if _, err := catalog.LoadJourneys(lenient, journeyCatalog()); err != nil {
-		t.Fatalf("an unknown key in a trigger journey must still load: %v", err)
+	trigger := t.TempDir()
+	writeJourney(t, trigger, "01-initial-recon", "title: t\nfutureKey: 1\n")
+	_, err := catalog.LoadJourneys(trigger, journeyCatalog())
+	wantLoadError(t, err, "field futureKey not found")
+	wantLoadError(t, err, filepath.Join(trigger, "01-initial-recon", "journey.yaml"))
+	writeJourney(t, trigger, "01-initial-recon", "title: t\n")
+	if _, err := catalog.LoadJourneys(trigger, journeyCatalog()); err != nil {
+		t.Fatalf("the trigger journey without the key must load: %v", err)
 	}
 }
 
 // V25: the mapping elements of hints[] are strict too for an investigate
 // challenge (JourneyHints decodes them leniently on its own, so an `answer:` key
 // there would otherwise sit ignored); the structured and the legacy scalar form
-// both still load, and a trigger journey keeps the lenient decode.
+// both still load. Since ADR-0057 addendum 19 (3) (V22) a trigger journey's hint
+// elements are strict too (the case below held the lenient decode until then).
 func TestLoadJourneys_V25_HintElementsAreStrictForAnInvestigateChallenge(t *testing.T) {
 	cat := invCatalog(t, invTwoQ)
 	head := "challengeId: 14-ir-demo\ntitle: IR\nquestions:\n  - {id: q1, prompt: first}\n  - {id: q2, prompt: second}\n"
@@ -503,10 +509,14 @@ func TestLoadJourneys_V25_HintElementsAreStrictForAnInvestigateChallenge(t *test
 	wantLoadError(t, err, "hints[1]")
 	wantLoadError(t, err, "field answer not found")
 
-	lenient := t.TempDir()
-	writeJourney(t, lenient, "01-initial-recon", "title: t\nhints:\n  - {kind: rule, text: x, future: 1}\n")
-	if _, err := catalog.LoadJourneys(lenient, journeyCatalog()); err != nil {
-		t.Fatalf("an unknown key in a trigger journey's hint must still load: %v", err)
+	trigger := t.TempDir()
+	writeJourney(t, trigger, "01-initial-recon", "title: t\nhints:\n  - {kind: rule, text: x, future: 1}\n")
+	_, err = catalog.LoadJourneys(trigger, journeyCatalog())
+	wantLoadError(t, err, "hints[0]")
+	wantLoadError(t, err, "field future not found")
+	writeJourney(t, trigger, "01-initial-recon", "title: t\nhints:\n  - {kind: rule, text: x}\n")
+	if _, err := catalog.LoadJourneys(trigger, journeyCatalog()); err != nil {
+		t.Fatalf("the trigger journey's hint without the key must load: %v", err)
 	}
 }
 
