@@ -1,5 +1,5 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Scenario 10 — 検知をすり抜けた持ち出し             │
+│ Falco CTF · Scenario 10 — 検知をすり抜けた持ち出し               │
 │ Type: EVADE · 難易度: ★★★★★                                      │
 │ 回避すべき Falco ルール (7 つ):                                     │
 │   Contact K8S API Server From Container                          │

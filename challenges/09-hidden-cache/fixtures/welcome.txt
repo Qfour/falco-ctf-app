@@ -1,5 +1,5 @@
 ┌──────────────────────────────────────────────────────────────────┐
-│ CTF Company · Scenario 09 — hardlink による機密ファイルの退避    │
+│ Falco CTF · Scenario 09 — hardlink による機密ファイルの退避      │
 │ Type: TRIGGER · 難易度: ★★★★☆                                    │
 │ 目標 Falco ルール: "Create Hardlink Over Sensitive Files"         │
 └──────────────────────────────────────────────────────────────────┘
