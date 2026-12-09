@@ -20,9 +20,13 @@ package api
 // open lane's row is a missionView too (its leaves are this table's), but its text is no V20
 // target (addendum 15 (3)): only the ranked rows are compared to scope.JourneyRowItems.
 //
-// Mutants (by hand, one at a time) and their killers: docsUrl classed target like the title
+// Mutants (by hand, one at a time) and their killers: docsUrl classed target like the tagline
 // (TargetsAreJourneyRowItems), the row of act removed (IsTheLeavesOfTheRows), tagline classed
-// excluded (TargetsAreJourneyRowItems).
+// excluded (TargetsAreJourneyRowItems), title classed excluded (the card's mark of
+// TargetsAreJourneyRowItems), title classed target or rowItems giving a title back (the
+// bijection of TargetsAreJourneyRowItems; the latter does not compile: catalog.Journey has no
+// title), a card leaf with no copy declared (IsTheLeavesOfTheRows), a copy of another value
+// (CardCopiesEqualTheCard).
 
 import (
 	"fmt"

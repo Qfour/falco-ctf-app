@@ -3,7 +3,7 @@ package catalog
 // narrative.go loads the optional, story-owned narrative overlay
 // (ADR-0014: docs/adr/0014-journey-narrative-*.md; the file keeps its pre-ADR-0057 name).
 //
-// The text of a challenge (title, tagline, briefing, steps, hints of
+// The text of a challenge (tagline, briefing, steps, hints of
 // challenges/<NN>-<slug>/journey.yaml) is the challenge's own and names no other challenge
 // and no story (ADR-0057 A7). What leads from one challenge to the next is the story's: the
 // story decides which challenge comes next, so the `bridge` (the pull toward the next

@@ -50,7 +50,7 @@ docsUrl: /missions/01-initial-recon/
 	if !ok {
 		t.Fatalf("journey not loaded; got keys %v", js)
 	}
-	if j.Title != "" || j.Tagline != "obj" || j.Briefing != "intro" {
+	if j.Tagline != "obj" || j.Briefing != "intro" {
 		t.Fatalf("fields wrong: %+v", j)
 	}
 	if len(j.Steps) != 1 || j.Steps[0].Label != "step one" || j.Steps[0].Detail != "do the thing" {
@@ -189,10 +189,13 @@ tagline: obj
 // the error names the file. The same tree without the key loads, and so does the real tree
 // (every journey.yaml, at least v18MinJourneys: v18Check reads it through LoadJourneys).
 //
-// Mutants: while Journey.Title is a field (until PR-E3c), taking the by-name check out of
-// checkJourneyStrict makes the strict decode accept `title`, so LoadJourneys returns no error
-// and every red case here fails on err == nil. After PR-E3c the strict decode refuses the key
-// as an unknown field with another sentence, and the errors.Is check is the one that fails.
+// A title given through a YAML merge key (`<<: {title: x}`) is refused too: the by-name check
+// sees the key `<<`, and the strict decode, which applies the merge, finds no field for title
+// (Journey has none since PR-E3c). The reason is then the decoder's, not errJourneyTitle's.
+//
+// Mutant: taking the by-name check out of checkJourneyStrict leaves the key refused by the
+// strict decode (Journey has no field for it, ADR-0057 addendum 21 (2)) with another sentence,
+// so the errors.Is check of every red case is the one that fails.
 func TestLoadJourneys_A57V24a_ReaderRefusesATitleKey(t *testing.T) {
 	for _, typ := range []string{catalog.TypeTrigger, catalog.TypeEvade, catalog.TypeDetect, catalog.TypeInvestigate} {
 		dir, cat, _ := a57v22Tree(t, typ, "", "")
@@ -215,6 +218,12 @@ func TestLoadJourneys_A57V24a_ReaderRefusesATitleKey(t *testing.T) {
 				wantLoadError(t, err, "title is not in the schema of journey.yaml")
 			})
 		}
+		t.Run(typ+": a title through a merge key", func(t *testing.T) {
+			dir, cat, id := a57v22Tree(t, typ, "", "<<: {title: x}\n")
+			_, err := catalog.LoadJourneys(dir, cat)
+			wantLoadError(t, err, filepath.Join(dir, id, "journey.yaml"))
+			wantLoadError(t, err, "field title not found")
+		})
 	}
 	if err := v18Check("../../challenges"); err != nil {
 		t.Fatalf("the real tree must load with no title key: %v", err)

@@ -8,17 +8,19 @@
 //   - Hints = every journey hint text of the scope's challenges;
 //   - Free  = what a participant is shown without paying: the briefing, each step
 //     label and detail, the questions[] prompts of an investigate challenge, and
-//     the DISPLAYED parts of rule.yaml (never title / tagline / bridge: the strict
-//     side of D5-1);
+//     the DISPLAYED parts of rule.yaml (never tagline / bridge: the strict side of
+//     D5-1), and the values of every card's shown fields (a challenge's name is its
+//     card's title: a journey.yaml has no title, ADR-0057 V24);
 //   - Targets are the caller's own (ADR-0026: every fixture file; ADR-0056 B5: the
 //     files of a seat's bundle) and are passed in.
 //
 // The journey's rows are shown for free but are not Free (the strict side): the journey
-// response carries the title, tagline and bridge of every ranked challenge, whatever its status,
+// response carries the tagline and bridge of every ranked challenge, whatever its status,
 // so a participant of the scope holds them all from the start, in no order.
 // [JourneyRowHintLeaks] holds them (the bridge after the story's overlay) to the hints of every
 // challenge of the seat, each hint minus what ITS challenge shows for free (ADR-0057 addendum 15
-// (2), V20, widened by addendum 16 (3) to the title and the tagline). The story's text
+// (2), V20, widened by addendum 16 (3) to the tagline). A row's title is its card's title
+// (ADR-0057 V24-b), which [CardHintLeaks] holds (addendum 21 (2)). The story's text
 // (GET /api/story: the title, summary, the acts' title, intro and bridge, the epilogue) is shown
 // for free and is not Free in the same way: [StoryTextHintLeaks] holds it to the same hints
 // (ADR-0057 addendum 16, V21).
@@ -220,7 +222,7 @@ func hintItems(id string, journeys catalog.Journeys) []hintleak.Item {
 
 // challengeFree is what ONE challenge shows without paying, cards aside: its journey's
 // briefing, step label/detail and questions[] prompts (when journeys has its journey), and
-// the displayed parts of its rule.yaml. title / tagline / bridge are deliberately NOT free
+// the displayed parts of its rule.yaml. tagline / bridge are deliberately NOT free
 // (D5-1: the strict side). [Assemble] puts it in a scope's Free; [CardHintLeaks] holds the
 // cards to it, one challenge at a time.
 func challengeFree(id string, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts) []hintleak.Item {
@@ -292,20 +294,20 @@ func JourneyRowItems(ids []string, journeys catalog.Journeys) []hintleak.Item {
 }
 
 // JourneyRowHintLeaks is ADR-0057 addendum 15 (2), V20, widened by addendum 16 (3) to the
-// title and the tagline. The journey response carries the title, the tagline and the bridge of every
-// ranked challenge whatever its status (solved, current, locked): the portal shows the title
-// and the tagline on the mission map, and the bridge as the lead-in above the next challenge's
+// tagline. The journey response carries the tagline and the bridge of every ranked challenge
+// whatever its status (solved, current, locked): the portal shows the tagline under the
+// challenge's name (its card's title), and the bridge as the lead-in above the next challenge's
 // briefing, in the "continue from" panel and in the banner when the challenge is solved. So a
 // participant of the scope holds every ranked row's text from the start, in no order. That
 // text is in neither Free nor Targets of [Assemble]: it is not free (D5-1: the strict side, so
-// a hint's words in a title or a bridge cannot make a fixture pass), and without this check it
+// a hint's words in a tagline or a bridge cannot make a fixture pass), and without this check it
 // is not held to the hints either.
 //
 // So, like [CardHintLeaks] with another set of targets: the targets are [JourneyRowItems] of
 // ids, as journeys shows them after the overlay. They may not carry an n-gram of a hint of any
 // challenge of ids and unranked that the hint's challenge does not show for free
 // ([challengeFree]: briefing, steps, prompts, rule.yaml). Never free: a row's text (the hint's
-// own challenge's title included), the free text of a challenge other than the hint's (the
+// own challenge's tagline included), the free text of a challenge other than the hint's (the
 // row's own challenge included: otherwise a hint's words written in another challenge's
 // briefing or step would let a row through) and a card. The rows of the unranked lane are no
 // targets (addendum 15 (3), addendum 16 (3): their text is returned only after the lane opens,
