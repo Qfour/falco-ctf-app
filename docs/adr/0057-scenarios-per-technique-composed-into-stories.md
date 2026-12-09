@@ -1059,7 +1059,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
   - 対象外 (journey の行と同じ値。(6) を見よ): `docsUrl`。
   - どの検査も見ない:
     - `expectedRules`・`detectedRules`・`dirtyRules`: `falco-rule.yaml` の rule の名前 (`internal/catalog/catalog.go` 113 行)。trigger では status に依らず返る。
-    - `hints.opened[].kind`・`ruleRefs[]`・`cheatsheetRef`: 買った後だけ返る (`internal/catalog/journey.go` 39〜44 行)。
+    - `hints.opened[].kind`・`ruleRefs[]`・`cheatsheetRef`: 買った後だけ返る (field は `internal/catalog/journey.go` 55〜59 行、開けたヒントだけを載せるのは `internal/scoreboard/api/api.go` 2664〜2670 行)。
   - 識別子と enum: `id`・`status`・`type`・`questions[].id`・`questions[].format`。
 - 表に入れる条件 (Signpost 30): `detail` に、作者が書く string で、Free・V20 の Target・ヒントの本文・識別子・enum のどれでもないものが、status に依らず載るようになった時点。そのときは `detail` を型で組み立て直し、3 つ目の閉じた表に入れる。
 
@@ -1091,7 +1091,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 30. `detail` に、(3) の分類のどれにも入らない作者の string が status に依らず載る (新しい key か、既存の key の出所の変更)。または、rule の名前にヒントと同じ 10 rune がある事例が review で 1 件でも見つかる → `detail` を型で組み立て、閉じた表に入れる。rule の名前を Target にするか Free に数えるかは、security-engineer が再判断する。
 31. `outcomes` が API・portal・docs-site・生成物のどれかで参加者に見えるようになる → 同じ PR で、`outcomes[]` を V21 の Target と、その面の閉じた表に入れる。
 32. `docsUrl` に、docs-site の外の host か、path でない文が入った事例が 1 件でも見つかる → (6) の未決を決める (文法を閉じる案を先に見る)。
-33. 2 本の閉じた表の test を R1 なしで変えた PR が 1 件でも merge される。または、(2) の workspace の PR が 2026-12-23 までに起票されない → それまで 2 本を触る PR を止め、下限の規則を CEO に求める。
+33. 2 本の閉じた表の test を R1 なしで変えた PR が 1 件でも merge される。または、(2) の T2 の規則が 2026-12-23 までに workspace の main に入らない (起票だけでは閉じない) → それまで 2 本を触る PR を止め、下限の規則を CEO に求める。
 
 **Advice**
 - architect (2026-12-09): 本追補の文案。(1) に合意する。(2) は、追補 15 (6) の原則との食い違いを、期限と Signpost で閉じる形にした。表の data を `internal/hintleak/**` に移して下限を不要にする案は採らない。hintleak が API の JSON の path を知ることになり、api の側の test の関数を消す変更も残るので、下限の規則は結局要る。
