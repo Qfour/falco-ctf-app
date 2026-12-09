@@ -930,3 +930,100 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 **Advice**
 - architect (2026-12-09): 本追補の文案。案 (c) で、ヒントの課題ごとに Free を引く形。(a) 今のまま・(b) 直後の課題だけ・scope 全体の Free を引く形は採らなかった (理由は (2))。
 - review-5x の R1・R4 (MED) と R2 (LOW) の指摘 (2026-12-09)。
+
+### 追補 16 (2026-12-09。architect の文案、承認 = CTO 代行 (CoS、記録は private)): Story の本文の n-gram 検査 (V21)、journey の title・tagline (V20 を広げる)、追補 15 (6) の訂正
+
+本文と追補 1〜15 は書き換えない。以下は追補 15 (5) の V21 の定義を具体にし、追補 15 (2) の V20 の Target を広げ、追補 15 (6) と同 §合意の (vi) の前提を訂正する決定で、食い違えば以下が優先する。V20 の review の R1 が残した穴 (journey の title・tagline は無料で見えるのに Free にも Target にも無い) への答え。
+
+**(1) 見える範囲 (code の事実)**
+- `GET /api/story` の body は起動時に 1 回作られ、誰にも同じものを返す (`internal/scoreboard/api/story.go` 6〜10 行・241〜256 行・306〜317 行)。Story の文の出所は `catalog.LoadScored` が読む `StoryDef` で (`internal/catalog/flags.go` 100〜108 行、`cmd/scoreboard/story.go` 29 行)、`STORY_FILE` の Story の `story.yaml` の値である。`from:` で引いた act も、title・intro・bridge は引いた側の文 (追補 13 (3)、799 行)。
+- API の水準で進み具合によって出し分ける field は無い。epilogue は portal が ranked を終えた後に出すが、API は最初から返す (UI の出し分けは境界ではない)。
+- journey の行は ranked の全行に `title`・`tagline`・`bridge` を status に依らず載せる (`api.go` 2447〜2461 行)。unranked の行は lane が開くまで card だけ (`unranked.go` 118〜123 行)。
+
+**(2) V21 の定義と、`oapi.Story` の string の field の閉じた表**
+- Target: 下の表の「Target」の行の値 (空の値は Target にしない)。
+- 照らすヒントと Free: V20 と同じ (追補 15 (2))。席の全課題 (ranked と unranked) のヒントについて、ヒントの課題ごとに Hints = その課題の hints、Free = その課題の `challengeFree` だけ。
+- 表の分類は 3 つ。Target / card (`CardHintLeaks` が持つ。V21 では二重にしない) / 対象外 (理由つき)。表の正は test の表で、下はその初版。表に無い string の field (leaf) と、field に当たらない表の行は test が赤にする。
+
+| field (JSON の path) | 分類 | 理由 |
+|---|---|---|
+| `title` / `summary` | Target | 作者の文、起動時から見える |
+| `acts[].title` / `acts[].intro` / `acts[].bridge` | Target | 同上 (journey の行の `chapter.title` は `acts[].title` と同じ値) |
+| `epilogue.title` / `epilogue.text` | Target | API は進み具合に依らず返す |
+| `cards[].card.title` / `cards[].card.summary` / `cards[].card.attack.{primary,also[]}.techniqueId` / `.tacticName` | card | 木の全 card は `CardHintLeaks` の Target (同時に `Assemble` の Free)。`tacticName` は card の `attack.*.tactic` と同じ値 |
+| `id` / `acts[].id` / `acts[].challenges[]` / `unranked[]` / `cards[].id` / `matrix.columns[].challenges[]` | 対象外 | 識別子。文法が閉じている (`ValidStoryName`、ADR-0041) |
+| `landing` / `acts[].kind` / `cards[].type` / `cards[].lane` / `matrix.columns[].state` | 対象外 | enum |
+| `matrix.columns[].reasonKey` | 対象外 | key (`^[a-z][a-z0-9-]*$`、`internal/attack/attack.go` 30 行)。文は portal の template が持つ |
+| `matrix.version` / `matrix.columns[].tacticId` / `.name` / `cards[].card.attack.*.tacticId` / `.techniqueName` | 対象外 | pin した ATT&CK の表の値。作者の文ではない。どの technique かは card の `techniqueId` (card の行) が決める |
+
+- 結果は act の順序と ids の順序に依らない。例外・除外の list を持たない。違反は Story の文を直して解く。
+
+**(3) journey の title・tagline (V20 を広げる)**
+- V20 の Target を、ranked の各行の `title`・`tagline`・`bridge` にする。照らすヒントと Free は (2) と同じ。関数名は見える面に合わせて `scope.JourneyRowHintLeaks` に改める (旧 `BridgeHintLeaks`)。
+- Free には入れない。Free は fixtures の n-gram を洗う集合で (`hintleak.go` 116〜132 行)、title にヒントの語を書けば同じ語を持つ fixture が通るから。D5-1 の厳しい側 (`scope.go` 11〜12 行) を保つ。
+- 外す案は採らない。title・tagline は bridge と同じ露出 (全行・status に依らない) で、外すと V20 の review の R1 の穴が残る。
+- unranked の行の title・tagline は Target にしない (追補 15 (3) と同じ理由。lane が開くまで返らない)。
+- 短い文と n-gram: 空白を除いて 10 rune 未満の値は n-gram を持たず、構造上赤にならない (`hintleak.go` 167〜182 行)。長い値が赤になるのは逐語の 10 rune の一致だけで、その課題の `challengeFree` (briefing など) に同じ語があれば緑。
+
+**(4) scope**
+- Story ごと: Target = その Story の本文、ヒント = その Story の席 (ranked ∪ unranked) の全課題。V20 の scope と同じにする。
+- Story に入っていない課題のヒントは照らさない。その deployment では買えない (scope の外の cid は 404。`unranked.go` 5〜9 行)。`CardHintLeaks` も席のヒントだけと照らしている (`content_test.go` 207 行)。
+- `narrative: inherit` の Story: V21 は引いた側の `story.yaml` を読む。先の Story の act の文は、その Story の scope で検査される。引き継いだ overlay の bridge は V20 の受け持ち。
+- Story の無い scope ("full"): `/api/story` の Story の field は空なので、V21 の Target は 0。
+
+**(5) Free の定義と、Story の文を Free にしない理由**
+- Free は V20 と同じで、ヒントの課題の `challengeFree` だけ。
+- Story の文を Free にしない。
+  - Free にすると、その文の n-gram は V21 自身で検査されなくなる。
+  - scope の Free に入れると、act の intro にヒントの語を書けば fixture が通る。
+  - V21 が緑なら、Story の文のヒントの n-gram はヒントの課題の Free に既にあるので、Free に足しても得るものが無い。
+
+**(6) 入れ場所**
+- `make test` だけ。`edition check` の B5 は変えない (理由は追補 15 (4) と同じ。Signpost 23 も同じ)。
+
+**(7) 追補 15 (6) の訂正と I16 の機構 (4)**
+- `stories/` (.md を除く) は、review-5x の下限の T2 (R1 を含む) に既に入っている (workspace の `.claude/workflows/review-5x.js` 272 行、2026-12-05)。同じ path に同じ Tier の規則を重ねない規約 (同 145 行・164 行) があるので、追補 15 の合意の (vi) の workspace の PR は出さない。
+- I16 の機構 (4) に `stories/*/story.yaml`・`stories/*/narrative.yaml` を V21 の PR で足す。272 行の `why` に「I16 (4)、bridge と Story の本文」を足す修正は任意 (workspace、review の仕組み = Class-2)。
+- journey の title・tagline の変更は、`journey.yaml` の下限 (同 153 行) で既に R1 を通る。
+
+**(8) I16 の文 (Hard Invariant の変更)**
+- V21 の PR で、I16 の bridge の文の次に足す: 「Story の本文 (`GET /api/story` が進み具合に依らず返す、`story.yaml` の `title`・`summary`、各 act の `title`・`intro`・`bridge`、`epilogue` の `title`・`text`。`STORY_FILE` の Story の値で、`from:` で引いた act でも引いた側の文) も無料表示に数えず、同じ規則に従う (`scope.StoryTextHintLeaks`。同じ V5 の test が全 Story の scope に当てる。`oapi.Story` の string の field は 1 つの閉じた表で Target・card・対象外に分かれ、表に無い field は test が赤。ADR-0057 追補 16)。」
+- 同じ PR で I16 の機構 (4) の列挙に「`stories/*/story.yaml`・`stories/*/narrative.yaml`」を足す。
+- V20 を広げる PR で、bridge の文の「ranked の課題の `bridge` (Story の overlay を当てた後の値)」を「ranked の課題の `title`・`tagline`・`bridge` (journey の行が status に依らず返す文。`bridge` は Story の overlay を当てた後の値)」に改め、`scope.BridgeHintLeaks` を `scope.JourneyRowHintLeaks` に改める。冒頭の「無料表示 = … ranked の journey」の後に「(briefing・steps・設問。title・tagline・bridge は含まない)」を足す。
+
+**(9) 検査**
+- **V21**: 合成の scope の test で、少なくとも次を固定する。
+  - 赤になる case:
+    - Story の title・summary、act の title・intro・bridge、epilogue の title・text のそれぞれにヒントの語を入れると赤 (field ごとに 1 case)。
+    - `from:` で引いた act と、prologue の act の intro も赤。
+    - unranked の課題のヒントの語でも赤。
+    - 別の課題の briefing だけが見せる語なら赤。card だけが見せる語なら赤。別の Story の field にも同じ語があっても赤 (Story の文は Free でない)。
+  - 緑になる case と、その他の固定:
+    - ヒントの課題自身の briefing・step・設問・rule.yaml が見せる語なら緑。
+    - 席の外の課題のヒントの語なら緑。
+    - ids を並べ替えても結果が同じ。
+    - Story が無ければ (nil, 0, nil)。
+    - 不可視文字は error。
+    - V21 の Target の Source に、journey の行と card のものが無い (二重にしない)。
+  - 実の木: 全 Story の scope で違反 0、各 Story の scope で検査した文の数 ≥ 2 (title と summary は必須。`storydef.go` 293〜296 行)。
+  - 閉じた表: `oapi.Story` の string の leaf の集合と表の行の集合が一致する。全 field に印を入れた合成の Story で `NewStoryView` の body を作り、Target の path の印の集合 = `scope.StoryTextItems` の文の集合 (全単射)。
+- **V20 (改 2)**:
+  - title と tagline にヒントの語で赤。
+  - ヒントの課題が自身の briefing で見せる語なら緑。
+  - unranked の行の title・tagline は Target にならない (checked の数で確かめる)。
+  - 既存の bridge の case は全部そのまま。
+  - journey の行 (`missionView`・`closedRow`) の string の field の閉じた表: title・tagline・bridge = V20、card の field = card、`chapter.title` = V21 (act の title)、`docsUrl` = 対象外 (URL。docs-site はヒントを描かない。`docs-site/gen-pages.py` 13〜16 行)、id・act = 識別子、type・status・lane = enum。
+
+**(10) 段の順**
+- V21 の本体 (PR-A1) は PR2 の前に入れる (追補 15 (5))。
+- 閉じた表 (PR-A2) と V20 (改 2) (PR-B) は、PR2b の前、かつ `appImageTag` を上げる前に入れる。
+
+**Signposts に足す行**
+26. 1 つの scoreboard が 2 つ以上の Story の本文を返すようになる (`GET /api/story` が Story を選ぶ parameter を持つ、または STORY_FILE が複数) → V21 の scope を「返す全 Story の本文 × それらの Story の席の全課題のヒント」に広げる。
+27. ATT&CK の表の名前 (`techniqueName`・`tacticName`・列の `name`) と同じ 10 rune が、ヒントにある事例が review で 1 件でも見つかる。または表の版の更新で、名前が card の値と別の綴りになる → 表の名前の行を、ヒントの課題の Free に数えるか Target にするかを再判断する (security-engineer)。
+28. 識別子の文法 (Story・act の名前、challenge id、reasonKey) が空白か ASCII 以外を許すように変わる。または識別子にヒントの語を入れた事例が review で 1 件でも見つかる → 識別子の行を Target に移す。
+29. `GET /api/story` か journey の行が、Story の本文の一部 (epilogue・act の intro) を席の進み具合で伏せるようになる → その field を対象外に移してよいかを再判断する。移してよいのは、出る時点で ranked の状態がもう動かないことを code で示せる場合だけ (追補 15 (3) と同じ論法)。
+
+**Advice**
+- architect (2026-12-09): 本追補の文案。title・tagline は Target (Free に入れる案・外す案は採らない。理由は (3))。関数は見える面ごとに 1 つ。追補 15 (6) の前提を訂正した。
+- V20 の review の R1 の指摘 (title・tagline の穴、2026-12-09)。
