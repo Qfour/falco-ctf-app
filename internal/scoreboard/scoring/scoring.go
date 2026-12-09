@@ -254,10 +254,10 @@ type ScoreStore interface {
 	HintViewRecords(user string) []store.HintView
 	SolvedAt(user, challenge string) (store.SolveTime, bool)
 	// HintViewIfOpened is the record an open now would write (the store's one
-	// decision of after_solve) and its solve: RevealCost's input. Freeze is the
-	// deadline F in effect (ADR-0058 D6; the zero Cutoff = none).
+	// decision of after_solve) and its solve: RevealCost's input. The deadline F
+	// (store.Freeze, ADR-0058 D6) is deliberately not on this port yet: E2 wires
+	// it together with the cut of the solve count.
 	HintViewIfOpened(user, challenge string, idx int, at string) (store.HintView, store.SolveTime, bool)
-	Freeze() store.Cutoff
 }
 
 // Grader is the scoring domain service. It owns the catalog (challenge rules),
@@ -480,18 +480,19 @@ func (g *Grader) Finished(user string) bool {
 // each (the schedule prices "which hint slot", not "how many hints total").
 //
 // Pure over the store's persisted state: the score is fully reconstructible
-// after a restart from `solved` + `hint_views` + `freeze_log`, with no running
-// total to lose.
+// after a restart from `solved` + `hint_views`, with no running total to lose.
 //
-// The deadline F (ADR-0058 D6) is the store's, read once: HintCost leaves out
-// the hints it cuts off. `solvedCount` must then count only the solves F counts
-// (store.Cutoff.CountsSolve); a caller that already read F passes it to
-// UserScoreAt so the count and the hints see the same F.
+// It applies no deadline (ADR-0058 D6), whatever freeze_log holds: its callers
+// count every solve, and cutting the hints alone would make a solve after F
+// score while a hint after F is free. E2 moves the callers to UserScoreAt with
+// the store's F in the same PR as the cut of the solve count.
 func (g *Grader) UserScore(user string, solvedCount int) int {
-	return g.UserScoreAt(user, solvedCount, g.store.Freeze())
+	return g.UserScoreAt(user, solvedCount, store.Cutoff{})
 }
 
-// UserScoreAt is UserScore under the deadline cut (the zero Cutoff: none).
+// UserScoreAt is UserScore under the deadline cut (the zero Cutoff: none):
+// HintCost leaves out the hints cut cuts off. `solvedCount` must count only the
+// solves cut counts (store.Cutoff.CountsSolve), read from the same F.
 func (g *Grader) UserScoreAt(user string, solvedCount int, cut store.Cutoff) int {
 	var billed []int
 	for _, h := range g.store.HintViewRecords(user) {

@@ -305,9 +305,12 @@ Added by migration 5 (ADR-0058 D6). The deadline F, as an append-only log:
 `Store.SetFreeze` appends one row (F, or NULL to clear it, the admin identity
 and when); the row with the highest `id` is in effect, mirrored in memory
 (`Store.Freeze`, a `store.Cutoff`). Records (`solved`, `hint_views`) keep being
-written after F; only the score and the rank leave them out
+written after F; only the score and the rank are to leave them out
 (`Cutoff.CountsSolve`: a parsed `at` at or before F; an unparsed one does not
-count. `Cutoff.CountsHint`: all but a parsed `at` strictly after F). `freeze_at`
+count. `Cutoff.CountsHint`: all but a parsed `at` strictly after F). Nothing
+reads the stored F for the score yet: `scoring.Grader.UserScoreAt` takes F, but
+`UserScore` and `RevealCost` apply none until ADR-0058 PR E2 wires F to them and
+to the solve count together. `freeze_at`
 is written as RFC3339Nano UTC and must read back (`SetFreeze` refuses one that
 does not); a deadline in effect that does not parse fails `Open` (read as none,
 it would count every late record). `POST /api/admin/reset` clears it in the
@@ -435,6 +438,11 @@ Test: `TestFalcoEvents_SolveTimestampUsesReceiptTime`.
    never assume `evade_dirty` and `exfil` can be reset independently
 
 ## Migration history
+
+Rolling back across several versions composes: apply the rollback step of every
+row above the target version (each `DELETE` and the like), newest first, then set
+`PRAGMA user_version` to the target. Do it to `scoreboard.db` and, if it exists,
+`unranked.db`; when restoring copies instead, take both from the same point.
 
 | Version | Date       | Change                                                        |
 |---------|------------|---------------------------------------------------------------|
