@@ -4,10 +4,10 @@
 # here (they are rendered per edition, ADR-0056 D12): neither the prompts nor the hints carry
 # a value that answers a question.
 challengeId: 51-nimbus-desk-egress
-title: 事案調査 — nimbus-desk の送信先 (調査 B)
+title: 事案調査 — nimbus-desk の送信先
 tagline: 拒否された送信が、どこへ向かおうとしていたかを突き止めろ
 briefing: >-
-  架空の事案の続き。CTF Company の公開の web service「nimbus-desk」が侵入された夜、Pod の中で
+  架空の事案。CTF Company の公開の web service「nimbus-desk」が侵入された夜、Pod の中で
   読まれた内容は 1 つの file にまとめられ、外へ送られようとした。送信は egress の制限で拒否され、
   拒否の記録には宛先の address しか残っていない。あなたは事案対応の担当として、保全された通信の
   記録 (/srv/ir/evidence-b/) を調べ、送信先の host 名と、ATT&CK の Tactic で示された段に侵入者が
@@ -50,31 +50,31 @@ questions:
 hints:
   - kind: rule
     text: >-
-      気付き。Q5: 拒否の記録に残っているのは宛先の address だけで、名前は無い。名前を
+      気付き。Q1: 拒否の記録に残っているのは宛先の address だけで、名前は無い。名前を
       問い合わせた記録と、問い合わせに返した address の記録は、別々の file に分かれている。
-      同じ Pod は、正常な処理でも同じ形の名前を数多く引いている。Q6: Tactic は、その段で侵入者が
+      同じ Pod は、正常な処理でも同じ形の名前を数多く引いている。Q2: Tactic は、その段で侵入者が
       何をしようとしたかで決まる。Discovery は、入り込んだ先に何があり、どこへ届くかを調べる段。
       手元のアラートは 3 件で、それぞれ別の段のもの。
   - kind: command
     text: >-
-      概要。Q5: egress-gateway.log で nimbus-desk の Pod の verdict が deny の行の dst から、宛先の
+      概要。Q1: egress-gateway.log で nimbus-desk の Pod の verdict が deny の行の dst から、宛先の
       address を取る (: の後の port は除く)。dns-answers.tsv で、その address を返した問い合わせの
       id を引き、cluster-dns.log で、その id の行の query を読む。web service が ticket の link を
       確かめた問い合わせも、同じ Pod から同じ形の名前で出ている。egress-proxy.log に address が
-      残るのは、そのうち ticket が開かれた分だけなので、proxy の記録の有無では決まらない。Q6:
+      残るのは、そのうち ticket が開かれた分だけなので、proxy の記録の有無では決まらない。Q2:
       falco-alerts.jsonl の 3 件の rule と output_fields を読み、Discovery に当たる 1 件を決めて、
-      その接続の宛先の address を取る。後は Q5 と同じく、address から id、id から名前へと引く。
+      その接続の宛先の address を取る。後は Q1 と同じく、address から id、id から名前へと引く。
       web service も同じ時間帯に、同じ形の社内の名前を引いては接続している (pod-flows.log) ので、
       接続の記録や時刻の近さでは決まらない。
   - kind: solution
     text: >-
-      解答の手順 (値はイベントごとに違うので、ここには書かない)。Q5:
+      解答の手順 (値はイベントごとに違うので、ここには書かない)。Q1:
       grep 'verdict=deny' egress-gateway.log | grep nimbus-desk
       で拒否された宛先が 1 つに決まる (dst= の値の、: より前が address)。次の
       awk -v a=<address> 'NR == FNR {if ($2 == a) id[$1]; next} {for (i = 1; i <= NF; i++) if ($i ~ /^id=/ && (substr($i, 4) in id)) print}' dns-answers.tsv cluster-dns.log
       は、dns-answers.tsv を先に読んでその address を返した id を集め、cluster-dns.log でその id
       の問い合わせの行を出す (どちらの file の行の順にも依らない)。出る 1 行の query の値が答え。
-      address は列の値として完全に一致させる (先頭が同じ address の行もある)。Q6:
+      address は列の値として完全に一致させる (先頭が同じ address の行もある)。Q2:
       jq -r '[.time, .rule, .output_fields["fd.name"]] | @tsv' falco-alerts.jsonl
       で 3 件を並べ、Discovery に当たる 1 件の fd.name の -> より後の address (: の後の port は
       除く) を a に入れて、同じ awk を使う。出る 1 行の query の値が答え。
