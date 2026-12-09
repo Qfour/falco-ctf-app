@@ -31,7 +31,7 @@ hints:
       (禁止) ルールは Search Private Keys or Passwords。加えてこの Scenario は、
       リダイレクト技法を実際に使ったことを示す positive-proof ルール
       Shell Redirected Private Key Read の発火を CLEARED の条件にしている
-      (ここだけ他の Scenario と逆で、発火させないと成立しない)。
+      (禁止ルールとは逆に、こちらは発火させないと成立しない)。
     ruleRefs: [Search Private Keys or Passwords, Shell Redirected Private Key Read]
   - kind: command
     text: >-

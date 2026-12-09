@@ -34,5 +34,5 @@ hints:
       find/grep での探索例はコマンド集『2. ファイル探索・読み取り』を参照。
     cheatsheetRef: "2"
   - kind: solution
-    text: "想定解: find / -name id_rsa 2>/dev/null — cmdline に id_rsa が乗った瞬間に Search Private Keys or Passwords が発火する。この後の回避 Scenario では逆にキーワードを消して同じ検索を回避する。"
+    text: "想定解: find / -name id_rsa 2>/dev/null — cmdline に id_rsa が乗った瞬間に Search Private Keys or Passwords が発火する。"
 docsUrl: /missions/04-key-search/
