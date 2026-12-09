@@ -3,8 +3,9 @@
 #
 # Where this story's voice lives (ADR-0057 A7, addendum 13 (1)). A challenge's
 # journey.yaml text (title, tagline, briefing, steps, hints) is the challenge's
-# own and reads the same in every story: it names no other challenge, no story
-# and no company. This story's voice (CTF Company, its SOC, the beat that
+# own and reads the same in every story: it names no other challenge and no
+# story, and a company only where the challenge's own facts carry the name
+# (addendum 19 (6)). This story's voice (CTF Company, its SOC, the beat that
 # follows from the challenge just solved) is in two places only: the `bridge`
 # of each entry below, shown above the next challenge's briefing as 「前回からの
 # 引き」 and in the banner when the challenge is solved, and, when one is
@@ -12,12 +13,13 @@
 #
 # What a bridge says (addendum 13 (1)): what has just happened in the story and
 # that the story moves on. It does not say how the next challenge is solved,
-# what it targets, what its CLEARED condition is, or whether it is a detect or
-# an evade challenge, not even in other words (a review of the wording holds
-# this; internal/hintleak holds the verbatim part, V20).
+# what it targets, or what its CLEARED condition is, not even in other words (a
+# review of the wording holds this; internal/hintleak holds the verbatim part,
+# V20). The next challenge's type is not the bridge's to hide: it is shown on
+# the row, the card and welcome.txt (ADR-0057 addendum 19 (4)).
 #
-# State of this file (A7 PR2): every entry holds a bridge only (the briefing of
-# 01-10 is the challenge's own). The key `briefing` leaves the schema in PR2b.
+# State of this file: every entry holds a bridge only; the schema has no other
+# key (V19).
 #
 # The hints are never in an overlay (internal/catalog/narrative.go's schema
 # comment): a hint reads and costs the same in every story.
