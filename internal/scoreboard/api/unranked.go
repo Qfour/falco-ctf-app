@@ -107,8 +107,10 @@ type closedRow struct {
 // answers as for an id outside the scope). It is missionDetail over the lane's detailSource:
 // the lane's catalog, journey and rule excerpt, the lane's hint cost (0) and the lane's Store
 // for every per-participant value (ticks, opened hints, receipt, proof, live cue, taint,
-// attempt budget). leadIn is the bridge of the challenge before it in the lane's order. On an
-// error (an investigate challenge's attempt budget could not be read) failed is selected.
+// attempt budget). A row's bridge and the detail's leadIn are always empty, whatever the
+// lane's journeys hold: no story overlay names a challenge of the lane, and a text no n-gram
+// check holds must not reach a participant through a path that is empty today
+// (ADR-0057 addendum 19 (2), V23; the keys stay, as on a ranked row). On an error (an investigate challenge's attempt budget could not be read) failed is selected.
 func (h *Handler) laneRows(user, selected string) (rows []any, detail map[string]any, failed string, err error) {
 	if h.unranked == nil {
 		return nil, nil, "", nil
@@ -144,7 +146,7 @@ func (h *Handler) laneRows(user, selected string) (rows []any, detail map[string
 			Type:       ch.Type,
 			Status:     status,
 			HasJourney: hasJourney,
-			Bridge:     j.Bridge,
+			Bridge:     "", // never the journey's (ADR-0057 addendum 19 (2), V23)
 			DocsURL:    h.docsURL(j.DocsURL),
 			Card:       h.story.rowOf(id).card,
 			Lane:       laneUnranked,
@@ -154,13 +156,7 @@ func (h *Handler) laneRows(user, selected string) (rows []any, detail map[string
 	if !inLane {
 		return rows, nil, "", nil
 	}
-	leadIn := ""
-	for i, id := range ids {
-		if id == selected && i > 0 {
-			leadIn = h.unrankedJourneys[ids[i-1]].Bridge
-			break
-		}
-	}
+	const leadIn = "" // a row of the lane carries no bridge (ADR-0057 addendum 19 (2), V23)
 	ch, _ := h.unranked.Challenge(selected)
 	j, hasJourney := h.unrankedJourneys[selected]
 	rule, hasRule := h.unrankedRules[selected]

@@ -10,7 +10,7 @@ package scoreboard_test
 //     is the ranked current), no text of the lane's journeys is in it, the step check is the
 //     outside cid's 404, and the lane's Store file does not change.
 //   - TestUnrankedDetail_OpenServesTheLane: open, `?mission=` selects the lane's challenge:
-//     its briefing, steps, rule excerpt, the lane's status and leadIn, the ticks, hints,
+//     its briefing, steps, rule excerpt, the lane's status, the ticks, hints,
 //     receipt, taint and attempt budget of the lane's Store; the key set is MissionDetail's.
 //     Without `?mission=`, or with an id of no row, the detail stays null (the ranked lane is
 //     finished).
@@ -22,6 +22,10 @@ package scoreboard_test
 //   - TestUnrankedDetail_RankedStoreUnchanged: ticks, hints, answers and the detail reads on the
 //     lane leave the ranked Store (its snapshot, step ticks, attempt rows and file bytes) as
 //     they were.
+//   - TestUnrankedDetail_A57V23_NoBridgeOnTheLane (ADR-0057 V23, addendum 19 (2)): with a
+//     non-empty Bridge on every journey of the lane (in memory), every open row of the lane has
+//     the key `bridge` and it is empty, and so is the detail's `leadIn` of every challenge of the
+//     lane; no bridge text is in any body.
 
 import (
 	"encoding/json"
@@ -232,8 +236,9 @@ func TestUnrankedDetail_OpenServesTheLane(t *testing.T) {
 		t.Fatalf("opened hint %v, want %q", opened[0], dtHintUT1)
 	}
 
-	// the next challenge of the lane: locked (a label), its leadIn the bridge before it
-	if d := f.dtDetail(lnAlice, lnUE); d["status"] != "locked" || d["leadIn"] != dtBridgeUT || d["briefing"] != dtBriefUE || d["requireExfil"] != true || d["hasFalcoRule"] != false {
+	// the next challenge of the lane: locked (a label), its leadIn empty although the journey
+	// before it holds a bridge in memory (ADR-0057 V23; TestUnrankedDetail_A57V23_NoBridgeOnTheLane)
+	if d := f.dtDetail(lnAlice, lnUE); d["status"] != "locked" || d["leadIn"] != "" || d["briefing"] != dtBriefUE || d["requireExfil"] != true || d["hasFalcoRule"] != false {
 		t.Fatalf("the lane's detail of %s before %s is solved: %v", lnUE, lnUT, d)
 	}
 
@@ -297,6 +302,61 @@ func TestUnrankedDetail_OnlyTheCallersLane(t *testing.T) {
 	w := f.journeyAs(lnAlice, lnUT, fixtureAdminEmail)
 	if d, _ := dtObject(t, w)["detail"].(map[string]any); w.Code != http.StatusOK || d == nil || d["id"] != lnUT || d["briefing"] != dtBriefUT {
 		t.Fatalf("the admin's read of alice's ?mission=%s: %d %s", lnUT, w.Code, w.Body)
+	}
+}
+
+// ADR-0057 V23 (addendum 19 (2)): the lane's rows and details never carry a journey's bridge.
+// The lane's journeys are read without a story, so in the real tree their Bridge is empty
+// anyway; here every one of them holds a distinct non-empty bridge in memory, which is what a
+// fork's tree or a story overlay on the lane would put there.
+func TestUnrankedDetail_A57V23_NoBridgeOnTheLane(t *testing.T) {
+	js := dtJourneys()
+	lane := []string{lnUT, lnUE, lnUI}
+	for _, id := range lane {
+		j := js[id]
+		j.Bridge = "DT-bridge in memory of " + id
+		js[id] = j
+	}
+	f := newLnFixtureWith(t, t.TempDir(), newTestClock(), js, dtRules())
+	f.finishRanked(lnAlice)
+	if !f.lane.IsOpen(lnAlice) {
+		t.Fatal("the lane is not open after the ranked lane is finished")
+	}
+
+	for _, mission := range append([]string{""}, lane...) {
+		w := f.journeyAs(lnAlice, mission, lnSelf(lnAlice))
+		if w.Code != http.StatusOK {
+			t.Fatalf("journey ?mission=%s: %d %s", mission, w.Code, w.Body)
+		}
+		if strings.Contains(w.Body.String(), "DT-bridge") {
+			t.Errorf("?mission=%s: a bridge of the lane's journeys is in the body: %s", mission, w.Body)
+		}
+		body := dtObject(t, w)
+		rows, _ := body["missions"].([]any)
+		seen := 0
+		for _, r := range rows {
+			row, _ := r.(map[string]any)
+			if row["lane"] != "unranked" {
+				continue
+			}
+			seen++
+			if b, has := row["bridge"]; !has || b != "" {
+				t.Errorf("?mission=%s: the lane's row %v: bridge %v (present %v), want the key with \"\"", mission, row["id"], b, has)
+			}
+		}
+		if seen != len(lane) {
+			t.Fatalf("?mission=%s: %d open rows of the lane, want %d", mission, seen, len(lane))
+		}
+		if mission == "" {
+			continue
+		}
+		d, _ := body["detail"].(map[string]any)
+		if d == nil || d["id"] != mission {
+			t.Fatalf("?mission=%s: detail %v, want the lane's challenge", mission, d)
+		}
+		if l, has := d["leadIn"]; !has || l != "" {
+			t.Errorf("?mission=%s: leadIn %v (present %v), want the key with \"\"", mission, l, has)
+		}
 	}
 }
 
