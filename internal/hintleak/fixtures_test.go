@@ -46,7 +46,9 @@ func independentFixtureCount(t *testing.T, root string) int {
 // free without the cards (scope.CardHintLeaks, fix A-M1), and no ranked challenge's
 // bridge, after the story's overlay, carries an n-gram of a hint of the seat that the
 // hint's challenge does not show for free (scope.BridgeHintLeaks, ADR-0057 addendum 15 (2)
-// V20).
+// V20), and neither does the story's text that GET /api/story returns whatever the progress
+// (scope.StoryTextHintLeaks, ADR-0057 addendum 16 V21: every story's scope holds 2 texts or
+// more, its title and summary; "full" has no story and holds none).
 func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 	root := repoRoot(t)
 	r := loadRepo(t, root)
@@ -67,8 +69,8 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 			if err != nil {
 				t.Fatalf("hintleak.Check: %v", err)
 			}
-			t.Logf("scope %s: %d hint items, %d free items (%d question prompts), fixture files scanned = %d (tracked = %d), %d violation(s), %d bridge(s) held (V20)",
-				s.name, len(s.in.Hints), len(s.in.Free), scope.CountPromptItems(s.in.Free), r.fixtureCount, want, len(vs), s.bridges)
+			t.Logf("scope %s: %d hint items, %d free items (%d question prompts), fixture files scanned = %d (tracked = %d), %d violation(s), %d bridge(s) held (V20), %d story text(s) held (V21)",
+				s.name, len(s.in.Hints), len(s.in.Free), scope.CountPromptItems(s.in.Free), r.fixtureCount, want, len(vs), s.bridges, s.storyTexts)
 			if len(vs) > 0 {
 				t.Fatalf("%d (fixture file, distinct n-gram) violation(s) in scope %s — reword the fixture (ADR-0026 D5; no exclusions):\n%s",
 					len(vs), s.name, describe(vs))
@@ -84,6 +86,18 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 			if len(s.bridgeLeaks) > 0 {
 				t.Fatalf("%d (bridge, distinct n-gram) violation(s) in scope %s — a bridge, after the story's overlay, carries a hint's words that the hint's challenge does not show for free; reword the bridge (ADR-0057 addendum 15 (2) V20, no exclusions):\n%s",
 					len(s.bridgeLeaks), s.name, describe(s.bridgeLeaks))
+			}
+			// V21: the story's text is shown for free from the start but is not Free. Reword the
+			// story's text (story.yaml).
+			if len(s.storyLeaks) > 0 {
+				t.Fatalf("%d (story text, distinct n-gram) violation(s) in scope %s — the story's text (GET /api/story) carries a hint's words that the hint's challenge does not show for free; reword the story.yaml (ADR-0057 addendum 16 V21, no exclusions):\n%s",
+					len(s.storyLeaks), s.name, describe(s.storyLeaks))
+			}
+			// A story's scope holds its title and summary at least (both required); a scope
+			// with no story has no story text. 0 in a story's scope means the text is not
+			// reaching scope.StoryTextHintLeaks.
+			if isStory := strings.HasPrefix(s.name, "story/"); (isStory && s.storyTexts < 2) || (!isStory && s.storyTexts != 0) {
+				t.Fatalf("scope %s: %d story text(s) held (V21); want 2 or more in a story's scope and 0 without a story", s.name, s.storyTexts)
 			}
 		})
 		bridges += s.bridges
