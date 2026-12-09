@@ -305,7 +305,7 @@ func TestLoadJourneys_MalformedHintEntryIsLoudError(t *testing.T) {
 	dir := t.TempDir()
 	// A hint entry that is neither a scalar nor a mapping (here: a nested
 	// sequence) must fail loudly at load, same posture as any other content
-	// typo (TestLoadJourneys_TitleRequired) — never silently drop hints.
+	// typo (TestLoadJourneys_A57E1_TitleIsOptional's empty-title cases) — never silently drop hints.
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
 title: 潜入
