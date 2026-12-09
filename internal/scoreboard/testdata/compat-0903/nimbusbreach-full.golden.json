@@ -123,7 +123,7 @@
     "events": 0,
     "next_unsolved": "06-web-rce-shell",
     "rank": 4,
-    "score": 410,
+    "score": 460,
     "solved_count": 5,
     "total_challenges": 10
    },
@@ -336,7 +336,7 @@
     "events": 0,
     "next_unsolved": "02-credential-files",
     "rank": 8,
-    "score": 60,
+    "score": 90,
     "solved_count": 1,
     "total_challenges": 10
    },
@@ -702,7 +702,7 @@
     "earliest": "2026-09-03T01:00:37Z",
     "events": 0,
     "rank": 4,
-    "score": 410,
+    "score": 460,
     "solved": 5,
     "user": "bob"
    },
@@ -734,7 +734,7 @@
     "earliest": "2026-09-03T01:00:08Z",
     "events": 0,
     "rank": 8,
-    "score": 60,
+    "score": 90,
     "solved": 1,
     "user": "gina"
    },

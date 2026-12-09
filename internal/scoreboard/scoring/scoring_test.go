@@ -35,8 +35,11 @@ type fakeStore struct {
 	expectedFire map[string][]string
 	// exfil["user|challenge"] is the flag the collector received for that pair.
 	exfil map[string]string
-	// hintViews[user] maps challenge -> revealed 1-based hint indices (#40).
-	hintViews map[string]map[string][]int
+	// hintViews[user] maps challenge -> revealed 1-based hint indices (#40),
+	// each a record with after_solve 0 (billed); hintRecords[user] are full
+	// records (ADR-0058 addendum 1 D7′). See HintViewRecords.
+	hintViews   map[string]map[string][]int
+	hintRecords map[string][]store.HintView
 
 	markSolvedErr  error // if set, MarkSolved returns it for every challenge
 	recordExfilErr error // if set, RecordExfil returns it
@@ -201,14 +204,25 @@ func (f *fakeStore) PendingExfilSolves() []store.ExfilReceipt {
 	return out
 }
 
-// hintViews["user"] maps challenge -> revealed 1-based hint indices. Satisfies
-// the ScoreStore.HintViews port so UserScore (#40) can sum the per-user reveal
-// count for the penalty. Defaults to empty (no reveals) unless a test seeds it.
-func (f *fakeStore) HintViews(user string) map[string][]int {
-	if f.hintViews == nil {
-		return nil
+// HintViewRecords satisfies the ScoreStore port (ADR-0058 addendum 1 D7′). A
+// reveal seeded in hintViews["user"] (challenge -> 1-based indices) is a record
+// with after_solve 0 and no time: billed, as every reveal was before D7′, so
+// the #40 tests keep their meaning. hintRecords["user"] holds full records for
+// the D7′ tests. Defaults to empty (no reveals) unless a test seeds it.
+func (f *fakeStore) HintViewRecords(user string) []store.HintView {
+	var out []store.HintView
+	for cid, idxs := range f.hintViews[user] {
+		for _, i := range idxs {
+			out = append(out, store.HintView{User: user, Challenge: cid, HintIdx: i})
+		}
 	}
-	return f.hintViews[user]
+	return append(out, f.hintRecords[user]...)
+}
+
+// SolvedAt mirrors the real store: the solve's stored time, parsed.
+func (f *fakeStore) SolvedAt(user, challenge string) (store.SolveTime, bool) {
+	at, ok := f.solved[key(user, challenge)]
+	return store.ParseSolveTime(at), ok
 }
 
 // testCatalog mirrors the fixture used by the HTTP tests: one trigger, one
