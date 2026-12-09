@@ -20,6 +20,13 @@
 - **portal のヒントの欄に「解いた課題のヒントは減点されません」の 1 文を出す (ADR-0058 追補 1 (6) の PR F3。表示だけ。点・順位・API は変わらない)**。ヒントの費用 (`-N点`) を出している行 (🔒 ヒント n / m) の下に、静的な 1 文を足した。費用を出す所 (penalty > 0 で未開封のヒントが残る = 解く前の画面) には出す。解く前から全員に見える (解いた後にだけ出すと「無料だと知っているか」の差が残るため)。解いた課題は D7′ (F2) で server が penalty 0 を返すので、その画面には費用も確認もこの文も出ない。費用が 0 の所 (解いた課題・Free play の lane・tutorial・全ヒント開封済み) には出さない (費用の表示も確認の dialog も元から無い所に「減点されません」だけが出ると混乱する)。文面と位置は CPO の受け入れ。**互換**: 既存の id・API・表示は変わらない。
 - **ヒントを開けた時点で「その課題を解いた後か」を store に残す (ADR-0058 追補 1 の D7′ の F1、MINOR。点・順位・API の形と値は変わらない (DB は migration 4 で `user_version` が上がる。下の Upgrade note))**。migration 4 = `hint_views` に `after_solve INTEGER NOT NULL DEFAULT 0` を足す (足すだけ。既存の行は 0 = 減点の側のまま、遡って書き換えない。列が既に在れば定義を確かめて何もしない、違う定義なら起動を拒否する)。`RecordHintView` は引数を変えず、`MarkSolved` と同じ lock の下で、その (user, 課題) の `solved` の行が在れば 1、無ければ 0 を書く (最初の値が残る)。load は `hint_views` の `at` と `after_solve` も読む (読めなければ `Open` が失敗する)。読み出し `HintViewRecords` と、ヒントの時刻の型 `store.HintTime` (締切の前として数えるか = parse できなければ数える、solve より厳密に後か = どちらかが parse できなければ後でない) を足した。採点はまだ使わない (F2)。起動の log `store opened` に `hint_after_solve_unordered` (after_solve = 1 なのに時刻が solve より厳密に後でない行の件数) を足した。
   - **Upgrade note**: この版の scoreboard が一度起動した DB は `PRAGMA user_version = 4` になり、旧 image は downgrade guard (fail-closed) で起動を拒否する。**pin を戻すときは DB も戻す**: migration の前の退避を戻すか、scoreboard を止めて `PRAGMA user_version = 3;` を実行してから旧 image を起動する (列は残るが旧 image は読まない。旧 image が書いたヒントの行は 0 = 減点。この版に上げ直すと migration 4 は列を確かめて何もしない)。**同じ image は 2 つ目の SQLite file `unranked.db` も同じ `store.Open` で開く (story に unranked の課題が在るときだけ) ので、それも v4 になる。rollback は `scoreboard.db` と、存在すれば `unranked.db` の両方に適用する。退避を戻す場合も 2 file を同じ時点のもので揃える。**
+- **ADR-0057 追補 21 を足した (docs だけ。挙動は変わらない)**。中身は次のとおり。
+  - PR-E3 (追補 19 (5)・(7)・(8) の 4) の決定を具体にした。
+    - ADR-0057 V24 の定義: V24-a は `journey.yaml` の `title` の key を値と型を問わず読み手が拒否する、V24-b は API の `title` が card の `title` と等しい、V24-c は閉じた表の「card」の分類に写しの宣言と等しさの検査を足す。
+    - I16 の文の改訂。
+    - card が無いときの扱い: story view が在れば 500、無ければ課題の id。
+    - V20 の floor の根拠を、content の習慣から独立な数え方に移す。
+  - 実装の PR-E3 は 3 本に分ける。PR-E3b は challenges スキーマが受けていた key を拒むので MAJOR、PR-E3c は公開 contract が変わらないので PATCH。
 - **ADR-0057 追補 19 を足した (docs だけ。挙動は変わらない)**。中身は次のとおり。
   - A7 PR2b (#763・#764) で消えた `HintInputs.Overridden` を記録した (追補 13 (2) の読み替え)。
   - 後続の PR で入れる決定:
