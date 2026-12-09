@@ -424,3 +424,41 @@ func TestUnranked_WiringRefusals(t *testing.T) {
 		t.Fatal("a second Attach was accepted")
 	}
 }
+
+// ADR-0058 addendum 2 V5a 9: the lane's Tally applies no deadline, whatever the lane's
+// freeze_log holds (a row put there by hand), while the ranked Grader the lane was
+// attached to (scoring.New, as internal/scoreboard/server.go builds it) still applies
+// its Store's F: Attach marks the lane's Grader only.
+func TestUnranked_V5a_9_TheLaneHasNoDeadline(t *testing.T) {
+	dir := t.TempDir()
+	f0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) // before every solve (the clock is 12-03)
+	lst, err := store.Open(filepath.Join(dir, scoring.UnrankedDBFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := lst.SetFreeze(&f0, "admin@ctf.local", f0); err != nil {
+		t.Fatal(err)
+	}
+	lst.Close()
+	f := newUL(t, dir)
+	if _, _, err := f.rst.SetFreeze(&f0, "admin@ctf.local", f0); err != nil {
+		t.Fatal(err)
+	}
+	f.finishRanked(t, ulAlice)
+	if _, err := f.lane.OnRuleFire(ulAlice, ulRU); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.lane.Progress(ulAlice); len(p.Solved) != 1 || p.Score != scoring.DefaultPointsPerSolve {
+		t.Fatalf("lane progress %+v: want the solve after the lane's F counted (score %d)", p, scoring.DefaultPointsPerSolve)
+	}
+	tl := f.ranked.Tally()
+	if at, ok := tl.Deadline(); !ok || !at.Equal(f0) {
+		t.Fatalf("the ranked Tally's deadline = (%v, %v), want %v", at, ok, f0)
+	}
+	if st := tl.Standing(ulAlice); st.Solved != 0 || st.Score != 0 {
+		t.Fatalf("the ranked Tally counts solves after F: %+v", st)
+	}
+	if !f.lane.IsOpen(ulAlice) {
+		t.Fatal("the lane's open condition is a record, not cut by F")
+	}
+}
