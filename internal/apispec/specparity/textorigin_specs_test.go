@@ -58,7 +58,8 @@ var textOriginPins = map[string]textOriginPin{
 	// MissionSummary act / lane (2), Chapter (1), Card (2), CardTechnique (4), Story (5),
 	// StoryAct (6), StoryEpilogue (2), StoryMatrix (1), MatrixColumn (5), StoryCard (3).
 	// All operator / token / enum: no participant-* node is added.
-	"openapi-scoreboard.yaml": {total: 187, participant: map[string][]string{
+	// 187 -> 188: ADR-0058 D4, LeaderboardEntry.completed_at (token).
+	"openapi-scoreboard.yaml": {total: 188, participant: map[string][]string{
 		OriginParticipantInline: {
 			"/components/schemas/BoardMessage/properties/authorDisplay",
 			"/components/schemas/BoardSummary/properties/authorDisplay",
