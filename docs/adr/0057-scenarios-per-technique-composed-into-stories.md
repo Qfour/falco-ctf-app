@@ -1099,7 +1099,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 
 ### 追補 18 (2026-12-09。architect の文案、承認 = CTO 代行 (CoS、記録は private)): A7 PR1 (#758) が残した 2 点と PR の順の改め、ヒントの本文の中の他の課題への言及、PR1 が前倒しした `bridge` の削除
 
-本文と追補 1〜17 は書き換えない。以下は追補 13 (6) の PR1・PR2・PR2b (820〜822 行) の範囲と順を改める決定で、食い違えば以下が優先する。
+本文と追補 1〜17 は書き換えない。以下は追補 13 (6) の PR1・PR2・PR2b (820〜822 行) の範囲と順を改める決定で、食い違えば以下が優先する。以下の `internal/hintleak` の行番号は、書き直しの前 (`a37267a`) のもの。書き直しの後は、case を `t.Run` の名前 (「narrative override REPLACES the briefing」「bridge-only entry」) で指す。
 
 **(1) PR1 (#758、`a37267a`) が追補 13 (6) の範囲から残した 2 点**
 - `stories/nimbusbreach-full/narrative.yaml` の `01-initial-recon` の `briefing` (33 行) と、`stories/tutorial-intro/narrative.yaml` の file そのもの (entry は消した。header 10〜13 行に理由を書いた)。
@@ -1109,7 +1109,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 **(2) 順の改め (追補 13 (6) の 820〜822 行を改める)**
 - 新しい順: PR1b (402・416 行の replica の書き直し + (1) の 2 点の削除。R1) → PR2 → PR2b。
 - replica の形: 実の Story の overlay が briefing を持つことにも、特定の file が在ることにも依存しない。test は replica の木の copy に合成の entry を書き込み (file が無ければ作る)、RED と GREEN の両方の側をそこから作る。343〜344 行の検出は残す。
-- PR2b で schema から `briefing` が消えると、402・416 行の case が区別するもの (briefing の置き換え) が無くなる。PR2b で、この 2 件を V19 の負の case (`briefing` を持つ entry を decode が拒否する) に置き換える。R1 が要る。
+- PR2b で schema から `briefing` が消えると、402・416 行の case が区別するもの (briefing の置き換え) が無くなる。PR2b で、briefing を置き換える case (REPLACES) は V19 の負の case (`briefing` を持つ entry を decode が拒否する) に置き換える。bridge-only の case は、bridge だけの entry と narrated の検査を残し、RED の側を別の出所から取って、RED の下限を保つ形に作り直す (test の comment の印と同じ)。R1 が要る。
 - 順を機械で担保する: PR1b より先に PR2 が入ると、343〜344 行の検出で `make test` が赤になる (fail-closed)。PR1b の検査 = 2 点を消した木で `make test` が rc 0。
 
 **(3) ヒントの本文の中の他の課題への言及 3 か所**
@@ -1123,6 +1123,7 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 **(5) 追跡に残す点 (決定ではない)**
 - nimbusbreach-full の `02-credential-files` の overlay の bridge (42 行) が、追補 13 (1) の型 (前回からの引きだけ) に沿うか。PR1 は 01・03・04・05 の bridge を書き直したが、02 は書き直していない。PR2 で見直す。
 - `welcome.txt` の 2 行目の会社名を A7 のどの PR が扱うかは未決。この語は、追補 11 (1) の名前の規則 (699 行) と `internal/catalog/card_welcome_test.go` 36 行が見出しの形として固定している。消す PR は、追補 11 (1) を改める追補と、その test の変更を伴う。
+- bridge-only の case は、書き込み先に「`01-initial-recon` の entry を持たない Story」を実の木から選ぶ (今は tutorial-intro だけ)。全部の Story が 01 の entry を持つようになる文面の PR (例: tutorial-intro に 01 の bridge を書く) は、この test の選び方の変更 (R1) を先に伴う。
 
 **Signposts に足す行**
 34. `internal/hintleak` の replica の case が、実の Story の overlay の内容か、特定の file の存在を前提にする形に戻った事例が、review で 1 件でも見つかる → replica の合成の木を作る helper を 1 つにまとめ、実の `stories/` を読む case を control (無変更の copy) に限る規則を I16 の機構に書く。
