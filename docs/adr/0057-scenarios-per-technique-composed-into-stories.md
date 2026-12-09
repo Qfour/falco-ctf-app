@@ -1096,3 +1096,37 @@ architect の R4 が「test が見つからない」とした受け入れ条件�
 **Advice**
 - architect (2026-12-09): 本追補の文案。(1) に合意する。(2) は、追補 15 (6) の原則との食い違いを、期限と Signpost で閉じる形にした。表の data を `internal/hintleak/**` に移して下限を不要にする案は採らない。hintleak が API の JSON の path を知ることになり、api の側の test の関数を消す変更も残るので、下限の規則は結局要る。
 - V21・V20 (改 2) の review の指摘 (2026-12-09)。
+
+### 追補 18 (2026-12-09。architect の文案、承認 = CTO 代行 (CoS、記録は private)): A7 PR1 (#758) が残した 2 点と PR の順の改め、ヒントの本文の中の他の課題への言及、PR1 が前倒しした `bridge` の削除
+
+本文と追補 1〜17 は書き換えない。以下は追補 13 (6) の PR1・PR2・PR2b (820〜822 行) の範囲と順を改める決定で、食い違えば以下が優先する。
+
+**(1) PR1 (#758、`a37267a`) が追補 13 (6) の範囲から残した 2 点**
+- `stories/nimbusbreach-full/narrative.yaml` の `01-initial-recon` の `briefing` (33 行) と、`stories/tutorial-intro/narrative.yaml` の file そのもの (entry は消した。header 10〜13 行に理由を書いた)。
+- 理由: `internal/hintleak/hintleak_test.go` の replica (416 行、bridge-only) は 2 点の両方に依存する。file を消すと `appendFile` (`content_test.go` 317〜323 行) が Fatal になる。01 の briefing を置き換える overlay は nimbusbreach-full (と、それを `narrative: inherit` で引く with-tutorial) だけなので、消すと RED の側が 0 件になり、自明かどうかの検出 (343〜344 行) が Fatal になる。`internal/hintleak/**` の test は R1 必須 (ADR-0043) なので、文面の PR では触らない。
+- 同じ型の依存がもう 1 件ある。replica (402 行、overlay が briefing を置き換える) の RED の側は、`02-credential-files` の briefing を置き換える `stories/nimbus-desk-incident/narrative.yaml` 33 行だけである。PR2 がこれを消すと 0 件になる。
+
+**(2) 順の改め (追補 13 (6) の 820〜822 行を改める)**
+- 新しい順: PR1b (402・416 行の replica の書き直し + (1) の 2 点の削除。R1) → PR2 → PR2b。
+- replica の形: 実の Story の overlay が briefing を持つことにも、特定の file が在ることにも依存しない。test は replica の木の copy に合成の entry を書き込み (file が無ければ作る)、RED と GREEN の両方の側をそこから作る。343〜344 行の検出は残す。
+- PR2b で schema から `briefing` が消えると、402・416 行の case が区別するもの (briefing の置き換え) が無くなる。PR2b で、この 2 件を V19 の負の case (`briefing` を持つ entry を decode が拒否する) に置き換える。R1 が要る。
+- 順を機械で担保する: PR1b より先に PR2 が入ると、343〜344 行の検出で `make test` が赤になる (fail-closed)。PR1b の検査 = 2 点を消した木で `make test` が rc 0。
+
+**(3) ヒントの本文の中の他の課題への言及 3 か所**
+- 課題 02・04・05 の `journey.yaml` の `hints[]` の 3 か所。A7 の棚卸しは PR1 に割り付けたが、#758 は `hints[]` を変えていない (#758 の commit の本文)。
+- 別の PR で直す (ヒントの本文の変更 = R1 の文面の査定。ADR-0026 V8)。PR1b・PR2 とは触る file が重ならないので、順は問わない。
+- A7 の完了の条件に含める。PR2b の merge だけでは A7 を完了と記さない。
+
+**(4) PR1 が前倒しで入れたもの**
+- 課題 01〜05 の `journey.yaml` から `bridge` の key を消した (`a37267a` で `^bridge:` を持つ file は 06〜10 の 5 本)。V18 の検査そのものは PR2b のまま (追補 13 (5)、811 行)。
+
+**(5) 追跡に残す点 (決定ではない)**
+- nimbusbreach-full の `02-credential-files` の overlay の bridge (42 行) が、追補 13 (1) の型 (前回からの引きだけ) に沿うか。PR1 は 01・03・04・05 の bridge を書き直したが、02 は書き直していない。PR2 で見直す。
+- `welcome.txt` の 2 行目の会社名を A7 のどの PR が扱うかは未決。この語は、追補 11 (1) の名前の規則 (699 行) と `internal/catalog/card_welcome_test.go` 36 行が見出しの形として固定している。消す PR は、追補 11 (1) を改める追補と、その test の変更を伴う。
+
+**Signposts に足す行**
+34. `internal/hintleak` の replica の case が、実の Story の overlay の内容か、特定の file の存在を前提にする形に戻った事例が、review で 1 件でも見つかる → replica の合成の木を作る helper を 1 つにまとめ、実の `stories/` を読む case を control (無変更の copy) に限る規則を I16 の機構に書く。
+35. 文面の PR が、R1 の範囲の test の前提を守るために範囲の文を残す事例が再び出る → 棚卸しに「その文に依存する test」の列を足し、test の PR を文面の PR の前に置く。
+
+**Advice**
+- architect (2026-12-09): 本追補の文案。決定 (1)〜(4) に合意する。(1) の「replica 2 件」を内訳に直した (416 行は 2 点の両方に依存し、402 行は PR2 で落ちる)。(2) に、PR2b での 2 件の扱いと、順を機械で担保する仕組みを足した。
