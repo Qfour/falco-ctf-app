@@ -46,8 +46,9 @@ func independentFixtureCount(t *testing.T, root string) int {
 // free without the cards (scope.CardHintLeaks, fix A-M1), and no ranked challenge's
 // journey row (title, tagline, and the bridge after the story's overlay) carries an n-gram
 // of a hint of the seat that the hint's challenge does not show for free
-// (scope.JourneyRowHintLeaks, ADR-0057 addendum 15 (2) and 16 (3) V20: every ranked
-// challenge's title is held, journey.yaml requires it), and neither does the story's text that GET /api/story returns whatever the progress
+// (scope.JourneyRowHintLeaks, ADR-0057 addendum 15 (2) and 16 (3) V20). Every ranked row's
+// name is held: the journey's title by V20, or, when the journey has none, the card's title by
+// scope.CardHintLeaks (ADR-0057 addendum 19 (5)), and neither does the story's text that GET /api/story returns whatever the progress
 // (scope.StoryTextHintLeaks, ADR-0057 addendum 16 V21: every story's scope holds 2 texts or
 // more, its title and summary; "full" has no story and holds none).
 func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
@@ -89,12 +90,19 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 				t.Fatalf("%d (journey row text, distinct n-gram) violation(s) in scope %s — a ranked row's title, tagline or bridge (after the story's overlay) carries a hint's words that the hint's challenge does not show for free; reword it (ADR-0057 addendum 15 (2) and 16 (3) V20, no exclusions):\n%s",
 					len(s.rowLeaks), s.name, describe(s.rowLeaks))
 			}
-			// Every ranked challenge's journey in this tree has a title (the key is optional
-			// since ADR-0057 addendum 19 (8) PR-E1, and PR-E2a/E2b take it out: they move this
-			// floor), so a scope that holds hints holds a text per ranked row at least. Fewer
-			// means the titles are not reaching scope.JourneyRowHintLeaks.
+			// Every ranked row has a name: the journey's title, or the card's when the journey has
+			// none (ADR-0057 addendum 19 (5); the key is optional since PR-E1, and PR-E2a/E2b take
+			// it out of this tree). In a scope that holds hints, the name of EVERY ranked row is
+			// held: a journey's title by V20 (scope.JourneyRowHintLeaks), a card's by
+			// scope.CardHintLeaks. Fewer means a row's name reaches neither check.
+			if len(s.in.Hints) > 0 && s.rowNames != len(s.ids) {
+				t.Fatalf("scope %s: the name of %d of %d ranked row(s) is held (the journey's title by V20, else the card's title by the card check); want every ranked row's", s.name, s.rowNames, len(s.ids))
+			}
+			// Every ranked challenge's journey in this tree writes a tagline, so a scope that holds
+			// hints holds a V20 text per ranked row at least, with no title. Fewer means the
+			// taglines are not reaching scope.JourneyRowHintLeaks.
 			if len(s.in.Hints) > 0 && s.rowTexts < len(s.ids) {
-				t.Fatalf("scope %s: %d journey row text(s) held (V20) for %d ranked challenge(s); want a title per ranked row at least", s.name, s.rowTexts, len(s.ids))
+				t.Fatalf("scope %s: %d journey row text(s) held (V20) for %d ranked challenge(s); want a tagline per ranked row at least", s.name, s.rowTexts, len(s.ids))
 			}
 			// V21: the story's text is shown for free from the start but is not Free. Reword the
 			// story's text (story.yaml).
@@ -111,8 +119,8 @@ func TestFixtures_CarryNoHintOnlyNgrams(t *testing.T) {
 		})
 		rowTexts += s.rowTexts
 	}
-	// A check that held no row text in any scope proves nothing (the journeys carry titles and
-	// bridges today).
+	// A check that held no row text in any scope proves nothing (the journeys carry taglines and
+	// the stories' overlays bridges today).
 	if rowTexts == 0 {
 		t.Fatal("V20 held no journey row text in any scope: the rows are not reaching scope.JourneyRowHintLeaks")
 	}

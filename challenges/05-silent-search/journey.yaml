@@ -2,7 +2,6 @@
 # Participant-facing narrative only — never influences scoring.
 # NOTE: evade mission — never write the flag value here (public repo).
 challengeId: 05-silent-search
-title: 静かな探索 — cmdline 回避
 tagline: 検知ルールを発火させずに秘密鍵を読み出し、flag を回収せよ
 briefing: >-
   防御側は cmdline のキーワードで危険な操作を検知している。

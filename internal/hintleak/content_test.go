@@ -55,6 +55,10 @@ type scopeData struct {
 	// V20); rowTexts is how many texts were held.
 	rowLeaks []hintleak.Violation
 	rowTexts int
+	// rowNames: the ranked rows whose name is held to the hints by a check (heldRowNames). The
+	// name is what the journey's row and detail return as title: the journey's title, or the
+	// card's when the journey has none (ADR-0057 addendum 19 (5), PR-E1).
+	rowNames int
 	// storyLeaks: the story's text that GET /api/story returns whatever the progress (title,
 	// summary, the acts' title, intro and bridge, the epilogue) held to the same hints
 	// (scope.StoryTextHintLeaks, ADR-0057 addendum 16 V21); storyTexts is how many were held.
@@ -221,7 +225,39 @@ func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintlea
 		t.Fatalf("scope %s: scope.StoryTextHintLeaks: %v", name, err)
 	}
 	return scopeData{name: name, ids: ids, unranked: unranked, narrated: narrated, in: in, wantPrompts: wantPrompts,
-		cardLeaks: cardLeaks, rowLeaks: rowLeaks, rowTexts: rowTexts, storyLeaks: storyLeaks, storyTexts: storyTexts}
+		cardLeaks: cardLeaks, rowLeaks: rowLeaks, rowTexts: rowTexts, rowNames: heldRowNames(ids, shown.Journeys, cards, in.Free),
+		storyLeaks: storyLeaks, storyTexts: storyTexts}
+}
+
+// heldRowNames counts the rows of ids (a story's ranked lane) whose name is a text that a
+// check holds to the hints of the scope. A journey's title, when written, is the name and must
+// be a target of V20 (scope.JourneyRowItems, the targets of scope.JourneyRowHintLeaks). A
+// journey with no title shows the card's title (ADR-0057 addendum 19 (5), PR-E1), which must
+// be a card item: scope.Assemble puts the card items in free, and scope.CardHintLeaks holds
+// the same items (cardItems, one definition) to the hints in every scope. A row whose name is
+// empty, or reaches neither check, is not counted.
+func heldRowNames(ids []string, journeys catalog.Journeys, cards catalog.Cards, free []hintleak.Item) int {
+	rowTargets := map[hintleak.Item]bool{}
+	for _, it := range scope.JourneyRowItems(ids, journeys) {
+		rowTargets[it] = true
+	}
+	cardTexts := map[hintleak.Item]bool{}
+	for _, it := range free {
+		cardTexts[it] = true
+	}
+	n := 0
+	for _, id := range ids {
+		if title := journeys[id].Title; title != "" {
+			if rowTargets[hintleak.Item{Source: id + " title", Text: title}] {
+				n++
+			}
+			continue
+		}
+		if title := cards[id].Title; title != "" && cardTexts[hintleak.Item{Source: id + " card.yaml title", Text: title}] {
+			n++
+		}
+	}
+	return n
 }
 
 // loadCards reads the cards of every challenge of the tree (catalog.LoadCards, the one
@@ -333,7 +369,21 @@ func editJourney(t *testing.T, root, id string, fn func(*catalog.Journey)) {
 		t.Fatalf("parse %s: %v", p, err)
 	}
 	fn(&j)
-	out, err := yaml.Marshal(&j)
+	var node yaml.Node
+	if err := node.Encode(&j); err != nil {
+		t.Fatal(err)
+	}
+	// A journey with no title leaves the key out (ADR-0057 addendum 19 (5)): the encoder
+	// writes `title: ""`, which LoadJourneys refuses, so the pair is taken out of the mapping.
+	if j.Title == "" && node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if node.Content[i].Value == "title" {
+				node.Content = append(node.Content[:i], node.Content[i+2:]...)
+				break
+			}
+		}
+	}
+	out, err := yaml.Marshal(&node)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -705,6 +705,18 @@ func TestJourney_RankedRowsOnlyGainKeys(t *testing.T) {
 				if a[i]["card"] == nil || b[i]["card"] != nil {
 					t.Errorf("row %v: card %v with the view, %v without", a[i]["id"], a[i]["card"], b[i]["card"])
 				}
+				// A row whose journey has no title is named by the card (ADR-0057 addendum 19 (5),
+				// PR-E1): the card's title with the view, the id without (no card to name it). That
+				// is the one way the title may differ; any other difference stays red below.
+				if a[i]["title"] != b[i]["title"] {
+					card, _ := a[i]["card"].(map[string]any)
+					if card == nil || a[i]["title"] != card["title"] || b[i]["title"] != b[i]["id"] {
+						t.Errorf("row %v: title %v with the view, %v without; want the card's title (%v) with the view and the id without",
+							a[i]["id"], a[i]["title"], b[i]["title"], card["title"])
+					}
+					delete(a[i], "title")
+					delete(b[i], "title")
+				}
 				for _, k := range []string{"card", "act", "chapter"} {
 					delete(a[i], k)
 					delete(b[i], k)

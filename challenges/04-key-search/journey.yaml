@@ -1,7 +1,6 @@
 # Journey content for the /journey UI. Schema: internal/catalog/journey.go.
 # Participant-facing narrative only — never influences scoring.
 challengeId: 04-key-search
-title: 鍵の捜索 — cmdline を見られる
 tagline: 秘密鍵を漁るコマンドを打ち、検知を発火させろ
 briefing: >-
   侵入後の lateral movement に役立つのは、SSH 鍵や AWS クレデンシャルだ。
