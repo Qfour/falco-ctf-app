@@ -1131,6 +1131,37 @@ func TestSolveOrder_SubSecondFraction(t *testing.T) {
 	}
 }
 
+// TestLeaderboard_LastSolve_SubSecondFraction (ADR-0058 D3): the user's last solve is
+// chosen as an instant, not as text. alice solves at …:05Z then …:05.2Z (as text
+// "…:05.2Z" < "…:05Z", so a text compare takes …:05Z as her last); bob ties on score
+// and finishes at …:05.1Z, between her two. By time alice's last is …:05.2Z, so bob
+// ranks first and alice's earliest is the stored text "…:05.2Z".
+func TestLeaderboard_LastSolve_SubSecondFraction(t *testing.T) {
+	var clock time.Time
+	f := newFixture(t, func() time.Time { return clock })
+	at := func(sec, ns int) time.Time { return time.Date(2026, 5, 11, 10, 0, sec, ns, time.UTC) }
+	submit := func(user string) {
+		f.do("POST", "/api/challenges/02-evade/submit", map[string]any{"user": user, "flag": "FALCO{ok}"})
+	}
+	clock = at(5, 0)
+	f.do("POST", "/falco/events", falcoEventBody("Read sensitive file untrusted", "alice"))
+	clock = at(5, 200_000_000)
+	submit("alice")
+	clock = at(4, 0)
+	f.do("POST", "/falco/events", falcoEventBody("Read sensitive file untrusted", "bob"))
+	clock = at(5, 100_000_000)
+	submit("bob")
+	state := decode(t, f.doAdmin("GET", "/api/state", nil))
+	for _, g := range [][3]string{
+		{"leaderboard users", col(state["leaderboard"], "user"), "bob,alice"},
+		{"leaderboard earliest", col(state["leaderboard"], "earliest"), "2026-05-11T10:00:05.1Z,2026-05-11T10:00:05.2Z"},
+	} {
+		if g[1] != g[2] {
+			t.Errorf("%s = %s, want %s", g[0], g[1], g[2])
+		}
+	}
+}
+
 // TestUserMe_SolvedOrder_SubSecondFraction (ADR-0058 D3): Me's solved list is in
 // time order — 01 at …:05, 02 at …:05.2 (text order would list 02 first).
 func TestUserMe_SolvedOrder_SubSecondFraction(t *testing.T) {
