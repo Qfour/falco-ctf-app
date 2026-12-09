@@ -13,11 +13,12 @@
 //   - Targets are the caller's own (ADR-0026: every fixture file; ADR-0056 B5: the
 //     files of a seat's bundle) and are passed in.
 //
-// The bridges are shown for free but are not Free (the strict side): the journey response
-// carries the bridge of every ranked challenge, whatever its status, so a participant of the
-// scope holds them all from the start, in no order. [BridgeHintLeaks] holds every ranked
-// bridge, after the story's overlay, to the hints of every challenge of the seat, each hint
-// minus what ITS challenge shows for free (ADR-0057 addendum 15 (2), V20). The story's text
+// The journey's rows are shown for free but are not Free (the strict side): the journey
+// response carries the title, tagline and bridge of every ranked challenge, whatever its status,
+// so a participant of the scope holds them all from the start, in no order.
+// [JourneyRowHintLeaks] holds them (the bridge after the story's overlay) to the hints of every
+// challenge of the seat, each hint minus what ITS challenge shows for free (ADR-0057 addendum 15
+// (2), V20, widened by addendum 16 (3) to the title and the tagline). The story's text
 // (GET /api/story: the title, summary, the acts' title, intro and bridge, the epilogue) is shown
 // for free and is not Free in the same way: [StoryTextHintLeaks] holds it to the same hints
 // (ADR-0057 addendum 16, V21).
@@ -34,8 +35,8 @@
 // hintInputs) hands [Assemble] the catalog it loaded for the event; B5 then holds the
 // files of each seat's bundle to the Hints and Free it returns (CheckBundles). The
 // event validator passes no cards, so [CardHintLeaks] is called by content_test.go
-// only (every scope of the real tree, `make test`), and so are [BridgeHintLeaks] and
-// [StoryTextHintLeaks] (the bridges and the story's text are the tree's, fixed by the pinned SHA and read by the same
+// only (every scope of the real tree, `make test`), and so are [JourneyRowHintLeaks] and
+// [StoryTextHintLeaks] (the journey's rows and the story's text are the tree's, fixed by the pinned SHA and read by the same
 // catalog.LoadHintInputs the validator and the scoreboard read; B5's targets are the files
 // of the bundles, and B5 is not changed: ADR-0057 addendum 15 (4)). The source test of this package
 // (V56) pins the callers, so that a caller is added on purpose.
@@ -261,47 +262,61 @@ func CardHintLeaks(ids, unranked []string, journeys catalog.Journeys, excerpts c
 	return heldToOwnHints(all, journeys, excerpts, func(string) []hintleak.Item { return targets }, "cards")
 }
 
-// bridgeItems is the bridge of one challenge's journey as a target (none when it is empty or
-// journeys has no journey for id). The journeys are the shown ones, with the story's overlay
-// applied (catalog.LoadHintInputs, inherited entries included), so this is the bridge the
-// portal shows.
-func bridgeItems(id string, journeys catalog.Journeys) []hintleak.Item {
-	if b := journeys[id].Bridge; b != "" {
-		return []hintleak.Item{{Source: id + " bridge", Text: b}}
+// rowItems is the text of one challenge's journey row as targets: the title, the tagline and
+// the bridge (an empty value is no item; none when journeys has no journey for id, the row's
+// title then being the id). The journeys are the shown ones, with the story's overlay applied
+// (catalog.LoadHintInputs, inherited entries included), so the bridge is the one the portal
+// shows.
+func rowItems(id string, journeys catalog.Journeys) []hintleak.Item {
+	j := journeys[id]
+	var out []hintleak.Item
+	for _, f := range []struct{ what, text string }{{"title", j.Title}, {"tagline", j.Tagline}, {"bridge", j.Bridge}} {
+		if f.text != "" {
+			out = append(out, hintleak.Item{Source: id + " " + f.what, Text: f.text})
+		}
 	}
-	return nil
+	return out
 }
 
-// BridgeHintLeaks is ADR-0057 addendum 15 (2), V20. A bridge is shown without paying: the
-// journey response carries the bridge of every ranked challenge whatever its status (solved,
-// current, locked), and the portal shows it as the lead-in above the next challenge's
+// JourneyRowItems is the text the journey's rows of ids (a story's ranked lane) return
+// whatever the status, as targets: [rowItems] of each id, in the order of ids. The journey's
+// closed table (internal/scoreboard/api/journeyrow_table_test.go) holds it to the rows the
+// journey response builds.
+func JourneyRowItems(ids []string, journeys catalog.Journeys) []hintleak.Item {
+	var out []hintleak.Item
+	for _, id := range ids {
+		out = append(out, rowItems(id, journeys)...)
+	}
+	return out
+}
+
+// JourneyRowHintLeaks is ADR-0057 addendum 15 (2), V20, widened by addendum 16 (3) to the
+// title and the tagline. The journey response carries the title, the tagline and the bridge of every
+// ranked challenge whatever its status (solved, current, locked): the portal shows the title
+// and the tagline on the mission map, and the bridge as the lead-in above the next challenge's
 // briefing, in the "continue from" panel and in the banner when the challenge is solved. So a
-// participant of the scope holds every ranked bridge from the start, in no order. A bridge is
-// in neither Free nor Targets of [Assemble]: it is not free (D5-1: the strict side, so a
-// hint's words in a bridge cannot make a fixture pass), and without this check it is not held
-// to the hints either.
+// participant of the scope holds every ranked row's text from the start, in no order. That
+// text is in neither Free nor Targets of [Assemble]: it is not free (D5-1: the strict side, so
+// a hint's words in a title or a bridge cannot make a fixture pass), and without this check it
+// is not held to the hints either.
 //
-// So, like [CardHintLeaks] with another set of targets: the targets are the bridges of every
-// challenge of ids (a story's ranked lane), as journeys shows them after the overlay, in the
-// order of ids (an empty bridge is no target). They may not carry an n-gram of a hint of any
+// So, like [CardHintLeaks] with another set of targets: the targets are [JourneyRowItems] of
+// ids, as journeys shows them after the overlay. They may not carry an n-gram of a hint of any
 // challenge of ids and unranked that the hint's challenge does not show for free
-// ([challengeFree]: briefing, steps, prompts, rule.yaml). Never free: a bridge, the free text
-// of a challenge other than the hint's (the bridge's own challenge included: otherwise a
-// hint's words written in another challenge's briefing or step would let a bridge through)
-// and a card. The bridges of the unranked lane are no targets (addendum 15 (3): they are
-// shown only after the lane opens, when the ranked lane no longer moves).
+// ([challengeFree]: briefing, steps, prompts, rule.yaml). Never free: a row's text (the hint's
+// own challenge's title included), the free text of a challenge other than the hint's (the
+// row's own challenge included: otherwise a hint's words written in another challenge's
+// briefing or step would let a row through) and a card. The rows of the unranked lane are no
+// targets (addendum 15 (3), addendum 16 (3): their text is returned only after the lane opens,
+// when the ranked lane no longer moves).
 //
 // It runs [hintleak.Check] once per challenge of ids and unranked that has a hint. The result
-// does not depend on the order of ids. checked is the number of bridges held: the number of
+// does not depend on the order of ids. checked is the number of texts held: the number of
 // targets when some challenge of ids or unranked has a hint, else 0 (a caller can tell "no
-// bridge" from "no leak"). No bridge: (nil, 0, nil). An error of Check (a hidden rune in a
-// hint or in a bridge, text that is not UTF-8) is returned.
-func BridgeHintLeaks(ids, unranked []string, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts) (vs []hintleak.Violation, checked int, err error) {
-	var targets []hintleak.Item
-	for _, id := range ids {
-		targets = append(targets, bridgeItems(id, journeys)...)
-	}
-	return heldToSeatHints(ids, unranked, journeys, excerpts, targets, "bridges")
+// text" from "no leak"). No text: (nil, 0, nil). An error of Check (a hidden rune in a hint or
+// in a row's text, text that is not UTF-8) is returned.
+func JourneyRowHintLeaks(ids, unranked []string, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts) (vs []hintleak.Violation, checked int, err error) {
+	return heldToSeatHints(ids, unranked, journeys, excerpts, JourneyRowItems(ids, journeys), "the journey's rows")
 }
 
 // StoryTextItems is the text of a story that GET /api/story returns whatever the progress
@@ -342,7 +357,7 @@ func StoryTextItems(def *catalog.StoryDef) []hintleak.Item {
 // fixture pass, and the text is checked here), and without this check it is not held to the
 // hints either.
 //
-// So, like [BridgeHintLeaks] with another set of targets: the targets are the items of
+// So, like [JourneyRowHintLeaks] with another set of targets: the targets are the items of
 // StoryTextItems(def), and nothing else (the journey's rows are V20's, the cards
 // [CardHintLeaks]'s: each shown text is held once). They may not carry an n-gram of a hint of
 // any challenge of ids and unranked (the seat; a challenge outside the seat cannot be bought
@@ -360,7 +375,7 @@ func StoryTextHintLeaks(ids, unranked []string, def *catalog.StoryDef, journeys 
 
 // heldToSeatHints holds targets to the hints of the seat (ids, the ranked lane, and unranked),
 // each hint minus what its own challenge shows for free ([heldToOwnHints]): the shared body of
-// [BridgeHintLeaks] (V20) and [StoryTextHintLeaks] (V21), which call it with sets of targets
+// [JourneyRowHintLeaks] (V20) and [StoryTextHintLeaks] (V21), which call it with sets of targets
 // that do not overlap. checked is len(targets) when some challenge of the seat has a hint,
 // else 0. No target: (nil, 0, nil).
 func heldToSeatHints(ids, unranked []string, journeys catalog.Journeys, excerpts catalog.FalcoRuleExcerpts, targets []hintleak.Item, what string) (vs []hintleak.Violation, checked int, err error) {

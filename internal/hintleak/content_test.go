@@ -49,11 +49,12 @@ type scopeData struct {
 	// a card value carrying a hint's n-gram that the hint's challenge does not show for
 	// free without the cards.
 	cardLeaks []hintleak.Violation
-	// bridgeLeaks: every ranked challenge's bridge, after the overlay, held to the hints of
-	// every challenge of the seat, each minus what the hint's challenge shows for free
-	// (scope.BridgeHintLeaks, ADR-0057 addendum 15 (2) V20); bridges is how many were held.
-	bridgeLeaks []hintleak.Violation
-	bridges     int
+	// rowLeaks: every ranked challenge's journey row (title, tagline and the bridge after the
+	// overlay) held to the hints of every challenge of the seat, each minus what the hint's
+	// challenge shows for free (scope.JourneyRowHintLeaks, ADR-0057 addendum 15 (2) and 16 (3)
+	// V20); rowTexts is how many texts were held.
+	rowLeaks []hintleak.Violation
+	rowTexts int
 	// storyLeaks: the story's text that GET /api/story returns whatever the progress (title,
 	// summary, the acts' title, intro and bridge, the epilogue) held to the same hints
 	// (scope.StoryTextHintLeaks, ADR-0057 addendum 16 V21); storyTexts is how many were held.
@@ -213,9 +214,9 @@ func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintlea
 	if err != nil {
 		t.Fatalf("scope %s: scope.CardHintLeaks: %v", name, err)
 	}
-	bridgeLeaks, bridges, err := scope.BridgeHintLeaks(ids, unranked, shown.Journeys, shown.Excerpts)
+	rowLeaks, rowTexts, err := scope.JourneyRowHintLeaks(ids, unranked, shown.Journeys, shown.Excerpts)
 	if err != nil {
-		t.Fatalf("scope %s: scope.BridgeHintLeaks: %v", name, err)
+		t.Fatalf("scope %s: scope.JourneyRowHintLeaks: %v", name, err)
 	}
 	// The story.yaml LoadScored read (nil for "full"): the text GET /api/story returns.
 	storyLeaks, storyTexts, err := scope.StoryTextHintLeaks(ids, unranked, scored.StoryDef, shown.Journeys, shown.Excerpts)
@@ -223,7 +224,7 @@ func loadScope(t *testing.T, chalDir, name, storyFile string, fixtures []hintlea
 		t.Fatalf("scope %s: scope.StoryTextHintLeaks: %v", name, err)
 	}
 	return scopeData{name: name, ids: ids, unranked: unranked, overrides: overrides, narrated: narrated, in: in, wantPrompts: wantPrompts,
-		cardLeaks: cardLeaks, bridgeLeaks: bridgeLeaks, bridges: bridges, storyLeaks: storyLeaks, storyTexts: storyTexts}
+		cardLeaks: cardLeaks, rowLeaks: rowLeaks, rowTexts: rowTexts, storyLeaks: storyLeaks, storyTexts: storyTexts}
 }
 
 // loadCards reads the cards of every challenge of the tree (catalog.LoadCards, the one

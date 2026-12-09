@@ -2,7 +2,7 @@ package hintleak_test
 
 // ADR-0057 addendum 15 (2) and (8) V20 on replicas of the real tree: each case edits a COPY of
 // the tracked files (copyRepo) and runs the real loaders (loadRepo: catalog.LoadHintInputs,
-// then scope.BridgeHintLeaks), so the bridge each scope holds is the one the overlay leaves: a
+// then scope.JourneyRowHintLeaks), so the bridge each scope holds is the one the overlay leaves: a
 // story's own entry, an entry an act inherits with narrative: inherit, or the journey's. A
 // case adds a hint to one challenge (id) and puts its words in the bridge of a challenge
 // (bridgeOf): the same one, the one right before it in a story's order, or one that is not.
@@ -126,11 +126,11 @@ func TestBridges_V20(t *testing.T) {
 						nGreen++
 					}
 				}
-				got := len(s.bridgeLeaks) > 0
+				got := len(s.rowLeaks) > 0
 				if got != want {
-					t.Errorf("scope %s: bridge red=%v, want %v\n%s", s.name, got, want, describe(s.bridgeLeaks))
+					t.Errorf("scope %s: bridge red=%v, want %v\n%s", s.name, got, want, describe(s.rowLeaks))
 				}
-				for _, v := range s.bridgeLeaks {
+				for _, v := range s.rowLeaks {
 					if v.Target != tc.bridgeOf+" bridge" {
 						t.Errorf("scope %s: a violation in an unedited bridge: %s", s.name, v.Target)
 					}
