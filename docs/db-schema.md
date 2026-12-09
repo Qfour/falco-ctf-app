@@ -63,6 +63,7 @@ erDiagram
         TEXT challenge PK
         INTEGER hint_idx PK "1-based, participant self-revealed"
         TEXT at
+        INTEGER after_solve "1 = solved row existed when opened (migration 4)"
     }
     step_checks {
         TEXT user PK
@@ -264,7 +265,8 @@ door).
 
 Journey UI: per-participant hint reveals (progressive hint gating, #40's
 per-hint-index score penalty schedule prices these). Idempotent —
-re-revealing an already-opened hint is a no-op.
+re-revealing an already-opened hint is a no-op (the first `at` and
+`after_solve` stay).
 
 ```sql
 CREATE TABLE hint_views (
@@ -274,7 +276,22 @@ CREATE TABLE hint_views (
   at        TEXT NOT NULL,
   PRIMARY KEY (user, challenge, hint_idx)
 );
+-- migration 4 (ADR-0058 addendum 1 D7′):
+ALTER TABLE hint_views ADD COLUMN after_solve INTEGER NOT NULL DEFAULT 0;
 ```
+
+`after_solve` is decided once, by `Store.RecordHintView`, under the same
+lock `MarkSolved` holds: 1 when the pair already had a `solved` row, else 0.
+"Solved" is that row only. The default 0 is the billed side: rows written
+before migration 4 stay 0 (no backfill). Only exactly 1 can make a hint free,
+and only together with `at` strictly after the solve's `at`
+(`store.HintTime.StrictlyAfter`: false when either time does not parse or they
+are equal); deadline checks use `store.HintTime.CountsBefore` (an unparsed
+`at` counts as before). Never order hint times with `store.SolveTime.Compare`
+(it puts unparsed text last, which would make such a hint free). Rows with
+`after_solve = 1` whose time is not strictly after the solve's are counted in
+the start-up log (`hint_after_solve_unordered`). `loadFromDB` reads both
+columns, so a database without `after_solve` fails `Open`.
 
 ### `step_checks`
 
@@ -398,6 +415,7 @@ Test: `TestFalcoEvents_SolveTimestampUsesReceiptTime`.
 | v2.1    | 2026-08-18 | ADR-0003 (attempt scope, same-day follow-up after PR #124 was found to block every regular participant — see the ADR): no schema change. `evade_dirty` writes are now scoped to the participant's CURRENT mission (was: unconditional fan-out to every evade challenge sharing the fired rule name — #124's regression). `ResetDirty` now also deletes the pair's `exfil` row (A2-2 enforce decision) |
 | `PRAGMA user_version` 2 | 2026-10-13 | ADR-0034 D10 (migration 2): `avatars (user PRIMARY KEY, avatar, set_at)` added; `display_names` unchanged. `POST /api/admin/reset` preserves it like `display_names`. Column set pinned by a test (no email / name / image column) |
 | `PRAGMA user_version` 3 | 2026-11-16 | ADR-0056 D7 (migration 3): `answer_attempts (user, challenge, question, n, correct)` added (the answer budget of an investigate challenge; no answer text). `POST /api/admin/reset` clears it and is now one transaction over all the tables it clears; `ResetDirty` leaves it alone. Rolling back to a build without migration 3 needs `PRAGMA user_version = 2` **and `DELETE FROM answer_attempts;`** (the table is additive and the older build never reads it, but its admin reset does not clear it: a re-upgrade after such a reset would keep answered rows while the solves are gone) |
+| `PRAGMA user_version` 4 | 2026-12-10 | ADR-0058 addendum 1 D7′ (migration 4): `hint_views.after_solve INTEGER NOT NULL DEFAULT 0` added (existing rows read 0 = billed). Scoring does not read it yet. The migration adds the column only when absent and refuses one with another definition. Rolling back to a build without migration 4 needs the database rolled back too: restore the pre-migration copy, or `PRAGMA user_version = 3` (the older build ignores the column; its rows read 0 = billed; a re-upgrade keeps the column and its values) |
 
 **Upgrade note (app#124 5x review, R1 LOW):** the `d24fe02` build (App-H2
 before ADR-0003's attempt scope landed) wrote `evade_dirty` rows with NO

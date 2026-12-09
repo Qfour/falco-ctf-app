@@ -22,8 +22,9 @@
 //     per ADR-0020's additive-only migration discipline (no code path touches
 //     it anymore; any pre-existing rows are inert).
 //   - exfil       (user, challenge, flag, at)      PRIMARY KEY (user, challenge)
-//   - hint_views  (user, challenge, hint_idx, at)  PRIMARY KEY (user, challenge, hint_idx)
+//   - hint_views  (user, challenge, hint_idx, at, after_solve)  PRIMARY KEY (user, challenge, hint_idx)
 //     Journey UI: per-participant hint reveals (progressive hint gating).
+//     after_solve (migration 4, ADR-0058 addendum 1 D7′): see RecordHintView.
 //     Mission `steps` are info-only (no per-step auto-detect / persistence) —
 //     the CLEARED verdict stays with solve (trigger fire / evade flag).
 //   - evade_dirty (user, challenge, rule, at)      PRIMARY KEY (user, challenge, rule)
@@ -118,11 +119,11 @@ type Store struct {
 	solved        map[SolveKey]SolveTime // value = stored RFC3339Nano text + its instant (ADR-0058 D3)
 	exfil         map[SolveKey]string    // value = exfiltrated flag (collector receipt)
 	eventsPerUser map[string]int
-	ruleFires     map[string][]ruleFire // user -> bounded list (RetentionSeconds)
-	displayNames  map[string]string     // user -> participant-chosen display name
-	avatars       map[string]string     // user -> participant-chosen avatar id (ADR-0034)
-	hintViews     map[hintViewKey]bool  // (user,challenge,hintIdx) participant-revealed
-	stepChecks    map[stepCheckKey]bool // (user,challenge,stepIdx) participant self-checked
+	ruleFires     map[string][]ruleFire    // user -> bounded list (RetentionSeconds)
+	displayNames  map[string]string        // user -> participant-chosen display name
+	avatars       map[string]string        // user -> participant-chosen avatar id (ADR-0034)
+	hintViews     map[hintViewKey]hintView // (user,challenge,hintIdx) participant-revealed
+	stepChecks    map[stepCheckKey]bool    // (user,challenge,stepIdx) participant self-checked
 	// dirtyRules mirrors the evade_dirty table: (user,challenge) -> set of
 	// forbidden rule names that have fired (App-H2). Non-empty set == dirty.
 	// Never cleared by time; only ResetDirty removes an entry.
@@ -135,6 +136,14 @@ type Store struct {
 	expectedRuleFire map[SolveKey]map[string]struct{}
 	// unparsedSolveTimes: `solved.at` values loadFromDB could not parse.
 	unparsedSolveTimes int
+	// hintAfterSolveUnordered: see HintAfterSolveUnordered.
+	hintAfterSolveUnordered int
+}
+
+// hintView is the in-memory mirror of one hint_views row (the key is the PK).
+type hintView struct {
+	at         HintTime
+	afterSolve int64 // stored value, unchanged; only 1 means "after the solve"
 }
 
 // stepCheckKey identifies one step of one challenge that a specific participant
@@ -202,7 +211,7 @@ func Open(path string) (*Store, error) {
 		ruleFires:        make(map[string][]ruleFire),
 		displayNames:     make(map[string]string),
 		avatars:          make(map[string]string),
-		hintViews:        make(map[hintViewKey]bool),
+		hintViews:        make(map[hintViewKey]hintView),
 		stepChecks:       make(map[stepCheckKey]bool),
 		dirtyRules:       make(map[SolveKey]map[string]struct{}),
 		expectedRuleFire: make(map[SolveKey]map[string]struct{}),
@@ -287,17 +296,27 @@ func (s *Store) loadFromDB() error {
 		return err
 	}
 
-	hv, err := s.db.Query("SELECT user, challenge, hint_idx FROM hint_views")
+	// `solved` is already loaded above, so each row's solve is known here.
+	hv, err := s.db.Query("SELECT user, challenge, hint_idx, at, after_solve FROM hint_views")
 	if err != nil {
 		return err
 	}
 	for hv.Next() {
 		var k hintViewKey
-		if err := hv.Scan(&k.User, &k.Challenge, &k.HintIdx); err != nil {
+		var at string
+		var v hintView
+		if err := hv.Scan(&k.User, &k.Challenge, &k.HintIdx, &at, &v.afterSolve); err != nil {
 			hv.Close()
 			return err
 		}
-		s.hintViews[k] = true
+		v.at = ParseHintTime(at)
+		s.hintViews[k] = v
+		if v.afterSolve == 1 {
+			solve, ok := s.solved[SolveKey{User: k.User, Challenge: k.Challenge}]
+			if !ok || !v.at.StrictlyAfter(solve) {
+				s.hintAfterSolveUnordered++
+			}
+		}
 	}
 	hv.Close()
 	if err := hv.Err(); err != nil {
@@ -365,21 +384,62 @@ func (s *Store) loadFromDB() error {
 // re-revealing the same hint keeps the first-view timestamp. Returns whether
 // this was the first time the participant opened that hint (newly), so the API
 // can distinguish a first reveal from a repeat poll in the audit log.
+//
+// ADR-0058 addendum 1 (D7′): it records after_solve = 1 when (user, challenge)
+// already has a `solved` row (that row only: no proof, receipt, answer or step
+// check), else 0, decided under s.mu, the lock MarkSolved holds. The first
+// value wins: opened before the solve and again after it stays 0.
 func (s *Store) RecordHintView(user, challenge string, hintIdx int, at string) (newly bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := hintViewKey{User: user, Challenge: challenge, HintIdx: hintIdx}
-	if s.hintViews[key] {
+	if _, seen := s.hintViews[key]; seen {
 		return false, nil
 	}
+	var afterSolve int64
+	if _, solved := s.solved[SolveKey{User: user, Challenge: challenge}]; solved {
+		afterSolve = 1
+	}
 	if _, err := s.db.Exec(
-		`INSERT OR IGNORE INTO hint_views (user, challenge, hint_idx, at) VALUES (?, ?, ?, ?)`,
-		user, challenge, hintIdx, at,
+		`INSERT OR IGNORE INTO hint_views (user, challenge, hint_idx, at, after_solve) VALUES (?, ?, ?, ?, ?)`,
+		user, challenge, hintIdx, at, afterSolve,
 	); err != nil {
 		return false, err
 	}
-	s.hintViews[key] = true
+	s.hintViews[key] = hintView{at: ParseHintTime(at), afterSolve: afterSolve}
 	return true, nil
+}
+
+// HintView is one revealed hint as stored (ADR-0058 addendum 1 D7′). AfterSolve
+// is the stored value unchanged: only exactly 1, together with At.StrictlyAfter
+// (the solve's time), may make a hint free; 0 and any other value are billed.
+type HintView struct {
+	User       string
+	Challenge  string
+	HintIdx    int // 1-based
+	At         HintTime
+	AfterSolve int64
+}
+
+// HintViewRecords returns every hint `user` has revealed, one entry per hint,
+// sorted by (challenge, hint index). A copy taken under the lock.
+func (s *Store) HintViewRecords(user string) []HintView {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []HintView
+	for k, v := range s.hintViews {
+		if k.User != user {
+			continue
+		}
+		out = append(out, HintView{User: k.User, Challenge: k.Challenge, HintIdx: k.HintIdx, At: v.at, AfterSolve: v.afterSolve})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Challenge != out[j].Challenge {
+			return out[i].Challenge < out[j].Challenge
+		}
+		return out[i].HintIdx < out[j].HintIdx
+	})
+	return out
 }
 
 // HintViews returns, for `user`, the set of hint indices revealed per challenge
@@ -1033,6 +1093,15 @@ func (s *Store) UnparsedSolveTimes() int {
 	return s.unparsedSolveTimes
 }
 
+// HintAfterSolveUnordered is how many hint_views rows had after_solve = 1 but a
+// time not strictly after the solve's (equal, earlier, unparsed, no solve) when
+// the Store loaded (ADR-0058 addendum 1 V8; printed in the start-up log).
+func (s *Store) HintAfterSolveUnordered() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hintAfterSolveUnordered
+}
+
 // Reset clears all solves (DB + memory) and the in-memory event / rule-fire
 // counters, returning the scoreboard to an empty state. Returns how many
 // solves were cleared. Display names and avatars are deliberately preserved
@@ -1082,7 +1151,7 @@ func (s *Store) Reset() (clearedSolves int, err error) {
 	s.exfil = make(map[SolveKey]string)
 	s.eventsPerUser = make(map[string]int)
 	s.ruleFires = make(map[string][]ruleFire)
-	s.hintViews = make(map[hintViewKey]bool)
+	s.hintViews = make(map[hintViewKey]hintView)
 	s.stepChecks = make(map[stepCheckKey]bool)
 	s.dirtyRules = make(map[SolveKey]map[string]struct{})
 	s.expectedRuleFire = make(map[SolveKey]map[string]struct{})
