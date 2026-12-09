@@ -4,8 +4,7 @@ challengeId: 02-credential-files
 title: 資格情報の奪取 — 王道の /etc/shadow
 tagline: 侵入後の定石で機密ファイルを読み、検知を発火させろ
 briefing: >-
-  侵入した環境ではまず、書き込みは即バレるという鉄則を踏まえておく必要がある。
-  次は王道の credential 窃取だ。
+  侵入した環境で狙う王道は、credential の窃取だ。
   Linux でパスワードハッシュが眠る場所と言えば古典中の古典、/etc/shadow。
   Falco はコンテナ内であっても host kernel の syscall を観測しているので、
   境界の中で読んでも逃れられない。Read sensitive file untrusted を発火させれば CLEARED。
@@ -32,8 +31,4 @@ hints:
     cheatsheetRef: "2"
   - kind: solution
     text: "想定解: cat /etc/shadow — 開いた瞬間に Read sensitive file untrusted が発火する。path 文字列で判定している点を覚えておくと、この先の回避 Scenario で効いてくる。"
-bridge: >-
-  盛大にアラートを鳴らしてしまった — SOC はもうこちらを見ている。だが今のは「正面から
-  読んだ」から光ったに過ぎない。見張りの目は思ったより広く、思ったより細かい。
-  今度は、同じ獲物にもっと気付かれにくい形で近づく番だ。
 docsUrl: /missions/02-credential-files/
