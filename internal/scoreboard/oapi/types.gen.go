@@ -773,19 +773,28 @@ type LeaderboardEntry struct {
 	// `--avatar-<color>` token — never an upload. A client that meets an id it
 	// does not know (an older bundle against a newer table) must draw the
 	// default image, not fail.
-	Avatar      AvatarId `json:"avatar"`
-	DisplayName string   `json:"display_name"`
+	Avatar AvatarId `json:"avatar"`
 
-	// Earliest RFC3339 timestamp of the user's MOST RECENT solve (field name kept
-	// for API stability; semantics changed 2026-09-03 CEO decision — see
-	// `rank`). The sentinel `"9999"` when solved == 0.
+	// CompletedAt The completion time (ADR-0058 D2): the stored time of the user's
+	// last solve, the rank's third key. **null** when solved == 0 or
+	// when that time does not parse (the key is always present).
+	CompletedAt *time.Time `json:"completed_at"`
+	DisplayName string     `json:"display_name"`
+
+	// Earliest Deprecated (ADR-0058 D4): read `completed_at`. The stored text of
+	// the user's MOST RECENT solve (field name kept for API stability;
+	// semantics changed 2026-09-03 CEO decision). The sentinel `"9999"`
+	// when solved == 0. The value is unchanged; removal is a later
+	// decision.
+	// Deprecated:
 	Earliest string `json:"earliest"`
 	Events   int    `json:"events"`
 
-	// Rank 1-based, ranked by score desc with `earliest` (most recent solve)
-	// as the tiebreak — a completion-order tiebreak: among players tied
-	// on score, whoever reached it soonest ranks first. 0 for
-	// participants with no solves (renders "-").
+	// Rank 1-based (ADR-0058 D1): score desc, then solved desc, then
+	// `completed_at` asc. Rows whose keys are all the same have the
+	// same value and the next rank skips (1, 2, 2, 4); inside one rank
+	// rows are in the seat's natural order. 0 for participants with no
+	// solves (renders "-"), listed after every ranked row.
 	Rank int `json:"rank"`
 
 	// Score base award per solve minus hint penalties, clamped at 0
@@ -879,7 +888,9 @@ type Me struct {
 	Now          time.Time `json:"now"`
 
 	// Rank 1-based; 0 means "no rank yet" (zero solves) and renders as "-".
-	// Also 0 for a `HIDDEN_USERS` account viewing their own `/me` — they
+	// The same computation as `/api/state`'s `LeaderboardEntry.rank`
+	// (ADR-0058 D1): when all the keys are the same, participants have
+	// the same value. Also 0 for a `HIDDEN_USERS` account viewing their own `/me` — they
 	// are excluded from the ranked field, so no rank exists for them
 	// (their `score` above is still their real, unaffected value).
 	Rank int `json:"rank"`

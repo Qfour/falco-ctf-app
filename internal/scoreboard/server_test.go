@@ -3,6 +3,7 @@ package scoreboard_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -1009,8 +1010,9 @@ func TestLeaderboard_RankByScoreThenEarliest(t *testing.T) {
 }
 
 // TestLeaderboard_ScoreTie_BreaksByEarliest proves that when two players have
-// the EQUAL score the earlier first-solve still wins (the prior first-blood
-// tiebreak is preserved as the secondary key under the new Score-desc primary).
+// the EQUAL score (and the same solved count) the earlier completion time — the
+// user's LAST solve (ADR-0058 D2), here their only one — wins. The full order is
+// pinned by TestLeaderboard_RankOrder_Table.
 func TestLeaderboard_ScoreTie_BreaksByEarliest(t *testing.T) {
 	var clock time.Time
 	f := newFixture(t, func() time.Time { return clock })
@@ -1073,6 +1075,142 @@ func TestLeaderboard_ScoreTie_BreaksByCompletionOrder_NotFirstSolve(t *testing.T
 	if second["user"] != "alice" {
 		t.Fatalf("alice must rank second (finished the tied score later, even "+
 			"though she started first); got %v", lb)
+	}
+}
+
+// TestLeaderboard_RankOrder_Table (ADR-0058 V1): the rank order through GET
+// /api/state, and the same ranks through each row's own GET /api/users/{u}/me.
+// Order: score desc, solved desc, completion time (last solve, as an instant)
+// asc; the same keys share a rank (1, 2, 2, 4) in the seat's natural order;
+// zero-solve rows are rank 0, last. Points: 100 per solve, HINT1/2/3 = 10/30/50.
+func TestLeaderboard_RankOrder_Table(t *testing.T) {
+	const d = "2026-05-11T10:00:" // + seconds
+	type solve struct{ user, cid, at string }
+	type hint struct {
+		user, cid string
+		idx       int
+	}
+	for _, c := range []struct {
+		name   string
+		solves []solve
+		hints  []hint
+		idle   []string // users with an event and no solve
+		// want: users in row order, their ranks, their completed_at ("-" = null)
+		users, ranks, completed string
+	}{
+		{name: "score first: a later solver with no hint is above an earlier one with hints",
+			solves: []solve{{"alice", "01-read-shadow", d + "00Z"}, {"bob", "01-read-shadow", d + "30Z"}},
+			hints:  []hint{{"alice", "01-read-shadow", 1}, {"alice", "01-read-shadow", 2}, {"alice", "01-read-shadow", 3}},
+			users:  "bob,alice", ranks: "1,2", completed: d + "30Z," + d + "00Z"},
+		{name: "score tie: more solves is above an earlier completion (D1-2)",
+			solves: []solve{{"alice", "01-read-shadow", d + "01Z"}, {"alice", "02-evade", d + "20Z"}, {"bob", "01-read-shadow", d + "10Z"}},
+			hints:  []hint{{"alice", "01-read-shadow", 3}, {"alice", "02-evade", 3}}, // 200 - 100 = bob's 100
+			users:  "alice,bob", ranks: "1,2", completed: d + "20Z," + d + "10Z"},
+		{name: "09-03: a fast starter who finishes later is below",
+			solves: []solve{{"alice", "01-read-shadow", d + "00Z"}, {"bob", "01-read-shadow", d + "10Z"}, {"bob", "02-evade", d + "20Z"}, {"alice", "02-evade", d + "30Z"}},
+			users:  "bob,alice", ranks: "1,2", completed: d + "20Z," + d + "30Z"},
+		{name: "fraction: …:05Z is before …:05.2Z",
+			solves: []solve{{"alice", "01-read-shadow", d + "05.2Z"}, {"bob", "01-read-shadow", d + "05Z"}},
+			users:  "bob,alice", ranks: "1,2", completed: d + "05Z," + d + "05.2Z"},
+		{name: "fraction: .5Z is before .55Z",
+			solves: []solve{{"alice", "01-read-shadow", d + "05.55Z"}, {"bob", "01-read-shadow", d + "05.5Z"}},
+			users:  "bob,alice", ranks: "1,2", completed: d + "05.5Z," + d + "05.55Z"},
+		{name: "same to the ns: the same rank, the next skips (1, 1, 3), natural seat order",
+			solves: []solve{{"user10", "01-read-shadow", d + "05.123456789Z"}, {"user2", "01-read-shadow", d + "05.123456789Z"}, {"user1", "01-read-shadow", d + "06Z"}},
+			users:  "user2,user10,user1", ranks: "1,1,3", completed: d + "05.123456789Z," + d + "05.123456789Z," + d + "06Z"},
+		{name: "a shared rank in the middle (1, 2, 2, 4); the same instant in another offset ties",
+			solves: []solve{{"zed", "01-read-shadow", d + "01Z"}, {"user10", "01-read-shadow", d + "05Z"}, {"user9", "01-read-shadow", "2026-05-11T19:00:05+09:00"}, {"aaron", "01-read-shadow", d + "09Z"}},
+			users:  "zed,user9,user10,aaron", ranks: "1,2,2,4", completed: d + "01Z,2026-05-11T19:00:05+09:00," + d + "05Z," + d + "09Z"},
+		{name: "zero solves: rank 0, after every ranked row, natural seat order",
+			solves: []solve{{"zed", "01-read-shadow", d + "01Z"}},
+			idle:   []string{"user10", "user2", "aaron"},
+			users:  "zed,aaron,user2,user10", ranks: "1,0,0,0", completed: d + "01Z,-,-,-"},
+		{name: "a solver clamped to score 0 keeps a rank, above zero-solve rows",
+			solves: []solve{{"zed", "01-read-shadow", d + "01Z"}},
+			hints: []hint{{"zed", "01-read-shadow", 1}, {"zed", "01-read-shadow", 2}, {"zed", "01-read-shadow", 3},
+				{"zed", "02-evade", 1}, {"zed", "02-evade", 2}, {"zed", "02-evade", 3}}, // 100 - 180 → 0
+			idle:  []string{"aaron"},
+			users: "zed,aaron", ranks: "1,0", completed: d + "01Z,-"},
+		{name: "an unparsed at is last among the same keys, completed_at null, above zero-solve rows",
+			solves: []solve{{"alice", "01-read-shadow", "0000-bad"}, {"bob", "01-read-shadow", d + "05Z"}},
+			idle:   []string{"aaron"},
+			users:  "bob,alice,aaron", ranks: "1,2,0", completed: d + "05Z,-,-"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t, func() time.Time { return time.Date(2026, 5, 11, 11, 0, 0, 0, time.UTC) })
+			for _, s := range c.solves {
+				if _, err := f.st.MarkSolved(s.user, s.cid, s.at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, h := range c.hints {
+				if _, err := f.st.RecordHintView(h.user, h.cid, h.idx, d+"00Z"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, u := range c.idle {
+				f.do("POST", "/falco/events", falcoEventBody("Unrelated benign rule", u))
+			}
+			lb := decode(t, f.doAdmin("GET", "/api/state", nil))["leaderboard"].([]any)
+			var ranks, completed, meRanks []string
+			for _, r := range lb {
+				row := r.(map[string]any)
+				ranks = append(ranks, fmt.Sprint(row["rank"]))
+				at, ok := row["completed_at"].(string)
+				if _, present := row["completed_at"]; !present || (!ok && row["completed_at"] != nil) {
+					t.Fatalf("completed_at must be present, a string or null: %v", row)
+				} else if !ok {
+					at = "-"
+				}
+				completed = append(completed, at)
+				me := decode(t, f.doUser("GET", "/api/users/"+row["user"].(string)+"/me", row["user"].(string), nil))
+				meRanks = append(meRanks, fmt.Sprint(me["rank"]))
+			}
+			for _, g := range [][3]string{
+				{"users", col(lb, "user"), c.users},
+				{"ranks", strings.Join(ranks, ","), c.ranks},
+				{"Me ranks", strings.Join(meRanks, ","), c.ranks},
+				{"completed_at", strings.Join(completed, ","), c.completed},
+			} {
+				if g[1] != g[2] {
+					t.Errorf("%s = %s, want %s", g[0], g[1], g[2])
+				}
+			}
+		})
+	}
+}
+
+// TestState_SameInstant_Deterministic (ADR-0058, PR B review LOW): where two solve
+// times compare equal, the order and the chosen text do not follow the map's
+// iteration order. user10 and user2 solve 01 at the same instant; alice has two
+// unparsed times (equal in Compare), so her earliest is the larger text.
+func TestState_SameInstant_Deterministic(t *testing.T) {
+	f := newFixture(t, func() time.Time { return time.Date(2026, 5, 11, 11, 0, 0, 0, time.UTC) })
+	for _, s := range [][3]string{
+		{"user10", "01-read-shadow", "2026-05-11T10:00:05Z"},
+		{"user2", "01-read-shadow", "2026-05-11T10:00:05Z"},
+		{"user2", "02-evade", "2026-05-11T10:00:05Z"},
+		{"alice", "01-read-shadow", "bad-a"},
+		{"alice", "02-evade", "bad-b"},
+	} {
+		if _, err := f.st.MarkSolved(s[0], s[1], s[2]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 20 {
+		state := decode(t, f.doAdmin("GET", "/api/state", nil))
+		me := decode(t, f.doUser("GET", "/api/users/user2/me", "user2", nil))
+		for _, g := range [][3]string{
+			{"solver_details", col(stateChallenge(state, "01-read-shadow")["solver_details"], "user"), "user2,user10,alice"},
+			{"recent_solves", col(state["recent_solves"], "user") + " " + col(state["recent_solves"], "challenge"),
+				"alice,alice,user2,user2,user10 01-read-shadow,02-evade,01-read-shadow,02-evade,01-read-shadow"},
+			{"earliest", col(state["leaderboard"], "earliest"), "2026-05-11T10:00:05Z,bad-b,2026-05-11T10:00:05Z"},
+			{"Me solved", col(me["solved"], "challenge"), "01-read-shadow,02-evade"},
+		} {
+			if g[1] != g[2] {
+				t.Fatalf("%s = %s, want %s", g[0], g[1], g[2])
+			}
+		}
 	}
 }
 
