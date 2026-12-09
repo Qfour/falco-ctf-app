@@ -16,13 +16,18 @@ constraint the mechanism imposes on future stories.
 
 Who writes which text (ADR-0057 addendum 13 (1), A7): a challenge's
 `journey.yaml` holds the challenge's own text (`title`, `tagline`, `briefing`,
-`steps`, `hints`), which names no other challenge and no story, and has no
-`bridge` (a test holds the tree to that, V18). The story's voice is its own:
-the `intro` and `bridge` of its acts in `story.yaml`, and the `bridge` of each
-challenge in the optional `narrative.yaml` (see below), shown above the next
-challenge's briefing as 「前回からの引き」 and in the banner when the challenge
-clears. Any subset or order of challenges therefore reads without a
-contradiction; the story writes what leads from one to the next.
+`steps`, `hints`), which names no other challenge and no story. `bridge` is
+not a key of `journey.yaml`: the reader refuses a `journey.yaml` that has one,
+with any value (an empty string and a null too), naming the file and the
+reason, and it refuses any other key outside the schema, at the top level and
+in a hint, for every type (ADR-0057 addendum 19 (3), V22). The story's voice is
+its own: the `intro` and `bridge` of its acts in `story.yaml`, and the `bridge`
+of each ranked challenge in the optional `narrative.yaml` (see below), shown
+above the next challenge's briefing as 「前回からの引き」 and in the banner when
+the challenge clears. A challenge of the unranked lane has no bridge: its row's
+`bridge` and its detail's `leadIn` are always empty (addendum 19 (2), V23). Any
+subset or order of challenges therefore reads without a contradiction; the
+story writes what leads from one to the next.
 
 Within `nimbusbreach-full`, what differs between events is the **format** —
 the time budget and how much is hands-on vs walked through (解説). A format

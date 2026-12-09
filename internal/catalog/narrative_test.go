@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
 )
 
@@ -36,7 +38,6 @@ func TestApplyNarrativeOverrides_NoOverride_ExistingStoriesUnaffected(t *testing
 challengeId: 03-stealth-read
 title: 静かな読み取り
 briefing: "Mission 02 で正面から /etc/shadow を読んだら盛大に検知された。"
-bridge: "次は 04 だ。"
 `)
 	writeJourney(t, dir, "01-initial-recon", `
 challengeId: 01-initial-recon
@@ -261,8 +262,8 @@ var narrativeCatalog = catalog.Catalog{
 	"03-stealth-read":  {ID: "03-stealth-read", Type: "evade", ExpectedFlag: "FALCO{x}"},
 }
 
-// narrativeChallenges writes two journeys with a local briefing and bridge, for the
-// ADR-0057 addendum 13 (2) tests below, and returns the challenges dir.
+// narrativeChallenges writes two journeys with a local briefing (and no bridge: a journey has
+// none, V22), for the ADR-0057 addendum 13 (2) tests below, and returns the challenges dir.
 func narrativeChallenges(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -270,13 +271,11 @@ func narrativeChallenges(t *testing.T) string {
 challengeId: 01-initial-recon
 title: t1
 briefing: "local briefing 01"
-bridge: "local bridge 01"
 `)
 	writeJourney(t, dir, "03-stealth-read", `
 challengeId: 03-stealth-read
 title: t3
 briefing: "local briefing 03"
-bridge: "local bridge 03"
 `)
 	return dir
 }
@@ -312,7 +311,7 @@ func TestApplyNarrativeOverrides_SetsTheBridgeAndNothingElse(t *testing.T) {
 	if got := js["03-stealth-read"]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("an entry must set the bridge only:\n got %+v\nwant %+v", got, want)
 	}
-	if other := js["01-initial-recon"]; other.Briefing != "local briefing 01" || other.Bridge != "local bridge 01" {
+	if other := js["01-initial-recon"]; other.Briefing != "local briefing 01" || other.Bridge != "" {
 		t.Fatalf("a challenge with no entry must be untouched: %+v", other)
 	}
 }
@@ -491,13 +490,35 @@ func TestLoadNarrative_V19_EveryRealOverlayDecodes(t *testing.T) {
 // v18MinJourneys is the fewest journeys V18 accepts to have read (the tree has 16).
 const v18MinJourneys = 16
 
-// v18Check is V18 on the challenges directory dir: the journeys read by the reader the
-// scoreboard uses (catalog.Load and LoadJourneys, no story) are every journey.yaml of dir and at
-// least v18MinJourneys, and none has a non-blank bridge.
+// v18Check is V18 on the challenges directory dir: no journey.yaml of dir has a top-level
+// bridge key, and the journeys read by the reader the scoreboard uses (catalog.Load and
+// LoadJourneys, no story) are every journey.yaml of dir and at least v18MinJourneys. The key is
+// looked for in the bytes, before and apart from the reader: since ADR-0057 addendum 19 (3) the
+// reader refuses the key itself (V22), and V18 stays the second check of the tree that does not
+// go through that rule (Journey.Bridge is no longer read from yaml, so a check of the read
+// value would hold nothing).
 func v18Check(dir string) error {
 	files, err := filepath.Glob(filepath.Join(dir, "*", "journey.yaml"))
 	if err != nil {
 		return err
+	}
+	var with []string
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		var top map[string]any
+		if err := yaml.Unmarshal(b, &top); err != nil {
+			return fmt.Errorf("%s: %w", f, err)
+		}
+		if _, has := top["bridge"]; has {
+			with = append(with, filepath.Base(filepath.Dir(f)))
+		}
+	}
+	if len(with) > 0 {
+		slices.Sort(with)
+		return fmt.Errorf("the journey.yaml of %v has a bridge: the bridge is the story's, in stories/<id>/%s (ADR-0057 addendum 13 (1))", with, catalog.NarrativeFile)
 	}
 	full, err := catalog.Load(dir)
 	if err != nil {
@@ -509,16 +530,6 @@ func v18Check(dir string) error {
 	}
 	if len(js) < v18MinJourneys || len(js) != len(files) {
 		return fmt.Errorf("read %d journeys of %d journey.yaml files; want them all, and at least %d (a scan that reads nothing must not pass)", len(js), len(files), v18MinJourneys)
-	}
-	var with []string
-	for id, j := range js {
-		if strings.TrimSpace(j.Bridge) != "" {
-			with = append(with, id)
-		}
-	}
-	if len(with) > 0 {
-		slices.Sort(with)
-		return fmt.Errorf("the journey.yaml of %v has a bridge: the bridge is the story's, in stories/<id>/%s (ADR-0057 addendum 13 (1))", with, catalog.NarrativeFile)
 	}
 	return nil
 }
@@ -586,4 +597,77 @@ func TestJourneys_V18_NoBridgeInTheChallenges(t *testing.T) {
 			t.Fatalf("err = %v; want V18's floor", err)
 		}
 	})
+}
+
+// a57v22Tree writes one journey for each challenge of a catalog of one challenge of each type
+// (trigger, evade, detect, investigate: invCatalog's 14-ir-demo) into a new dir and returns the
+// dir, the catalog and the id of type typ, whose journey has hint inside its structured hint
+// and top appended to its top level.
+func a57v22Tree(t *testing.T, typ, hint, top string) (string, catalog.Catalog, string) {
+	t.Helper()
+	cat := invCatalog(t, invTwoQ)
+	cat["01-initial-recon"] = catalog.Challenge{ID: "01-initial-recon", Type: catalog.TypeTrigger, ExpectedRules: []string{"r"}}
+	cat["05-silent-search"] = catalog.Challenge{ID: "05-silent-search", Type: catalog.TypeEvade, ExpectedFlag: "FALCO{x}"}
+	cat["07-detect-x"] = catalog.Challenge{ID: "07-detect-x", Type: catalog.TypeDetect}
+	dir, target := t.TempDir(), ""
+	for id, ch := range cat {
+		h, x := "", ""
+		if ch.Type == typ {
+			h, x, target = hint, top, id
+		}
+		body := fmt.Sprintf("challengeId: %s\ntitle: a synthetic title\nhints:\n  - a legacy scalar hint\n  - {kind: command, text: a synthetic hint, ruleRefs: [r]%s}\n%s", id, h, x)
+		if ch.Type == catalog.TypeInvestigate {
+			body += "questions:\n  - {id: q1, prompt: first}\n  - {id: q2, prompt: second}\n"
+		}
+		writeJourney(t, dir, id, body)
+	}
+	if target == "" {
+		t.Fatalf("no challenge of type %q in the catalog", typ)
+	}
+	return dir, cat, target
+}
+
+// TestLoadJourneys_A57V22_EveryTypeIsStrictAndRefusesABridge is ADR-0057 V22 (addendum 19 (3),
+// widening ADR-0056 V25). For every type: an unknown top-level key and an unknown key in a
+// mapping element of hints[] fail LoadJourneys, naming the file; `bridge` with any value (a
+// text, an empty string, a null, a list) fails with the file and the reason, not as a key the
+// schema merely does not know; the same tree without the key loads. The real tree's floor
+// (every journey.yaml read, at least 16) is v18Check's, which reads it through LoadJourneys.
+func TestLoadJourneys_A57V22_EveryTypeIsStrictAndRefusesABridge(t *testing.T) {
+	bridge := []string{"bridge is not in the schema of journey.yaml", catalog.NarrativeFile, "addendum 19 (3)"}
+	for _, typ := range []string{catalog.TypeTrigger, catalog.TypeEvade, catalog.TypeDetect, catalog.TypeInvestigate} {
+		dir, cat, _ := a57v22Tree(t, typ, "", "")
+		if js, err := catalog.LoadJourneys(dir, cat); err != nil || len(js) != 4 {
+			t.Fatalf("the control tree (one journey of each type) must load all 4: %d %v", len(js), err)
+		}
+		for _, c := range []struct {
+			name, hint, top string
+			want            []string
+		}{
+			{"an unknown top-level key", "", "futureKey: 1\n", []string{"field futureKey not found"}},
+			{"a misspelt key", "", "tagLine: a synthetic tagline\n", []string{"field tagLine not found"}},
+			{"an answer-looking key", "", "answer: deadbeef\n", []string{"field answer not found"}},
+			{"an unknown key in a hint", ", future: 1", "", []string{"hints[1]", "field future not found"}},
+			{"a bridge", "", "bridge: a synthetic bridge\n", bridge},
+			{"an empty bridge", "", "bridge: \"\"\n", bridge},
+			{"a null bridge", "", "bridge:\n", bridge},
+			{"a bridge that is a list", "", "bridge: [a]\n", bridge},
+		} {
+			t.Run(typ+": "+c.name, func(t *testing.T) {
+				dir, cat, id := a57v22Tree(t, typ, c.hint, c.top)
+				_, err := catalog.LoadJourneys(dir, cat)
+				for _, w := range append(c.want, filepath.Join(dir, id, "journey.yaml")) {
+					wantLoadError(t, err, w)
+				}
+			})
+		}
+	}
+	// A journey outside the catalog (restricted out of a story) is held to it too: it is
+	// parsed before the skip.
+	dir, cat, _ := a57v22Tree(t, catalog.TypeTrigger, "", "")
+	writeJourney(t, dir, "09-outside", "title: a synthetic title\nbridge: a synthetic bridge\n")
+	_, err := catalog.LoadJourneys(dir, cat)
+	for _, w := range append(bridge, filepath.Join(dir, "09-outside", "journey.yaml")) {
+		wantLoadError(t, err, w)
+	}
 }
