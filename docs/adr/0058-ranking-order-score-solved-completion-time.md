@@ -351,3 +351,266 @@ hint (user, cid, idx) の扱い。F = 締切 (D6)、solve = (user, cid) の solv
   - 締切を後ろへ動かしたときに数え直す対称の規則
   - golden の 2 つ目の入力 (`:303-319`。未確認)
   - 「解いた」を開けた時点の `solved` の行だけで決める定義
+
+## 追補 2 (2026-12-10。architect の文案、承認 = CTO (記録は private)): 締切 (D6) の配線 — 締切で切る処理の持ち主 (Tally)、ヒントの費用、unranked の lane、admin の route、起動の log、V5 の書き直し
+
+本文と追補 1 は書き換えない。以下は、D6 の実装 (PR E2) の前に、本文と追補 1 が書いていない点を決める。食い違えば以下が優先する。行番号は app の `50a125a` のもの (E1a・E1b が入った状態)。
+
+**(0) 前提 (E1 で入ったもの)**
+- `store.Cutoff` (`internal/store/cutoff.go:8-28`) の判定は 2 つ。
+  - `CountsSolve`: solve の時刻が parse できて F 以前なら数える。
+  - `CountsHint`: ヒントの時刻が parse できて F より厳密に後なら数えない。
+- store の側。
+  - `Store.Freeze` と `Store.SetFreeze` (`internal/store/store.go:455-488`)、締切の log の表 (migration 5)。
+  - `Reset` は log も消す (`store.go:1222,1241`)。
+  - 効いている F が parse できなければ `Open` が失敗する (`store.go:331-345`)。
+- ヒントの費用の 1 つの関数 `HintCost` は `HintCase.Cutoff` を受ける (`internal/scoreboard/scoring/hintcost.go:56-71`)。
+- まだ配線していないもの。
+  - `UserScore` は零の Cutoff で計算する (`scoring.go:489-491`)。
+  - `RevealCost` も F を渡さない (`hintcost.go:78-82`)。
+  - `TestE1_StoreFreezeIsNotWiredIntoTheScore` (`hintcost_test.go:313-328`) がこの 2 つを固定している。
+  - `SetFreeze` の呼び手はまだ無い (`singledoor_test.go:39-40`)。
+
+**(1) 締切で切る処理の持ち主 = Grader の Tally (1 request に 1 つ)**
+
+今の形。
+- 解いた数は呼び手が数え、`UserScore(user, solvedCount)` に渡す。
+- 呼び手は 4 か所。
+  - Me (`internal/scoreboard/api/api.go:2260`)
+  - journey (`api.go:2520`)
+  - leaderboard (`api.go:3080`)
+  - lane の進捗 (`scoring/unranked.go:414`)
+- 完了の時刻は、leaderboard が snapshot から自分で取る (`api.go:3036-3070`)。
+- 読む時点が揃っていない。点のうちヒントの分は store を live で読む (`scoring.go:496-505`)。一方、解いた数と完了の時刻は handler の snapshot から来る (`api.go:2190,2398,3094`)。
+
+案。
+- (a) 呼び手 4 か所が `CountsSolve` で数え、`UserScoreAt` に F を渡す。
+  - 却下。締切で切る処理が 4 か所と完了の時刻の計算に散らばる。
+  - 1 か所でも漏れると、E1 の review が止めた形 (締切の後に解いた数は増えるのに、ヒントは数えない = 点の水増し) がそのまま出る。
+  - test が漏れを捕まえるのは、case のある経路だけ。
+- (b) 解いた数は Grader が数える (件数を受けない)。ただし F は、呼ばれるたびに store から読む。
+  - 却下。leaderboard は 1 つの応答で全員を数える。途中で F が変わると、1 つの応答の中で人ごとに違う F で切られる。
+- ★(c) Tally。
+
+**決定: (c)**。一文の理由: 締切は順位と点の規則であり、点の規則の唯一の持ち主は Grader (`scoring.go:263-267`) なので、締切で切る処理も Grader に置く。1 つの写しから 3 つの鍵を出せば、鍵ごとに違う F や違う時点で数えることが型の上で起きない。
+
+- `Grader.Tally()` は、store の 1 回の lock で読んだ写し (solved・hint_views の記録・F) を持つ値を返す。
+  - store の `Snapshot` (`store.go:1131-1150`) に F とヒントの記録を足し、それを使う。
+  - Tally の零値は使えない。呼び手が「締切なし」を作れないようにするため。
+- `Tally.Standing(user)` は、順位の 3 つの鍵を一緒に返す。件数を外から受けない。
+  - 解いた数: catalog の scope の中で `CountsSolve` が数える solve の数。
+  - 点: 同じ締切で `HintCost` を通す。
+  - 完了の時刻: 数える solve の `at` の最大値。時刻が同じなら文字列の大きい方を取る (今の `api.go:3058-3063` の規則をここへ移す)。
+- `Tally.RevealCost(user, cid, idx)`: 開ける前に見せる費用。(2) で決める。
+- `Tally.Deadline()`: F。応答の `frozen_at` (6) に使う。
+- `Tally.Records()`: 締切で切らない記録の写し (表示名・avatar・event の数・solve の行)。handler は記録の表示 (Me の solved の一覧、journey の status、課題ごとの solver、recent_solves) をこれで出す。
+- handler は `Tally()` を 1 request に 1 回だけ呼び、同じ Tally を使い回す。
+  - Me: 自分の行の点と `computeLeaderboard`。
+  - journey: score と detail の費用と `frozen_at`。
+  - state: leaderboard と `frozen_at`。
+- `Grader.UserScore`・`UserScoreAt`・`Grader.RevealCost` は消す。残った呼び手は compile error になるので、古い形には戻れない。
+
+図解 (擬似コード。実装ではない):
+```
+tally := grader.Tally()             // 1 回の lock: solved, hint の記録, F
+st    := tally.Standing(u)          // {Solved, Score, Completed}。3 つとも同じ締切で切る
+cost  := tally.RevealCost(u, cid, i)// HintViewIfOpened(now) + HintCost(締切 = この tally の F)
+f, ok := tally.Deadline()           // frozen_at
+rec   := tally.Records()            // 記録 (締切で切らない)
+```
+
+締切で切る値と切らない値。
+- 締切で切る値 (順位と点の投影)。
+  - leaderboard: `score`・`solved`・`completed_at`・`rank`・`earliest`。`earliest` は deprecated で、`completed_at` と同じ solve の文字列。数える solve が 0 なら `"9999"`。
+  - Me: `score`・`rank`。
+  - journey: `score`・`detail.hints.penalty`。
+- 締切で切らない値 (記録)。
+  - Me: `solved`・`solved_count`・`next_unsolved`。
+  - journey: `solved_count`・`current`・`missions[].status`。
+  - state: `stats`・`challenges`・`recent_solves`・`solved`・`events_per_user`。
+  - `Grader.Finished` (lane が開く条件、`scoring.go:461-463`) と `CurrentMission` (attempt の scope) も記録の側なので切らない。
+  - これは本文 D6 の「記録の表示は live」を具体的に書いたもの。
+
+**(2) ヒントの費用と `openHint`**
+- 開ける前に見せる費用は `Tally.RevealCost` が出す。
+  - `Store.HintViewIfOpened` (`store.go:447-451`) が「今開けたら書かれる記録」を返す。after_solve の判定は store の 1 か所のまま。
+  - その記録に Tally の F を `HintCase.Cutoff` として足し、`HintCost` を通す。
+  - F があって now > F なら 0 (数えない)。未来の F より前は、今までどおりの値。
+- `openHint` (`api.go:2013-2080`) は変えない。
+  - 締切の後も記録を書く (本文 D6「記録は F の後も書く」)。status code も応答の形も変えない。
+  - 数えるかどうかは、読むときに `HintCost` が決める (E1 の `CountsHint`)。
+- 「締切の後に開けたヒントは記録するが数えない」とする。本文 D6 と追補 1 (2) の「締切との合成と付け直し」に一致する。本文 O6(a) が挙げた利点 (締切の後の振り返りでヒントを読める) も残る。
+- 境目の扱い。
+  - 開けた時刻がちょうど F なら数える (solve の「F 以前」と対称)。
+  - 費用を見せた時刻 (now) と書く時刻の間に F を過ぎると、そのヒントは数えない。ずれは参加者に有利な向きにしか出ない。
+- Me と journey の top-level の `hint_penalty` (`api.go:2287,2535`) は変えない。これは表 (schedule) の HINT1 の値で、価格ではない。
+
+**(3) unranked の lane には締切を効かせない**
+- 決定: 効かせない。lane の DB の freeze_log には誰も書かない。admin の締切は ranked の Store にだけ書く。
+- 理由。
+  - lane は順位に入らない (ADR-0057 D4)。締切は「順位と点の投影を切る」規則 (本文 D6) なので、lane には切る相手が無い。lane の点 (`UnrankedProgress.Score`、`scoring/unranked.go:383-384,414`) は API に出ておらず、lane の golden と test だけが読む。
+  - 両方の DB に書くと、1 回の admin の操作が 2 つの SQLite file に書くことになる。2 つの file の間は 1 つの transaction にできない (reset の順序の議論、`api.go:1231-1258` と同じ問題)。片方だけ成功した状態の扱いを新しく決める必要が出るのに、得るものが無い。
+  - lane が開く条件 (`Finished`) は記録なので締切で切らない。締切の後に ranked を全部解いた人にも lane は開き、締切の後の振り返りの場として自然である。
+- 仕組み。
+  - lane の Grader (`Attach`、`scoring/unranked.go:121-135`) には明示の印を付ける。その Tally は、lane の DB の freeze_log に何があっても締切なしで計算する。手で入れた行で lane の点が動くことは無い。
+  - lane の store を外から触る口は無い (`UnrankedStore` の method は Close と SolvedCount だけ、`scoring/unranked.go:7-14,71-74`)。lane に `SetFreeze` の口を足さない (V12 が止める)。
+  - admin の reset は今のままにする。`Store.Reset` は lane の DB でも freeze_log を消す (`store.go:1222`)。空の表への DELETE なので害は無く、lane のための特別扱いは足さない。
+- 残余 (受け入れる): lane の DB の freeze_log に parse できない行を手で入れると、lane の `Open` が失敗して scoreboard が起動しない (`store.go:331-345`)。改ざんでしか起きないので、fail-closed のまま受け入れる。
+
+**(4) `SetFreeze` を呼ぶのは admin の handler 1 か所だけ**
+- 静的な test (V12) を足す。走査の作り方は `singledoor_test.go` と同じ (AST で selector を拾い、method value も数える)。
+  - 対象: cmd/ と internal/ の非 test file (internal/store を除く)。
+  - `SetFreeze` の参照は、admin の締切の handler の関数の中にちょうど 1 つ。scoring package (lane を含む) の中には 0。
+  - 走査が何も見ていないこと (盲目) を検出するため、走査が他の既知の呼び出しを見ていることを assert する。
+  - 合成した source で「2 つ目の呼び手」「method value」「lane からの呼び出し」の 3 つがそれぞれ赤になることを test にする。
+- `singledoor_test.go:39-40` の「to be gated … (PR E2; no caller yet)」を、その handler と gate を名指す文に直す。
+- `by` には、`isAdmin` (`api.go:1081-1088`) が返す認証済みの identity を使う。
+  - 中身は `X-Auth-Request-Email` を小文字にしたもの。この header は auth-policy が注入し、ingress が上書きする。
+  - request の body からは取らない。body に identity の key は無く、知らない key は 400 にする ((6))。
+- negative の test (HTTP、V5d)。
+  - 参加者の identity → 403。identity の header が無い → 403。
+  - Origin が無い → 403。許されていない Origin → 403。
+  - body に `by` や `set_by` を入れる → 400 で、行は増えない。
+  - admin の header が大文字を含む → log の `set_by` は小文字にした header の値。
+  - どの拒否でも、freeze_log の行数と効いている F は変わらない。
+
+**(5) `SetFreeze` の引数を型にする**
+- 決定: `SetFreeze(f *time.Time, by string, setAt time.Time) (効いている Cutoff, changed bool, error)`。
+  - `setAt` は `time.Time` で受け、零の値は拒否する。保存の形は RFC3339Nano の UTC (他の `at` と同じ)。handler は `h.now()` を渡す。
+  - `f` が nil でなく零の時刻なら拒否する。UTC の RFC3339Nano にして読み戻せない値 (4 桁を超える年など) も拒否する (今の `store.go:472-478` のまま)。
+  - 効いている F と同じ値なら (時刻が等しい、または両方とも締切なし)、行を足さずに `changed = false` を返す。比べることと足すことは、同じ lock の下で行う。
+  - 拒否や書き込みの失敗では、効いている F を変えない (E1 のまま)。
+- 理由。
+  - 文字列で受けると、空の値や RFC3339 でない `set_at` がそのまま保存され、log の「いつ」が読めなくなる。型で受ければ、handler が時刻の形式を作る経路が無くなる。
+  - 同じ値で行を足さないのは、log の行を「F を変えた操作」だけにするため。こうすれば、同じボタンの連打で Signpost S4 (1 回の event で締切を 2 回以上付け直した) を誤って満たすことが無い。
+
+**(6) route の形と応答**
+
+route は `POST /api/admin/freeze` (本文 D6 の名前のまま)。
+
+| 項目 | 決定 |
+|---|---|
+| x-ctf | audience operator / authz admin / origin-guard true / collector-forward false / rate-limit none。他の admin の書き込みと同じ (`api.go:701-728`) |
+| 検査の順 | origin guard (middleware) → `isAdmin` (403 `{"error":"admin only"}`。拒否の log に email を書かない) → Content-Type が JSON か (違えば 415。`httpx.IsJSONContentType`、`api.go:1843-1847` と同じ) → body |
+| request | `AdminFreezeRequest` = `{"at": "<date-time>" \| null}`。`at` は required で、key の無い `{}` は 400 (key の綴りの誤りで締切が消えるのを防ぐ)。null は「消す」。`additionalProperties: false` (知らない key は 400)。大きさは 1 KiB まで (`MaxBytesReader`、`api.go:1377` と同じ)。JSON の値は 1 つだけ (後ろに何かあれば 400)。`at` は offset 付きの RFC3339 で、小数の秒は可。parse できなければ 400 |
+| 時刻の範囲 | 過去も未来も受ける (本文 D6)。未来の F は予約で、その時刻まで効かない。上限と下限は置かない (誤りは応答・画面・log で見え、消せる) |
+| 冪等性 | 同じ状態にする操作は、何回呼んでも結果が同じ。効いている F と同じ値なら行を足さない ((5)) |
+| 200 | `AdminFreezeResult` = `{"ok": true, "frozen_at": "<RFC3339Nano UTC>" \| null, "changed": bool}`。`frozen_at` は呼んだ後に効いている F (保存した文字列) |
+| error | 400 `{"error": <固定の文>}` (`errMsgInvalidBody` と、`at` の形の誤りの固定の文)。403 (origin guard、または admin でない)。415。500 `{"error": "could not set the deadline"}` (固定の文。DB の driver の文を出さない)。2xx の応答に `error` は出さない |
+| 生成型 | request と応答は `oapi` の生成型で組む (Board と profile の形。手書きの map にしない) |
+| log | 成功したら Info の `freeze set` に `by` (admin の identity。reset の `api.go:1227` と同じ)・`frozen_at`・`previous`・`changed` を出す |
+
+- 締切を消すための 2 本目の route (DELETE) は作らない。作ると締切の扉が 2 つになり、V12 の「1 か所」が崩れ、parity の件数も 2 つ増える。null で消せるので、扉は 1 つで足りる。
+- `frozen_at` を出す応答。3 つとも top-level・required・nullable・date-time で、値は同じ応答の Tally の F。
+  - `GET /api/state` (`State`。key が 7 → 8)
+  - `GET /api/users/{user}/me` (`Me`。13 → 14)
+  - `GET /api/users/{user}/journey` (`Journey`。11 → 12)
+  - leaderboard の行には出さない。どの行も同じ値になり、表示は 1 か所でよいため。
+- `frozen_at` の description に書くこと。
+  - 未来の時刻のこともある。締切の後かどうかは、同じ応答の `now` と比べて決める (画面が自分の時計で決めない)。
+  - 締切の後、`score`・`rank` (leaderboard では `solved`・`completed_at` も) は F 以前の記録だけで計算する。`solved_count` などの記録は増え続ける。
+- spec の description を変える所。
+  - `LeaderboardEntry` の `solved`・`score`・`completed_at`・`rank` (`docs/openapi-scoreboard.yaml:3432-3470`)、`Me.score`・`Me.rank`、`Journey.score` に「F があれば F 以前の記録だけ」を足す。
+  - `MissionDetail.hints.penalty` は、追補 1 (5) で「締切の後 (D6) は 0」を既に書いている (`:3064-3068`)。
+- parity の件数の変化。
+  - route: 33 → 34 (`internal/scoreboard/apispec_parity_test.go:222`)。
+  - origin-guard: 16 → 17 (`internal/scoreboard/origin_guard_test.go:110`)。
+  - 応答 object を持つ operation: 28 → 29 (`apispec_parity_test.go:654`)。`v5Coverage` に 1 行足し、`AdminFreezeResult` の key 集合の test を足す。
+  - 本文 V5 の「route 34、origin-guard 17」と一致する。
+  - `make gen` の結果を同じ PR に入れる。
+
+**(7) 起動の log**
+- 決定: 出す。
+  - `store opened` の行 (`cmd/scoreboard/main.go:281-282`) に 2 つの field を足す。`freeze_at` は保存した文字列 (締切が無ければ空)。`freeze_state` は `none` / `scheduled` (F が起動の時刻より後) / `in_effect` のどれか。
+  - `none` でなければ、別に Warn を 1 行出す。文は「締切が付いている。F の後の記録は順位と点に数えない」。運営は Warn を grep するため。
+  - admin の identity (`set_by`) は起動の log に出さない。DB と、締切を付けたときの log にある。
+- 理由: 締切は再起動を越えて残る (`store.go:331-345`)。試しに付けた締切を残したまま本番の event を始めると、点が動かない理由を知る手がかりが画面しか無い。reset は締切を消すが、reset を飛ばしたときに気づく手段として要る。
+
+**(8) `TestE1_StoreFreezeIsNotWiredIntoTheScore` の置き換え**
+- この test (`hintcost_test.go:313-328`) は、`UserScore` と `Grader.RevealCost` を消す PR (E2b) で一緒に消す。
+- 代わりに次の 3 つで固定する。
+  - V5a: scoring の Tally の table test。
+  - V13: api が Tally の外で締切を読まないことの静的な test。
+  - V5b: HTTP の 4 経路の test。
+
+**(9) golden**
+- 動かない (0 行)。対象は `internal/scoreboard/testdata/compat-0903/` の 4 つの file (ranked が 2、lane が 2)。E2 のどの PR でも同じ。
+- 理由。
+  - golden の入力の stream は締切を付けない。F が無いとき、`CountsSolve` と `CountsHint` はすべて「数える」を返す (`cutoff.go:23,28`) ので、Tally は E1 と同じ計算をする。
+  - Grader と handler には同じ catalog の値が渡っている (`internal/scoreboard/server.go:307,356`)。だから解いた数を Grader が数えても、scope は今と同じ。
+  - `frozen_at` は golden の構造 (`compat0903_golden_test.go:141-148,169-194`) に無い key で、後から足した field ではこの file は動かない。
+  - 完了の時刻の同時刻の規則 (`api.go:3058-3063`) をそのまま Tally に移すので、`earliest` の文字列も変わらない。
+- 1 行でも動いたら規則の誤り (本文 V2)。各 PR の本文に、4 つの file の差分が 0 である出力を貼る。
+
+**(10) Hard Invariant**
+- 足さない。V12 と V13 が test で止める。
+- 昇格の条件: `SetFreeze` の 2 つ目の呼び手を足す PR、または Tally の外で締切を読む投影を足す PR が出たら、次の文を I18 として提案する。「締切を書くのは admin の route 1 つ、読むのは Tally だけ。V12・V13 が正」。本文 D9 や追補 1 (7) の I18 と番号が衝突するなら次の番号にする。
+
+**採らない案 (まとめ)**
+- 呼び手が締切で切る ((1)(a))。呼ばれるたびに F を読む ((1)(b))。
+- lane にも締切を効かせる。admin の操作が 2 つの DB に書く ((3))。
+- `setAt` を文字列のまま受ける ((5))。効いている F と同じ値でも行を足す ((5))。
+- 締切を消すための DELETE の route。leaderboard の行ごとの `frozen_at` ((6))。
+- 未来の F を拒否する。本文 D6 が予約として受けると決めており、終了の時刻を事前に決める運用で役に立つ。
+- 今の F を body で示させる楽観的な排他。必要になったら S10 で入れる。
+
+**PR の順序と効き始め**
+- E2a → E2b → E2c → E2d の順に出す。同じ file を触るので並べずに直列にする。
+- 締切を付ける route (扉) は最後の E2d に入れる。route が先にあると、F を付けられるのに一部の投影だけが切る状態ができる (E1 の review が止めた形)。
+- D6 が効くのは、E2a〜E2d と E3 が merge され、V5a〜V5d・V12〜V14 が緑になったとき。
+- E3 (画面の操作と締切の帯) の無い prod の pin では、締切を付ける操作が画面に無い。origin guard があるので curl でも付けられない。prod の pin で締切に頼るのは、E3 を含む pin からにする。
+
+**Verification (V5 の書き直しと追加)**
+- **V5 (書き直し)**: 4 つに分ける。
+  - **V5a (E2a)**: scoring の Tally の table test。時計は固定する。
+    1. F の後の solve は、Solved・Score・Completed のどれにも入らない (3 つが同じ締切で切られる)。
+    2. F の前と後の両方に solve がある人の Completed は、F 以前の最後の solve の時刻。
+    3. parse できない solve の時刻は、F があると数えず、F が無いと数える (今と同じ)。
+    4. F の後に開けたヒントは数えない。F の前に開けたヒントは減点する。
+    5. F を消すと元の値に戻る。F を後ろへ動かすと、solve もヒントも数え直す。
+    6. 未来の F は、時計が F を過ぎるまで、締切が無いときと同じ値になる。
+    7. Tally を取った後に F を変えても、その Tally の値は変わらない。次に取る Tally は新しい F を使う。
+    8. `RevealCost` は、now > F なら 0、now ≤ F なら表の値。解いた課題のヒントは 0 (追補 1)。
+    9. lane の Grader の Tally は、lane の DB に締切の行があっても切らない。
+    10. F が無いとき、`Standing` の 3 つの値は、E1 の `UserScore` と leaderboard の計算が出す値と同じ (移し替えの等価性)。E2b で古い関数を消す前に 1 回確かめる。
+  - **V5b (E2c)**: HTTP の test。F は fixture が store に直接付ける。4 経路 = `/api/state` の leaderboard、Me の rank と score、journey の score と `detail.hints.penalty`。
+    1. F の後の solve・ヒント・解いた後のヒントで、4 経路の点と順位が変わらない。一方で記録 (Me の solved、journey の status、state の challenges と recent_solves) は増える。
+    2. 同点の 2 人のうち 1 人が F の後に解いても、順位は変わらない。
+    3. F を消すと元に戻る。未来の F は、時計が過ぎるまで効かない。
+    4. 再起動 (同じ DB を開き直す) の後も同じ値になる。`Reset` で F が消え、締切の無い値に戻る。
+    5. HIDDEN_USERS の人が自分の Me で見る score も締切で切られる。
+    6. lane: F があっても、lane の journey の行と進捗は変わらない。F の後に ranked を全部解いた人には lane が開く。
+    7. Me と journey の `solved_count` は、F の後も増える (記録だから)。
+    - 追補 1 の V9 にある「F の前後の case は E2 で足す」は、この V5b の 1 で満たす。
+  - **V5c (E2c)**: 3 つの応答の `frozen_at` が、同じ応答の Tally の F と一致する。未来の F も出る。V4 (key 集合の parity) が `frozen_at` を含めて緑。
+  - **V5d (E2d)**: route の test。
+    - 成功の case: admin が締切を付ける (200 と `frozen_at`)、消す (null)、同じ値で呼ぶ (`changed=false` で行が増えない)、後ろへ付け直す (延長)。
+    - 拒否の case: (4) の negative と、(6) の 400 (`at` の key が無い、知らない key、offset の無い時刻、数、後ろの余り、1 KiB 超) と 415。どの拒否でも、行数と効いている F は変わらない。
+    - 成功の後、`/api/state` の `frozen_at` が同じ値になる。
+    - parity の件数が 34・17・29。
+- **V12 (E2b で入れ、E2d で締める)**: `SetFreeze` を呼んでよいのは admin の締切の handler の中だけ。
+  - E2b では handler がまだ無いので、test は「参照は 0 で、許される場所はその handler だけ」を固定する。
+  - E2d で「ちょうど 1」にする。
+  - 合成した source の負の case を 3 つ持つ (2 つ目の呼び手、method value、lane からの呼び出し)。
+- **V13 (E2b)**: `internal/scoreboard/api` の非 test file に、次の参照が 0 であること。
+  - store の `Snapshot()` を直に呼ぶこと。今は `api.go:2190,2398,3094` の 3 か所で、全部 Tally に移る。
+  - `Freeze(`・`NewCutoff`・`store.Cutoff`。
+  - 合成した source で、それぞれが赤になる case を持つ。
+  - 走査が api の file を読んでいること (抽出が 0 件でないこと) を assert する。
+- **V14 (E2c)**: 起動の log。締切なし・未来の締切・効いている締切の 3 つの場合で、`freeze_state` の値と Warn が出るかどうかを確かめる。
+- **V2**: E2a〜E2d の各 PR で、4 つの golden file が byte 単位で変わらない。
+
+**Signposts に足す行**
+- S9. 締切の後に保存した `/api/state` と、同じ DB を後で読み直した `/api/state` とで、leaderboard の値が 1 つでも違う → Tally を通らない経路がある。V13 の走査の穴を調べ、(10) の I18 を提案する。
+- S10. freeze_log に、10 分以内に別々の admin が別々の F を付けた 2 行が出る → 今の F を body で示す前提条件 (違えば 409) を足す。
+- S11. event の最中に Me か journey の p99 が 100ms を超える、または scoreboard の CPU が上限に当たる。Tally は 1 request ごとに全員のヒントの記録を写すため → store の版ごとに Tally を使い回す cache を入れる。
+- S12. 参加者か運営から「解いた数は増えるのに点が増えない」という問い合わせが 1 件でも来る → E3 の帯の文を見直すか、Me と journey に「数えた solve の数」の field を足すかを、CPO が判断する。
+- S13. lane に順位や賞を付けたいという要求が出る → (3) を見直す。lane にも締切を効かせる設計 (2 つの DB への書き方) を別の追補で決める。
+
+**Advice**
+- 2026-12-10 E1 の review (CoS 経由): R1・R2・R4・R5 の指摘。(1)・(3)・(4)・(5) でそれぞれ閉じた。
+  - R4: 締切で切る処理の持ち主。
+  - R5: unranked の lane。
+  - R1・R4: `SetFreeze` の呼び手。
+  - R2: `setAt` の検査。
+- 2026-12-10 architect: 本追補の文案。
