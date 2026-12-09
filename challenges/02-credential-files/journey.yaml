@@ -30,5 +30,5 @@ hints:
       『2. ファイル探索・読み取り』にまとめてある。
     cheatsheetRef: "2"
   - kind: solution
-    text: "想定解: cat /etc/shadow — 開いた瞬間に Read sensitive file untrusted が発火する。path 文字列で判定している点を覚えておくと、この先の回避 Scenario で効いてくる。"
+    text: "想定解: cat /etc/shadow — 開いた瞬間に Read sensitive file untrusted が発火する。"
 docsUrl: /missions/02-credential-files/
