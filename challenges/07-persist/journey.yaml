@@ -4,8 +4,7 @@ challengeId: 07-persist
 title: 永続化 — バイナリの設置
 tagline: イメージに無いバイナリを drop して実行し、検知を発火させろ
 briefing: >-
-  シェルは取れたが Pod はいつ再起動されるか分からない。そこで永続化だ。backdoor を
-  書き込んで実行可能な場所に置き、そこから RCE を生やす。コンテナイメージは build 時に
+  永続化の第一歩は、backdoor を書き込んで実行可能な場所に置き、そこから RCE を生やすことだ。コンテナイメージは build 時に
   固まるので、runtime に書いた binary は overlayfs の upper layer に積まれる。Falco は
   exec 時にこの layer 情報を見て「base image に無い場所からの実行」を検知する。drop (書く) と
   execute (実行する) の両方で Drop and execute new binary in container を発火させれば CLEARED。
@@ -37,9 +36,6 @@ hints:
       想定解:
       cp /bin/busybox /tmp/httpd    # image に無い ELF を upper layer に drop
       chmod +x /tmp/httpd && /tmp/httpd    # 新規バイナリの実行 → is_exe_upper_layer=true で発火
-      drop+実行の両方が揃うと Drop and execute new binary in container が発火する、という教訓は、この先の回避 Scenario で効いてくる。
+      drop+実行の両方が揃うと Drop and execute new binary in container が発火する。
       （シェルスクリプトを exec すると判定対象が interpreter=base image になり発火しないので、実 ELF を置くのがコツ）
-bridge: >-
-  backdoor は据えた。あとは「好きな時に戻ってくる」ための通り道が要る。
-  古典の reverse shell を貼って、こちらの C2 サーバへビーコンを飛ばす。
 docsUrl: /missions/07-persist/
