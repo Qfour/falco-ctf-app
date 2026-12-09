@@ -49,7 +49,9 @@ const UnrankedDBFile = "unranked.db"
 var ErrUnrankedClosed = errors.New("scoring: the unranked lane is not open for this user")
 
 // UnrankedStore is the unranked lane's Store. It is opaque: the store inside is read and
-// written by this file only.
+// written by this file only. The boot-log count of unparsed `solved.at` values (ADR-0058
+// D3) is for the ranked Store only: nothing here orders by time or ranks, and the door
+// test pins this type's methods to Close and SolvedCount.
 type UnrankedStore struct{ st *store.Store }
 
 // OpenUnrankedStore opens (or creates) the unranked lane's Store at path, whose base name

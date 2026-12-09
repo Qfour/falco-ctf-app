@@ -253,6 +253,11 @@ type ScoreStore interface {
 	// same port so *store.Store satisfies it and tests drive fake records.
 	HintViewRecords(user string) []store.HintView
 	SolvedAt(user, challenge string) (store.SolveTime, bool)
+	// HintViewIfOpened is the record an open now would write (the store's one
+	// decision of after_solve) and its solve: RevealCost's input. Freeze is the
+	// deadline F in effect (ADR-0058 D6; the zero Cutoff = none).
+	HintViewIfOpened(user, challenge string, idx int, at string) (store.HintView, store.SolveTime, bool)
+	Freeze() store.Cutoff
 }
 
 // Grader is the scoring domain service. It owns the catalog (challenge rules),
@@ -475,12 +480,23 @@ func (g *Grader) Finished(user string) bool {
 // each (the schedule prices "which hint slot", not "how many hints total").
 //
 // Pure over the store's persisted state: the score is fully reconstructible
-// after a restart from `solved` + `hint_views`, with no running total to lose.
+// after a restart from `solved` + `hint_views` + `freeze_log`, with no running
+// total to lose.
+//
+// The deadline F (ADR-0058 D6) is the store's, read once: HintCost leaves out
+// the hints it cuts off. `solvedCount` must then count only the solves F counts
+// (store.Cutoff.CountsSolve); a caller that already read F passes it to
+// UserScoreAt so the count and the hints see the same F.
 func (g *Grader) UserScore(user string, solvedCount int) int {
+	return g.UserScoreAt(user, solvedCount, g.store.Freeze())
+}
+
+// UserScoreAt is UserScore under the deadline cut (the zero Cutoff: none).
+func (g *Grader) UserScoreAt(user string, solvedCount int, cut store.Cutoff) int {
 	var billed []int
 	for _, h := range g.store.HintViewRecords(user) {
 		solve, solved := g.store.SolvedAt(user, h.Challenge)
-		if charge, _ := g.HintCost(HintCase{Hint: h, Solve: solve, Solved: solved}); charge == HintBilled {
+		if charge, _ := g.HintCost(HintCase{Hint: h, Solve: solve, Solved: solved, Cutoff: cut}); charge == HintBilled {
 			billed = append(billed, h.HintIdx)
 		}
 	}
