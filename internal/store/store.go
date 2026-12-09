@@ -90,6 +90,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -458,33 +459,66 @@ func (s *Store) Freeze() Cutoff {
 	return s.freeze
 }
 
-// SetFreeze appends a freeze_log row: the deadline f (nil clears it), who set it
-// (by, the admin's identity; empty is refused) and when (setAt). The last row is
-// in effect; the in-memory mirror moves only after the write. f is stored as
-// RFC3339Nano UTC and read back from that text, so a restart sees the same F.
-func (s *Store) SetFreeze(f *time.Time, by, setAt string) error {
+// ErrInvalidFreeze is SetFreeze's refusal of its input (an empty identity, a
+// zero time, a time that does not read back from its stored text). The admin
+// route maps it to 400 and any other SetFreeze error (a failed write) to 500.
+var ErrInvalidFreeze = errors.New("store: invalid deadline input")
+
+// utcText is t as stored (RFC3339Nano UTC), refused with ErrInvalidFreeze when
+// zero or when the text does not read back (a year past 9999).
+func utcText(t time.Time) (string, time.Time, error) {
+	if t.IsZero() {
+		return "", time.Time{}, fmt.Errorf("set freeze: zero time: %w", ErrInvalidFreeze)
+	}
+	text := t.UTC().Format(time.RFC3339Nano)
+	back, err := time.Parse(time.RFC3339Nano, text)
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("set freeze: %q does not read back: %w", text, ErrInvalidFreeze)
+	}
+	return text, back, nil
+}
+
+// SetFreeze sets the deadline in effect to f (nil clears it), by appending a
+// freeze_log row with who set it (by, the admin's identity) and when (setAt),
+// both as RFC3339Nano UTC text (ADR-0058 addendum 2 (5)). f is read back from
+// its stored text, so a restart sees the same F. It returns the deadline in
+// effect after the call (on an error, the unchanged one) and whether it changed.
+//
+// The input is refused with ErrInvalidFreeze: an empty by, a zero setAt or a
+// non-nil zero *f, a time whose text does not read back. A value equal to the
+// one in effect (the same instant, or none and none) appends no row and reports
+// changed false; the comparison and the append are under one lock. A refusal or
+// a failed write leaves the deadline in effect as it was.
+func (s *Store) SetFreeze(f *time.Time, by string, setAt time.Time) (Cutoff, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if by == "" {
-		return fmt.Errorf("set freeze: empty identity")
+		return s.freeze, false, fmt.Errorf("set freeze: empty identity: %w", ErrInvalidFreeze)
+	}
+	setText, _, err := utcText(setAt)
+	if err != nil {
+		return s.freeze, false, err
 	}
 	var text sql.NullString
 	next := Cutoff{}
 	if f != nil {
-		text = sql.NullString{String: f.UTC().Format(time.RFC3339Nano), Valid: true}
-		t, err := time.Parse(time.RFC3339Nano, text.String)
+		ft, back, err := utcText(*f)
 		if err != nil {
-			return fmt.Errorf("set freeze: %w", err)
+			return s.freeze, false, err
 		}
-		next = NewCutoff(t)
+		text, next = sql.NullString{String: ft, Valid: true}, NewCutoff(back)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	cur, curSet := s.freeze.At()
+	if curSet == next.set && (!curSet || cur.Equal(next.at)) {
+		return s.freeze, false, nil
+	}
 	if _, err := s.db.Exec(
-		`INSERT INTO freeze_log (set_at, freeze_at, set_by) VALUES (?, ?, ?)`, setAt, text, by,
+		`INSERT INTO freeze_log (set_at, freeze_at, set_by) VALUES (?, ?, ?)`, setText, text, by,
 	); err != nil {
-		return err
+		return s.freeze, false, fmt.Errorf("set freeze: %w", err)
 	}
 	s.freeze = next
-	return nil
+	return s.freeze, true, nil
 }
 
 // HintView is one revealed hint as stored (ADR-0058 addendum 1 D7′). AfterSolve
@@ -510,13 +544,18 @@ func (s *Store) HintViewRecords(user string) []HintView {
 		}
 		out = append(out, HintView{User: k.User, Challenge: k.Challenge, HintIdx: k.HintIdx, At: v.at, AfterSolve: v.afterSolve})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Challenge != out[j].Challenge {
-			return out[i].Challenge < out[j].Challenge
-		}
-		return out[i].HintIdx < out[j].HintIdx
-	})
+	sortHintViews(out)
 	return out
+}
+
+// sortHintViews sorts one user's records by (challenge, hint index).
+func sortHintViews(hs []HintView) {
+	sort.Slice(hs, func(i, j int) bool {
+		if hs[i].Challenge != hs[j].Challenge {
+			return hs[i].Challenge < hs[j].Challenge
+		}
+		return hs[i].HintIdx < hs[j].HintIdx
+	})
 }
 
 // HintViews returns, for `user`, the set of hint indices revealed per challenge
@@ -1134,6 +1173,12 @@ type Snapshot struct {
 	EventsPerUser map[string]int
 	DisplayNames  map[string]string
 	Avatars       map[string]string // raw stored ids; resolve via avatar.Resolve
+	// HintRecords is user -> every hint that user opened, sorted by (challenge,
+	// index), as HintViewRecords returns it; Freeze is the deadline in effect.
+	// Both are read under the same lock as Solved, so scoring.Grader.Tally cuts
+	// the solves and the hints with one F at one moment (ADR-0058 addendum 2 (1)).
+	HintRecords map[string][]HintView
+	Freeze      Cutoff
 }
 
 func (s *Store) Snapshot() Snapshot {
@@ -1144,6 +1189,14 @@ func (s *Store) Snapshot() Snapshot {
 		EventsPerUser: make(map[string]int, len(s.eventsPerUser)),
 		DisplayNames:  make(map[string]string, len(s.displayNames)),
 		Avatars:       make(map[string]string, len(s.avatars)),
+		HintRecords:   make(map[string][]HintView),
+		Freeze:        s.freeze,
+	}
+	for k, v := range s.hintViews {
+		out.HintRecords[k.User] = append(out.HintRecords[k.User], HintView{User: k.User, Challenge: k.Challenge, HintIdx: k.HintIdx, At: v.at, AfterSolve: v.afterSolve})
+	}
+	for _, hs := range out.HintRecords {
+		sortHintViews(hs)
 	}
 	for k, v := range s.solved {
 		out.Solved[k] = v

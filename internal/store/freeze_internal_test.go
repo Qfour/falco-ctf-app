@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,6 +11,9 @@ import (
 // ADR-0058 D6 (PR E1): migration 5, the deadline log, Reset, and the Cutoff rule.
 
 const freezeAdmin = "admin@ctf.local"
+
+// setAt1 is a fixed setAt (stored as "2026-12-10T09:59:00Z").
+var setAt1 = time.Date(2026, 12, 10, 18, 59, 0, 0, time.FixedZone("JST", 9*3600))
 
 func reopen(t *testing.T, s *Store, path string) *Store {
 	t.Helper()
@@ -68,7 +72,7 @@ func TestMigrate_OlderDBGainsFreezeLog(t *testing.T) {
 		t.Fatal("the v3 solve is gone")
 	}
 	f := time.Date(2026, 12, 10, 18, 0, 0, 0, time.UTC)
-	if err := s.SetFreeze(&f, freezeAdmin, "t1"); err != nil {
+	if _, _, err := s.SetFreeze(&f, freezeAdmin, setAt1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.Exec(`PRAGMA user_version = 4`); err != nil {
@@ -84,7 +88,7 @@ func TestFreeze_SetClearReopenAndTheLastRowWins(t *testing.T) {
 
 	// Not UTC, with nanoseconds: stored as RFC3339Nano UTC, the same instant.
 	f1 := time.Date(2026, 12, 10, 19, 0, 0, 500, time.FixedZone("JST", 9*3600))
-	if err := s.SetFreeze(&f1, freezeAdmin, "2026-12-10T09:59:00Z"); err != nil {
+	if _, _, err := s.SetFreeze(&f1, freezeAdmin, setAt1); err != nil {
 		t.Fatal(err)
 	}
 	wantFreeze(t, s, &f1)
@@ -98,7 +102,7 @@ func TestFreeze_SetClearReopenAndTheLastRowWins(t *testing.T) {
 	s = reopen(t, s, path)
 	wantFreeze(t, s, &f1)
 
-	if err := s.SetFreeze(nil, freezeAdmin, "t2"); err != nil {
+	if _, _, err := s.SetFreeze(nil, freezeAdmin, setAt1); err != nil {
 		t.Fatal(err)
 	}
 	wantFreeze(t, s, nil)
@@ -106,7 +110,7 @@ func TestFreeze_SetClearReopenAndTheLastRowWins(t *testing.T) {
 	wantFreeze(t, s, nil)
 
 	f2 := f1.Add(time.Hour)
-	if err := s.SetFreeze(&f2, "admin2@ctf.local", "t3"); err != nil {
+	if _, _, err := s.SetFreeze(&f2, "admin2@ctf.local", setAt1); err != nil {
 		t.Fatal(err)
 	}
 	s = reopen(t, s, path)
@@ -116,26 +120,42 @@ func TestFreeze_SetClearReopenAndTheLastRowWins(t *testing.T) {
 	}
 }
 
-// A refused or failed SetFreeze leaves the deadline in effect as it was.
+// A refused or failed SetFreeze leaves the deadline in effect as it was and
+// returns it; an input refusal is ErrInvalidFreeze, a failed write is not.
 func TestSetFreeze_RefusalsKeepTheDeadline(t *testing.T) {
 	s := reopen(t, nil, filepath.Join(t.TempDir(), "scoreboard.db"))
 	f := time.Date(2026, 12, 10, 18, 0, 0, 0, time.UTC)
-	if err := s.SetFreeze(&f, freezeAdmin, "t"); err != nil {
+	if _, _, err := s.SetFreeze(&f, freezeAdmin, setAt1); err != nil {
 		t.Fatal(err)
-	}
-	if err := s.SetFreeze(nil, "", "t"); err == nil {
-		t.Error("an empty identity was accepted")
 	}
 	// Year 10000 formats to text RFC3339 cannot read: written, it would stop the next Open.
 	far := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
-	if err := s.SetFreeze(&far, freezeAdmin, "t"); err == nil {
-		t.Error("a deadline that does not read back was accepted")
+	var zero time.Time
+	for _, c := range []struct {
+		name  string
+		f     *time.Time
+		by    string
+		setAt time.Time
+	}{
+		{"an empty identity", nil, "", setAt1},
+		{"a deadline that does not read back", &far, freezeAdmin, setAt1},
+		{"a zero deadline (non-nil)", &zero, freezeAdmin, setAt1},
+		{"a zero setAt", nil, freezeAdmin, zero},
+		{"a setAt that does not read back", nil, freezeAdmin, far},
+	} {
+		cut, changed, err := s.SetFreeze(c.f, c.by, c.setAt)
+		if !errors.Is(err, ErrInvalidFreeze) || changed {
+			t.Errorf("%s: err %v changed %v, want ErrInvalidFreeze and no change", c.name, err, changed)
+		}
+		if got, ok := cut.At(); !ok || !got.Equal(f) {
+			t.Errorf("%s: returned (%v, %v), want the deadline in effect", c.name, got, ok)
+		}
 	}
 	if _, err := s.db.Exec(`CREATE TRIGGER no_insert BEFORE INSERT ON freeze_log BEGIN SELECT RAISE(ABORT, 'x'); END;`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetFreeze(nil, freezeAdmin, "t"); err == nil {
-		t.Error("a failed write reported success")
+	if _, changed, err := s.SetFreeze(nil, freezeAdmin, setAt1); err == nil || changed || errors.Is(err, ErrInvalidFreeze) {
+		t.Errorf("a failed write: err %v changed %v, want a non-input error", err, changed)
 	}
 	wantFreeze(t, s, &f)
 	if n := freezeRows(t, s); n != 1 {
@@ -143,12 +163,41 @@ func TestSetFreeze_RefusalsKeepTheDeadline(t *testing.T) {
 	}
 }
 
+// The value in effect again (the same instant in another zone, or none and
+// none) appends no row and reports changed false; a different one appends.
+func TestSetFreeze_TheSameValueAppendsNoRow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "scoreboard.db")
+	s := reopen(t, nil, path)
+	f := time.Date(2026, 12, 10, 18, 0, 0, 0, time.UTC)
+	same := f.In(time.FixedZone("JST", 9*3600))
+	later := f.Add(time.Nanosecond)
+	for i, c := range []struct {
+		f       *time.Time
+		changed bool
+		rows    int
+	}{
+		{nil, false, 0}, {&f, true, 1}, {&same, false, 1}, {&f, false, 1},
+		{&later, true, 2}, {nil, true, 3}, {nil, false, 3},
+	} {
+		cut, changed, err := s.SetFreeze(c.f, freezeAdmin, setAt1)
+		got, ok := cut.At()
+		if err != nil || changed != c.changed || (c.f == nil) == ok || ok && !got.Equal(*c.f) {
+			t.Fatalf("step %d: (%v, %v) changed %v err %v, want %v changed %v", i, got, ok, changed, err, c.f, c.changed)
+		}
+		if n := freezeRows(t, s); n != c.rows {
+			t.Fatalf("step %d: freeze_log rows = %d, want %d", i, n, c.rows)
+		}
+		wantFreeze(t, s, c.f)
+	}
+	wantFreeze(t, reopen(t, s, path), nil)
+}
+
 // Reset clears the log with the solves, in one transaction.
 func TestReset_ClearsTheFreezeLog(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "scoreboard.db")
 	s := reopen(t, nil, path)
 	f := time.Date(2026, 12, 10, 18, 0, 0, 0, time.UTC)
-	if err := s.SetFreeze(&f, freezeAdmin, "t"); err != nil {
+	if _, _, err := s.SetFreeze(&f, freezeAdmin, setAt1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Reset(); err != nil {
@@ -162,7 +211,7 @@ func TestReset_ClearsTheFreezeLog(t *testing.T) {
 	}
 
 	// The log's delete fails: nothing is cleared, the solve and F stay.
-	if err := s.SetFreeze(&f, freezeAdmin, "t"); err != nil {
+	if _, _, err := s.SetFreeze(&f, freezeAdmin, setAt1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.MarkSolved("alice", "01-c", "2026-12-10T10:00:00Z"); err != nil {
