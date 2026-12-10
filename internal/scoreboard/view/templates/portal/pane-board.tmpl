@@ -30,7 +30,7 @@
 
   <header>
     <div class="brand">
-      <h1 class="p-h1"><span class="accent">Board</span></h1>
+      <h1 class="p-h1"><span class="accent">Q&amp;A</span></h1>
     </div>
     <div>
       <div class="live p-live">● LIVE</div>
@@ -477,7 +477,7 @@
       const canLike = th.audience === 'all' && !isOwn;
       if (builtView !== shellKey) {
         page.innerHTML = `
-          <button type="button" class="btn btn-back" id="board-detail-back">← Back to Board</button>
+          <button type="button" class="btn btn-back" id="board-detail-back">← Back to Q&amp;A</button>
           <section class="panel">
             <div class="panel-header">
               <h2 id="board-detail-subject"></h2>
@@ -733,7 +733,7 @@
       document.getElementById('board-admin-count').textContent = threads.length;
       const wrap = document.getElementById('board-admin-list-wrap');
       wrap.innerHTML = threads.length === 0
-        ? '<div class="empty"><span class="icon">∅</span>No QA Board threads yet.</div>'
+        ? '<div class="empty"><span class="icon">∅</span>No Q&amp;A threads yet.</div>'
         : '<ul class="ticket-list">' + threads.map(t => `
             <li>
               <button type="button" class="ticket-open" data-tid="${esc(t.id)}">

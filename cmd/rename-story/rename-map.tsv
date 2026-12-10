@@ -110,6 +110,7 @@ display	stories/*/*.md	-	debrief, playbooks, attack-coverage.md
 display	stories/README.md	-
 display	cmd/gen-stories/realtree_test.go	-	the golden of the real stories' titles (a literal row: the test pins the text the participants see)
 display	internal/scoreboard/testdata/story-api/*.golden.json	-	the recorded bodies of GET /api/story and the journey: they hold the titles the participants see
+display	internal/scoreboard/view/portal_tab_order_test.go	-	the portal's tab labels and pane headings (a literal row: the test pins the text the participants see, the "Scenario" tab; CEO 2026-12-10)
 display	internal/catalog/card_welcome_test.go	-	the welcome.txt's 2nd line (a literal row: the test pins the text the participants read, "Scenario NN — " before the title; ADR-0057 addendum 11)
 
 # --- keep: the old names the stop mechanisms of S4f name on purpose (added with S4f) ----------

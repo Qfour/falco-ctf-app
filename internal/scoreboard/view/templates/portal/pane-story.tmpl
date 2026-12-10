@@ -315,7 +315,7 @@
     const s = storyView;
     if (!s) return '';
     if (!s.id && !s.title) {
-      return `<p class="story-summary">この環境には Story がありません。<a href="#matrix">ATT&amp;CK の表</a>から Scenario を選んでください。</p>`;
+      return `<p class="story-summary">この環境には Story がありません。<a href="#matrix">Scenario の表</a>から Scenario を選んでください。</p>`;
     }
     return `<h2 class="story-title">${esc(s.title || s.id)}</h2>
       ${s.summary ? `<p class="story-summary">${esc(s.summary)}</p>` : ''}`;
@@ -478,7 +478,7 @@
     const sep = '<span class="pj-crumb-sep" aria-hidden="true">›</span>';
     let crumbs;
     if (entry === 'matrix') {
-      crumbs = `<a href="#matrix">ATT&amp;CK</a>${sep}${prim ? `<span>${esc(prim.tacticName)}</span>${sep}<span>${esc(prim.techniqueId)}</span>${sep}` : ''}`;
+      crumbs = `<a href="#matrix">Scenario</a>${sep}${prim ? `<span>${esc(prim.tacticName)}</span>${sep}<span>${esc(prim.techniqueId)}</span>${sep}` : ''}`;
     } else if (lane === 'unranked') {
       crumbs = `<a href="#story">Story</a>${sep}<span>Free play</span>${sep}`;
     } else {

@@ -16,7 +16,10 @@
   // S8b (portal rebuild): 'matrix' (the ATT&CK table, pane-matrix.tmpl) is new;
   // 'terminal' is no longer a tab — the terminal is the dock in the shell
   // (pane-terminal.tmpl), and the old #terminal hash is an alias (below).
-  const PORTAL_TABS = ['story', 'matrix', 'me', 'board', 'home', 'tutorial', 'scoreboard'];
+  // CEO decision 2026-12-10: the tab order is home, tutorial, story, matrix
+  // (labelled "Scenario"), me, board (labelled "Q&A"), then the admin-only
+  // scoreboard; this list keeps the tab links' DOM order (portal.tmpl).
+  const PORTAL_TABS = ['home', 'tutorial', 'story', 'matrix', 'me', 'board', 'scoreboard'];
 
   // landingTab: what an empty (or unknown) hash opens. T10: the Story screen
   // while a Story is played, the ATT&CK table when the server runs no Story —
