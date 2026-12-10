@@ -81,15 +81,22 @@
        role=tabpanel and arrow-key / Home / End movement between tabs. The
        links stay real <a href="#tab"> so a hash deep-link and middle-click
        still work. With scripting off every tab simply stays tabbable. -->
-  <!-- S8b (portal rebuild, design §2.0): the Story screen and the ATT&CK table
-       come first (they are the two ways into a Scenario; the Scenario screen
-       itself is #s/<id>, inside the Story pane). The Terminal tab is gone: the
-       terminal is the dock in the shell below, and #terminal still works (an
-       alias, core-router.tmpl). Home and Tutorial stay until the guide
-       screen (S5) merges them. -->
+  <!-- CEO decision 2026-12-10: the order is Home / Tutorial / Story /
+       Scenario / Scoreboard / Q&A (and the admin-only Leaderboard last). Only
+       the LABELS changed: the "Scenario" tab is still id/data-tab/hash
+       "matrix" and "Q&A" is still "board", so the router, deep links and the
+       e2e selectors are untouched. PORTAL_TABS in core-router.tmpl lists the
+       ids in the same order; arrow-key movement follows this DOM order. -->
   <div id="portal-tablist" role="tablist" aria-label="Portal sections">
+  <a class="tab" id="tab-home" role="tab" aria-controls="pane-home" aria-selected="false" data-tab="home" href="#home">Home</a>
+  <a class="tab" id="tab-tutorial" role="tab" aria-controls="pane-tutorial" aria-selected="false" data-tab="tutorial" href="#tutorial">Tutorial</a>
+  <!-- S8b (portal rebuild, design §2.0): the Story screen and the ATT&CK table
+       (the "Scenario" tab) are the two ways into a Scenario; the Scenario
+       screen itself is #s/<id>, inside the Story pane. The Terminal tab is
+       gone: the terminal is the dock in the shell below, and #terminal still
+       works (an alias, core-router.tmpl). -->
   <a class="tab" id="tab-story" role="tab" aria-controls="pane-story" aria-selected="false" data-tab="story" href="#story">Story</a>
-  <a class="tab" id="tab-matrix" role="tab" aria-controls="pane-matrix" aria-selected="false" data-tab="matrix" href="#matrix">ATT&amp;CK</a>
+  <a class="tab" id="tab-matrix" role="tab" aria-controls="pane-matrix" aria-selected="false" data-tab="matrix" href="#matrix">Scenario</a>
   <a class="tab" id="tab-me" role="tab" aria-controls="pane-me" aria-selected="false" data-tab="me" href="#me">Scoreboard</a>
   <!-- app#292 QA Board Phase 3: replaces P25's separate Queue(admin)/
        Support(participant) tabs with ONE tab for everyone — content inside
@@ -97,9 +104,7 @@
        a participant, the moderation queue for an admin), but the tab
        itself is never hidden (no admin-only gate here, unlike Leaderboard
        below). -->
-  <a class="tab" id="tab-board" role="tab" aria-controls="pane-board" aria-selected="false" data-tab="board" href="#board">Board</a>
-  <a class="tab" id="tab-home" role="tab" aria-controls="pane-home" aria-selected="false" data-tab="home" href="#home">Home</a>
-  <a class="tab" id="tab-tutorial" role="tab" aria-controls="pane-tutorial" aria-selected="false" data-tab="tutorial" href="#tutorial">Tutorial</a>
+  <a class="tab" id="tab-board" role="tab" aria-controls="pane-board" aria-selected="false" data-tab="board" href="#board">Q&amp;A</a>
   <a class="tab" data-tab="scoreboard" href="#scoreboard" id="tab-scoreboard" hidden role="tab" aria-controls="pane-scoreboard" aria-selected="false">Leaderboard</a>
   </div>
   <span id="portal-identity">
