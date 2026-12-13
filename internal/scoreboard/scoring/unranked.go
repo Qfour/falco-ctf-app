@@ -133,6 +133,7 @@ func (u *Unranked) Attach(ranked *Grader) error {
 	g := New(u.cat, u.st, ranked.now).WithOrder(u.order).
 		WithPoints(PointsPolicy{PerSolve: ranked.Points().PerSolve, HintPenalties: []int{0}})
 	g.sweepAdmits = u.IsOpen
+	g.noDeadline = true // the lane is not ranked: no deadline cuts it (ADR-0058 addendum 2 (3))
 	u.ranked, u.grader = ranked, g
 	return nil
 }
@@ -392,7 +393,8 @@ func (u *Unranked) Progress(user string) UnrankedProgress {
 	if u == nil || u.grader == nil {
 		return p
 	}
-	snap := u.st.Snapshot()
+	tally := u.grader.Tally() // the lane's: no deadline
+	snap := tally.Records()
 	for k, at := range snap.Solved {
 		if _, ok := u.cat[k.Challenge]; ok && k.User == user {
 			p.Solved[k.Challenge] = at
@@ -411,7 +413,7 @@ func (u *Unranked) Progress(user string) UnrankedProgress {
 		}
 	}
 	p.Current = CurrentMission(u.order, u.cat, func(id string) bool { return u.st.IsSolved(user, id) })
-	p.Score = u.grader.UserScore(user, len(p.Solved))
+	p.Score = tally.Standing(user).Score
 	p.Events = snap.EventsPerUser[user]
 	return p
 }

@@ -2,6 +2,9 @@ package scoring_test
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"path/filepath"
 	"testing"
 	"time"
@@ -148,6 +151,33 @@ func TestTally_V5a_StandingCutsTheThreeKeysWithOneF(t *testing.T) {
 	}
 }
 
+// V5a 5 (clear, move later, move earlier) and 6 (a future F is no F until the clock passes it).
+func TestTally_V5a_5_6_FMovesAndTheFutureF(t *testing.T) {
+	x := newTL(t, tlS("01-a", tlAt("16:00")), tlS("02-b", tlAt("19:00")), tlH("03-c", 1, tlAt("17:00")), tlH("03-c", 2, tlAt("19:30")))
+	for _, c := range []struct{ f, want string }{
+		{tlF, "1 90 " + tlAt("16:00")}, {"", "2 160 " + tlAt("19:00")},
+		{tlAt("20:00"), "2 160 " + tlAt("19:00")}, {tlAt("19:00"), "2 190 " + tlAt("19:00")}, {tlF, "1 90 " + tlAt("16:00")},
+	} {
+		x.freeze(t, c.f)
+		if got := tlString(x.g.Tally().Standing("alice")); got != c.want {
+			t.Errorf("F %q: %q, want %q", c.f, got, c.want)
+		}
+	}
+
+	y := newTL(t, tlS("01-a", tlAt("10:00")), tlH("02-b", 1, tlAt("11:00")))
+	y.now = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	none, cost := tlString(y.g.Tally().Standing("alice")), y.g.Tally().RevealCost("alice", "02-b", 2)
+	y.freeze(t, tlF)
+	if got, c := tlString(y.g.Tally().Standing("alice")), y.g.Tally().RevealCost("alice", "02-b", 2); got != none || c != cost || cost != 30 {
+		t.Errorf("a future F: %q price %d, want %q price %d (as no F)", got, c, none, cost)
+	}
+	y.now = time.Date(2026, 12, 10, 19, 0, 0, 0, time.UTC)
+	y.do(t, tlS("03-c", tlAt("18:30")), tlH("02-b", 2, tlAt("19:00")))
+	if got, c := tlString(y.g.Tally().Standing("alice")), y.g.Tally().RevealCost("alice", "02-b", 3); got != "1 90 "+tlAt("10:00") || c != 0 {
+		t.Errorf("the clock past F: %q price %d, want the 18:30 solve and the 19:00 hint not counted, price 0", got, c)
+	}
+}
+
 // V5a 7: a Tally keeps its F; the next one takes the new F.
 func TestTally_V5a_7_ATallyIsACopy(t *testing.T) {
 	x := newTL(t, tlS("01-a", tlAt("16:00")), tlS("02-b", tlAt("19:00")))
@@ -212,6 +242,60 @@ func TestTally_V5a_11_AZeroTallyPanics(t *testing.T) {
 				}()
 				call(tl)
 			}()
+		}
+	}
+}
+
+// The lane's mark (no deadline) is set in Unranked.Attach and nowhere else in the
+// package, so scoring.New (the ranked Grader of internal/scoreboard/server.go)
+// never carries it. TestUnranked_V5a_9 checks both Graders' Tallies on Stores with F.
+func TestTally_NoDeadlineIsSetOnlyInAttach(t *testing.T) {
+	sets := func(srcs map[string]string) (where []string, reads int) {
+		fset := token.NewFileSet()
+		for name, src := range srcs {
+			f, err := parser.ParseFile(fset, name, src, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range f.Decls {
+				fn := "(package level)"
+				if fd, ok := d.(*ast.FuncDecl); ok {
+					fn = fd.Name.Name
+				}
+				ast.Inspect(d, func(n ast.Node) bool {
+					switch n := n.(type) {
+					case *ast.AssignStmt:
+						for _, l := range n.Lhs {
+							if lastName(l) == "noDeadline" {
+								where = append(where, fn)
+							}
+						}
+					case *ast.KeyValueExpr:
+						if isIdent(n.Key, "noDeadline") {
+							where = append(where, fn)
+						}
+					case *ast.SelectorExpr:
+						if n.Sel.Name == "noDeadline" {
+							reads++
+						}
+					}
+					return true
+				})
+			}
+		}
+		return where, reads
+	}
+	srcs := packageSources(t)
+	if where, reads := sets(srcs); len(where) != 1 || where[0] != "Attach" || reads < 2 {
+		t.Fatalf("noDeadline is set in %v (%d references in %d files), want once, in Attach", where, reads, len(srcs))
+	}
+	for name, src := range map[string]string{
+		"set in New":     "package scoring\nfunc New() *Grader { g := &Grader{}; g.noDeadline = true; return g }",
+		"a literal in X": "package scoring\nfunc X() Grader { return Grader{noDeadline: true} }",
+		"a package var":  "package scoring\nvar lane = Grader{noDeadline: true}",
+	} {
+		if where, _ := sets(map[string]string{"a.go": src}); len(where) != 1 || where[0] == "Attach" {
+			t.Errorf("%s: found %v", name, where)
 		}
 	}
 }
