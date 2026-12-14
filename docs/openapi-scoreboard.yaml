@@ -1032,10 +1032,14 @@ paths:
       x-ctf-rate-limit: identity 1 req/s burst 10 (shared by steps/check, hints, reset-dirty, profile; separate from submit and submit-detect)
       description: |
         Purely presentational: journey `steps` are an info-only checklist with
-        no auto-detection, so a tick never affects a solve verdict — it lets a
-        participant track progress across reloads.
+        no auto-detection, so a tick never affects a solve verdict.
 
-        Origin-guarded: reached ONLY from the portal's browser fetch and NOT in
+        The portal does not call this route (since 2026-12-14: the steps are
+        shown as read-only notes, with no check box; product brief 2026-12-14
+        Phase 1). The route is kept, unchanged; whether to retire it (and
+        `steps[].checked`) is a separate decision.
+
+        Origin-guarded: reachable ONLY from a same-origin browser fetch and NOT in
         the collector's forward allowlist, so there is no server-to-server
         caller a fail-closed gate would break.
 
