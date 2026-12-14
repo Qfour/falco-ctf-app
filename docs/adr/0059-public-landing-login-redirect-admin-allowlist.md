@@ -1,0 +1,462 @@
+# ADR-0059: `/` は認証なしの公開の概要の page にし、scoreboard 本体ではなく同じ image の公開専用の Deployment が配る。`/login` は参加者の門の後ろで役割に応じた定数の path へ送り、運営の dashboard は `/admin` に移す。app の host の Ingress は catch-all を持たず、互いに素な path の allow-list 3 つ (公開・参加者・運営) にする
+
+- Status: **Proposed** (起草 2026-12-14、rev1・rev2・rev3 2026-12-14)。Accepted になる条件は次の 4 つ。(1) 本 ADR の PR が merge されている。(2) CTO の承認の記録 (private) がある。(3) security-engineer の R1 が本 ADR の D6〜D9 を見ている。(4) 本 ADR の「CEO への問い」Q1〜Q4 の回答が Advice に記録されている。各決定は、D12 の段の merge と、その段の V の緑をもって効く。
+  - rev1 は review-5x の 1 回目 (対象 49a5218d) を反映し、公開の配り手を別の Deployment に変えた。
+  - rev2 は 2 回目 (対象 5e20f3c2) を反映した。label と selector の規則、probe、主張の範囲、host の規則、path の振り分けの正典、段の表、package の境界を足した。対応は Advice の表。
+  - rev3 は 3 回目 (対象 4ceba522、merge 推奨) の MED 6 件と LOW の一部を反映した。対応は Advice の表。
+- Date / Deciders: 2026-12-14 (起草・rev1・rev2・rev3) / CEO (`/` を公開にする方針と Q1〜Q4) + CTO (承認。契約・I1 の解釈・I8・I14・I15・新しい Deployment) + architect (起草・合意) + security-engineer (R1。ingress の認証・NetworkPolicy・selector・CSP)
+- 関連: CEO 決定 2026-12-14 (逐語は C1)、ADR-0005 (I14。Decision 3 を限定 supersede する)、ADR-0013 (P19 単一 origin)、ADR-0021 / ADR-0022 (I15)、ADR-0023 (client IP)、ADR-0028 (`/static/` の 1 route)、ADR-0029 (表示の層の失敗で起動を止めない型)、**ADR-0031 (browser E2E の harness。D1 (b) の Upstream の閉集合を本 ADR が 1 つ広げる)**、ADR-0034 (I8。auth-url の固定。同 ADR の V12)、ADR-0039 D9 と ADR-0056 D15 (Hard Invariant の提案の採番)、ADR-0050、ADR-WS-0006 (webhook の共有 secret)、#95・#235、architect の 2026-12-11 の提案 (段 1 (a)。記録は private)。フェーズ: 未割当。実装の前に、CoS が REFACTORING.md に本 ADR の項を足し、D12 の段の表を完了条件として参照する
+
+## Context
+
+(file:line の版 = app origin/main `ad10670`、platform origin/main `89a57cb`)
+
+- C1. CEO 決定 (2026-12-14、逐語): 「app.ctf-event.dev/ にはログインなしでも見れるFalco CTFの概要として公開しログイン画面へ遷移できる形式とする。app.ctf-event.dev/login などでログインできるようにしたいです。進めてください」。architect の 2026-12-11 の段 1 (a) は、この決定で置き換わる。段 2 (運営を `admin.<suffix>` に移す) と段 3 (Terminal を同じ origin の path に移す) は本 ADR では決めない。
+- C2. 今の `/` は運営の Ingress の catch-all (Prefix `/`、auth-url `/check-admin`) (`charts/scoreboard/templates/ingress.yaml:42,62-63`)。未ログインの参加者は、login に成功した後に 403 で終わる (2026-12-10 の本番)。
+- C3. 認証の境界は、同じ host の Ingress の path の具体性に依存している (`ingress.yaml:15-41`)。#95 と #235 (本番) で事故が起きた。運営の Ingress は I15 の対象外 (`docs/adr/0021-*.md:60`)。
+- C4. scoreboard の `GET /` は、運営の dashboard と未登録の path の 404 を兼ねる (`internal/scoreboard/view/view.go:225-235,320-323`、`docs/openapi-scoreboard.yaml:251-289`)。`/static/` の形の外れはここに落ち、`r.URL.Path != "/"` の 1 行が 404 にしている (`view.go:311-319`)。
+- C5. ServeMux の pattern は method を持つ (`internal/apispec/specparity/routelabel.go:17-33`)。Go 1.22 の ServeMux は、path が合って method が合わない要求に 405 と `Allow` を返す (Go の文書)。
+- C6. auth-url は Ingress オブジェクトごとの annotation (`ingress.yaml:47-55`)。
+- C7. **内部の route の browser の経路の拒否は、header の有無に依存している**。
+  - `httpx.HasProxyIdentityHeader` は「ingress は browser の経路の要求に必ず `X-Auth-Request-*` を付け、cluster 内の呼び手は付けない」ことを前提にしている (`internal/scoreboard/httpx/httpx.go:36-49`)。
+  - この判定を `POST /falco/events` (`internal/scoreboard/ingest/ingest.go:320-334`) と `POST /internal/exfil/{cid}` (`internal/scoreboard/api/api.go:1834-1842`) が最初の門に使う。
+  - webhook の共有 secret の検証 (ADR-WS-0006) を `enforce` にしていない環境では、header による拒否が、`/falco/events` に対する browser の経路の唯一の門になる (`warn` の挙動は `ingest.go:320-334` のコメントが説明している)。
+- C8. I8 の前提と platform の rego は、auth-url を持たない Ingress を oauth2-proxy と dex だけ例外にしている (`policy/key-guards.rego:211-213,233,316-321`)。役割と endpoint の対応は、rego・`preflight-identity.sh` と ADR-0034 V12 (`internal/apispec/ingressparity/authurl_test.go:117`) が固定している (`key-guards.rego:250-254,299-307`、`preflight-identity.sh:261-263,294`)。
+- C9. 静的な資産は参加者の Ingress の `/static/` の後ろにあり、未認証は 302 になる (ADR-0028 D4、`docs/adr/0028-*.md:86`、platform `docs/prod-deploy.md:577-599`)。ADR-0028 は「`/static/` を認証なしの Ingress に分ける案は、匿名の通信を採点権威のプロセスまで届かせるので採らない」とした (`docs/adr/0028-*.md:88`)。資産の配信名は content-hash で、build ごとに変わる。
+- C10. scoreboard は SQLite の単一 writer で、`replicas: 1`・`Recreate` (I1、`charts/scoreboard/templates/deployment.yaml:10-11,49-51`)。probe は readiness・liveness とも `httpGet /healthz` (`deployment.yaml:225-232`)。
+- C11. subcommand の前例がある (`scoreboard edition`、`cmd/scoreboard/main.go:29-32`)。
+- C12. sign-in の rd は `$scheme://$host$escaped_request_uri` (platform `helmfile/releases/scoreboard/values-prod.yaml.gotmpl:22`)。
+- C13. audience は 4 つ (`internal/apispec/route.go:64-71`)。route は 33 (`internal/scoreboard/apispec_parity_test.go:222`)、auth-policy は 5 (`internal/authpolicy/server.go:103-127`)。audience `operator` の operation は `/` (`docs/openapi-scoreboard.yaml:251`)・`/api/state` (`:1710`)・`/api/admin/` の下の 7 本 (`:1748-2094`) だけ。
+- C14. platform の script が appHost 経由で使う path は `/api/state` と `/portal` だけ (`scripts/verify-auth.sh:549-553` ほか)。
+- C15. **label と selector**:
+  - 本体の Pod の label は `app.kubernetes.io/name: scoreboard` と `part-of: falco-ctf` (`deployment.yaml:56-59`)。
+  - 本体を選ぶものは、どれもこの name の 1 つで選ぶ。Service `scoreboard` の selector (`charts/scoreboard/templates/service.yaml:10-11`)、NetworkPolicy `scoreboard-allow` の podSelector (`templates/networkpolicy.yaml:12-14`)、PDB (`maxUnavailable: 0`、`templates/pdb.yaml:12-15`)、ServiceMonitor (Service を `app.kubernetes.io/name: scoreboard` で選ぶ、`templates/servicemonitor.yaml:13-15`)。
+  - object の label は共通の helper `falco-ctf-common.labels` (name・part-of・managed-by) が作る (`charts/falco-ctf-common/templates/_helpers.tpl:149-153`)。
+  - ns 全体の default-deny (`podSelector: {}`、両方向) が先にある (`networkpolicy.yaml:4`、`_helpers.tpl:102-113`)。
+- C16. **chart の既定値の host**: `ingress.enabled: true`、`ingress.host: scoreboard.example.invalid`、`ingress.journeyHost: ""` (`charts/scoreboard/values.yaml:212-214,246`)。journeyHost が空なら参加者の Ingress を描かない (`:232-233`)。「将来 host-split を望む環境のために 2 つの key を分けておく」という注記がある (`:241-244`)。
+- C17. **image の中身**: scoreboard の image は binary と並べて `/app/challenges` と `/app/stories` を入れる (`scoreboard/Dockerfile:24-25`)。どちらも公開 repo の bytes (flags の既定値 `FALCO{dev-…}` と練習版の答えを含み、公開済み = 漏えい済みの扱い)。イベントの flags と答えは Secret の mount で本体の container にだけ入る (`deployment.yaml:234-249`)。
+- C18. **静的資産の registry** `staticAssets` は、portal と dashboard と同じ view package の process 全体の変数 (`internal/scoreboard/view/staticassets.go:370`)。依存は avatar と httpx (`staticassets.go:15-16`)。
+- C19. **e2e の harness の proxy** は、閉じた interface `Upstream` (実装は `*Scoreboard` と `*Site` だけ) の 1 つにだけ転送する (`internal/e2e/harness/proxy.go:30-37`、ADR-0031 D1 (b)・V8)。compose は scoreboard を直接 publish し、振り分けの proxy を持たない。UI の確認の経路は `make e2e-serve` で、compose ではない (ADR-0031 D1 (a))。
+- C20. import の閉包で境界を検査する前例がある (`internal/apispec/e2e_boundary_test.go:41-79,121`、違反を植える case つき)。
+- C21. 既存の決定との関係:
+  - ADR-0013 の「`/` は運営の catch-all」を部分 supersede する。
+  - ADR-0005 Decision 3 (1 サービス = 1 spec を「同じ binary・同じ mux」から導いた前提) を、「同じ binary = 1 spec (mode と mux が複数でも)」に限定して supersede する (D8)。
+  - ADR-0021 C3 を supersede する。
+  - ADR-0028 D4 は置き場だけを supersede し、理由は守る (D7)。
+  - **values.yaml:241-244 の「host-split を保つ」という注記の判断を、段 2 の ADR まで取り下げる** (D6)。
+  - ADR-0031 D1 (b) の閉集合を 1 つ広げる (D11)。
+  - REFACTORING.md の「マイクロサービス化しない」とは矛盾しない (同じ binary と image で、domain も data の持ち主も分けない、状態の無い読み取り専用の面)。
+  - I5 は変わらない。
+
+## Hypotheses (未検証の前提)
+
+| # | 内容 | 確かめる項 | 崩れたときの影響 |
+|---|---|---|---|
+| H1 | ingress-nginx は、Prefix `/` の無い host で Exact `/` を `location = /` として描き、allow-list の外を default backend の 404 にする | V14 (a)、V13 | 公開の `/` が Prefix に描かれると、公開の Pod が全 path の受け手になる。公開の Pod は公開の route しか持たないので、内部の route には届かない (D7)。安全性は崩れない |
+| H2 | (rev1 で取り下げ) auth の応答に無い header を ingress-nginx が空で上書きする | — | どの決定も依存しない |
+| H3 | Cloudflare は拡張子の無い HTML を既定で cache しない | V13 (`cf-cache-status`) | `/` は `no-cache` なので、cache されても再検証される (D9)。影響は無い |
+| H4 | 運営の手順に、appHost 経由で `/metrics`・`/healthz`・`/falco/events` を使う箇所は無い (script は実測、文書は未棚卸し) | P2 の棚卸し | その手順が 404 になる。port-forward に直す |
+| H5 | 企業の proxy では多人数が 1 つの出口 IP を共有する | S2 | 公開の page が 429 になる。採点には影響しない |
+| H6 | stand-up していない期間は app.ctf-event.dev が応答しない | Q1 | 告知が要るなら別の ADR |
+| H7 | 匿名の flood が ingress-nginx に与える負荷は、今の未認証の `/portal` (auth の subrequest を伴う) への flood より小さい | V14 (b) | edge の rate limit を公開の前の条件に上げる (S1) |
+| H8 | platform の ingress-nginx の status 別の要求数 (metrics か access log) を、event 中に運営が読める | P2 の棚卸し | S1・S2 を観測できない。参加者の報告だけが信号になる |
+
+## Options
+
+**O1. rev0 の案: scoreboard 本体の Pod で公開の page を出し、公開の Ingress の auth-url を `/check-public` にする**
+- 変更点: 公開の Ingress の backend を本体にする。
+- コスト: auth-policy に route を 1 本足す。公開の要求ごとに subrequest が走る。
+- リスク:
+  - 公開の Ingress が、`X-Auth-Request-*` を持たない要求を本体に届ける最初の経路になる。C7 の前提が崩れる。
+  - 匿名の flood が採点のプロセスと auth-policy に届く。
+  - 補償の候補 (a) 同じ Pod に別の listener を置く: CPU・flags を採点と共有したまま。
+  - 補償の候補 (b) 内部の route に積極的な証明を要求する: 今ある 2 本だけを守る。
+- 可逆性: 前の tag に戻せる。
+- 効き始める閾値: 公開の要求が 1 つ届いた時点から。
+
+**O2 (推奨). 同じ image を公開専用のモード `scoreboard serve-public` で動かす別の Deployment `scoreboard-public` が、`/` と `/static/` を配る。公開の Ingress は auth-url を持たず、backend はこの Deployment だけ**
+- 変更点: chart に Deployment・Service・NetworkPolicy と公開の Ingress を足す。binary に subcommand と package を足す。運営の Ingress を allow-list にする。
+- コスト: Pod が 1 つ増える。e2e の harness の振り分け (D11)。image と auth-policy は増えない。
+- リスク: portal の見た目が公開の Pod の可用性と rollout の時刻に依存する (Consequences)。selector が重なると隔離が崩れる (D7 の規則と V9・V12 (b) で固定する)。公開の Pod は app の origin の `/` と `/static/` を配るので、origin の TCB に入る (D7 の残余と SRI)。
+- 可逆性: 前の tag と platform の revert で戻せる。
+- 効き始める閾値: 公開の要求が 1 つ届いた時点から。
+
+**O3. 公開の page を cluster の外か docs chart に置く**
+- 変更点: scoreboard と Ingress を変えない。
+- コスト: I14・I15 の外になる。
+- リスク: docs の image は「攻略と解説」を含む。
+- 効き始める閾値: stand-up していない期間の告知が要るとき (Q1)。
+- 今は採らない (S4)。
+
+O2 の中で検討して採らなかったもの:
+- (a) `/login` を `/oauth2/start?rd=<定数>` に 302 する案: 新しい env が要り、login 済みでも IdP を往復し、役割で分ける identity が手に入らない。
+- (b) 公開の page の CSS を inline にする案: token の写しが drift する。
+- (c) docs-site から公開の文を生成する案: 注入点が増える。
+- (d) 本体の mux にも `/static/{asset}` を残す案: mode の分割に例外ができる。
+- (e) 公開の Pod の probe を `/healthz` にする案: infra の route が 2 つの mode に跨がる (D7)。
+
+## Decision
+
+**O2 を採る。** 理由は 1 文で言うと、「公開の経路が届く先を、イベントの秘密・DB・identity・内部の route を構造として持たない Pod にすると、匿名の要求が採点権威のプロセスにも認証の門にも届かず、公開の面の安全性が path の allow-list と正規化の一致に依存しなくなるから」。
+
+- **D1. 公開の mode は専用の package `internal/scoreboard/publicface` に置く。**
+  - 入口は `cmd/scoreboard` の `serve-public` の分岐 1 つ。`edition` と同じく `main()` の最初で分岐し、`publicface` だけを呼んで終わる。本体の起動 (DB・catalog・flags・答え・Story・ロスターの読み込み) には進まない。本体の mode は引数を受けない。未知の第 1 引数と `serve-public` の後ろの引数は、stderr に理由を出して exit 2 で止める (今は `edition` 以外の第 1 引数を黙って無視して本体を起動する: `cmd/scoreboard/main.go:32`)。
+  - 公開の page は go:embed の html/template で描く。入力は起動時の設定 (D3) だけで、出力はその純関数にする。描画は起動時に 1 回だけ行い、bytes を配る。
+  - 静的資産の registry は、葉の package `internal/scoreboard/assets` に移す。view と publicface の両方がこれを import する (C18)。
+  - **publicface の import の閉包のうち、module の中の package は allowlist の 6 つだけ**: `internal/scoreboard/publicface`・`internal/scoreboard/assets`・`internal/scoreboard/avatar`・`internal/scoreboard/httpx`・`internal/scoreboard/ratelimit`・`internal/serverutil`。ADR-0029 の quest の閉包と同じ allowlist の型にする。
+    - ほかの module の中の package は入らない。たとえば `internal/board` は、禁止の package を import しないまま自分で SQLite を開く。この種の package を列挙なしで閉め出すため、allowlist にする。
+    - module の外では、標準の `database/sql`・`os/exec`・`plugin` と、第三者の `modernc.org/sqlite`・`k8s.io/*` を含まない。
+  - **閉包のうち module の中の package は、filesystem を開かない** (資産と template は `embed.FS`)。
+    - `os` の識別子は `Getenv`・`LookupEnv`・`Exit`・`Args`・`Stdout`・`Stderr` だけを使う。
+    - `net/http` の `Dir`・`FS`・`ServeFile`・`FileServer`、`io/fs` の Open 系、`os/exec` を使わない。
+    - env は `serverutil.Env` を通して読み、key は `LISTEN_ADDR` と D3 の 2 つだけ。`os.Getenv` を直接呼ぶのは `serverutil` だけ (`internal/serverutil/serverutil.go:21-42`)。
+    - 標準と第三者の package の中身は、この主張の外とする。そこは上の禁止の import だけを確かめる。
+- **D2. 公開の境界。** 公開の page に次のものを出さない。
+  - 課題の名前・id・数
+  - Story の題・章・本文
+  - 順位
+  - 参加者の名前・数
+  - flags とその形 (`FALCO{`)
+  - ヒント
+  - 運営と内部の URL (`/admin`・`/api/`・`/docs-admin`・seat の host・cluster の名前)
+  - event ごとの自由文
+
+  リンクは `/login` だけ (資産を除く)。`<script>`・inline の `<style>`・`style=`・`<form>`・`<iframe>`・外部の資産を置かない。I16 の文は変えない (V2 が直接固定する)。
+- **D3. event の日程。**
+  - env `PUBLIC_EVENT_STARTS_AT` / `PUBLIC_EVENT_ENDS_AT` (RFC 3339、offset 付き、秒は 0) は、公開の Deployment にだけ渡す。chart の値は `publicFace.eventStartsAt` / `publicFace.eventEndsAt` で、既定は空 (I7)。
+  - 有効なのは「両方空」か「両方が文法に合い、開始 < 終了 (瞬間の比較)」だけ。
+  - それ以外は **fail-soft**: ERROR の log `public event schedule invalid` を 1 回出し (値は出さない)、日程の行を出さずに配り続ける (ADR-0029 と同じ型)。
+  - 表示の規則:
+    - 各値を、それ自身の offset の現地時刻で `YYYY年M月D日 HH:MM (UTC±hh:mm)` と描く。
+    - 開始と終了の offset が同じで、その offset で同じ日付のときだけ、終了の日付と offset を省いて `HH:MM` だけにする。
+    - offset が違えば、両方を完全な形で描く。
+    - page は時刻を入力に持たない (D1) ので、終了の後も同じ行を出す (値を空にするのは platform)。
+- **D4. `/login`。**
+  - 参加者の Ingress に Exact `/login` を足す。handler は本体にある。
+  - auth-policy が上書きした header の `isAdmin` が真なら `302 Location: /admin`、そうでなければ `302 Location: /portal`。Location は相対の定数 2 つだけで、query・Host・その他の header を読まない。`Cache-Control: no-store`。
+  - 未ログイン: 401 → sign-in (rd = `/login`)。login 済み: 即 302。ロスターにいない identity: 403。
+  - `x-ctf-audience: participant`、`x-ctf-authz: none`。
+- **D5. 運営の dashboard は本体の `GET /admin` (operator / admin) に移す。**
+  - P18-1 の門 (`view.go:339-352`) は残す。今の門は `isAdmin` が nil なら開く (`view.go:347`) ので、S3 で nil のときも 403 にする形 (fail-closed) に直す。
+  - 本体の mux は `GET /` を持たない。未登録の path は mux の既定の 404。
+  - **POST だけの path への GET (例 `GET /api/admin/reset`) は、404 から 405 (`Allow` 付き) に変わる** (C5)。
+  - 公開の mode の `GET /` は、root 以外に 404 を返す。
+- **D6. app の host の Ingress は 3 つの allow-list にし、互いに素にする。catch-all は置かない。**
+
+  | Ingress (scoreboard ns) | 描く条件 | rule の host | path | auth-url | auth-signin | annotation の passthrough | backend の Service | 届く audience |
+  |---|---|---|---|---|---|---|---|---|
+  | `scoreboard-public` (新) | `journeyHost` が空でない | `.Values.ingress.journeyHost` | `/` Exact、`/static/` Prefix | なし | なし | 受けない | `scoreboard-public` | `public` |
+  | `scoreboard-journey` | `journeyHost` が空でない (今と同じ) | `.Values.ingress.journeyHost` | 今のもの − `/static/` + `/login` Exact | `/check-participant` | あり | `journeyAnnotations` | `scoreboard` | `participant` |
+  | `scoreboard` | `ingress.enabled` (今と同じ) | `.Values.ingress.host` | `/admin` Exact、`/api/state` Exact、`/api/admin/` Prefix | `/check-admin` | あり | `annotations` | `scoreboard` | `operator` |
+
+  - **公開の Ingress は、専用の host の key を持たない。rule の host は `.Values.ingress.journeyHost` で、空の host の rule は描かない。**
+  - **`ingress.enabled` で `ingress.host` が空の描画は `fail` する** (host の無い rule は全部の host に当たるため。`journeyHost` の有無に依らない)。**`journeyHost` が空でなく、かつ `ingress.host` と違う値の描画も `fail` する** (相対の `/login`・`/admin` が別の host を指さないため)。chart の既定値 (`host` は `scoreboard.example.invalid`、`journeyHost` は空) は運営の Ingress だけを描き、`fail` しない。
+  - values.yaml:241-244 の host-split の注記は、段 2 の ADR まで取り下げる。段 2 の ADR がこの `fail` を外す。
+  - `internal`・`infra` の route は、どの Ingress からも届かない。
+  - 3 つの allow-list と docs の `/docs-admin`・予約の `/oauth2` は、Ingress の名前を区別して互いに素にする。
+  - **公開の path の正典は `charts/scoreboard/templates/ingress-public.yaml`** (Participant path と同じ型)。Go の `publicface.IngressPaths` はその写しで、V7 が完全一致を確かめる。harness はこの Go の表だけを読む (D11)。
+- **D7. 公開の Deployment `scoreboard-public` の形と隔離の規則。**
+  - Pod の形:
+    - 同じ scoreboard の image で、`args: ["serve-public"]`。
+    - `replicas: 1`、`RollingUpdate` (`maxUnavailable: 0`、`maxSurge: 1`)。状態が無いので I1 の対象外とし、I1 は SQLite の writer の Deployment `scoreboard` の規則と読む (CTO の承認事項)。
+    - **pod と container の securityContext は、本体と同じ `falco-ctf-common.podSecurityContext` (fsGroup なし) と `falco-ctf-common.containerSecurityContext`** (runAsNonRoot・65532・seccomp RuntimeDefault・readOnlyRootFilesystem・allowPrivilegeEscalation false・drop ALL)。
+    - `automountServiceAccountToken: false`、volume なし。env は `LISTEN_ADDR` と D3 の 2 つだけ。resource の上限は小さくする。
+  - **probe**: readiness と liveness は `tcpSocket` (http の port)。公開の mode は page を描き、registry を読んだ後にだけ listen する。だから「socket が開いている = 配れる」になる。`/` は limiter を通るので使わない。`/healthz` は mode の分割を崩すので使わない。
+    - liveness は、process の死と port が閉じたことしか見ない。listen の後に固まった process は検出しない。replicas 1 なので、その間は `/` と `/static/` が止まる。
+    - 検出の出所は ingress-nginx の Ingress `scoreboard-public` の 5xx と upstream の timeout の数で、S1・S2 と同じ出所 (H8)。運営が Pod を再起動する。
+  - Service `scoreboard-public` (port `http` 80 → 8000)。
+  - **label と selector の規則 (隔離の前提)**:
+    - 公開の Pod の label と、公開の Deployment・Service・NetworkPolicy の object の label は `app.kubernetes.io/name: scoreboard-public` (`falco-ctf-common.labels` に name `scoreboard-public` を渡す) と `part-of: falco-ctf`。`app.kubernetes.io/name: scoreboard` を持たない。
+    - 公開の Deployment の selector、Service の selector、NetworkPolicy の podSelector は `app.kubernetes.io/name: scoreboard-public` だけ。
+    - 本体を選ぶ 4 つ (Service `scoreboard`・`scoreboard-allow`・PDB・ServiceMonitor) は今の `app.kubernetes.io/name: scoreboard` のまま。
+    - selector は `matchLabels` の等号だけを使う (`matchExpressions` は使わない)。
+    - 結果として、各 selector が選ぶ集合は次のとおりになる。
+
+      | selector | 選ぶもの |
+      |---|---|
+      | Service `scoreboard` | Deployment `scoreboard` の Pod |
+      | `scoreboard-allow` | Deployment `scoreboard` の Pod |
+      | PDB | Deployment `scoreboard` の Pod |
+      | Service `scoreboard-public` | Deployment `scoreboard-public` の Pod |
+      | `scoreboard-public-allow` | Deployment `scoreboard-public` の Pod |
+      | ServiceMonitor | Service `scoreboard` |
+      | default-deny | 両方の Pod |
+
+  - NetworkPolicy `scoreboard-public-allow`: ingress は ingress-nginx の ns から 8000 だけ。egress の規則は持たない (ns の default-deny で全拒否)。公開の Pod には PDB も ServiceMonitor も置かない。
+  - これにより次が成り立つ。
+    - 匿名の要求は採点権威のプロセスに届かない (ADR-0028 D4 の理由を守る)。
+    - 公開の経路から内部の route と identity を読む route には、構造として届かない。
+    - **本体の Service を backend にする Ingress は、`/check-participant` か `/check-admin` の auth-url を持つものだけ**。これで C7 の前提を保つ。
+  - **公開の Pod が持つもの (主張の範囲)**:
+    - env は `LISTEN_ADDR` と D3 の 2 つだけで、volume・secret・DB を持たない。publicface の閉包のうち module の中の package は filesystem を開かない (D1)。標準と第三者の package の中身は、この主張の外。
+    - image には `/app/challenges` と `/app/stories` が在る (C17)。これは公開 repo の bytes (flags の既定値と練習版の答えも公開済み) で、イベントの flags と答えは無い。
+    - 残余 (読み取り): 公開の Pod の process を乗っ取られても、その Pod の中で読めるのは公開 repo の bytes だけ。
+    - 残余 (同じ origin の内容): 公開の Pod は、app の origin の `/` と `/static/` の内容に責任を持つ。
+      - 乗っ取られれば、`/` に script を含む HTML (CSP も自分で付ける) を、`/static/` に別の CSS・フォント・画像を返せる。
+      - `/` を開いた運営の browser では、その script は同じ origin として、session の権限で `/api/admin/*` を呼べる (origin-guard は同じ origin を通す)。
+      - つまり公開の Pod は、ingress-nginx・oauth2-proxy と同じく、app の origin の TCB に入る。
+      - portal は `/static/` から script を読まない。registry は `.css`・`.woff2`・`.svg` 以外を拒否する (`internal/scoreboard/view/staticassets.go:36,83-87`)。ただし、乗っ取られた process はその検査を通らない応答を返せる。
+    - この残余を受け入れる理由は 4 つ。
+      - (1) CEO の決定 (C1) が `/` を app の origin に置くことを求める。
+      - (2) 受け口は、前もって描いた bytes を返す GET 2 本だけ。要求の body を読まず、要求の値を応答に写さない。
+      - (3) image は distroless (shell なし)・readOnlyRootFilesystem・SA の token なし・egress の全拒否。乗っ取った後に道具を持ち込むことと、Pod から外へ送ることを止める (被害者の browser からの持ち出しは止めない)。再起動で元の bytes に戻る。
+      - (4) 同じ権限を持つ ingress-nginx と oauth2-proxy のほうが受け口が広い。
+    - 緩和 (SRI、S5a): portal と運営の dashboard の `<link rel="stylesheet">` に `integrity` を付ける。値は、registry が起動時に埋め込みの bytes から計算する sha384。本体が描く HTML が指す CSS は、公開の Pod が差し替えても browser が読み込まない。
+      - SRI が覆わないもの: CSS の中から読むフォント (`url()` の先に integrity を付けられない)、`<img>` の avatar の svg (`<img>` の svg は script を動かさない)、公開の Pod が描く `/` そのもの (top-level の document)。
+      - これらは上の理由 (1)〜(4) で受け入れる。
+    - 緩和: readOnlyRootFilesystem・egress の全拒否・route 2 本・SA の token なし。
+  - I8 の前提の文は、「app の chart の Ingress のうち backend が scoreboard (本体)・ttyd・docs のものは全部、auth-url が auth-policy を指し…」とし、「公開の Ingress `scoreboard/scoreboard-public` は auth-url を持たず、backend は公開の Deployment だけで、その Pod は D7 の label の規則で本体の selector に選ばれず、identity を読む route を持たない」を足す。
+- **D8. API の契約。**
+  - `x-ctf-audience` に `public` を足す。
+  - specparity の規則 (scoreboard の spec): `public` の route は、authz `none`・origin-guard `false`・collector forward `false`・identity を指す path の引数なし、のすべてを満たす。
+  - **I14 の分割**: scoreboard の binary は 2 つの mode で mux を 1 つずつ作る。`public` の route は公開の mode の mux にだけ、それ以外は本体の mux にだけある。2 つの和 = spec の operation の集合。
+  - spec を Service (公開の Deployment と本体) ごとに分けない。spec の単位は binary (同じ build・同じ route の型・同じ release) であり、1 つの spec の上でなら「和 = spec」と「audience による mode の分割」を 1 つの検査で確かめられるから。2 つの spec に分けると、同じ operation が両方に載る誤りや、どちらにも載らない誤りを、spec を跨ぐ別の検査でしか捕まえられない。
+  - spec の変更: `/` を公開の page (`public`、root 以外の 404 を残す) にする。`/admin`・`/login` を足す。`/static/{asset}` を `public` にする。info に mode の分割を書く。
+  - 件数 (最終): 本体の mux 33、公開の mux 2、spec 35、origin-guard 15、collector forward 2、auth-policy 5。途中の段の件数は D12。
+- **D9. 公開の mode の応答。**
+  - `GET /` の 200:
+    - CSP は定数 `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`。
+    - `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`X-Robots-Tag: noindex` (Q4)。
+    - **`Cache-Control: no-cache` と `ETag`** (bytes の hash。一致すれば 304)。page は build ごとに変わる資産名を指すので、古い HTML を再検証なしで使わせない (C9)。
+  - 公開の mode が返す 404 と 429 には、mux の外側の wrapper が `Cache-Control: no-store` を付ける (本体と共有の limiter は変えない)。
+  - `/static/` は今と同じ (`immutable`)。302 が無くなるので、C9 の危険は消える。
+  - 流量: `GET /` を client IP ごとの token bucket (`ratelimit.ClientIPKeyed`、caller の label は `public_page`、初期値 10 req/s・burst 100) で包む。影響は公開の Pod に閉じる。
+- **D10. 不変条件。**
+  - **I1**: 公開の Deployment は対象外と書く (D7)。
+  - **I8**: 前提の文を D7 のとおりにする。
+  - **I14**: D8 の分割を足す。
+  - **I15**: 次の文に置き換える。「scoreboard の chart が `journeyHost` を渡して描く app の host の Ingress は、公開・参加者・運営の 3 つ。各 Ingress の allow-list が届かせる route の audience は、それぞれ `public` (公開の mode の mux)・`participant`・`operator` (本体の mux) に限る。逆に、各 audience の route はすべて対応する Ingress に含まれる。`internal`・`infra` はどの Ingress にも無い。3 つの allow-list と `/docs-admin`・予約の `/oauth2` は Ingress の名前を区別して互いに素で、Prefix `/` を持たない。3 つの rule の host は同じ空でない値。本体の Service を backend にする Ingress は auth-url を持つものだけ。例外・除外リストを持たない」。
+  - **Hard Invariant の提案 (番号は昇格の時に空いている番号を振る。ADR-0056 D15 と同じ扱い。I18 は ADR-0039 D9 と ADR-0058 がすでに提案している)**: 「audience `public` の route は公開の mode の mux にだけある。その mode の package の import の閉包のうち module の中の package は D1 の allowlist に限り、filesystem を開かず、読む env は `LISTEN_ADDR` と D3 の 2 つだけ。閉包は D1 の禁止の標準・第三者の package を含まない。その Pod は volume・secret・SA の token を持たず、本体の Service・NetworkPolicy・PDB・ServiceMonitor の selector に選ばれない」。
+  - 昇格の条件: V1〜V3・V7〜V9・V12 (b) が緑であること。
+- **D11. 開発と E2E の経路。**
+  - e2e の harness の proxy は、`publicface.IngressPaths` の表 (D6 の写し) で path を振り分け、公開の mode の子 (`*PublicFace`) と本体の子 (`*Scoreboard`) に転送する。
+  - `Upstream` の閉集合は `*Scoreboard`・`*Site`・`*PublicFace` の 3 つにする (ADR-0031 D1 (b) を限定して広げる。method は unexported のまま。ADR-0031 V8 は変わらない)。
+  - 公開の子の env の allowlist は D3 の 2 つと `LISTEN_ADDR` だけ (ADR-0031 D1 (b) と同じ規律)。
+  - compose は `scoreboard-public` の service を足して別の port に出すだけで、path の振り分けを持たない (写しを作らない)。compose は UI の確認の経路ではない (ADR-0031 D1 (a))。
+- **D12. 実装の段 (各段の merge の時点で、表の V が緑。I14・I15 の文と検査を新しい文に切り替えるのは S5 だけ)。**
+
+  | 段 | 範囲 | 規模の見込み | Class / R1 | 前提 | merge の時点で緑の V (と件数) |
+  |---|---|---|---|---|---|
+  | S0 | 本 ADR と README の索引 | ~450 行 / 2 file (docs。400 行を超える理由を PR の本文に 1 行書く) | Class-2 / 推奨 | — | — |
+  | S1 | audience `public`、specparity の規則、spec の enum | ~150 / 5 | Class-2 / 必須 | S0 | V3 (c)。本体 33・公開 0 |
+  | S2 | 運営の allow-list (この時点では `/` Exact・`/api/state`・`/api/admin/`)、I15 の検査器を Ingress と audience の表で動く形に直す (この段では参加者・運営の 2 行。今の I15 に検査を足すだけで、文は変えない)、互いに素の検査、host の `fail`、既定値の描画の case、`/oauth2` の予約 | ~390 / 8 | Class-2 / 必須 | S1 | V7 の (a)〜(c) のうち 2 行の分。Ingress は既定値で 1、journeyHost を渡して 2 |
+  | S3 | `/admin`・`/login` (本体の `GET /` は dashboard の別名として S6b まで残す) | ~350 / 9 | Class-2 / 必須 | S2 | V4・V5。本体 35・公開 0・spec 35 |
+  | S4a | 静的資産の registry を `internal/scoreboard/assets` へ移す (振る舞いは不変) | ~250 / 8 | Class-1 / 不要 | S3 | 既存の static の test |
+  | S4b-1 | `publicface` (route 0 本)、mode の振り分け (`serve-public` と未知の引数の拒否)、mux を作る package が 1 binary に 2 つあることへの構造の検査の改修 (V3 (g)) | ~380 / 10 | Class-2 / 必須 | S4a | V3 (a)(b)(d)(g)。本体 35・公開 0・spec 35 |
+  | S4b-2 | chart の Deployment・Service・NetworkPolicy (Ingress は無い)、probe、label | ~330 / 7 | Class-2 / 必須 | S4b-1 | V3 (e)、V9 |
+  | S4c | harness の振り分けと `*PublicFace`、compose の service | ~220 / 6 | Class-1 / 推奨 | S4b-2 | V7 (d) |
+  | S5a | portal と運営の dashboard の stylesheet の link に SRI (registry が sha384 を計算する) | ~110 / 5 | Class-2 / 必須 (template と CSP) | S4a | V15 |
+  | S5 | `/static/` を公開の mode と公開の Ingress へ移す。**I14・I15 の文と検査を新しい文に切り替える**。ADR-0034 V12 の拡張。`httpx.go` のコメント (Consequences)。conventions の I1・I8・I14・I15・Participant path・Identity 表の行 | ~370 / 13 | Class-2 / 必須 | S4c・S5a | V3 (f) (公開の mux が空でないことの assert をここで足す)、V6 の公開の mode の 4 行 (404 と `no-store`)、V7 全部、V8。本体 34・公開 1・spec 35。journeyHost を渡して Ingress 3 |
+  | S6a | 日程 (公開の mode だけ、fail-soft)、chart の値、conventions の「chart の値と env」の行 | ~150 / 5 | Class-2 / 不要 | S5 | V11 |
+  | S6b | 公開の page `GET /` (template・CSP・wrapper・limiter)、公開の Ingress に `/` Exact、本体の `GET /` を削除、運営の allow-list から `/` を削除、spec | ~400 / 12 | Class-2 / 必須 | S6a | V1・V2・V6・V10 (本体 33・公開 2・spec 35) |
+  | P1 (platform) | rego (公開の Ingress の規則、本体を backend にする Ingress は auth-url 必須)、`preflight-identity.sh` (V12 (b) の EndpointSlice)、`verify-auth.sh` (V13)、helmfile の日程の値 | ~360 / 8 | Class-2 / 必須 | S6b・release の tag・V14 の記録 | V12、V13 |
+  | P2 (platform) | 文書 (`CLAUDE.md` を含むので merge は CEO)。H4・H8 の棚卸し | ~150 / 6 | Class-1 / 不要 | P1 | — |
+
+  - 両リポ同時 PR: S2 の起票と同時に P1 を draft で開き、S2〜S6b と相互リンクする。
+  - merge の順: app (S0〜S6b) → release の tag → P1・P2 → prod の pin。
+  - 逆順の場合:
+    - app の pin が先: rego が auth-url の無い未分類の Ingress を deny し、課金の前で止まる。
+    - platform が先: verify の新しい検査が FAIL する (害なし)。
+  - 中間の app の main は deploy しない。
+  - chart と image の SHA のずれは fail-closed で、既存の gate (app の clone の HEAD = `appImageTag`) が止める。
+    - 古い chart + 新しい image: 本体に `/static/` が無く、portal の資産が 404。
+    - 新しい chart + 古い image: 古い image は `serve-public` を知らずに本体の起動を試み、volume も secret も無いので起動に失敗し、`/` と `/static/` が 503 になる。明示の拒否ではない (未知の引数の拒否は新しい image から)。止めるのは appImageTag の gate。
+  - rollback は chart と image を同時に戻す。
+
+## Consequences
+
+- 諦めたこと:
+  - 運営の bookmark の `/`。
+  - appHost 経由の `/metrics` など (H4)。
+  - 公開の page の CSP の報告。
+  - 動的な内容 (S4)。
+  - host-split の構成 (段 2 まで)。
+  - ADR-0013 の運営の catch-all、ADR-0021 C3、ADR-0028 D4 の置き場。
+- 増えたもの:
+  - Pod 1 つ。
+  - package 2 つ (publicface・assets)。
+  - harness の 3 つ目の upstream。
+  - POST だけの path への GET が 405 になる (D5)。
+- **rollout の窓**: 本体 (Recreate) と公開の Pod (RollingUpdate) は切り替わる時刻が違う。資産の CSS が変わる release では、古い portal の HTML が新しい公開の Pod に古い hash の名前を要求して 404 になる窓 (数秒〜数十秒) がある。再読み込みで直る。公開の page 自身は `no-cache` なので、古い HTML は残らない。
+- 守ること:
+  - D6 の表と host の規則。
+  - D7 の Pod の形と label・selector の表。
+  - D8 の分割と specparity の規則。
+  - D1 の package の境界 (module の中の allowlist・禁止の import・`os` の識別子の allowlist) と、S5a の SRI。
+  - D10 の文。
+- `httpx.HasProxyIdentityHeader` の前提 (C7) は D7 の規則の上で成り立つ。S5 で、そのコメントに「この前提は ADR-0059 D7・V8・V9 に依存する」と書く。
+- 段 2 (運営の host): D6 の `fail` を外し、`/login` の運営の Location の形と originguard の 2 つのリストを段 2 の ADR で決める。
+- 段 3: `/t/<seat>/` は、互いに素の検査の 4 つ目の集合になる。
+- runbook (platform):
+  - 運営の URL を `/admin` にする。
+  - `verify-auth.sh:373-383` を書き換える。
+  - Single-origin の行。
+  - `prod-deploy.md` の `/static/` の 302 の注記。
+  - H4・H8 の棚卸し。
+
+## Signposts
+
+S1・S2 の観測の出所は ingress-nginx の status 別の要求数 (Ingress `scoreboard-public` の行。metrics が有効ならその counter、無ければ controller の access log。H8)。公開の Pod は `/metrics` を持たない。
+
+- S1. 公開の `/` への要求が event 中に持続的に 10 req/s を超える、または ingress-nginx の p99 が上がる (H7) → Cloudflare の rate limit を足す。
+- S2. 1 回の event で Ingress `scoreboard-public` の 429 が非 0 になり、正規の参加者から「開けない」報告が出る (H5) → 閾値を上げるか、edge の rate limit に移す。
+- S3. 「ロスターにいない」403 の問い合わせが 1 回の event で 3 件以上 → 説明の page を出す (別の ADR)。
+- S4. CEO が、stand-up していない期間の告知や動的な内容を求める → 新しい ADR (O3 か、script・nonce・`no-store` の page)。
+
+## Verification
+
+app の項はすべて `make test` (required の `test`) で確かめる。helm を使う項は Dockerfile.test の helm で動く。「ADR-0034 V12」は ADR-0034 の項で、本 ADR の V12 (platform) とは別。どの検査も、違反を植えた入力で赤になる case を test として持つ。
+
+- V1. 公開の mode `GET /`:
+  - header なしで 200。CSP が D9 の定数と完全一致。`Cache-Control: no-cache` と `ETag` があり、同じ `If-None-Match` に 304 を返す。`X-Frame-Options`・`X-Robots-Tag` が D9 のとおり。
+  - 偽造した admin の `X-Auth-Request-Email`・seat の header・cookie を付けても body が同一。
+  - 流量を超えた 429 に `Cache-Control: no-store`。
+- V2. 公開の page の内容:
+  - 次を含まない: 全課題の card の `title` と課題 id、全 Story の `story.yaml`・`narrative.yaml` の文字列の値、`FALCO{`、全 `hints[]` の 10 rune の n-gram (`internal/hintleak` の検査器)、`/admin`・`/api/`・`/docs-admin`・`/portal`。
+  - `<script`・`<style`・`style=`・`<form`・`<iframe` が無い。`href` の集合 = {`/login`} ∪ 資産の URL。日程を入れても同じ。
+  - 植えた case: card の title を 1 つ入れた page が赤になる。
+- V3. 公開の mode の構造 (植えた case つき):
+  - (a) import の閉包 (`go list -deps`。`e2e_boundary_test.go` と同じ型):
+    - publicface の閉包のうち module の中の package の集合が、D1 の allowlist の部分集合であること。
+    - D1 の禁止の標準・第三者の package を含まないこと。
+    - 植えた case: `internal/catalog` を import した fixture、`internal/board` を import した fixture (自分で DB を開く package)、`database/sql` を import した fixture。どれも赤。
+  - (b) filesystem と env (閉包のうち module の中の全 package の source の AST):
+    - `os` の識別子が `Getenv`・`LookupEnv`・`Exit`・`Args`・`Stdout`・`Stderr` の外に無い。
+    - `net/http` の `Dir`・`FS`・`ServeFile`・`FileServer`、`io/fs` の Open 系、`os/exec` を使わない。
+    - `os.Getenv`・`os.LookupEnv` を直接呼ぶのは `serverutil` だけ。
+    - `serverutil.Env`・`EnvInt` の呼び出しの key の literal の集合が {`LISTEN_ADDR`, `PUBLIC_EVENT_STARTS_AT`, `PUBLIC_EVENT_ENDS_AT`}。key が literal でない呼び出しは赤。
+    - 植えた case: `os.ReadFile`・`os.OpenFile`・`http.Dir` を足した fixture、別の key で `serverutil.Env` を呼ぶ fixture。どれも赤。
+  - (c) specparity: `public` の route の規則が、植えた表 (`public` で authz `admin` など) で赤。
+  - (d) 入口: `cmd/scoreboard/main.go` の mode の振り分けは 1 つの関数で、表の test が固定する。
+    - 引数なし → 本体。
+    - `edition …` → edition。
+    - `serve-public` (後ろに引数なし) → 公開の mode。
+    - それ以外 (未知の第 1 引数、`serve-public` の後ろの引数) → stderr に理由を出して exit 2。
+    - `serve-public` の分岐は `publicface` の呼び出しだけをして終わる。
+    - 植えた case: 分岐の前に別の初期化を置いた fixture、未知の第 1 引数で本体の起動に進む実装。どちらも赤。
+  - (e) chart の描画:
+    - 公開の Deployment の env の key の集合 = {`LISTEN_ADDR`, `PUBLIC_EVENT_STARTS_AT`, `PUBLIC_EVENT_ENDS_AT`}。volume・`envFrom`・secret の参照なし、`automountServiceAccountToken: false`、`args: ["serve-public"]`。
+    - pod の `runAsNonRoot`・`runAsUser: 65532`・`seccompProfile: RuntimeDefault`。container の `readOnlyRootFilesystem: true`・`allowPrivilegeEscalation: false`・`capabilities.drop` ⊇ {`ALL`}。
+    - readiness・liveness が `tcpSocket`。
+    - 植えた case: env に `FLAGS_FILE` を足す、volume を足す、`automountServiceAccountToken: true`、`readOnlyRootFilesystem: false`、probe を `/healthz` にする。どれも赤。
+  - (f) S5 から: 公開の mode の mux = audience `public` の route で、空でない。本体の mux に `public` は無い。2 つの和 = spec。
+  - (g) mux を作る package が 1 binary に 2 つあることへの構造の検査 (S4b-1 から):
+    - `muxOwningDir` (`internal/apispec/mux_ownership_test.go:166-195`) は、binary の閉包で最初に見つけた 1 package しか返さない。これを、閉包の中の全部の mux を作る package を返す形に変える。
+    - `TestParityTestsExistForEverySpec` (`internal/apispec/parity_coverage_test.go:127-150`) は、その全部の package に `requiredParityTestFuncs` を要求する。植えた case: mux を作る package を 2 つ持ち、片方に parity test が無い fixture が赤。
+    - `TestAPISpec_V1_RouteSetMatchesSpec` (`internal/scoreboard/apispec_parity_test.go`) は、本体の route と spec の `public` 以外の operation を比べる。publicface の V1 は `public` の operation と比べる。両者の和 = spec、共通部分 = 空を別の test が確かめる。植えた case: publicface の route を本体にも登録した fixture が赤。
+    - `TestApispecNewMuxSingleCallPerMuxOwningPackage` は package ごとの検査なので、そのまま (`internal/apispec/newmux_singlecall_test.go:102,215`)。
+    - `TestSpecExistsForEveryMuxOwningBinary` (`mux_ownership_test.go:248`) は、1 binary = 1 spec のまま (D8)。
+- V4. `/login`:
+  - 参加者 → `302 /portal`、admin → `302 /admin`、header なし → `302 /portal`。
+  - `?rd=https://evil.example`・`?next=//evil.example`・`Host: evil.example`・`X-Forwarded-Host` を付けても Location が不変。Location の集合が {`/portal`, `/admin`} の部分集合で、body に要求の値が出ない。
+- V5. `/admin`: admin → 200。参加者と header なし → 403。`isAdmin` を配線しない (nil の) handler でも 403 (S3 から。植えた case)。本体の mux に `GET /` が無い (S6b から)。
+- V6. 404 と 405:
+  - 公開の mode で `/nope`・`/static`・`/static/`・`/static/a/b` が 404 で `Cache-Control: no-store`。
+  - 本体で `/`・`/admin/`・`/adminx`・`/login/` が 404。
+  - 本体で `GET /api/admin/reset` が 405 で、`Allow` に POST がある。
+  - `TestStaticAssets_ShapesOutsideTheAssetRoute` を公開の mode に移して残す。
+- V7. Ingress (I15 の新しい文):
+  - (a) `helm template` (scoreboard と docs) で次を確かめる。3 つの Ingress と 3 つの audience の双方向の一致。`internal`・`infra` が無い。Ingress の名前を区別して互いに素。`/oauth2` で始まる path と Prefix `/` が無い。
+  - (b) host:
+    - 既定値の描画では運営の Ingress だけが描かれ、`fail` しない。
+    - `journeyHost` = `host` の描画では、3 つの全 rule の host が同じ空でない値で、host の無い rule が無い。
+    - `journeyHost` ≠ `host` (両方空でない) の描画は `fail`。`host` が空の描画は、`journeyHost` が空でも空でなくても `fail`。
+  - (c) 変異の test で赤になること: 公開に `/api/state` を足す、参加者から `/login` を落とす、運営に Prefix `/` を戻す、公開の `/` を Prefix にする、`/static/` を公開と参加者の両方に置く、`/login` を参加者と運営の両方に置く、公開の rule の host を空にする。
+  - (d) 写し: `publicface.IngressPaths` (path と pathType) が、`ingress-public.yaml` の描画と完全一致する。harness の振り分けの関数が、表の各 path と表の外の path (`/portal`・`/api/state`・`/staticx`) を表どおりに振り分ける。植えた case: 表に `/portal` を足すと赤。
+- V8. ADR-0034 V12 の拡張 (`internal/apispec/ingressparity/authurl_test.go`):
+  - 参加者 → `/check-participant`、運営 → `/check-admin`、どちらも backend は `scoreboard`。
+  - 公開は annotation を 1 つも持たず、全 path の backend が `scoreboard-public`。
+  - journeyHost を渡した描画で scoreboard の chart の Ingress は 3 つ。
+  - 変異: 公開の backend を `scoreboard` にする、参加者の backend を `scoreboard-public` にする、公開に auth-url を足す、運営の auth-url を消す。どれも赤。
+- V9. selector の集合 (`internal/apispec/ingressparity/netpol.go` を拡張する):
+  - `helm template` の出力で、各 Service・NetworkPolicy・PDB の selector が選ぶ Deployment (Pod の template の label で照合) の集合と、ServiceMonitor が選ぶ Service の集合を計算し、D7 の表と**完全一致**することを確かめる (「選ぶ」と「選ばない」の両方)。`matchExpressions` があれば赤。
+  - 公開の NetworkPolicy の ingress は ingress-nginx の ns だけで、egress の規則が無い。
+  - 変異: 公開の Pod に `app.kubernetes.io/name: scoreboard` を付ける、公開の Service の selector を本体の label にする、`scoreboard-allow` の podSelector を `{}` にする、ServiceMonitor の selector を外す。どれも赤。
+- V10. spec parity (S6b の後): 本体 33、公開 2、spec 35、origin-guard 15、forward 2、auth-policy 5。`x-ctf-audience` の enum に `public`。途中の段の件数は D12 の表。
+- V11. 日程 (表の test):
+  - 表示: 同じ offset で同じ日、同じ offset で日をまたぐ、offset が +09:00 以外、開始と終了の offset が違う (現地の日付が同じでも両方を完全な形)。
+  - 不正 (片方だけ、offset なし、秒が 0 でない、開始 = 終了、開始 > 終了、文法外) は、起動したまま日程の行が無く、ERROR の log が 1 回出て、log に値が無い。
+- V12. platform:
+  - (a) rego (conftest と selftest): `scoreboard/scoreboard-public` は `auth-*` を含む annotation を持たず、path は {`/` Exact, `/static/` Prefix} だけで、全 backend が `scoreboard-public` のときだけ通る。backend が `scoreboard` の Ingress に auth-url が無ければ deny。それ以外の auth-url の無い Ingress は今どおり deny。植えた case つき。
+  - (b) `preflight-identity.sh` (cluster の実物):
+    - Ingress について (a) と同じ規則を確かめる。
+    - Service `scoreboard` と `scoreboard-public` の EndpointSlice の `targetRef` の Pod の集合が互いに素で、どちらも空でない。前者は Deployment `scoreboard` の ReplicaSet が持つ Pod だけ、後者は Deployment `scoreboard-public` の Pod だけ。
+    - selftest で、偽の kubectl の出力 (重なり・空・別の owner) が FAIL になることを固定する。
+- V13. platform `verify-auth.sh` (colima で通し、次の stand-up でも通す):
+  - 未認証:
+    - `GET /` → 200 で CSP あり。body に `FALCO{` が無い。日程の行が env の描画と一致する (env が空なら行が無い)。`cf-cache-status` を記録する。
+    - body が指す資産の URL がすべて 200 (rollout の直後にも実行する)。
+    - `/login` → `rd` が `/login` の sign-in への 302。
+    - `/portal` → sign-in。
+  - 参加者の session: `/login` → `302 /portal`、`/admin` → 403。
+  - admin の session: `/login` → `302 /admin`、`/admin` → 200。
+  - 内部の経路の negative (appHost 経由。正規化の変種を含む): `POST /falco/events`、`POST /internal/exfil/x`、`/static/..%2f..%2ffalco/events`、`/static/%2e%2e/internal/exfil/x`、`/static/../api/state`、`/metrics`、`/nope` がすべて 4xx。前後で `scoreboard_falco_events_received_total` と exfil の記録が増えない。
+  - `/login?rd=https://evil.example` の Location に `evil` が無い。
+- V14. colima の PoC (P1 の merge の前の条件。記録は platform に commit する):
+  - (a) ingress-nginx が描いた設定に `location = /` (auth_request なし、upstream は `scoreboard-public`) があり、app の host に本体を指す Prefix `/` の location が無い (H1)。
+  - (b) 公開の `/` と `/static/` に 60 秒間 200 req/s の負荷を掛けながら、falcosidekick の経路で 100 件の event を送る。100 件すべてが ingest に記録され、本体の Pod の CPU の増分と ingest の遅延を記録する (H7)。
+- V15. SRI (S5a から): 本体が描く portal と運営の dashboard の HTML の `<link rel="stylesheet">` は、すべて `integrity="sha384-…"` を持ち、その値が registry の埋め込みの bytes の sha384 と一致する。植えた case: integrity の無い link を足した template、bytes と合わない値。どちらも赤。
+
+## CEO への問い
+
+回答はこの ADR の Advice に記録する。既定の案は、回答が無い間の設計の前提。
+
+- **Q1. 公開の期間。** この公開の page は、イベントの基盤を立ち上げている間 (stand-up 中) だけ見えれば足りますか。基盤を止めている期間の告知のためにも見える必要がありますか。後者なら、基盤の外に置く別の設計 (別の ADR) が要ります。**既定の案**: stand-up 中だけ。
+- **Q2. page に載せるイベントの情報。** 載せるのは開始と終了の日時の 2 つだけでよいですか。自由に書ける文の欄は作らない予定です。**既定の案**: 開始と終了の日時だけ。
+- **Q3. 運営の画面の URL。** 運営の dashboard を `https://app.ctf-event.dev/admin` に移してよいですか。公開の page のログインから入ると自動でそこへ送られます。bookmark が 1 つ変わります。別の host (`admin.ctf-event.dev`) に分けるかは別の判断です。**既定の案**: はい。
+- **Q4. 検索エンジン。** 公開の page を検索に載せない設定 (`noindex`) にしてよいですか。**既定の案**: 載せない。
+
+## Advice
+
+- architect (2026-12-11、非拘束): 段 1 (a) を提案した。CEO 決定 2026-12-14 で置き換わり、`/admin` と定数の Location を引き継いだ。
+- CoS (2026-12-14): `/login` を `/oauth2/start?rd=<定数>` にする案が示された。不採用 (O2 の (a))。
+- review-5x 1 回目 (対象 49a5218d、差し戻し) の反映 (rev1):
+
+  | 指摘 | 対応 |
+  |---|---|
+  | R1 HIGH: `/check-public` が header の無い経路を本体に作る | 別の Deployment に分けた (O2・D7) |
+  | R1 MED: H2 が検証できない | H2 を取り下げ、V13 に negative を足した |
+  | R1 MED / R4 HIGH / R2 MED: H と Q の定義が無い | Hypotheses と「CEO への問い」の節を足した |
+  | R2 MED: ADR-0028 D4 の理由 | 理由を守る形にした (D7)。V14 (b) |
+  | R2 MED: 日程の誤りで採点が止まる | 公開の Pod にだけ渡し、fail-soft にした |
+  | R2 MED: 中間の状態 | auth-policy への依存を無くし、D12 に書いた |
+  | R4 MED / R3 LOW: I18 の衝突 | 番号を固定しない (D10) |
+  | LOW 群 | D3・D6・D9・V1・V6・V7 |
+
+- review-5x 2 回目 (対象 5e20f3c2、差し戻し) の反映 (rev2):
+
+  | 指摘 | 対応 |
+  |---|---|
+  | R1 HIGH: 隔離が label と selector に依存し、検査が無い | D7 に label・selector の規則と選ぶ集合の表。V9 で完全一致と変異 4 つ |
+  | R1 MED: cluster の実物の endpoint | V12 (b) で EndpointSlice の互いに素・owner・空でないことを確かめ、selftest を付けた |
+  | R2 MED / R4 MED: probe と観測 | tcpSocket に決めた (D7・V3 (e))。S1・S2 の出所は ingress-nginx (H8) |
+  | R2 MED: 「持たない」が過大 | 主張を「env・volume・secret・DB を持たず、fs を開かない」に狭め、image の中身・残余・緩和を D7 に書いた。提案の文も同じ範囲。V3 (b) |
+  | R4 MED / R1 LOW: host と既定値 | D6 の描く条件・rule の host・`fail` の条件。C21 に host-split の取り下げ。V7 (b) |
+  | R4 MED: 写しと ADR-0031 | 正典は chart、Go の表は写しで V7 (d)。harness はそれを読み、compose は振り分けない (D11)。関連に ADR-0031 |
+  | R4 MED: 段の表 | D12。I14・I15 の切り替えは S5 だけ |
+  | R4 MED / R1 LOW: package と securityContext | D1 の publicface・assets と import の閉包 (V3 (a))。共通の helper と V3 (e) |
+  | R2 LOW: offset の違う日程 | D3・V11 |
+  | R2 LOW: `max-age` と hash 名 | `no-cache` と `ETag` (D9・V1)、rollout の窓 (Consequences)、V13 の資産の確認 |
+  | R2 LOW: 405 | D5・V6 |
+  | R3 LOW: README と各 ADR の整合 | Accepted にする PR で、0013・0021・0028 の本文と README を同時に更新する (今は対応なし) |
+
+- review-5x 3 回目 (対象 4ceba522、merge 推奨。R1 = APPROVE with comments) の反映 (rev3):
+
+  | 指摘 | 対応 |
+  |---|---|
+  | R1 MED: private の prod の設定の値を公開している | C7 を条件の形にした。prod の値は private に記録する |
+  | R1 MED: 同じ origin の内容 (TCB) が残余に無い | D7 の残余と受け入れる理由、SRI (S5a・V15)、O2 のリスク |
+  | R2 MED / R4 MED: 閉包の検査が denylist | D1 を module の中の allowlist と禁止の標準・第三者に変え、`os` の識別子を allowlist にした。V3 (a)(b) の植えた case に `internal/board`・`database/sql`・`os.OpenFile`・`http.Dir` を足した |
+  | R2 MED: mux 1 つ前提の構造の検査 | V3 (g)。D12 の S4b を S4b-1・S4b-2 に分け、S5a を足し、S5 を再見積もりした |
+  | R4 MED: ADR-0005 Decision 3 | C21・D8・README の 0005 の行 |
+  | R1 LOW: 提案の env の数 | D10 (`LISTEN_ADDR` と D3 の 2 つ) |
+  | R2 LOW: 未知の引数 | D1・V3 (d)・D12 の中間の状態 |
+  | R2 LOW: liveness | D7 の probe (process の死しか見ない、検出の出所) |
+  | R2 LOW: host が空 | D6・V7 (b) |
+  | R2 LOW: S5 の V6 | D12 の S5 |
+  | R2 LOW: `isAdmin` が nil | D5・V5 |
+  | R4 LOW: README の V の番号 | README の 0059 の行 (V3 → V9) |
+  | R3 LOW: 402 行 | 直さない (docs の PR。本文に 1 行書く。S0 の行に注記) |
+
+- security-engineer: R1 (review-5x 3 回目、対象 4ceba522) = APPROVE with comments。条件 = R1 の MED 2 件 (C7 の prod の値、同じ origin の内容の残余) の反映。rev3 で反映した (置換は Advice の rev3 の表)。
+- CEO: Q1〜Q4 は未回答。
