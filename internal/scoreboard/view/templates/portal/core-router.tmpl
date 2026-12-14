@@ -54,29 +54,52 @@
     return landingTab;
   }
 
+  // workTab(): the tab lit over the Scenario screen = the one it was opened
+  // from, 'story' or 'matrix' (product brief 2026-12-14, M7). The Story pane
+  // decides it (pane-story.tmpl: entryTab, written to data-entry on
+  // #pane-journey-page beside data-mode); the router only reads it, so the
+  // breadcrumb and the lit tab are one value. It is already the new one when
+  // showTab runs: the Story pane's hashchange listener and its storyOnce().then
+  // are registered before the router's (its partial comes first; this one is
+  // the last, portal_partials_test.go), and both run in that order.
+  function workTab() {
+    const page = document.getElementById('pane-journey-page');
+    return page && page.dataset.entry === 'matrix' ? 'matrix' : 'story';
+  }
+
   function showTab(tab) {
     if (tab === 'scoreboard' && window.__PORTAL_ROLE__ !== 'admin') tab = landingTab;
     // app#292: 'board' has NO role redirect here — unlike 'scoreboard'
     // above, every authenticated caller (participant or admin) is
     // entitled to #pane-board; the pane's own script just renders
     // different content for the two roles (see its mount-time branch).
+    const h = hashPath();
+    const work = tab === 'story' && workHash(h);
+    // `tab` is the pane on screen; `lit` is the selected tab. They differ only
+    // on the Scenario screen opened from the ATT&CK table (the Story pane on
+    // screen, the "Scenario" tab lit): there the lit tab controls the pane on
+    // screen and labels it, so the selected tab and the shown tabpanel name
+    // each other; elsewhere each tab keeps its own pane.
+    const lit = work ? workTab() : tab;
     for (const t of PORTAL_TABS) {
       const pane = document.getElementById('pane-' + t);
-      if (pane) pane.classList.toggle('active', t === tab);
+      if (pane) {
+        pane.classList.toggle('active', t === tab);
+        pane.setAttribute('aria-labelledby', 'tab-' + (t === tab ? lit : t));
+      }
       const link = document.querySelector('#portal-tabs .tab[data-tab="' + t + '"]');
       if (link) {
-        link.classList.toggle('active', t === tab);
+        link.classList.toggle('active', t === lit);
         // app#285: tablist state. Roving tabindex: only the selected tab is in
         // the Tab order; the others are reached with the arrow keys (below).
-        link.setAttribute('aria-selected', t === tab ? 'true' : 'false');
-        link.tabIndex = (t === tab) ? 0 : -1;
+        link.setAttribute('aria-selected', t === lit ? 'true' : 'false');
+        link.setAttribute('aria-controls', 'pane-' + (t === lit ? tab : t));
+        link.tabIndex = (t === lit) ? 0 : -1;
       }
     }
     // S8b: tell the shell which screen is on. data-view on #portal-shell is
     // read by the CSS; the 'portal:view' event lays out the terminal dock
     // (pane-terminal.tmpl: open beside the Scenario screen, a band elsewhere).
-    const h = hashPath();
-    const work = tab === 'story' && workHash(h);
     const shell = document.getElementById('portal-shell');
     if (shell) shell.dataset.view = work ? 'work' : 'page';
     try {

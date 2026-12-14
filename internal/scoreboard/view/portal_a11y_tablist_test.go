@@ -103,10 +103,12 @@ func jsFuncBody(code, name string) string {
 // it, deleting the roving tabindex, the aria-selected update or an arrow-key
 // branch failed no test. Whitespace inside a pattern is free; the expression
 // is not. Changing the behavior means changing the pin, in a commit that says
-// why.
+// why. The selected tab is `lit` (product brief 2026-12-14 M7: over the
+// detail screen #s/<id>, the tab it was opened from), which equals the pane
+// on screen everywhere else; portal_entry_tab_test.go runs that choice.
 var tablistPins = []struct{ fn, what, re string }{
-	{"showTab", "aria-selected follows the selected tab", `\.setAttribute\(\s*'aria-selected'\s*,\s*t\s*===\s*tab\s*\?\s*'true'\s*:\s*'false'\s*\)`},
-	{"showTab", "roving tabindex: only the selected tab is in the Tab order", `\.tabIndex\s*=\s*\(?\s*t\s*===\s*tab\s*\)?\s*\?\s*0\s*:\s*-1\b`},
+	{"showTab", "aria-selected follows the selected tab", `\.setAttribute\(\s*'aria-selected'\s*,\s*t\s*===\s*lit\s*\?\s*'true'\s*:\s*'false'\s*\)`},
+	{"showTab", "roving tabindex: only the selected tab is in the Tab order", `\.tabIndex\s*=\s*\(?\s*t\s*===\s*lit\s*\)?\s*\?\s*0\s*:\s*-1\b`},
 	{"wireTablistKeys", "one keydown handler on #portal-tablist", `getElementById\(\s*'portal-tablist'\s*\)[\s\S]*\.addEventListener\(\s*'keydown'`},
 	{"wireTablistKeys", "modified keys (browser shortcuts) are left alone", `if\s*\(\s*e\.altKey\s*\|\|\s*e\.ctrlKey\s*\|\|\s*e\.metaKey\s*\)\s*return\b`},
 	{"wireTablistKeys", "hidden tabs are skipped", `\.filter\(\s*\(?\s*t\s*\)?\s*=>\s*!\s*t\.hidden\s*\)`},
@@ -153,20 +155,20 @@ func TestPortal_TablistPinsRejectMutations(t *testing.T) {
 	if err := checkTablistScript(router); err != nil {
 		t.Fatalf("unmutated router fails checkTablistScript: %v", err)
 	}
-	const ariaSel = "link.setAttribute('aria-selected', t === tab ? 'true' : 'false');"
+	const ariaSel = "link.setAttribute('aria-selected', t === lit ? 'true' : 'false');"
 	cases := []struct {
 		name, wantErr string
 		edit          func(string) string
 	}{
 		{"aria-selected update removed", "aria-selected follows", replaceOnce(ariaSel, "")},
 		{"aria-selected update commented out", "aria-selected follows", replaceOnce(ariaSel, "// "+ariaSel)},
-		{"aria-selected always true", "aria-selected follows", replaceOnce("t === tab ? 'true' : 'false'", "'true'")},
+		{"aria-selected always true", "aria-selected follows", replaceOnce("t === lit ? 'true' : 'false'", "'true'")},
 		{"aria-selected update moved out of showTab", "showTab() no longer has: aria-selected", func(s string) string {
 			s = strings.Replace(s, ariaSel, "", 1)
 			return strings.Replace(s, "function applyRole() {", "function syncSelected(link, t, tab) {\n    "+ariaSel+"\n  }\n\n  function applyRole() {", 1)
 		}},
-		{"roving tabindex removed", "roving tabindex", replaceOnce("link.tabIndex = (t === tab) ? 0 : -1;", "")},
-		{"every tab left in the Tab order", "roving tabindex", replaceOnce("(t === tab) ? 0 : -1", "0")},
+		{"roving tabindex removed", "roving tabindex", replaceOnce("link.tabIndex = (t === lit) ? 0 : -1;", "")},
+		{"every tab left in the Tab order", "roving tabindex", replaceOnce("(t === lit) ? 0 : -1", "0")},
 		{"ArrowLeft branch removed", "ArrowLeft", replaceOnce("case 'ArrowLeft': next = tabs[(i - 1 + tabs.length) % tabs.length]; break;", "")},
 		{"ArrowRight no longer wraps", "ArrowRight", replaceOnce("tabs[(i + 1) % tabs.length]", "tabs[i + 1]")},
 		{"Home branch removed", "Home: first tab", replaceOnce("case 'Home': next = tabs[0]; break;", "")},

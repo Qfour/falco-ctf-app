@@ -112,9 +112,11 @@
   // mode: which view of this pane is on, from the hash (applyRoute):
   // 'overview' = the Story screen, 'work' = the Scenario screen.
   let mode = 'overview';
-  // entry: where the Scenario screen was opened from ('story' or 'matrix').
-  // It only picks the breadcrumb; nothing else depends on it.
-  let entry = 'story';
+  // entry: where the Scenario screen was opened from ('story' or 'matrix'),
+  // null while that is not known (a reload, a typed or bookmarked #s/<id>).
+  // Read only through entryTab(): it picks the breadcrumb and the lit tab
+  // (data-entry, read by core-router.tmpl's workTab; product brief M7).
+  let entry = null;
   // lastJourney: the last journey body painted (the card head and the pager
   // are repainted from it when the hash changes between two polls).
   let lastJourney = null;
@@ -219,21 +221,46 @@
     return { mode: 'overview', id: null };
   }
 
+  // entryOf(oldURL, prev): the entry, from the address the Scenario screen was
+  // opened from. #matrix = the ATT&CK table; #story (or the old #journey) = the
+  // Story screen; no hash = the landing screen, which this does not know (null:
+  // entryTab resolves it). Any other address (another tab, the back button from
+  // #me) does not say, so the last entry is kept.
+  function entryOf(oldURL, prev) {
+    const u = String(oldURL || '');
+    const i = u.indexOf('#');
+    const h = i < 0 ? '' : u.slice(i + 1);
+    if (h === 'matrix') return 'matrix';
+    if (h === 'story' || h === 'journey') return 'story';
+    if (h === '') return null;
+    return prev;
+  }
+
+  // entryTab(): the entry, or when it is not known the screen this server
+  // opens first (GET /api/story's landing: the Story screen while a Story is
+  // played, the ATT&CK table when none is); 'story' until /api/story answers.
+  function entryTab() {
+    if (entry) return entry;
+    return storyView && storyView.landing === 'matrix' ? 'matrix' : 'story';
+  }
+
   // applyRoute(oldURL) follows the hash: the view (data-mode on
-  // #pane-journey-page, read by the CSS) and, on the Scenario screen, the
-  // mission. /review-5x C1 fixup kept: opening the CURRENT mission's own card
+  // #pane-journey-page, read by the CSS), the entry (data-entry, read by the
+  // router) and, on the Scenario screen, the mission. /review-5x C1 fixup kept:
+  // opening the CURRENT mission's own card
   // returns to auto-follow (viewedMission = null) rather than pinning ?mission=
   // to an id that happens to equal current today — if the participant later
   // solves it and current advances, a pinned id would freeze the detail on the
   // now-stale mission instead of following.
   function applyRoute(oldURL) {
     const r = routeOf(location.hash);
-    if (r.mode === 'work' && mode !== 'work') {
-      entry = /#matrix$/.test(String(oldURL || '')) ? 'matrix' : 'story';
-    }
+    if (r.mode === 'work' && mode !== 'work') entry = entryOf(oldURL, entry);
     mode = r.mode;
     const page = document.getElementById('pane-journey-page');
-    if (page) page.dataset.mode = mode;
+    if (page) {
+      page.dataset.mode = mode;
+      page.dataset.entry = entryTab();
+    }
     if (mode !== 'work') return;
     const want = (r.id && r.id !== lastCurrent) ? r.id : null;
     if (want !== viewedMission) viewMission(want);
@@ -328,8 +355,13 @@
     if (!s.id && !s.title) {
       return `<p class="story-summary">この環境には Story がありません。<a href="#matrix">Scenario の表</a>から Scenario を選んでください。</p>`;
     }
+    // The "how to play" line (product brief 2026-12-14 §3.1 / Phase 1): one
+    // fixed sentence of the portal, saying only what the Home tab and the
+    // Scenario screen already say (Chapter by Chapter; やること on top of the
+    // Scenario screen; the terminal on its right). No catalog text in it.
     return `<h2 class="story-title">${esc(s.title || s.id)}</h2>
-      ${s.summary ? `<p class="story-summary">${esc(s.summary)}</p>` : ''}`;
+      ${s.summary ? `<p class="story-summary">${esc(s.summary)}</p>` : ''}
+      <p class="story-howto" id="pj-howto"><span class="story-howto-label">遊び方</span> Chapter の順に Scenario を開き、一番上の「やること」を確かめてから、画面の右の端末で手を動かします。</p>`;
   }
 
   // progressHTML: the solved count, the score and the Chapter bar. total /
@@ -488,7 +520,7 @@
     const label = chapterLabel(row.chapter);
     const sep = '<span class="pj-crumb-sep" aria-hidden="true">›</span>';
     let crumbs;
-    if (entry === 'matrix') {
+    if (entryTab() === 'matrix') {
       crumbs = `<a href="#matrix">Scenario</a>${sep}${prim ? `<span>${esc(prim.tacticName)}</span>${sep}<span>${esc(prim.techniqueId)}</span>${sep}` : ''}`;
     } else if (lane === 'unranked') {
       crumbs = `<a href="#story">Story</a>${sep}<span>Free play</span>${sep}`;
@@ -513,7 +545,7 @@
     const box = document.getElementById('pj-cardhead');
     if (!box || !d) return;
     const row = viewedRow(d);
-    const sig = JSON.stringify([row, entry, storyView ? 1 : 0]);
+    const sig = JSON.stringify([row, entryTab(), storyView ? 1 : 0]);
     if (sig === lastHeadSig) return;
     lastHeadSig = sig;
     box.innerHTML = cardHeadHTML(row);
@@ -1548,6 +1580,8 @@
   window.addEventListener('hashchange', (e) => applyRoute(e.oldURL));
   storyOnce().then((s) => {
     storyView = s && typeof s === 'object' ? s : null;
+    // An unknown entry follows the landing now known (the router reads it next).
+    document.getElementById('pane-journey-page').dataset.entry = entryTab();
     lastOverviewSig = null;
     lastHeadSig = null;
     if (lastJourney) { paintOverview(lastJourney); paintHead(lastJourney); }
@@ -1558,6 +1592,7 @@
   mode = firstRoute.mode;
   viewedMission = firstRoute.mode === 'work' ? firstRoute.id : null;
   document.getElementById('pane-journey-page').dataset.mode = mode;
+  document.getElementById('pane-journey-page').dataset.entry = entryTab();
 
   if (!user) {
     document.getElementById('pane-journey-page').innerHTML = `

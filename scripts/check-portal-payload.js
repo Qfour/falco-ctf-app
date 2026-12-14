@@ -21,7 +21,7 @@
 function storyScope(env) {
   var storyView = env.storyView, entry = env.entry, lastPagerSig = null;
   var document = env.document, announce = function () {};
-  /*@pane-story.tmpl missionsOf laneOf chapterLabel chapterGroups actOf typeOf heroHTML progressHTML chaptersHTML freeHTML nextHTML viewedRow cardHeadHTML paintPager playCleared@*/
+  /*@pane-story.tmpl missionsOf laneOf chapterLabel chapterGroups actOf typeOf entryTab heroHTML progressHTML chaptersHTML freeHTML nextHTML viewedRow cardHeadHTML paintPager playCleared@*/
   return { heroHTML: heroHTML, progressHTML: progressHTML, chaptersHTML: chaptersHTML, freeHTML: freeHTML,
     nextHTML: nextHTML, cardHeadHTML: cardHeadHTML, paintPager: paintPager, playCleared: playCleared };
 }
