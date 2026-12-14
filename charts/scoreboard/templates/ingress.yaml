@@ -1,4 +1,13 @@
 {{- if .Values.ingress.enabled }}
+{{- /* ADR-0059 D6: a rule without a host matches every host, and the relative
+     Locations (/portal, /admin) assume one origin. Stage 2 (a separate
+     operator host) is the ADR that lifts the second guard. */ -}}
+{{- if not .Values.ingress.host }}
+{{- fail "ingress.host is empty: a rule without a host matches every host (ADR-0059 D6); set ingress.host" }}
+{{- end }}
+{{- if and .Values.ingress.journeyHost (ne (toString .Values.ingress.journeyHost) (toString .Values.ingress.host)) }}
+{{- fail "ingress.journeyHost must be empty or equal to ingress.host (ADR-0059 D6: the app host's Ingresses share one host)" }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

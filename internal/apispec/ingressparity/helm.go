@@ -93,11 +93,16 @@ func LoadIngressEntries(journeyHost string) ([]IngressEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command("helm", "template", "charts/scoreboard",
+	args := []string{"template", "charts/scoreboard",
 		"--show-only", "templates/ingress-journey.yaml",
 		"--set", "ingress.enabled=true",
-		"--set", "ingress.journeyHost="+journeyHost,
-	)
+		"--set", "ingress.journeyHost=" + journeyHost,
+	}
+	// ADR-0059 D6: journeyHost must equal ingress.host. Empty keeps the default.
+	if journeyHost != "" {
+		args = append(args, "--set", "ingress.host="+journeyHost)
+	}
+	cmd := exec.Command("helm", args...)
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
