@@ -742,12 +742,59 @@
       </section>`;
   }
 
+  // goalConds(det) -> [{kind, state, text, note}]: the clear conditions, made
+  // from the challenge's definition as the API sends it (type, expectedRules,
+  // requireExfil, requireExpectedRuleFire, questions) — no list is written here.
+  // state: done | wait | bad (a forbidden rule fired) | na (not evaluated:
+  // ADR-0027 D6, a non-current evade). The API names no evade rule (it sends
+  // expectedRules for a trigger only), so an evade's rules are pointed at, not named.
+  function goalConds(det) {
+    const solved = det.status === 'solved';
+    const st = (ok) => (solved || ok ? 'done' : 'wait');
+    const qs = Array.isArray(det.questions) ? det.questions : [];
+    if (det.type === 'trigger') {
+      const exp = det.expectedRules || [];
+      const seen = new Set(det.detectedRules || []);
+      return [{ kind: 'fire', state: st(exp.some((r) => seen.has(r))),
+        text: exp.length ? exp.map((r) => '「' + r + '」').join(' か ') + ' を鳴らす (自動判定)' : 'Falco に検知される操作をする (自動判定)' }];
+    }
+    if (det.type === 'evade') {
+      const out = [det.requireExfil
+        ? { kind: 'exfil', state: st(det.exfilReceived), text: 'flag を collector へ送る (自動判定。手動の提出もできます)' }
+        : { kind: 'submit', state: st(false), text: 'flag を見つけて「提出と状態」の欄に提出する' }];
+      let fs = 'wait', note = 'ここまで禁止ルールの発火はありません';
+      if (det.dirty) { fs = 'bad'; note = '鳴らしたルール: ' + (det.dirtyRules || []).join(', '); }
+      else if (solved) { fs = 'done'; note = ''; }
+      else if (evalPending(det)) { fs = 'na'; note = '未評価 (進行位置になってから判定します)'; }
+      out.push({ kind: 'forbid', state: fs, text: '禁止ルールを一度も鳴らさない (ルールは「検知ルール」の区画)', note: note });
+      if (det.requireExpectedRuleFire) {
+        out.push({ kind: 'proof', state: st(det.expectedRuleFired), text: '証明のルールを鳴らす (一度鳴れば記録が残ります)' });
+      }
+      return out;
+    }
+    if (qs.length) {
+      const att = qs.map((q) => q.attempts);
+      const same = Number.isInteger(att[0]) && att.every((a) => a === att[0]);
+      return [{ kind: 'answer', state: st(false), text: '設問 ' + qs.length + ' 問すべてに正解する (' + (same ? '各 ' + att[0] + ' 回まで' : '回数は設問ごと') + ')',
+        note: qs.filter((q) => q.correct).length + ' / ' + qs.length + ' 問 正解' }];
+    }
+    return [{ kind: 'other', state: st(false), text: 'クリアの条件は「話」の区画を読んでください' }];
+  }
+
   // goalSection: ① — the card's summary (the same sentence as the card in the
-  // list) and the status.
+  // list), the status, and the conditions with their state (mark + spoken word).
   function goalSection(det, row) {
     const card = row && row.card && typeof row.card === 'object' ? row.card : {};
+    const word = { done: '達成', wait: 'まだ', bad: '違反', na: '未評価' };
+    const mark = { done: '✅', wait: '⏳', bad: '🔴', na: '·' };
+    const items = goalConds(det).map((c) => `<li class="pj-cond" data-cond="${esc(c.kind)}" data-state="${esc(c.state)}">
+        <span class="dot" aria-hidden="true">${esc(mark[c.state])}</span>
+        <span><span class="sr-only">${esc(word[c.state])}: </span>${esc(c.text)}${c.note ? `<span class="pj-cond-note">${esc(c.note)}</span>` : ''}</span>
+      </li>`).join('');
     return `${card.summary ? `<p class="pj-goal-summary">${esc(card.summary)}</p>` : ''}
-      <p class="pj-goal-state">いまの状態: ${esc(kickerFor(det))}</p>`;
+      <p class="pj-goal-state">いまの状態: ${esc(kickerFor(det))}</p>
+      <div class="sec-title">クリア条件</div>
+      <ul class="pj-goal-list">${items}</ul>`;
   }
 
   // actSection: ② — where the participant acts or watches the verdict.
@@ -905,46 +952,20 @@
       <div class="falco-rule" id="falco-rule-section">${listsHTML}${macrosHTML}${rulesHTML}</div>`;
   }
 
-  // triggerSection renders the live "how do I know I succeeded?" status for a
-  // trigger mission (#39). A trigger challenge has no flag to submit — it
-  // auto-solves the instant the participant's action makes Falco emit one of the
-  // expected rules. Before this the participant had no on-screen cue for what
-  // success looks like; now we show, live:
-  //   - the success signal (which Falco rule(s) clear the mission), and
-  //   - whether the scoreboard has already SEEN that rule fire for this user
-  //     (det.detectedRules, a recent-window intersection from the API).
-  // Once detected, the normal 2s poll flips the mission to solved and triggers
-  // the CLEARED overlay — so a green "detected" row here is the immediate
-  // feedback that bridges "I ran the command" and "the map updated".
-  //
-  // XSS: only static copy + Falco rule NAMES flow in, all through esc(); rule
-  // names are public metadata, never a flag (matches #26 discipline).
+  // triggerSection: ② for a trigger mission (#39). A trigger has no flag to
+  // submit — it auto-solves the instant the participant's action makes Falco
+  // emit one of the expected rules. The rule(s) and their live state are ①'s
+  // condition rows (goalConds); this says how it is judged and whether the
+  // scoreboard has SEEN the rule fire for this user (det.detectedRules, a
+  // recent-window intersection from the API). Static copy only (no server
+  // string goes into it).
   function triggerSection(det) {
-    const expected = det.expectedRules || [];
-    const detected = new Set(det.detectedRules || []);
-    // No expected rules declared (shouldn't happen for a trigger challenge, but
-    // fail soft): show a generic "watching your workspace" cue.
-    if (!expected.length) {
-      return `<div class="sec-title">クリア条件（自動判定）</div>
-        <div class="autosolve">
-          <div class="hint">この Scenario は、ワークスペースでの操作を Falco が検知すると自動的にクリアされます。ターミナルで課題の操作を実行してください。</div>
-        </div>`;
-    }
-    const anyDetected = expected.some(r => detected.has(r));
-    const rows = expected.map(r => {
-      const hit = detected.has(r);
-      return `<li class="${hit ? 'done' : 'waiting'}">
-        <span class="dot">${hit ? '✅' : '⏳'}</span>
-        <span>${esc(r)}${hit ? ' — 検知しました' : ''}</span>
-      </li>`;
-    }).join('');
-    return `<div class="sec-title">クリア条件（自動判定）</div>
-      <div class="autosolve">
-        <div class="hint" style="margin-top:0">ターミナルで操作を実行し、下の Falco ルールを発火させれば Scenario は自動でクリアされます（手動提出は不要）。</div>
-        <ul class="steps-flow" style="margin-top:0.7rem">${rows}</ul>
-        <div class="hint">${anyDetected
+    const seen = (det.expectedRules || []).some((r) => (det.detectedRules || []).indexOf(r) >= 0);
+    return `<div class="autosolve">
+        <div class="hint">ターミナルで操作し、「やること」のルールを Falco に検知させると自動でクリアになります（提出は不要）。</div>
+        <div class="hint">${det.status === 'solved' ? '✔ クリア済みです。' : seen
           ? '✔ 検知されました — まもなくクリア表示に切り替わります。'
-          : 'まだ検知されていません。直近 60 秒の発火をここに表示します。'}</div>
+          : 'まだ検知されていません。直近 60 秒の発火を「やること」に表示します。'}</div>
       </div>`;
   }
 
