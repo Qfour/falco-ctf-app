@@ -283,16 +283,20 @@
 
   /* mission detail */
   #pane-story .mission { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); overflow: hidden; max-width: 100%; }
-  #pane-story .mission-head { padding: 1.4rem 1.6rem 1.1rem; border-bottom: 1px solid var(--ui-border); background: var(--ui-bg-elev); }
-  #pane-story .mission-head .kicker { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: 0.04em; color: var(--ui-text-2); text-transform: uppercase; }
-  #pane-story .mission-head h2 { font-family: var(--ui-font-display); font-size: 1.6rem; line-height: var(--ui-lh-tight); margin: 0.25rem 0; overflow-wrap: anywhere; }
-  #pane-story .mission-head .tagline { color: var(--ui-accent); font-size: 0.95rem; overflow-wrap: anywhere; }
-  /* "return to current mission", shown when browsing a solved/locked one. */
-  #pane-story .back-to-current { margin-top: 0.7rem; }
-  #pane-story .badge { padding: 2px 8px; border-radius: var(--ui-radius-sm); font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); font-weight: 700; margin-left: 0.5rem; vertical-align: middle; border: 1px solid currentColor; }
-  #pane-story .badge-trigger { color: var(--ui-type-trigger); background: var(--ui-caution-subtle); }
-  #pane-story .badge-evade { color: var(--ui-type-evade); background: var(--ui-evade-subtle); }
+  /* mission-head: only the "return to current mission" button now (the title is the card head's). */
+  #pane-story .mission-head { padding: 0.8rem 1.6rem; border-bottom: 1px solid var(--ui-border); background: var(--ui-bg-elev); }
+  #pane-story .pj-sec .tagline { color: var(--ui-text-2); font-size: 0.95rem; margin-bottom: 0.8rem; overflow-wrap: anywhere; }
   #pane-story .mission-body { padding: 1.4rem 1.6rem; }
+  /* The five sections (product brief 2026-12-14 案 A): told apart by the number and the
+     heading word, and by the rule above each (not by colour alone). ① is boxed. */
+  #pane-story .pj-sec { padding: 1.2rem 0; border-top: 1px solid var(--ui-border); }
+  #pane-story .pj-sec:first-child { border-top: none; padding-top: 0; }
+  #pane-story .pj-sec[data-sec="goal"] { background: var(--ui-accent-subtle); border: 1px solid var(--ui-accent); border-radius: var(--ui-radius-md); padding: 1rem 1.2rem; }
+  #pane-story .pj-sec[data-sec="goal"] + .pj-sec { border-top: none; }
+  #pane-story .pj-sec-title { display: flex; align-items: center; gap: 0.6rem; font-family: var(--ui-font-display); font-size: var(--ui-fs-lg); line-height: var(--ui-lh-tight); margin-bottom: 0.8rem; }
+  #pane-story .pj-sec-num { display: inline-grid; place-items: center; flex-shrink: 0; width: 1.7rem; height: 1.7rem; border-radius: var(--ui-radius-pill); border: 1.5px solid currentColor; font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm); }
+  #pane-story .pj-goal-summary { font-size: var(--ui-fs-md); font-weight: 600; line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
+  #pane-story .pj-goal-state { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.4rem; }
   /* lead-in: the previous mission's bridge, above the briefing. Upright text:
      an oblique Japanese line is a synthesized slant and reads poorly. */
   #pane-story .lead-in { position: relative; background: var(--ui-accent-subtle); border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-accent); border-radius: var(--ui-radius-md); padding: 0.7rem 1rem 0.75rem; margin-bottom: 1.2rem; color: var(--ui-text-2); font-size: 0.95rem; line-height: var(--ui-lh-body); }
@@ -329,8 +333,6 @@
   /* app#125: dirty-flag "redo this mission" action. */
   #pane-story .btn-danger { color: var(--ui-danger); border-color: var(--ui-danger); }
   #pane-story .btn-danger:hover { color: var(--ui-on-danger); background: var(--ui-danger); border-color: var(--ui-danger); }
-
-  #pane-story .docs-link { display: inline-block; margin-top: 1.2rem; font-size: var(--ui-fs-sm); }
 
   /* evade submit */
   #pane-story .submit-form { margin-top: 0.6rem; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }

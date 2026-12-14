@@ -56,7 +56,7 @@ func answerRules(t *testing.T, story string) string {
 		"slugify", "answerKey", "answerFormatHint", "answerRowState", "answerRowHTML", "answerSection",
 		"answerOutcome", "pruneAnswerState", "captureAnswerFocus", "restoreAnswerFocus",
 		"kickerFor", "backToCurrentHTML", "hintJumpsHTML", "renderDetail", "renderFalcoRule",
-		"notesHTML",
+		"secHTML", "goalSection", "actSection", "storySection", "notesHTML",
 		"triggerSection", "evalPending", "evadeSection", "dirtySection", "autoSolveStatus", "submitForm",
 	} {
 		b.WriteString(extractJSFunc(t, story, f) + "\n")
