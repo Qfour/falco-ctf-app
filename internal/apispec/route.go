@@ -69,7 +69,20 @@ const (
 	AudienceOperator    Audience = "operator"
 	AudienceInternal    Audience = "internal"
 	AudienceInfra       Audience = "infra"
+	// AudiencePublic (ADR-0059 D8): a route an anonymous browser reaches
+	// through an Ingress with no auth-url. Its rule (authz none, no
+	// origin-guard, no collector forward, no path parameter that can name a
+	// caller) is specparity.PublicAudienceViolations.
+	AudiencePublic Audience = "public"
 )
+
+// Audiences is the closed x-ctf-audience vocabulary (a new slice per call).
+// specparity.PublicAudienceViolations refuses a word outside it: the public
+// rule keys on the word, so an unknown word could carry an anonymous route
+// past the rule.
+func Audiences() []Audience {
+	return []Audience{AudienceParticipant, AudienceOperator, AudienceInternal, AudienceInfra, AudiencePublic}
+}
 
 // Authz mirrors docs/openapi-*.yaml's x-ctf-authz enum.
 type Authz string
@@ -234,7 +247,9 @@ func IdentitySourceOf(a Authz) (src IdentitySource, ok bool) {
 //	                  | matches the spec string; nothing in this codebase
 //	                  | reads Audience at request time to change behaviour).
 //	                  | Documentation value for whoever is reading the spec
-//	                  | to know who a route is for.
+//	                  | to know who a route is for. At test time
+//	                  | specparity.PublicAudienceViolations (ADR-0059 D8)
+//	                  | reads it: the closed set, and the public rule.
 //	RateLimit         | no (implementation, not declaration) — StringExtParity
 //	                  | DOES check this field's exact string against the
 //	                  | spec's x-ctf-rate-limit (apispec_parity_test.go's
