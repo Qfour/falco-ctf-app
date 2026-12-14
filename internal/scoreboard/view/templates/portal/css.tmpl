@@ -297,6 +297,12 @@
   #pane-story .pj-sec-num { display: inline-grid; place-items: center; flex-shrink: 0; width: 1.7rem; height: 1.7rem; border-radius: var(--ui-radius-pill); border: 1.5px solid currentColor; font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm); }
   #pane-story .pj-goal-summary { font-size: var(--ui-fs-md); font-weight: 600; line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
   #pane-story .pj-goal-state { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.4rem; }
+  #pane-story .pj-goal-list { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; }
+  #pane-story .pj-cond { display: flex; align-items: flex-start; gap: 0.6rem; overflow-wrap: anywhere; }
+  #pane-story .pj-cond .dot { flex-shrink: 0; width: 20px; text-align: center; }
+  #pane-story .pj-cond[data-state="done"] { color: var(--ui-state-solved); }
+  #pane-story .pj-cond[data-state="bad"] { color: var(--ui-state-tainted); font-weight: 600; }
+  #pane-story .pj-cond-note { display: block; color: var(--ui-text-2); font-size: var(--ui-fs-sm); font-weight: 400; }
   /* lead-in: the previous mission's bridge, above the briefing. Upright text:
      an oblique Japanese line is a synthesized slant and reads poorly. */
   #pane-story .lead-in { position: relative; background: var(--ui-accent-subtle); border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-accent); border-radius: var(--ui-radius-md); padding: 0.7rem 1rem 0.75rem; margin-bottom: 1.2rem; color: var(--ui-text-2); font-size: 0.95rem; line-height: var(--ui-lh-body); }
@@ -353,6 +359,7 @@
   /* waiting: a steady muted dot (the pulse was removed, WCAG 2.2.2). */
   #pane-story .autosolve .steps-flow li.waiting .dot { color: var(--ui-text-3); }
   #pane-story .autosolve .hint { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.7rem; }
+  #pane-story .autosolve .hint:first-child { margin-top: 0; }
   /* app#125: always-on dirty-flag status (ADR-0003). */
   #pane-story .autosolve.dirty { border-left-color: var(--ui-state-tainted); background-color: var(--ui-bg-elev); background-image: linear-gradient(var(--ui-danger-subtle), var(--ui-danger-subtle)); }
   #pane-story .autosolve .steps-flow li.dirty-rule { color: var(--ui-state-tainted); font-weight: 600; }
