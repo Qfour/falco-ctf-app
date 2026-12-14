@@ -57,10 +57,12 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine-slim@sha256:5d8bb9437d74a600ec5dbf9
 # version or newer (D3; `scripts/check-apk-pins.sh` prints "note: ... could be dropped" when it does).
 # nginx is the exception: its exit condition is "the base's nginx is the fixed 1.30.7 or newer",
 # whoever built it (nginx.org or Alpine). The checker compares versions by apk's order, and an
-# nginx.org 1.30.7-rN sorts below the pinned Alpine 1.30.8-r2, so it will NOT print "could be
+# nginx.org 1.30.7-rN sorts below the pinned Alpine 1.30.9-r0, so it will NOT print "could be
 # dropped" then: read the base's `apk info -v` on each digest bump and drop the nginx pin by hand.
+# re-pin 2026-12-14: v3.24/main dropped 1.30.8-r2 (`apk add` failed with `breaks: world[nginx=1.30.8-r2]`
+# in the PR CI build); it now serves 1.30.9-r0, the version scripts/check-apk-pins.sh lists. Pin only.
 # Measured 2026-12-07 against the base above (`apk policy`, after `apk update`):
-#   nginx 1.30.8-r2: the base has 1.30.6-r1 (High, fix 1.30.7-r0, app#670). The base's nginx is the
+#   nginx 1.30.8-r2 (2026-12-07): the base has 1.30.6-r1 (High, fix 1.30.7-r0, app#670). The base's nginx is the
 #     nginx.org build, but v3.24/main (a repository the base already lists, signed with the keys it
 #     already ships) now serves nginx 1.30.8-r2, same 1.30 line, so ADR-0036 D1 holds (no -X, no key,
 #     no /etc/apk write). The upgrade keeps the base's /etc/nginx/nginx.conf (apk writes the new
@@ -80,7 +82,7 @@ USER root
 # own beside it as nginx.conf.apk-new): `rm` without -f fails the build if that file is absent,
 # and the two greps fail it if the base's unprivileged settings (pid under /tmp, conf.d include)
 # are not the file that is there.
-RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 nginx=1.30.8-r2 \
+RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 nginx=1.30.9-r0 \
  && rm /etc/nginx/nginx.conf.apk-new \
  && grep -Eq '^pid +/tmp/nginx\.pid;' /etc/nginx/nginx.conf \
  && grep -Eq '^ +include /etc/nginx/conf\.d/\*\.conf;' /etc/nginx/nginx.conf
