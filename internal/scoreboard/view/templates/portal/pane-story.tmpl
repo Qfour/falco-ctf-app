@@ -9,8 +9,9 @@
        work (#s/<id>, #terminal)
                           = the Scenario screen: the card head (Tactic and
                             Technique, type, difficulty, minutes), the detail
-                            (briefing, steps, hints, submit / answer: the
-                            painter below is the one it always was), and the
+                            (five sections in one fixed order for every
+                            type: やること / 提出と状態 / 話 / 検知ルール /
+                            ヒント, product brief 2026-12-14), and the
                             move to the previous / next Scenario in Story
                             order. The terminal is the ONE iframe in the
                             shell's dock (pane-terminal.tmpl), to the right.
@@ -144,13 +145,15 @@
       // route through showTab()/hashchange and could switch away from the
       // Story tab this rule excerpt lives in. Plain in-page scroll only.
       const target = document.getElementById(btn.dataset.target) || document.getElementById('falco-rule-section');
+      // A rule after the first is drawn closed (renderFalcoRule): open the
+      // one the hint points at, so the jump never lands on a closed box.
+      if (target && target.tagName === 'DETAILS') target.open = true;
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (btn.dataset.jump === 'cheat') {
       // MVP: jump to the top of the Tutorial tab (no precise cheatsheet
       // anchor yet — see hintJumpsHTML's doc). Going through location.hash
       // (rather than calling showTab() directly) keeps the hash router as
-      // the single source of truth for "which tab is active", matching the
-      // existing docs-link's `href="#home"` pattern above.
+      // the single source of truth for "which tab is active".
       location.hash = 'tutorial';
     }
   });
@@ -614,8 +617,10 @@
     // here. Any real change — a hint reveal (hints.opened grows), a solve
     // (status flips), a mission switch (id/free-browse changes), an exfil
     // receipt (exfilReceived flips) — changes the signature and repaints as
-    // before.
-    const sig = JSON.stringify(d.detail || null);
+    // before. The card's summary (the first line of やること) is in the
+    // signature too: it comes from the row, not from d.detail.
+    const shownRow = viewedRow(d);
+    const sig = JSON.stringify([d.detail || null, shownRow && shownRow.card ? shownRow.card.summary || '' : '']);
     const detailChanged = sig !== lastDetailSig;
 
     if (detailChanged) {
@@ -624,10 +629,14 @@
       // control has focus so the repaint can give it back.
       pruneAnswerState(d.detail);
       const answerFocus = captureAnswerFocus();
-      const detailHTML = d.detail ? renderDetail(d.detail) : renderAllDone(solvedCount, total);
+      const detailHTML = d.detail ? renderDetail(d.detail, shownRow) : renderAllDone(solvedCount, total);
       const detailEl = document.getElementById('pane-journey-detail');
+      // Which <details> are open (a rule, a macro, the manual submit) is the
+      // participant's: a repaint of the SAME mission puts it back.
+      const keepOpen = detailEl.dataset.mission === (viewedId || '') ? openDetails(detailEl) : null;
       detailEl.dataset.mission = viewedId || '';
       detailEl.innerHTML = detailHTML;
+      if (keepOpen) restoreDetails(detailEl, keepOpen);
       wireDetail(d.detail);
       restoreAnswerFocus(answerFocus);
       // Re-inject any sticky failure-mode submit result the polling
@@ -653,6 +662,21 @@
     firstRender = false;
   }
 
+  // openDetails(box) -> {id: open} of every <details id> in box;
+  // restoreDetails(box, o) sets those that are still there back. Ids are
+  // compared as strings (no selector is built from them).
+  function openDetails(box) {
+    const o = {};
+    box.querySelectorAll('details[id]').forEach((x) => { o[x.id] = x.open; });
+    return o;
+  }
+
+  function restoreDetails(box, o) {
+    box.querySelectorAll('details[id]').forEach((x) => {
+      if (Object.prototype.hasOwnProperty.call(o, x.id)) x.open = o[x.id];
+    });
+  }
+
   // Repaint the sticky evade-submit failure message onto the freshly rendered
   // #submit-msg (if the current mission still shows the evade form).
   function restoreSubmitMsg() {
@@ -674,19 +698,16 @@
     </div></div>`;
   }
 
-  // kickerFor labels the detail panel by the mission's ACTUAL status rather
-  // than a hardcoded "CURRENT MISSION" — free browsing (P23 Story-as-docs)
-  // means the panel may be showing a mission other than the current one
-  // (already solved, or not yet reached), and mislabeling it "current" would
-  // be confusing (the kill-chain / map already carry the real status, but the
-  // detail panel's own heading should agree with them at a glance).
+  // kickerFor says the mission's ACTUAL status (the "いまの状態" line of
+  // やること) — free browsing (P23 Story-as-docs) means the screen may show a
+  // mission other than the current one (already solved, or not yet reached).
   // ADR-0027 D2/D5: `locked` only means "not yet reached on the guided path" —
   // it does NOT mean read-restricted (hints open there too, with the usual
   // deduction), so the label must not read as a look-only preview.
   function kickerFor(det) {
-    if (det.status === 'solved') return 'Scenario cleared';
-    if (det.status === 'locked') return 'Upcoming Scenario';
-    return 'Current Scenario';
+    if (det.status === 'solved') return 'クリア済み';
+    if (det.status === 'locked') return 'まだ進行位置ではありません (先に読むことはできます)';
+    return 'いま挑戦中';
   }
 
   // backToCurrentHTML (C1 fixup) is the explicit "戻る" affordance shown in
@@ -727,36 +748,111 @@
     return buttons.length ? `<div class="hint-jumps">${buttons.join('')}</div>` : '';
   }
 
-  function renderDetail(det) {
-    const typeBadge = det.type ? `<span class="badge badge-${esc(det.type)}">${esc(det.type)}</span>` : '';
-    const kicker = kickerFor(det);
-    const backLink = backToCurrentHTML(det);
-    if (!det.hasJourney) {
-      return `<div class="mission">
-        <div class="mission-head">
-          <div class="kicker">${esc(kicker)}</div>
-          <h2>${esc(det.title || det.id)} ${typeBadge}</h2>
-          ${backLink}
-        </div>
-        <div class="mission-body">
-          <div class="empty"><span class="icon">📡</span>ブリーフィング準備中<br>
-          この Scenario の作戦資料はまだ用意されていません。</div>
-          ${det.type === 'trigger' ? triggerSection(det) : ''}
-          ${det.type === 'evade' ? evadeSection(det) : ''}
-          ${renderFalcoRule(det)}
-        </div>
-      </div>`;
+  // ---- the detail: five sections (product brief 2026-12-14 案 A, CEO decision
+  // 2026-12-14). One order for every type: ① やること ② 提出と状態 ③ 話 ④ 検知ルール
+  // ⑤ ヒント. A section a type has nothing for is not drawn; the order never
+  // changes; no tabs inside the screen. Display only: every condition and state
+  // below is read from the API's existing fields (nothing is graded here).
+
+  // secHTML: one section, told apart by its number and heading word (not by
+  // colour alone). '' when the body is empty.
+  function secHTML(key, num, title, body) {
+    if (!body || !String(body).trim()) return '';
+    return `<section class="pj-sec" data-sec="${esc(key)}" aria-labelledby="pj-sec-${esc(key)}">
+        <h2 class="pj-sec-title" id="pj-sec-${esc(key)}"><span class="pj-sec-num" aria-hidden="true">${esc(num)}</span>${esc(title)}</h2>
+        ${body}
+      </section>`;
+  }
+
+  // goalConds(det) -> [{kind, state, text, note}]: the clear conditions, made
+  // from the challenge's definition as the API sends it (type, expectedRules,
+  // requireExfil, requireExpectedRuleFire, questions) — no list is written here.
+  // state: done | wait | bad (a forbidden rule fired) | na (not evaluated:
+  // ADR-0027 D6, a non-current evade). The API names no evade rule (it sends
+  // expectedRules for a trigger only), so an evade's rules are pointed at, not named.
+  function goalConds(det) {
+    const solved = det.status === 'solved';
+    const st = (ok) => (solved || ok ? 'done' : 'wait');
+    const qs = Array.isArray(det.questions) ? det.questions : [];
+    if (det.type === 'trigger') {
+      const exp = det.expectedRules || [];
+      const seen = new Set(det.detectedRules || []);
+      return [{ kind: 'fire', state: st(exp.some((r) => seen.has(r))),
+        text: exp.length ? exp.map((r) => '「' + r + '」').join(' か ') + ' を鳴らす (自動判定)' : 'Falco に検知される操作をする (自動判定)' }];
     }
+    if (det.type === 'evade') {
+      const out = [det.requireExfil
+        ? { kind: 'exfil', state: st(det.exfilReceived), text: 'flag を collector へ送る (自動判定。手動の提出もできます)' }
+        : { kind: 'submit', state: st(false), text: 'flag を見つけて「提出と状態」の欄に提出する' }];
+      let fs = 'wait', note = 'ここまで禁止ルールの発火はありません';
+      if (det.dirty) { fs = 'bad'; note = '鳴らしたルール: ' + (det.dirtyRules || []).join(', '); }
+      else if (solved) { fs = 'done'; note = ''; }
+      else if (evalPending(det)) { fs = 'na'; note = '未評価 (進行位置になってから判定します)'; }
+      out.push({ kind: 'forbid', state: fs, text: '禁止ルールを一度も鳴らさない (ルールは「検知ルール」の区画)', note: note });
+      if (det.requireExpectedRuleFire) {
+        out.push({ kind: 'proof', state: st(det.expectedRuleFired), text: '証明のルールを鳴らす (一度鳴れば記録が残ります)' });
+      }
+      return out;
+    }
+    if (qs.length) {
+      const att = qs.map((q) => q.attempts);
+      const same = Number.isInteger(att[0]) && att.every((a) => a === att[0]);
+      return [{ kind: 'answer', state: st(false), text: '設問 ' + qs.length + ' 問すべてに正解する (' + (same ? '各 ' + att[0] + ' 回まで' : '回数は設問ごと') + ')',
+        note: qs.filter((q) => q.correct).length + ' / ' + qs.length + ' 問 正解' }];
+    }
+    return [{ kind: 'other', state: st(false), text: 'クリアの条件は「話」の区画を読んでください' }];
+  }
 
-    const steps = (det.steps || []).map(s => `
-      <li class="${s.checked ? 'done' : ''}" data-step="${s.idx}">
-        <div class="box" data-step="${s.idx}" data-checked="${s.checked ? '1' : '0'}" role="checkbox" aria-checked="${s.checked}">✓</div>
-        <div>
-          <div class="step-label">${esc(s.label)}</div>
-          ${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}
-        </div>
+  // goalSection: ① — the card's summary (the same sentence as the card in the
+  // list), the status, and the conditions with their state (mark + spoken word).
+  function goalSection(det, row) {
+    const card = row && row.card && typeof row.card === 'object' ? row.card : {};
+    const word = { done: '達成', wait: 'まだ', bad: '違反', na: '未評価' };
+    const mark = { done: '✅', wait: '⏳', bad: '🔴', na: '·' };
+    const items = goalConds(det).map((c) => `<li class="pj-cond" data-cond="${esc(c.kind)}" data-state="${esc(c.state)}">
+        <span class="dot" aria-hidden="true">${esc(mark[c.state])}</span>
+        <span><span class="sr-only">${esc(word[c.state])}: </span>${esc(c.text)}${c.note ? `<span class="pj-cond-note">${esc(c.note)}</span>` : ''}</span>
       </li>`).join('');
+    return `${card.summary ? `<p class="pj-goal-summary">${esc(card.summary)}</p>` : ''}
+      <p class="pj-goal-state">いまの状態: ${esc(kickerFor(det))}</p>
+      <div class="sec-title">クリア条件</div>
+      <ul class="pj-goal-list">${items}</ul>`;
+  }
 
+  // actSection: ② — where the participant acts or watches the verdict.
+  function actSection(det) {
+    if (det.type === 'trigger') return triggerSection(det);
+    if (det.type === 'evade') return evadeSection(det);
+    return answerSection(det);
+  }
+
+  // storySection: ③ — the tagline as the sub-title, the previous mission's
+  // bridge and the briefing.
+  function storySection(det) {
+    if (!det.hasJourney) {
+      return `<div class="empty"><span class="icon">📡</span>ブリーフィング準備中<br>
+          この Scenario の作戦資料はまだ用意されていません。</div>`;
+    }
+    return `${det.tagline ? `<p class="tagline">${esc(det.tagline)}</p>` : ''}
+      ${det.leadIn ? `<div class="lead-in"><span class="li-kicker">前回からの引き</span>${esc(det.leadIn)}</div>` : ''}
+      ${det.briefing ? `<div class="briefing">${esc(det.briefing)}</div>` : ''}`;
+  }
+
+  // notesHTML: the top of ④ — the Steps as read-only notes (what the rule looks
+  // at, the way in). CEO decision 2026-12-14: no self-check boxes (the check API
+  // stays, the page no longer calls it), and the LAST step — in every challenge
+  // the clear condition — is not drawn: ① says it, from the catalog. This text
+  // was free before and stays free (I16: only its place moves); no hint here.
+  function notesHTML(det) {
+    const steps = Array.isArray(det.steps) ? det.steps.slice(0, -1) : [];
+    if (!steps.length) return '';
+    return `<div class="sec-title">見ているもの・手がかり</div><ul class="pj-notes">${steps.map((s) => `<li>
+        <div class="step-label">${esc(s.label)}</div>
+        ${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}
+      </li>`).join('')}</ul>`;
+  }
+
+  function renderDetail(det, row) {
     const hints = det.hints || { total: 0, opened: [], lockedCount: 0, nextIndex: 0, penalty: 0 };
     // penalty (#40): points forfeited per hint reveal. Server-supplied; shown on
     // the open button + confirmed on click so the deduction is a deliberate act.
@@ -790,38 +886,22 @@
         <button class="btn" id="pane-journey-open-hint" data-next="${hints.nextIndex}" data-cid="${esc(det.id)}" data-penalty="${penalty}">ヒントを開く${costLabel}</button>
       </div>`;
     }
-    const hintsBlock = (hints.total > 0)
-      ? `<div class="sec-title">Hints（段階開放）</div><div class="hints">${openedHTML}${lockedHTML || (hints.lockedCount === 0 ? '<div class="hint-locked">全ヒント開封済み</div>' : '')}</div>`
-      : '';
+    const hintsBlock = secHTML('hints', 5, 'ヒント', (hints.total > 0)
+      ? `<div class="hints">${openedHTML}${lockedHTML || (hints.lockedCount === 0 ? '<div class="hint-locked">全ヒント開封済み</div>' : '')}</div>`
+      : '');
 
-    // P23-5: the old docs-link pointed at a separate participant docs
-    // Ingress that has been removed (charts/docs/templates/ingress.yaml —
-    // see home.go / docs-site/home-fragments.yaml). That content (rule
-    // explanations, cheatsheet, story) is now folded into THIS page's Home
-    // tab, so the link repoints in-page via the hash router
-    // (showTab/currentTab below) instead of out to a docs host. det.docsUrl
-    // itself is left wired end-to-end (server, journey.yaml schema) since
-    // removing the field is a content-schema change outside app-lead's
-    // charter here — the link/anchor point is what changes, not the field.
-    const docs = det.docsUrl ? `<a class="docs-link" href="#home">📖 詳細ブリーフィング (Home タブ) →</a>` : '';
-
+    // The title is not repeated here (the card head above has it, with the
+    // type as a word), and the old "詳細ブリーフィング (Home タブ)" link is gone:
+    // Home draws nothing per mission (a link that led nowhere, brief M6).
+    const back = backToCurrentHTML(det);
     return `<div class="mission">
-      <div class="mission-head">
-        <div class="kicker">${esc(kicker)}</div>
-        <h2>${esc(det.title)} ${typeBadge}</h2>
-        ${det.tagline ? `<div class="tagline">${esc(det.tagline)}</div>` : ''}
-        ${backLink}
-      </div>
+      ${back ? `<div class="mission-head">${back}</div>` : ''}
       <div class="mission-body">
-        ${det.leadIn ? `<div class="lead-in"><span class="li-kicker">前回からの引き</span>${esc(det.leadIn)}</div>` : ''}
-        ${det.briefing ? `<div class="briefing">${esc(det.briefing)}</div>` : ''}
-        ${det.type === 'trigger' ? triggerSection(det) : ''}
-        ${steps ? `<div class="sec-title">Steps（自己チェック）</div><ul class="steps">${steps}</ul>` : ''}
-        ${answerSection(det)}
+        ${secHTML('goal', 1, 'やること', goalSection(det, row))}
+        ${secHTML('act', 2, '提出と状態', actSection(det))}
+        ${secHTML('story', 3, '話', storySection(det))}
+        ${secHTML('rule', 4, '検知ルール', notesHTML(det) + renderFalcoRule(det))}
         ${hintsBlock}
-        ${det.type === 'evade' ? evadeSection(det) : ''}
-        ${renderFalcoRule(det)}
-        ${docs}
       </div>
     </div>`;
   }
@@ -851,34 +931,39 @@
     const lists = fr.lists || [], macros = fr.macros || [], rules = fr.rules || [];
     if (!lists.length && !macros.length && !rules.length) return '';
 
+    // Lists and macros are drawn closed (supporting detail; the brief's 案 A).
     const listsHTML = lists.length ? `<div class="fr-group">
       <div class="fr-group-title">Lists</div>
-      ${lists.map(l => `<div class="fr-item" style="cursor:default">
-        <div style="font-weight:600;font-size:0.9rem">${esc(l.name)}</div>
-        <div class="fr-list-items">${(l.items || []).map(i => `<span>${esc(i)}</span>`).join('')}</div>
-      </div>`).join('')}
+      ${lists.map(l => `<details class="fr-item" id="fr-list-${slugify(l.name)}">
+        <summary>${esc(l.name)}</summary>
+        <div class="fr-body"><div class="fr-list-items">${(l.items || []).map(i => `<span>${esc(i)}</span>`).join('')}</div></div>
+      </details>`).join('')}
     </div>` : '';
 
     const macrosHTML = macros.length ? `<div class="fr-group">
       <div class="fr-group-title">Macros</div>
-      ${macros.map(m => `<details class="fr-item">
+      ${macros.map(m => `<details class="fr-item" id="fr-macro-${slugify(m.name)}">
         <summary>${esc(m.name)}</summary>
         <div class="fr-body"><pre><code>${esc(m.condition)}</code></pre></div>
       </details>`).join('')}
     </div>` : '';
 
-    // Rule / Desc / Condition are labelled sections so a participant can tell
-    // "the rule's NAME" from "what it means" from "the actual match logic"
-    // at a glance, instead of three unlabelled blocks stacked together.
-    // desc is fail-soft (omitted entirely when empty, per rule.yaml content —
-    // some rule.yaml excerpts predate the desc: field). Output/Priority/Tags
-    // stay as secondary/auxiliary info: priority inline on the summary line
-    // (unchanged), output and tags labelled but visually de-emphasised below
-    // Condition, since they are supporting detail rather than one of the
-    // three primary sections asked for.
-    const rulesHTML = rules.length ? `<div class="fr-group">
-      <div class="fr-group-title">Rules</div>
-      ${rules.map(r => `<details class="fr-item" id="fr-rule-${slugify(r.name)}" open>
+    // Rules come first, grouped by their role for this mission (ruleRole), with
+    // the role as the group's heading. A rule to fire and the first rule shown
+    // are open (the condition is read BEFORE solving: closing it would make
+    // hint 1 "see the rule" charge for what was on screen, brief §3.4); the
+    // rest are closed, one click away. Rule / Desc / Condition are labelled;
+    // desc is fail-soft; Output / Priority / Tags stay auxiliary.
+    const order = ['fire', 'forbid', 'any', 'ref'];
+    const heading = { fire: '鳴らすルール (クリア条件)', forbid: '鳴らしてはいけないルール', any: 'この Scenario の検知ルール', ref: '参考のルール' };
+    const shown = [];
+    order.forEach((role) => rules.forEach((r) => { if (ruleRole(det, r.name) === role) shown.push({ r, role }); }));
+    const rulesHTML = order.map((role) => {
+      const mine = shown.filter((x) => x.role === role);
+      if (!mine.length) return '';
+      return `<div class="fr-group" data-role="${esc(role)}">
+      <div class="fr-group-title">${esc(heading[role])}</div>
+      ${mine.map(({ r }) => `<details class="fr-item" id="fr-rule-${slugify(r.name)}"${role === 'fire' || shown[0].r === r ? ' open' : ''}>
         <summary><span class="fr-field-label">Rule</span> ${esc(r.name)}${r.priority ? `<span class="fr-priority">${esc(r.priority)}</span>` : ''}</summary>
         <div class="fr-body">
           ${r.desc ? `<div class="fr-field-label">Desc</div><div class="fr-desc">${esc(r.desc)}</div>` : ''}
@@ -887,52 +972,39 @@
           ${(r.tags || []).length ? `<div class="fr-tags">${(r.tags || []).map(esc).join(' · ')}</div>` : ''}
         </div>
       </details>`).join('')}
-    </div>` : '';
+    </div>`;
+    }).join('');
 
-    return `<div class="sec-title">Falco Rule（この Scenario の検知ルール）</div>
-      <div class="falco-rule" id="falco-rule-section">${listsHTML}${macrosHTML}${rulesHTML}</div>`;
+    return `<div class="sec-title">Falco のルール</div>
+      <div class="falco-rule" id="falco-rule-section">${rulesHTML}${macrosHTML}${listsHTML}</div>`;
   }
 
-  // triggerSection renders the live "how do I know I succeeded?" status for a
-  // trigger mission (#39). A trigger challenge has no flag to submit — it
-  // auto-solves the instant the participant's action makes Falco emit one of the
-  // expected rules. Before this the participant had no on-screen cue for what
-  // success looks like; now we show, live:
-  //   - the success signal (which Falco rule(s) clear the mission), and
-  //   - whether the scoreboard has already SEEN that rule fire for this user
-  //     (det.detectedRules, a recent-window intersection from the API).
-  // Once detected, the normal 2s poll flips the mission to solved and triggers
-  // the CLEARED overlay — so a green "detected" row here is the immediate
-  // feedback that bridges "I ran the command" and "the map updated".
-  //
-  // XSS: only static copy + Falco rule NAMES flow in, all through esc(); rule
-  // names are public metadata, never a flag (matches #26 discipline).
+  // ruleRole(det, name): what a rule of the excerpt is for on this mission.
+  // trigger: in expectedRules = fire, else ref. evade: forbid — unless the
+  // mission also needs a proof rule (requireExpectedRuleFire): the API sends no
+  // forbiddenRules and no evade expectedRules, so the two cannot be told apart
+  // here and the group is 'any' (product brief Phase 2: add them to the detail).
+  // investigate and the rest: ref.
+  function ruleRole(det, name) {
+    if (det.type === 'trigger') return (det.expectedRules || []).indexOf(name) >= 0 ? 'fire' : 'ref';
+    if (det.type === 'evade') return det.requireExpectedRuleFire ? 'any' : 'forbid';
+    return 'ref';
+  }
+
+  // triggerSection: ② for a trigger mission (#39). A trigger has no flag to
+  // submit — it auto-solves the instant the participant's action makes Falco
+  // emit one of the expected rules. The rule(s) and their live state are ①'s
+  // condition rows (goalConds); this says how it is judged and whether the
+  // scoreboard has SEEN the rule fire for this user (det.detectedRules, a
+  // recent-window intersection from the API). Static copy only (no server
+  // string goes into it).
   function triggerSection(det) {
-    const expected = det.expectedRules || [];
-    const detected = new Set(det.detectedRules || []);
-    // No expected rules declared (shouldn't happen for a trigger challenge, but
-    // fail soft): show a generic "watching your workspace" cue.
-    if (!expected.length) {
-      return `<div class="sec-title">クリア条件（自動判定）</div>
-        <div class="autosolve">
-          <div class="hint">この Scenario は、ワークスペースでの操作を Falco が検知すると自動的にクリアされます。ターミナルで課題の操作を実行してください。</div>
-        </div>`;
-    }
-    const anyDetected = expected.some(r => detected.has(r));
-    const rows = expected.map(r => {
-      const hit = detected.has(r);
-      return `<li class="${hit ? 'done' : 'waiting'}">
-        <span class="dot">${hit ? '✅' : '⏳'}</span>
-        <span>${esc(r)}${hit ? ' — 検知しました' : ''}</span>
-      </li>`;
-    }).join('');
-    return `<div class="sec-title">クリア条件（自動判定）</div>
-      <div class="autosolve">
-        <div class="hint" style="margin-top:0">ターミナルで操作を実行し、下の Falco ルールを発火させれば Scenario は自動でクリアされます（手動提出は不要）。</div>
-        <ul class="steps-flow" style="margin-top:0.7rem">${rows}</ul>
-        <div class="hint">${anyDetected
+    const seen = (det.expectedRules || []).some((r) => (det.detectedRules || []).indexOf(r) >= 0);
+    return `<div class="autosolve">
+        <div class="hint">ターミナルで操作し、「やること」のルールを Falco に検知させると自動でクリアになります（提出は不要）。</div>
+        <div class="hint">${det.status === 'solved' ? '✔ クリア済みです。' : seen
           ? '✔ 検知されました — まもなくクリア表示に切り替わります。'
-          : 'まだ検知されていません。直近 60 秒の発火をここに表示します。'}</div>
+          : 'まだ検知されていません。直近 60 秒の発火を「やること」に表示します。'}</div>
       </div>`;
   }
 
@@ -963,7 +1035,7 @@
     const dirty = dirtySection(det);
     if (det.requireExfil) {
       return dirty + autoSolveStatus(det) + `
-        <details class="manual">
+        <details class="manual" id="pane-journey-manual-submit">
           <summary>うまくいかない? 手動でフラグを提出</summary>
           ${submitForm(det.id)}
         </details>`;
@@ -1279,23 +1351,9 @@
       btn.addEventListener('click', () => copyHintText(btn, hint.text));
     });
 
-    // step self-check toggles
-    document.getElementById('pane-story').querySelectorAll('.steps .box').forEach(box => {
-      box.addEventListener('click', async () => {
-        const idx = box.dataset.step;
-        const checked = box.dataset.checked !== '1';
-        busy = true;
-        try {
-          const r = await fetch('/api/users/' + encodeURIComponent(user) + '/challenges/' + encodeURIComponent(det.id) + '/steps/' + idx + '/check',
-            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checked }) });
-          if (r.ok) {
-            box.dataset.checked = checked ? '1' : '0';
-            box.closest('li').classList.toggle('done', checked);
-          }
-        } catch (e) { /* ignore; next poll reconciles */ }
-        busy = false;
-      });
-    });
+    // (No step self-check: the boxes are gone, CEO decision 2026-12-14. The
+    // POST .../steps/{idx}/check route stays in the API; this page no longer
+    // calls it.)
 
     // progressive hint reveal
     const openBtn = document.getElementById('pane-journey-open-hint');

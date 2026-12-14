@@ -283,16 +283,27 @@
 
   /* mission detail */
   #pane-story .mission { background: var(--ui-surface-1); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); overflow: hidden; max-width: 100%; }
-  #pane-story .mission-head { padding: 1.4rem 1.6rem 1.1rem; border-bottom: 1px solid var(--ui-border); background: var(--ui-bg-elev); }
-  #pane-story .mission-head .kicker { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: 0.04em; color: var(--ui-text-2); text-transform: uppercase; }
-  #pane-story .mission-head h2 { font-family: var(--ui-font-display); font-size: 1.6rem; line-height: var(--ui-lh-tight); margin: 0.25rem 0; overflow-wrap: anywhere; }
-  #pane-story .mission-head .tagline { color: var(--ui-accent); font-size: 0.95rem; overflow-wrap: anywhere; }
-  /* "return to current mission", shown when browsing a solved/locked one. */
-  #pane-story .back-to-current { margin-top: 0.7rem; }
-  #pane-story .badge { padding: 2px 8px; border-radius: var(--ui-radius-sm); font-size: var(--ui-fs-xs); text-transform: uppercase; letter-spacing: var(--ui-tracking-label); font-weight: 700; margin-left: 0.5rem; vertical-align: middle; border: 1px solid currentColor; }
-  #pane-story .badge-trigger { color: var(--ui-type-trigger); background: var(--ui-caution-subtle); }
-  #pane-story .badge-evade { color: var(--ui-type-evade); background: var(--ui-evade-subtle); }
+  /* mission-head: only the "return to current mission" button now (the title is the card head's). */
+  #pane-story .mission-head { padding: 0.8rem 1.6rem; border-bottom: 1px solid var(--ui-border); background: var(--ui-bg-elev); }
+  #pane-story .pj-sec .tagline { color: var(--ui-accent); font-size: 0.95rem; margin-bottom: 0.8rem; overflow-wrap: anywhere; }
   #pane-story .mission-body { padding: 1.4rem 1.6rem; }
+  /* The five sections (product brief 2026-12-14 案 A): told apart by the number and the
+     heading word, and by the rule above each (not by colour alone). ① is boxed. */
+  #pane-story .pj-sec { padding: 1.2rem 0; border-top: 1px solid var(--ui-border); }
+  #pane-story .pj-sec:first-child { border-top: none; padding-top: 0; }
+  #pane-story .pj-sec[data-sec="goal"] { background: var(--ui-accent-subtle); border: 1px solid var(--ui-accent); border-radius: var(--ui-radius-md); padding: 1rem 1.2rem; }
+  #pane-story .pj-sec[data-sec="goal"] + .pj-sec { border-top: none; }
+  #pane-story .pj-sec-title { display: flex; align-items: center; gap: 0.6rem; font-family: var(--ui-font-display); font-size: var(--ui-fs-lg); line-height: var(--ui-lh-tight); margin-bottom: 0.8rem; }
+  #pane-story .pj-sec-num { display: inline-grid; place-items: center; flex-shrink: 0; width: 1.7rem; height: 1.7rem; border-radius: var(--ui-radius-pill); border: 1.5px solid currentColor; font-family: var(--ui-font-mono); font-size: var(--ui-fs-sm); }
+  #pane-story .pj-goal-summary { font-size: var(--ui-fs-md); font-weight: 600; line-height: var(--ui-lh-body); overflow-wrap: anywhere; }
+  #pane-story .pj-goal-state { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.4rem; }
+  #pane-story .pj-goal-list { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; }
+  #pane-story .pj-cond { display: flex; align-items: flex-start; gap: 0.6rem; overflow-wrap: anywhere; }
+  #pane-story .pj-cond .dot { flex-shrink: 0; width: 20px; text-align: center; }
+  #pane-story .pj-cond[data-state="done"] { color: var(--ui-state-solved); }
+  #pane-story .pj-cond[data-state="bad"] { color: var(--ui-state-tainted); font-weight: 600; }
+  #pane-story .pj-cond-note { display: block; color: var(--ui-text-2); font-size: var(--ui-fs-sm); font-weight: 400; }
+  #pane-story .fr-group[data-role="forbid"] .fr-group-title { color: var(--ui-state-tainted); }
   /* lead-in: the previous mission's bridge, above the briefing. Upright text:
      an oblique Japanese line is a synthesized slant and reads poorly. */
   #pane-story .lead-in { position: relative; background: var(--ui-accent-subtle); border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-accent); border-radius: var(--ui-radius-md); padding: 0.7rem 1rem 0.75rem; margin-bottom: 1.2rem; color: var(--ui-text-2); font-size: 0.95rem; line-height: var(--ui-lh-body); }
@@ -300,15 +311,12 @@
   #pane-story .briefing { color: var(--ui-text-2); font-size: var(--ui-fs-md); line-height: var(--ui-lh-body); margin-bottom: var(--ui-space-6); border-left: 2px solid var(--ui-border-strong); padding-left: var(--ui-space-4); overflow-wrap: anywhere; }
   #pane-story .sec-title { font-family: var(--ui-font-body); font-weight: 700; letter-spacing: 0.02em; font-size: var(--ui-fs-sm); color: var(--ui-text-2); margin: 1.4rem 0 0.7rem; }
 
-  #pane-story .steps { list-style: none; }
-  #pane-story .steps li { display: flex; gap: 0.8rem; padding: 0.7rem 0; border-bottom: 1px solid var(--ui-border); align-items: flex-start; }
-  #pane-story .steps li:last-child { border-bottom: none; }
-  #pane-story .steps .box { flex-shrink: 0; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--ui-border-strong); background: var(--ui-bg-elev); cursor: pointer; display: grid; place-items: center; color: transparent; font-size: var(--ui-fs-sm); transition: border-color var(--ui-dur-fast) var(--ui-ease); margin-top: 2px; }
-  #pane-story .steps .box:hover { border-color: var(--ui-accent); }
-  #pane-story .steps li.done .box { background: var(--ui-state-solved); border-color: var(--ui-state-solved); color: var(--ui-on-solved); }
-  #pane-story .steps .step-label { font-weight: 600; font-size: 0.95rem; }
-  #pane-story .steps li.done .step-label { color: var(--ui-text-3); text-decoration: line-through; }
-  #pane-story .steps .step-detail { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* The Steps as read-only notes at the top of 検知ルール (no self-check box). */
+  #pane-story .pj-notes { list-style: none; margin-bottom: 0.4rem; }
+  #pane-story .pj-notes li { padding: 0.6rem 0; border-bottom: 1px solid var(--ui-border); }
+  #pane-story .pj-notes li:last-child { border-bottom: none; }
+  #pane-story .pj-notes .step-label { font-weight: 600; font-size: 0.95rem; }
+  #pane-story .pj-notes .step-detail { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
   #pane-story .score { color: var(--ui-accent); font-weight: 700; }
   #pane-story .hint-locked .pen { color: var(--ui-state-caution); font-weight: 700; }
@@ -333,8 +341,6 @@
   #pane-story .btn-danger { color: var(--ui-danger); border-color: var(--ui-danger); }
   #pane-story .btn-danger:hover { color: var(--ui-on-danger); background: var(--ui-danger); border-color: var(--ui-danger); }
 
-  #pane-story .docs-link { display: inline-block; margin-top: 1.2rem; font-size: var(--ui-fs-sm); }
-
   /* evade submit */
   #pane-story .submit-form { margin-top: 0.6rem; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
   #pane-story .submit-form input { flex: 1 1 260px; min-height: 2.25rem; background: var(--ui-bg-elev); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md); color: var(--ui-text); font-family: var(--ui-font-mono); padding: 0.55rem 0.8rem; font-size: 0.95rem; }
@@ -354,6 +360,7 @@
   /* waiting: a steady muted dot (the pulse was removed, WCAG 2.2.2). */
   #pane-story .autosolve .steps-flow li.waiting .dot { color: var(--ui-text-3); }
   #pane-story .autosolve .hint { color: var(--ui-text-2); font-size: var(--ui-fs-sm); margin-top: 0.7rem; }
+  #pane-story .autosolve .hint:first-child { margin-top: 0; }
   /* app#125: always-on dirty-flag status (ADR-0003). */
   #pane-story .autosolve.dirty { border-left-color: var(--ui-state-tainted); background-color: var(--ui-bg-elev); background-image: linear-gradient(var(--ui-danger-subtle), var(--ui-danger-subtle)); }
   #pane-story .autosolve .steps-flow li.dirty-rule { color: var(--ui-state-tainted); font-weight: 600; }
