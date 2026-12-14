@@ -49,9 +49,17 @@ spec:
     - host: {{ .Values.ingress.host | quote }}
       http:
         paths:
-          # The operator routes (x-ctf-audience: operator): the dashboard,
-          # the state read and the /api/admin/ family.
+          # The operator routes (x-ctf-audience: operator): the dashboard
+          # (/admin, ADR-0059 D5; / stays its alias until stage S6b), the
+          # state read and the /api/admin/ family.
           - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: scoreboard
+                port:
+                  number: 80
+          - path: /admin
             pathType: Exact
             backend:
               service:

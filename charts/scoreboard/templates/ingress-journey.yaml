@@ -23,11 +23,10 @@ metadata:
     # `.Values.ingress.journeyHost` (this Ingress) are now expected to be the
     # SAME value in a single-origin deploy (e.g. both = app.<suffix>) — this
     # object and ingress.yaml become two path-scoped Ingress objects on ONE
-    # host rather than two separate hosts. ingress-nginx merges same-host
-    # Ingress objects and routes by path specificity (Exact / longest-Prefix
-    # wins over the admin Ingress's blanket `path: /` Prefix — see that
-    # file's own path list), so this participant allow-list still can NOT be
-    # widened by the admin Ingress's `/` rule matching first. The value NAMES
+    # host rather than two separate hosts. Their path allow-lists are disjoint
+    # and neither has a catch-all (ADR-0059 D6): a path on no list is the
+    # ingress-nginx default backend's 404, so neither Ingress widens the other
+    # (internal/apispec/ingressparity/apphost.go checks it). The value NAMES
     # (host / journeyHost) are kept distinct in this chart even though a
     # single-origin deploy sets them equal — this stays inverse of the admin
     # host's /check-admin gate (I8: this does NOT loosen the auth boundary —
@@ -60,17 +59,18 @@ spec:
       http:
         # Participant allow-list (P18 5x fix; P19-2b cutover). The journey
         # host is reachable by ANY identity /check-participant admits (a roster
-        # seat or an ADMIN_EMAILS member), so it must NOT
-        # re-expose the whole scoreboard like the admin host's `path: /`
-        # does. Only the paths the unified portal shell actually needs are
-        # routed here; everything else (GET /, /api/state, /api/admin/*,
-        # /falco/events, /internal/exfil/*) has no matching rule and falls
-        # through to the ingress-nginx default backend (404) on
-        # this host. Server-side gates still apply on top of this
+        # seat or an ADMIN_EMAILS member), so it lists only the participant
+        # routes. The operator routes (/, /admin, /api/state, /api/admin/)
+        # are on the operator allow-list (ingress.yaml, /check-admin);
+        # /falco/events, /internal/exfil/* and any other path are on no list
+        # and get the ingress-nginx default backend's 404 (ADR-0059 D6).
+        # Server-side gates still apply on top of this
         # (selfOrAdmin on /api/users/*, admin gates on /api/state|admin) —
         # this is the ingress-layer half of the fix.
         #
         # Why each entry:
+        #   /login           — ADR-0059 D4: the sign-in entry. Exact; the
+        #                      handler 302s to /admin or /portal by role.
         #   /portal          — unified portal shell (P23-1), hash-tab router
         #                      over Home/Journey/Me/Terminal (+ Scoreboard for
         #                      admins) panes; Exact/GET. Admin-only data stays
@@ -118,13 +118,12 @@ spec:
         #                      the SAME audience /portal itself is (any
         #                      authenticated login) — Exact, like /portal,
         #                      since it is one fixed path, not a prefix.
-        #                      MUST live here, not on the admin ingress.yaml
-        #                      catch-all: this was missed on the route's
-        #                      initial landing (R5=R1, /review-5x) and the
-        #                      symptom was total — auth-policy's
-        #                      /check-admin gate 403s any non-admin caller,
-        #                      so EVERY participant's browser-emitted
-        #                      violation report silently 403'd while the app
+        #                      MUST live here: it was missed on the route's
+        #                      initial landing (R5=R1, /review-5x), fell to
+        #                      the then catch-all admin Ingress, and its
+        #                      /check-admin 403'd EVERY participant's
+        #                      violation report (since ADR-0059 D6 a path on
+        #                      no allow-list is a 404 instead) while the app
         #                      layer (x-ctf-authz: none — no per-identity
         #                      check in the Go handler itself) looked
         #                      correctly configured. "any /check-participant
@@ -157,8 +156,7 @@ spec:
         #              check (view.go). That one line is what keeps these paths
         #              off the admin dashboard handler; it is pinned by
         #              TestStaticAssets_ShapesOutsideTheAssetRoute, not by this
-        #              chart. Longest-prefix wins over the admin ingress's "/"
-        #              (same mechanism as /api/users/, P19-2b). Anything
+        #              chart. No other allow-list overlaps it (ADR-0059 D6). Anything
         #              NON-participant registered under /static/ fails the I15
         #              reverse check in ingress_journey_parity_test.go; what may
         #              be registered (public display assets only, .css/.woff2) is
@@ -166,6 +164,13 @@ spec:
         # NOTE: /falco/events (Falco ingest, no app-layer auth) is deliberately
         # absent — routing it here would let any login forge trigger solves.
         paths:
+          - path: /login
+            pathType: Exact
+            backend:
+              service:
+                name: scoreboard
+                port:
+                  number: 80
           - path: /portal
             pathType: Exact
             backend:
