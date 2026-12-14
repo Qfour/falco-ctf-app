@@ -263,6 +263,11 @@
   #pane-story .falco-rule { margin-top: 1.4rem; }
   #pane-story .fr-group { margin-bottom: 0.9rem; }
   #pane-story .fr-group-title { font-family: var(--ui-font-mono); font-size: var(--ui-fs-xs); letter-spacing: var(--ui-tracking-label); text-transform: uppercase; color: var(--ui-text-2); margin-bottom: 0.5rem; }
+  /* The outer fold of all Macros / all Lists (one closed <details> each). */
+  #pane-story .fr-fold > summary { cursor: pointer; list-style: none; user-select: none; }
+  #pane-story .fr-fold > summary::-webkit-details-marker { display: none; }
+  #pane-story .fr-fold > summary::before { content: '\25B8  '; content: '\25B8  ' / ''; color: var(--ui-text-3); }
+  #pane-story .fr-fold[open] > summary::before { content: '\25BE  '; content: '\25BE  ' / ''; }
   #pane-story .fr-item { background: var(--ui-bg-elev); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: 0.75rem 1rem; margin-bottom: 0.6rem; }
   #pane-story .fr-item summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; color: var(--ui-text); list-style: none; user-select: none; }
   #pane-story .fr-item summary::-webkit-details-marker { display: none; }
@@ -303,6 +308,7 @@
   #pane-story .pj-cond[data-state="done"] { color: var(--ui-state-solved); }
   #pane-story .pj-cond[data-state="bad"] { color: var(--ui-state-tainted); font-weight: 600; }
   #pane-story .pj-cond-note { display: block; color: var(--ui-text-2); font-size: var(--ui-fs-sm); font-weight: 400; }
+  #pane-story .fr-group[data-role="forbid"] .fr-group-title { color: var(--ui-state-tainted); }
   /* lead-in: the previous mission's bridge, above the briefing. Upright text:
      an oblique Japanese line is a synthesized slant and reads poorly. */
   #pane-story .lead-in { position: relative; background: var(--ui-accent-subtle); border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-accent); border-radius: var(--ui-radius-md); padding: 0.7rem 1rem 0.75rem; margin-bottom: 1.2rem; color: var(--ui-text-2); font-size: 0.95rem; line-height: var(--ui-lh-body); }

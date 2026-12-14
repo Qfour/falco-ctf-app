@@ -144,8 +144,7 @@
       // Deliberately do NOT touch location.hash here — changing it would
       // route through showTab()/hashchange and could switch away from the
       // Story tab this rule excerpt lives in. Plain in-page scroll only.
-      const target = document.getElementById(btn.dataset.target) || document.getElementById('falco-rule-section');
-      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      revealRule(btn.dataset.target);
     } else if (btn.dataset.jump === 'cheat') {
       // MVP: jump to the top of the Tutorial tab (no precise cheatsheet
       // anchor yet — see hintJumpsHTML's doc). Going through location.hash
@@ -154,6 +153,18 @@
       location.hash = 'tutorial';
     }
   });
+
+  // revealRule(id): the hint's "→ 検知ルールを見る" target (or the whole rule
+  // section when it is not on the page). Most of the excerpt is drawn closed
+  // (renderFalcoRule), and a macro / list sits inside a closed outer fold too,
+  // so the target AND every <details> around it are opened before the scroll:
+  // a jump never lands on a closed box.
+  function revealRule(id) {
+    const target = document.getElementById(id) || document.getElementById('falco-rule-section');
+    if (!target) return;
+    for (let d = target.closest('details'); d; d = d.parentElement ? d.parentElement.closest('details') : null) d.open = true;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   async function refresh() {
     try {
@@ -628,8 +639,12 @@
       const answerFocus = captureAnswerFocus();
       const detailHTML = d.detail ? renderDetail(d.detail, shownRow) : renderAllDone(solvedCount, total);
       const detailEl = document.getElementById('pane-journey-detail');
+      // Which <details> are open (a rule, a macro, the manual submit) is the
+      // participant's: a repaint of the SAME mission puts it back.
+      const keepOpen = detailEl.dataset.mission === (viewedId || '') ? openDetails(detailEl) : null;
       detailEl.dataset.mission = viewedId || '';
       detailEl.innerHTML = detailHTML;
+      if (keepOpen) restoreDetails(detailEl, keepOpen);
       wireDetail(d.detail);
       restoreAnswerFocus(answerFocus);
       // Re-inject any sticky failure-mode submit result the polling
@@ -653,6 +668,21 @@
     prevSolved = solvedNow;
     lastCurrent = d.current || null;
     firstRender = false;
+  }
+
+  // openDetails(box) -> {id: open} of every <details id> in box;
+  // restoreDetails(box, o) sets those that are still there back. Ids are
+  // compared as strings (no selector is built from them).
+  function openDetails(box) {
+    const o = {};
+    box.querySelectorAll('details[id]').forEach((x) => { o[x.id] = x.open; });
+    return o;
+  }
+
+  function restoreDetails(box, o) {
+    box.querySelectorAll('details[id]').forEach((x) => {
+      if (Object.prototype.hasOwnProperty.call(o, x.id)) x.open = o[x.id];
+    });
   }
 
   // Repaint the sticky evade-submit failure message onto the freshly rendered
@@ -910,34 +940,43 @@
     const lists = fr.lists || [], macros = fr.macros || [], rules = fr.rules || [];
     if (!lists.length && !macros.length && !rules.length) return '';
 
-    const listsHTML = lists.length ? `<div class="fr-group">
-      <div class="fr-group-title">Lists</div>
-      ${lists.map(l => `<div class="fr-item" style="cursor:default">
-        <div style="font-weight:600;font-size:0.9rem">${esc(l.name)}</div>
-        <div class="fr-list-items">${(l.items || []).map(i => `<span>${esc(i)}</span>`).join('')}</div>
-      </div>`).join('')}
-    </div>` : '';
+    // Lists and macros are supporting detail (the brief's 案 A): each kind is
+    // ONE closed outer <details> ("Macros (57)") holding its closed items, so a
+    // long excerpt (challenge 10) does not run for thousands of pixels.
+    const listsHTML = lists.length ? `<details class="fr-group fr-fold" id="fr-lists">
+      <summary class="fr-group-title">Lists (${esc(lists.length)})</summary>
+      ${lists.map(l => `<details class="fr-item" id="fr-list-${slugify(l.name)}">
+        <summary>${esc(l.name)}</summary>
+        <div class="fr-body"><div class="fr-list-items">${(l.items || []).map(i => `<span>${esc(i)}</span>`).join('')}</div></div>
+      </details>`).join('')}
+    </details>` : '';
 
-    const macrosHTML = macros.length ? `<div class="fr-group">
-      <div class="fr-group-title">Macros</div>
-      ${macros.map(m => `<details class="fr-item">
+    const macrosHTML = macros.length ? `<details class="fr-group fr-fold" id="fr-macros">
+      <summary class="fr-group-title">Macros (${esc(macros.length)})</summary>
+      ${macros.map(m => `<details class="fr-item" id="fr-macro-${slugify(m.name)}">
         <summary>${esc(m.name)}</summary>
         <div class="fr-body"><pre><code>${esc(m.condition)}</code></pre></div>
       </details>`).join('')}
-    </div>` : '';
+    </details>` : '';
 
-    // Rule / Desc / Condition are labelled sections so a participant can tell
-    // "the rule's NAME" from "what it means" from "the actual match logic"
-    // at a glance, instead of three unlabelled blocks stacked together.
-    // desc is fail-soft (omitted entirely when empty, per rule.yaml content —
-    // some rule.yaml excerpts predate the desc: field). Output/Priority/Tags
-    // stay as secondary/auxiliary info: priority inline on the summary line
-    // (unchanged), output and tags labelled but visually de-emphasised below
-    // Condition, since they are supporting detail rather than one of the
-    // three primary sections asked for.
-    const rulesHTML = rules.length ? `<div class="fr-group">
-      <div class="fr-group-title">Rules</div>
-      ${rules.map(r => `<details class="fr-item" id="fr-rule-${slugify(r.name)}" open>
+    // Rules come first, grouped by their role for this mission (ruleRole), with
+    // the role as the group's heading. A rule to fire (the clear condition) is
+    // open; with no rule to fire (an evade, an investigate) the first rule shown
+    // is open, as before. The condition is read BEFORE solving: closing it would
+    // make hint 1 "see the rule" charge for what was on screen (brief §3.4). The
+    // other rules are closed one click away. Rule / Desc / Condition are
+    // labelled; desc is fail-soft; Output / Priority / Tags stay auxiliary.
+    const order = ['fire', 'forbid', 'any', 'ref'];
+    const heading = { fire: '鳴らすルール (クリア条件)', forbid: '鳴らしてはいけないルール', any: 'この Scenario の検知ルール', ref: '参考のルール' };
+    const shown = [];
+    order.forEach((role) => rules.forEach((r) => { if (ruleRole(det, r.name) === role) shown.push({ r, role }); }));
+    const anyFire = shown.some((x) => x.role === 'fire');
+    const rulesHTML = order.map((role) => {
+      const mine = shown.filter((x) => x.role === role);
+      if (!mine.length) return '';
+      return `<div class="fr-group" data-role="${esc(role)}">
+      <div class="fr-group-title">${esc(heading[role])}</div>
+      ${mine.map(({ r }) => `<details class="fr-item" id="fr-rule-${slugify(r.name)}"${role === 'fire' || (!anyFire && shown[0].r === r) ? ' open' : ''}>
         <summary><span class="fr-field-label">Rule</span> ${esc(r.name)}${r.priority ? `<span class="fr-priority">${esc(r.priority)}</span>` : ''}</summary>
         <div class="fr-body">
           ${r.desc ? `<div class="fr-field-label">Desc</div><div class="fr-desc">${esc(r.desc)}</div>` : ''}
@@ -946,10 +985,23 @@
           ${(r.tags || []).length ? `<div class="fr-tags">${(r.tags || []).map(esc).join(' · ')}</div>` : ''}
         </div>
       </details>`).join('')}
-    </div>` : '';
+    </div>`;
+    }).join('');
 
     return `<div class="sec-title">Falco のルール</div>
-      <div class="falco-rule" id="falco-rule-section">${listsHTML}${macrosHTML}${rulesHTML}</div>`;
+      <div class="falco-rule" id="falco-rule-section">${rulesHTML}${macrosHTML}${listsHTML}</div>`;
+  }
+
+  // ruleRole(det, name): what a rule of the excerpt is for on this mission.
+  // trigger: in expectedRules = fire, else ref. evade: forbid — unless the
+  // mission also needs a proof rule (requireExpectedRuleFire): the API sends no
+  // forbiddenRules and no evade expectedRules, so the two cannot be told apart
+  // here and the group is 'any' (product brief Phase 2: add them to the detail).
+  // investigate and the rest: ref.
+  function ruleRole(det, name) {
+    if (det.type === 'trigger') return (det.expectedRules || []).indexOf(name) >= 0 ? 'fire' : 'ref';
+    if (det.type === 'evade') return det.requireExpectedRuleFire ? 'any' : 'forbid';
+    return 'ref';
   }
 
   // triggerSection: ② for a trigger mission (#39). A trigger has no flag to
@@ -996,7 +1048,7 @@
     const dirty = dirtySection(det);
     if (det.requireExfil) {
       return dirty + autoSolveStatus(det) + `
-        <details class="manual">
+        <details class="manual" id="pane-journey-manual-submit">
           <summary>うまくいかない? 手動でフラグを提出</summary>
           ${submitForm(det.id)}
         </details>`;
