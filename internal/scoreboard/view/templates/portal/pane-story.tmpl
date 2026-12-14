@@ -9,8 +9,9 @@
        work (#s/<id>, #terminal)
                           = the Scenario screen: the card head (Tactic and
                             Technique, type, difficulty, minutes), the detail
-                            (briefing, steps, hints, submit / answer: the
-                            painter below is the one it always was), and the
+                            (five sections in one fixed order for every
+                            type: やること / 提出と状態 / 話 / 検知ルール /
+                            ヒント, product brief 2026-12-14), and the
                             move to the previous / next Scenario in Story
                             order. The terminal is the ONE iframe in the
                             shell's dock (pane-terminal.tmpl), to the right.
@@ -149,8 +150,7 @@
       // MVP: jump to the top of the Tutorial tab (no precise cheatsheet
       // anchor yet — see hintJumpsHTML's doc). Going through location.hash
       // (rather than calling showTab() directly) keeps the hash router as
-      // the single source of truth for "which tab is active", matching the
-      // existing docs-link's `href="#home"` pattern above.
+      // the single source of truth for "which tab is active".
       location.hash = 'tutorial';
     }
   });
@@ -614,8 +614,10 @@
     // here. Any real change — a hint reveal (hints.opened grows), a solve
     // (status flips), a mission switch (id/free-browse changes), an exfil
     // receipt (exfilReceived flips) — changes the signature and repaints as
-    // before.
-    const sig = JSON.stringify(d.detail || null);
+    // before. The card's summary (the first line of やること) is in the
+    // signature too: it comes from the row, not from d.detail.
+    const shownRow = viewedRow(d);
+    const sig = JSON.stringify([d.detail || null, shownRow && shownRow.card ? shownRow.card.summary || '' : '']);
     const detailChanged = sig !== lastDetailSig;
 
     if (detailChanged) {
@@ -624,7 +626,7 @@
       // control has focus so the repaint can give it back.
       pruneAnswerState(d.detail);
       const answerFocus = captureAnswerFocus();
-      const detailHTML = d.detail ? renderDetail(d.detail) : renderAllDone(solvedCount, total);
+      const detailHTML = d.detail ? renderDetail(d.detail, shownRow) : renderAllDone(solvedCount, total);
       const detailEl = document.getElementById('pane-journey-detail');
       detailEl.dataset.mission = viewedId || '';
       detailEl.innerHTML = detailHTML;
@@ -674,19 +676,16 @@
     </div></div>`;
   }
 
-  // kickerFor labels the detail panel by the mission's ACTUAL status rather
-  // than a hardcoded "CURRENT MISSION" — free browsing (P23 Story-as-docs)
-  // means the panel may be showing a mission other than the current one
-  // (already solved, or not yet reached), and mislabeling it "current" would
-  // be confusing (the kill-chain / map already carry the real status, but the
-  // detail panel's own heading should agree with them at a glance).
+  // kickerFor says the mission's ACTUAL status (the "いまの状態" line of
+  // やること) — free browsing (P23 Story-as-docs) means the screen may show a
+  // mission other than the current one (already solved, or not yet reached).
   // ADR-0027 D2/D5: `locked` only means "not yet reached on the guided path" —
   // it does NOT mean read-restricted (hints open there too, with the usual
   // deduction), so the label must not read as a look-only preview.
   function kickerFor(det) {
-    if (det.status === 'solved') return 'Scenario cleared';
-    if (det.status === 'locked') return 'Upcoming Scenario';
-    return 'Current Scenario';
+    if (det.status === 'solved') return 'クリア済み';
+    if (det.status === 'locked') return 'まだ進行位置ではありません (先に読むことはできます)';
+    return 'いま挑戦中';
   }
 
   // backToCurrentHTML (C1 fixup) is the explicit "戻る" affordance shown in
@@ -727,6 +726,49 @@
     return buttons.length ? `<div class="hint-jumps">${buttons.join('')}</div>` : '';
   }
 
+  // ---- the detail: five sections (product brief 2026-12-14 案 A, CEO decision
+  // 2026-12-14). One order for every type: ① やること ② 提出と状態 ③ 話 ④ 検知ルール
+  // ⑤ ヒント. A section a type has nothing for is not drawn; the order never
+  // changes; no tabs inside the screen. Display only: every condition and state
+  // below is read from the API's existing fields (nothing is graded here).
+
+  // secHTML: one section, told apart by its number and heading word (not by
+  // colour alone). '' when the body is empty.
+  function secHTML(key, num, title, body) {
+    if (!body || !String(body).trim()) return '';
+    return `<section class="pj-sec" data-sec="${esc(key)}" aria-labelledby="pj-sec-${esc(key)}">
+        <h2 class="pj-sec-title" id="pj-sec-${esc(key)}"><span class="pj-sec-num" aria-hidden="true">${esc(num)}</span>${esc(title)}</h2>
+        ${body}
+      </section>`;
+  }
+
+  // goalSection: ① — the card's summary (the same sentence as the card in the
+  // list) and the status.
+  function goalSection(det, row) {
+    const card = row && row.card && typeof row.card === 'object' ? row.card : {};
+    return `${card.summary ? `<p class="pj-goal-summary">${esc(card.summary)}</p>` : ''}
+      <p class="pj-goal-state">いまの状態: ${esc(kickerFor(det))}</p>`;
+  }
+
+  // actSection: ② — where the participant acts or watches the verdict.
+  function actSection(det) {
+    if (det.type === 'trigger') return triggerSection(det);
+    if (det.type === 'evade') return evadeSection(det);
+    return answerSection(det);
+  }
+
+  // storySection: ③ — the tagline as the sub-title, the previous mission's
+  // bridge and the briefing.
+  function storySection(det) {
+    if (!det.hasJourney) {
+      return `<div class="empty"><span class="icon">📡</span>ブリーフィング準備中<br>
+          この Scenario の作戦資料はまだ用意されていません。</div>`;
+    }
+    return `${det.tagline ? `<p class="tagline">${esc(det.tagline)}</p>` : ''}
+      ${det.leadIn ? `<div class="lead-in"><span class="li-kicker">前回からの引き</span>${esc(det.leadIn)}</div>` : ''}
+      ${det.briefing ? `<div class="briefing">${esc(det.briefing)}</div>` : ''}`;
+  }
+
   // notesHTML: the top of ④ — EVERY step as a read-only note (what the rule
   // looks at, the way in, how it is judged). CEO decision 2026-12-14: no
   // self-check boxes (the check API stays, the page no longer calls it), but
@@ -742,27 +784,7 @@
       </li>`).join('')}</ul>`;
   }
 
-  function renderDetail(det) {
-    const typeBadge = det.type ? `<span class="badge badge-${esc(det.type)}">${esc(det.type)}</span>` : '';
-    const kicker = kickerFor(det);
-    const backLink = backToCurrentHTML(det);
-    if (!det.hasJourney) {
-      return `<div class="mission">
-        <div class="mission-head">
-          <div class="kicker">${esc(kicker)}</div>
-          <h2>${esc(det.title || det.id)} ${typeBadge}</h2>
-          ${backLink}
-        </div>
-        <div class="mission-body">
-          <div class="empty"><span class="icon">📡</span>ブリーフィング準備中<br>
-          この Scenario の作戦資料はまだ用意されていません。</div>
-          ${det.type === 'trigger' ? triggerSection(det) : ''}
-          ${det.type === 'evade' ? evadeSection(det) : ''}
-          ${renderFalcoRule(det)}
-        </div>
-      </div>`;
-    }
-
+  function renderDetail(det, row) {
     const hints = det.hints || { total: 0, opened: [], lockedCount: 0, nextIndex: 0, penalty: 0 };
     // penalty (#40): points forfeited per hint reveal. Server-supplied; shown on
     // the open button + confirmed on click so the deduction is a deliberate act.
@@ -796,38 +818,22 @@
         <button class="btn" id="pane-journey-open-hint" data-next="${hints.nextIndex}" data-cid="${esc(det.id)}" data-penalty="${penalty}">ヒントを開く${costLabel}</button>
       </div>`;
     }
-    const hintsBlock = (hints.total > 0)
-      ? `<div class="sec-title">Hints（段階開放）</div><div class="hints">${openedHTML}${lockedHTML || (hints.lockedCount === 0 ? '<div class="hint-locked">全ヒント開封済み</div>' : '')}</div>`
-      : '';
+    const hintsBlock = secHTML('hints', 5, 'ヒント', (hints.total > 0)
+      ? `<div class="hints">${openedHTML}${lockedHTML || (hints.lockedCount === 0 ? '<div class="hint-locked">全ヒント開封済み</div>' : '')}</div>`
+      : '');
 
-    // P23-5: the old docs-link pointed at a separate participant docs
-    // Ingress that has been removed (charts/docs/templates/ingress.yaml —
-    // see home.go / docs-site/home-fragments.yaml). That content (rule
-    // explanations, cheatsheet, story) is now folded into THIS page's Home
-    // tab, so the link repoints in-page via the hash router
-    // (showTab/currentTab below) instead of out to a docs host. det.docsUrl
-    // itself is left wired end-to-end (server, journey.yaml schema) since
-    // removing the field is a content-schema change outside app-lead's
-    // charter here — the link/anchor point is what changes, not the field.
-    const docs = det.docsUrl ? `<a class="docs-link" href="#home">📖 詳細ブリーフィング (Home タブ) →</a>` : '';
-
+    // The title is not repeated here (the card head above has it, with the
+    // type as a word), and the old "詳細ブリーフィング (Home タブ)" link is gone:
+    // Home draws nothing per mission (a link that led nowhere, brief M6).
+    const back = backToCurrentHTML(det);
     return `<div class="mission">
-      <div class="mission-head">
-        <div class="kicker">${esc(kicker)}</div>
-        <h2>${esc(det.title)} ${typeBadge}</h2>
-        ${det.tagline ? `<div class="tagline">${esc(det.tagline)}</div>` : ''}
-        ${backLink}
-      </div>
+      ${back ? `<div class="mission-head">${back}</div>` : ''}
       <div class="mission-body">
-        ${det.leadIn ? `<div class="lead-in"><span class="li-kicker">前回からの引き</span>${esc(det.leadIn)}</div>` : ''}
-        ${det.briefing ? `<div class="briefing">${esc(det.briefing)}</div>` : ''}
-        ${det.type === 'trigger' ? triggerSection(det) : ''}
-        ${notesHTML(det)}
-        ${answerSection(det)}
+        ${secHTML('goal', 1, 'やること', goalSection(det, row))}
+        ${secHTML('act', 2, '提出と状態', actSection(det))}
+        ${secHTML('story', 3, '話', storySection(det))}
+        ${secHTML('rule', 4, '検知ルール', notesHTML(det) + renderFalcoRule(det))}
         ${hintsBlock}
-        ${det.type === 'evade' ? evadeSection(det) : ''}
-        ${renderFalcoRule(det)}
-        ${docs}
       </div>
     </div>`;
   }
@@ -895,7 +901,7 @@
       </details>`).join('')}
     </div>` : '';
 
-    return `<div class="sec-title">Falco Rule（この Scenario の検知ルール）</div>
+    return `<div class="sec-title">Falco のルール</div>
       <div class="falco-rule" id="falco-rule-section">${listsHTML}${macrosHTML}${rulesHTML}</div>`;
   }
 
