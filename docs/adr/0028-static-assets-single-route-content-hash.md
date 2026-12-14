@@ -9,6 +9,7 @@
 - 改訂: 2026-10-10 (architect。実装 PR に同梱)。Verification の各項目に状態 (満たすテスト名、未了の追跡先) を追記し、判定の時点を書き下し、
   Consequences に rollout の制約と昇格 commit の中身を、Context の C4 と Signposts (5) に I1 への依存を足した。Decision の内容は変えていない
   (D6 の末尾と Signpost 2′ の数字が実装後の実測に追随しただけ)。
+- **2026-12-14 追記 (注記のみ。Decision / Verification の本文は未編集)**: [ADR-0059](0059-public-landing-login-redirect-admin-allowlist.md) (Accepted 2026-12-14) が D4 の置き場 (`/static/` を参加者の Ingress に置く) だけを限定 supersede する。D4 の理由 (匿名の通信を採点権威のプロセスに届かせない) は守る (0059 D7)。効くのは 0059 の D12 の実装の段の merge から。それまでは元の文言が有効。
 - 関連: app#277、workspace `REFACTORING.md` P28-0c、ADR-0005 (**Signpost 2 だけを supersede する。** Decision 1-5・Verification・
   他の Signpost は無傷)、ADR-0021 / 0022 (I15)、ADR-0013 (単一 origin)、ADR-0023 (Accepted と実機確認を分ける先例)、I1・I5・I14・I15、
   app#306 (portal のソース分割。2026-10-05 merge 済みで、portal の template は `templates/portal/*.tmpl`)

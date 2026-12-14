@@ -1,6 +1,6 @@
 # ADR-0059: `/` は認証なしの公開の概要の page にし、scoreboard 本体ではなく同じ image の公開専用の Deployment が配る。`/login` は参加者の門の後ろで役割に応じた定数の path へ送り、運営の dashboard は `/admin` に移す。app の host の Ingress は catch-all を持たず、互いに素な path の allow-list 3 つ (公開・参加者・運営) にする
 
-- Status: **Proposed** (起草 2026-12-14、rev1・rev2・rev3 2026-12-14)。Accepted になる条件は次の 4 つ。(1) 本 ADR の PR が merge されている。(2) CTO の承認の記録 (private) がある。(3) security-engineer の R1 が本 ADR の D6〜D9 を見ている。(4) 本 ADR の「CEO への問い」Q1〜Q4 の回答が Advice に記録されている。各決定は、D12 の段の merge と、その段の V の緑をもって効く。
+- Status: **Accepted** (2026-12-14。起草 2026-12-14、rev1・rev2・rev3 2026-12-14)。Accepted の条件は次の 4 つで、すべて満たした。(1) 本 ADR の PR (app#797) が 2026-12-14 に main に merge された。(2) CTO の承認の記録がある (記録は private)。(3) security-engineer の R1 が review-5x の 3 回目 (対象 4ceba522) = APPROVE with comments で本 ADR の D6〜D9 を見ており、条件の MED 2 件は rev3 で反映済み (Advice)。(4) 本 ADR の「CEO への問い」Q1〜Q4 に CEO が 2026-12-14 に回答し (4 問とも既定の案のとおり)、Advice に記録した。各決定は、D12 の段の merge と、その段の V の緑をもって効く。
   - rev1 は review-5x の 1 回目 (対象 49a5218d) を反映し、公開の配り手を別の Deployment に変えた。
   - rev2 は 2 回目 (対象 5e20f3c2) を反映した。label と selector の規則、probe、主張の範囲、host の規則、path の振り分けの正典、段の表、package の境界を足した。対応は Advice の表。
   - rev3 は 3 回目 (対象 4ceba522、merge 推奨) の MED 6 件と LOW の一部を反映した。対応は Advice の表。
@@ -57,7 +57,7 @@
 | H3 | Cloudflare は拡張子の無い HTML を既定で cache しない | V13 (`cf-cache-status`) | `/` は `no-cache` なので、cache されても再検証される (D9)。影響は無い |
 | H4 | 運営の手順に、appHost 経由で `/metrics`・`/healthz`・`/falco/events` を使う箇所は無い (script は実測、文書は未棚卸し) | P2 の棚卸し | その手順が 404 になる。port-forward に直す |
 | H5 | 企業の proxy では多人数が 1 つの出口 IP を共有する | S2 | 公開の page が 429 になる。採点には影響しない |
-| H6 | stand-up していない期間は app.ctf-event.dev が応答しない | Q1 | 告知が要るなら別の ADR |
+| H6 | stand-up していない期間は app.ctf-event.dev が応答しない | Q1 | 告知が要るなら別の ADR (Q1 の回答 (2026-12-14) で受け入れた前提になった) |
 | H7 | 匿名の flood が ingress-nginx に与える負荷は、今の未認証の `/portal` (auth の subrequest を伴う) への flood より小さい | V14 (b) | edge の rate limit を公開の前の条件に上げる (S1) |
 | H8 | platform の ingress-nginx の status 別の要求数 (metrics か access log) を、event 中に運営が読める | P2 の棚卸し | S1・S2 を観測できない。参加者の報告だけが信号になる |
 
@@ -399,7 +399,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 
 ## CEO への問い
 
-回答はこの ADR の Advice に記録する。既定の案は、回答が無い間の設計の前提。
+回答はこの ADR の Advice に記録する。既定の案は、回答が無い間の設計の前提。2026-12-14 に 4 問とも既定の案のとおり回答された (Advice)。
 
 - **Q1. 公開の期間。** この公開の page は、イベントの基盤を立ち上げている間 (stand-up 中) だけ見えれば足りますか。基盤を止めている期間の告知のためにも見える必要がありますか。後者なら、基盤の外に置く別の設計 (別の ADR) が要ります。**既定の案**: stand-up 中だけ。
 - **Q2. page に載せるイベントの情報。** 載せるのは開始と終了の日時の 2 つだけでよいですか。自由に書ける文の欄は作らない予定です。**既定の案**: 開始と終了の日時だけ。
@@ -459,4 +459,8 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   | R3 LOW: 402 行 | 直さない (docs の PR。本文に 1 行書く。S0 の行に注記) |
 
 - security-engineer: R1 (review-5x 3 回目、対象 4ceba522) = APPROVE with comments。条件 = R1 の MED 2 件 (C7 の prod の値、同じ origin の内容の残余) の反映。rev3 で反映した (置換は Advice の rev3 の表)。
-- CEO: Q1〜Q4 は未回答。
+- CEO (2026-12-14): Q1〜Q4 とも既定の案のとおり。
+  - Q1 = 公開の page は stand-up 中だけ見えれば足りる。
+  - Q2 = 載せる event の情報は開始と終了の日時の 2 つだけ (自由文の欄は作らない)。
+  - Q3 = 運営の dashboard は `/admin` に移す (別の host に分けるかは別の判断)。
+  - Q4 = 検索に載せない (`noindex`)。

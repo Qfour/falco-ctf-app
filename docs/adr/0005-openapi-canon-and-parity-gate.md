@@ -50,6 +50,7 @@
       2026-08-21 review-5x R1 指摘)
   - **→ ADR-0039 (2026-10-18、Accepted)**: operation に付く `x-ctf-*` 5 つに加え、string の schema node ごとに必須の `x-ctf-text-origin` (閉じた 6 語、既定値なし、除外リストなし) を置き、`internal/apispec/specparity` の `TestAPISpec_TextOriginDeclared` (`make test`) が検査する。本 ADR の Decision / Verification は変えない (ADR-0039 は supersede しない)。
 - Date / Deciders: 2026-08-19 / architect (起案) + VP (承認) + software-engineer (実装) + qa-engineer (parity test) + security-engineer (origin-guard 契約のレビュー)
+- **2026-12-14 追記 (注記のみ。Decision / Verification の本文は未編集)**: [ADR-0059](0059-public-landing-login-redirect-admin-allowlist.md) (Accepted 2026-12-14) が Decision 3 の「同じ binary・同じ mux」の前提だけを「同じ binary = 1 spec (mode と mux が複数でも)」に限定 supersede する (0059 D8)。効くのは 0059 の D12 の実装の段の merge から。それまでは元の文言が有効。
 - 関連: Issue **#115** (spec が実ルートの 43-47% しか覆っていない — 本 ADR はその設計決定部分)、
   Issue **#113** (`err.Error()` 漏出 + エラー契約の不在。本 ADR は §Decision 5 で**形の契約だけ**を決め、
   RFC 9457 への移行は別 ADR に残す)、ADR-0003 (origin-guard を reset-dirty から外せない理由の出所)、

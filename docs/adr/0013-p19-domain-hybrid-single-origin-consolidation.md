@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-08-26, architect 起草・実測確認。新規の設計判断はゼロ — 実装が
   先行して完了しているため、本 ADR は決定を「行う」のではなく「記録する」。VP 承認待ち)
+- **2026-12-14 追記 (注記のみ。Decision / Verification の本文は未編集)**: [ADR-0059](0059-public-landing-login-redirect-admin-allowlist.md) (Accepted 2026-12-14) が Decision の「`/` は運営 (catch-all)」の分割だけを限定 supersede する (path-first・単一 origin・cookie domain 不変は無傷)。効くのは 0059 の D12 の実装の段の merge から。それまでは元の文言が有効。
 - 関連: app#61 (Open, P19 app 層), platform#24 (Open, P19 基盤層) — 本 ADR は両方の
   P19-1 設計メモ要求に応える。app#100 (merged 3fa5648, P19-2b app 半分)、
   platform#57 (merged b410dc1, P19-2b platform 半分)、platform#54 (merged 750226e, P19-2a)。

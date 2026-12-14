@@ -6,6 +6,7 @@
 - Date / Deciders: 2026-10-06 起草・2026-10-07 改訂 / CEO (ADR-WS-0009 の H「検証できないものは出荷しない」を承認。CI は Playwright 相当を `make test` の層に) + VP (発注・査定) + architect (起草・同意権) /
   独立レビュー: qa-engineer R2・security-engineer R1 (2026-10-07、app#321。両者とも方向を承認して REQUEST CHANGES。指摘の反映先は Advice) / rev2 (2026-10-15): architect (起草) + VP (発注。review-5x 9 回目の
   R3#3・R4#4・R4#6・R5#5 と VP の決定 2 つ)
+- **2026-12-14 追記 (注記のみ。Decision / Verification の本文は未編集)**: [ADR-0059](0059-public-landing-login-redirect-admin-allowlist.md) (Accepted 2026-12-14) が D1 (b) の `Upstream` の閉集合 (`*Scoreboard`・`*Site`) を `*PublicFace` を足した 3 つに広げる (0059 D11。method は unexported のまま、V8 は変わらない)。効くのは 0059 の D12 の実装の段の merge から。それまでは元の文言が有効。
 - 関連: ADR-0027 V6・V7 (`0027:152-154`)、ADR-0032 D8・⑩ (`0032:111-113,239`)、app#316 / #317 (P28-0b、draft。rev2: merge 済み)、workspace `REFACTORING.md` P28 (受け入れ条件 2・4・6・7 = `:1619-1629`、
   `:1657,1801`)、workspace `DEV-METHOD-REVIEW.md` H (`:22,49,128-130`) と CEO 判断 8 (`:171`)、workspace `GITHUB-OPS.md` G5 (`:242-254`)、app#361 (H1、0eb9a5f)・app#334 (webhook の browser-path 403、
   draft)・ADR-0034 (Proposed、未 merge。S2 = `feat/adr-0034-s2-identity-roster` f76c9b1)・review-5x 9 回目 (workspace#69)

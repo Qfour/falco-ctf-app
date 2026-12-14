@@ -13,6 +13,7 @@
   一切見ていない gap を発見。**ADR-0022 が D2 のこの部分のみを限定 supersede** し、
   V(I15)-6 (blocking) を追加する。本 ADR の O1/D1/D3/D4 および V(I15)-1/2/3/4/5 は
   無傷のまま有効。
+- **2026-12-14 追記 (注記のみ。Decision / Verification の本文は未編集)**: [ADR-0059](0059-public-landing-login-redirect-admin-allowlist.md) (Accepted 2026-12-14) が C3 (運営の Ingress を I15 の対象外とした判断) を supersede する。I15 の文は 0059 D10 が置き換える。効くのは 0059 の D12 の実装の段の merge から。それまでは元の文言が有効。
 - 関連: Issue #238 (本 ADR の発注元) / #95 (`POST /csp-report`, review-5x が着地前に検出) /
   #235 (`/vendor/cybercore.min.css` + `/static/tokens.css`, **本番で参加者 portal が
   無スタイル表示**のまま着地した実障害) / ADR-0005 (I14, mux↔spec parity。本 ADR はこれを
