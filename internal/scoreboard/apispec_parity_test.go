@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
@@ -379,6 +380,55 @@ func TestAPISpec_IdentitySourceProperty(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no claimed-identity route was seen — the scoreboard declares some, so the property ran on nothing")
+	}
+}
+
+// wantPublicSpecOperations is how many operations docs/openapi-scoreboard.yaml
+// declares `x-ctf-audience: public` (ADR-0059 D12): 0 until S5 moves GET
+// /static/{asset} to the public mode (1), and S6b adds the public GET / (2).
+const wantPublicSpecOperations = 0
+
+// TestAPISpec_PublicAudienceProperty is ADR-0059 D8 / V3 (c) on the real spec
+// and the real main mux: every audience is in the closed set, and every public
+// operation is authz none, not origin-guarded, not forwarded, with no identity
+// path parameter. The main mux never serves a public route (D8: those live on
+// the public mode's mux only), so its count is 0 at every stage.
+func TestAPISpec_PublicAudienceProperty(t *testing.T) {
+	spec := loadScoreboardSpec(t)
+	f := newSpecFixture(t)
+	routes := f.srv.Routes()
+	ops := spec.Operations()
+	if len(routes) == 0 || len(ops) == 0 {
+		t.Fatalf("routes=%d operations=%d — the scan is empty, not clean", len(routes), len(ops))
+	}
+	public, v := specparity.PublicAudienceViolations(routes)
+	for _, s := range v {
+		t.Error(s)
+	}
+	if public != 0 {
+		t.Errorf("the main mux serves %d public routes; ADR-0059 D8 puts them on the public mode's mux only", public)
+	}
+	public, v = specparity.PublicAudienceSpecViolations(ops)
+	for _, s := range v {
+		t.Error(s)
+	}
+	if public != wantPublicSpecOperations {
+		t.Errorf("the spec declares %d public operations, want %d (ADR-0059 D12)", public, wantPublicSpecOperations)
+	}
+	// The same rule is red on this spec once an operator operation is
+	// relabelled public (a copy; the loaded spec is not changed).
+	mutated := make(map[string]map[string]any, len(ops))
+	for k, op := range ops {
+		mutated[k] = op
+	}
+	state := map[string]any{}
+	for k, val := range ops["GET /api/state"] {
+		state[k] = val
+	}
+	state["x-ctf-audience"] = "public"
+	mutated["GET /api/state"] = state
+	if _, v := specparity.PublicAudienceSpecViolations(mutated); len(v) != 1 || !strings.Contains(v[0], "GET /api/state: Audience=public with Authz=admin") {
+		t.Errorf("GET /api/state relabelled public: violations = %v, want exactly the authz one", v)
 	}
 }
 

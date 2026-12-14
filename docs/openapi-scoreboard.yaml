@@ -27,7 +27,14 @@ info:
 
     Per-operation extensions (ALL are mandatory on every operation)
     --------------------------------------------------------------
-      x-ctf-audience          participant | operator | internal | infra
+      x-ctf-audience          participant | operator | internal | infra |
+                              public (ADR-0059 D8: an anonymous browser
+                              reaches it through an Ingress with no
+                              auth-url; it MUST be x-ctf-authz none,
+                              x-ctf-origin-guard false,
+                              x-ctf-collector-forward false, with no path
+                              parameter that can name a caller. A word
+                              outside this set is a parity failure)
       x-ctf-authz             none | admin | self-or-admin |
                               self (the proven identity is EXACTLY `{user}`'s
                               canonical form; ADMIN_EMAILS is NOT an override,
