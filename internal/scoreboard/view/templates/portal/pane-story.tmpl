@@ -727,6 +727,21 @@
     return buttons.length ? `<div class="hint-jumps">${buttons.join('')}</div>` : '';
   }
 
+  // notesHTML: the top of ④ — EVERY step as a read-only note (what the rule
+  // looks at, the way in, how it is judged). CEO decision 2026-12-14: no
+  // self-check boxes (the check API stays, the page no longer calls it), but
+  // nothing of the steps is dropped: a step that restates ①'s clear condition
+  // stays too (tidying the text is Phase 2, content). The text was free before
+  // and stays free (I16: only its place moves); no hint text here.
+  function notesHTML(det) {
+    const steps = Array.isArray(det.steps) ? det.steps : [];
+    if (!steps.length) return '';
+    return `<div class="sec-title">見ているもの・手がかり</div><ul class="pj-notes">${steps.map((s) => `<li>
+        <div class="step-label">${esc(s.label)}</div>
+        ${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}
+      </li>`).join('')}</ul>`;
+  }
+
   function renderDetail(det) {
     const typeBadge = det.type ? `<span class="badge badge-${esc(det.type)}">${esc(det.type)}</span>` : '';
     const kicker = kickerFor(det);
@@ -747,15 +762,6 @@
         </div>
       </div>`;
     }
-
-    const steps = (det.steps || []).map(s => `
-      <li class="${s.checked ? 'done' : ''}" data-step="${s.idx}">
-        <div class="box" data-step="${s.idx}" data-checked="${s.checked ? '1' : '0'}" role="checkbox" aria-checked="${s.checked}">✓</div>
-        <div>
-          <div class="step-label">${esc(s.label)}</div>
-          ${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}
-        </div>
-      </li>`).join('');
 
     const hints = det.hints || { total: 0, opened: [], lockedCount: 0, nextIndex: 0, penalty: 0 };
     // penalty (#40): points forfeited per hint reveal. Server-supplied; shown on
@@ -816,7 +822,7 @@
         ${det.leadIn ? `<div class="lead-in"><span class="li-kicker">前回からの引き</span>${esc(det.leadIn)}</div>` : ''}
         ${det.briefing ? `<div class="briefing">${esc(det.briefing)}</div>` : ''}
         ${det.type === 'trigger' ? triggerSection(det) : ''}
-        ${steps ? `<div class="sec-title">Steps（自己チェック）</div><ul class="steps">${steps}</ul>` : ''}
+        ${notesHTML(det)}
         ${answerSection(det)}
         ${hintsBlock}
         ${det.type === 'evade' ? evadeSection(det) : ''}
@@ -1279,23 +1285,9 @@
       btn.addEventListener('click', () => copyHintText(btn, hint.text));
     });
 
-    // step self-check toggles
-    document.getElementById('pane-story').querySelectorAll('.steps .box').forEach(box => {
-      box.addEventListener('click', async () => {
-        const idx = box.dataset.step;
-        const checked = box.dataset.checked !== '1';
-        busy = true;
-        try {
-          const r = await fetch('/api/users/' + encodeURIComponent(user) + '/challenges/' + encodeURIComponent(det.id) + '/steps/' + idx + '/check',
-            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checked }) });
-          if (r.ok) {
-            box.dataset.checked = checked ? '1' : '0';
-            box.closest('li').classList.toggle('done', checked);
-          }
-        } catch (e) { /* ignore; next poll reconciles */ }
-        busy = false;
-      });
-    });
+    // (No step self-check: the boxes are gone, CEO decision 2026-12-14. The
+    // POST .../steps/{idx}/check route stays in the API; this page no longer
+    // calls it.)
 
     // progressive hint reveal
     const openBtn = document.getElementById('pane-journey-open-hint');
