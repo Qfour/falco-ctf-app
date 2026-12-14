@@ -17,37 +17,18 @@ metadata:
     {{- include "falco-ctf-common.labels" (dict "name" "scoreboard" "managedBy" .Release.Service) | nindent 4 }}
   annotations:
     # Operator-only gate. auth-policy /check-admin returns 200 only when the
-    # logged-in oauth2-proxy email is in the ADMIN_EMAILS allowlist. Without
-    # this any logged-in user could reach the operator dashboard (GET /) and
-    # its admin-only APIs.
+    # logged-in oauth2-proxy email is in the ADMIN_EMAILS allowlist.
     #
-    # P19-2b: this Ingress and ingress-journey.yaml's are designed to render
-    # on the SAME host (single origin, e.g. app.<suffix>) with NON-OVERLAPPING
-    # effective paths — this object's `path: /` below is a catch-all Prefix,
-    # but ingress-nginx merges same-host Ingress objects and dispatches by
-    # path specificity, so the journey Ingress's more specific paths
-    # (/portal Exact, /api/users/ and /api/challenges/ Prefix) win over this
-    # `/` rule for those exact routes and keep their own (/check-participant)
-    # auth-url/auth-response-headers — this `/check-admin` gate only ever
-    # applies to paths NEITHER Ingress object claims more specifically
-    # (i.e. GET /, /api/state, /api/admin/*, /falco/events,
-    # /internal/exfil/*). See ingress-journey.yaml's path list for the full
-    # participant allow-list and the invariant that admin paths must never
-    # appear there.
-    #
-    # ⚠ A route landing here by DEFAULT (i.e. not yet added to
-    # ingress-journey.yaml's allow-list) means it silently requires
-    # /check-admin — every non-admin caller gets 403 with no error anywhere
-    # in the app layer, since the app's own x-ctf-authz gate (if declared
-    # "none") never even runs. This exact gap shipped once (Issue #95's
-    # POST /csp-report: correctly declared x-ctf-authz: none in the Go
-    # handler/spec, but omitted from ingress-journey.yaml's paths — every
-    # participant's CSP violation report 403'd at the ingress layer while
-    # the app-layer contract looked fully correct). Any NEW same-origin
-    # route a participant's own BROWSER is expected to reach (not just a
-    # server-to-server caller) needs a deliberate decision recorded in
-    # ingress-journey.yaml's own "Why each entry" comment — silence here is
-    # not a safe default, it is admin-only.
+    # ADR-0059 D6 (stage S2): this Ingress is an ALLOW-LIST of the operator
+    # routes, not a catch-all. It shares the app host with ingress-journey.yaml
+    # (the participant allow-list); their paths are disjoint, and a path in
+    # neither falls to the ingress-nginx default backend (404), not to
+    # /check-admin. So a new browser-facing route must be added to the
+    # allow-list of its audience (the #95 lesson: a route nobody listed used to
+    # land here silently admin-only; now it 404s). /healthz, /metrics,
+    # /falco/events and /internal/exfil/* are on no Ingress: in-cluster only.
+    # internal/apispec/ingressparity (apphost.go) checks the Ingress ->
+    # audience table both ways, the disjointness and the reserved /oauth2.
     nginx.ingress.kubernetes.io/auth-url: "http://auth-policy.auth-policy.svc.cluster.local:80/check-admin"
     nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-User,X-Auth-Request-Email,X-Auth-Request-Preferred-Username"
     {{- with .Values.ingress.authSignin }}
@@ -68,7 +49,23 @@ spec:
     - host: {{ .Values.ingress.host | quote }}
       http:
         paths:
+          # The operator routes (x-ctf-audience: operator): the dashboard,
+          # the state read and the /api/admin/ family.
           - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: scoreboard
+                port:
+                  number: 80
+          - path: /api/state
+            pathType: Exact
+            backend:
+              service:
+                name: scoreboard
+                port:
+                  number: 80
+          - path: /api/admin/
             pathType: Prefix
             backend:
               service:

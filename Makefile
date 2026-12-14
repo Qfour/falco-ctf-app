@@ -102,6 +102,7 @@ deploy-local: helm-dep-build
 	  --set env.expectedEmailDomain=ctf.local \
 	  --set persistence.storageClassName=local-path \
 	  --set ingress.host=scoreboard.192.168.64.2.nip.io --set ingress.tls=true \
+	  --set ingress.journeyHost=scoreboard.192.168.64.2.nip.io \
 	  --set ingress.authSignin='http://auth.192.168.64.2.nip.io/oauth2/start?rd=$$scheme://$$host$$escaped_request_uri'
 	@# ADR-0034 D2: auth-policy refuses to start without a roster, so the dev
 	@# roster Secret (key roster.yaml) must exist before the pod. The dev admin

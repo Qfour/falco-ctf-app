@@ -83,8 +83,8 @@ import (
 // about fails CLOSED (uncovered participant routes go red) rather than
 // silently matching everything.
 type IngressEntry struct {
-	Path     string
-	PathType string
+	Path     string `yaml:"path"`
+	PathType string `yaml:"pathType"`
 }
 
 // normalize strips exactly one trailing "/" from path (ADR-0021 D3,
@@ -198,8 +198,14 @@ func covers(pattern, path, pathType string) bool {
 // (not just empty) when there is nothing to report, so callers can use
 // len(...) == 0 as the pass condition without an extra nil check.
 func CoverageDiff(routes []apispec.Route, paths []IngressEntry) (uncovered, foreign []string) {
+	return AudienceDiff(routes, paths, apispec.AudienceParticipant)
+}
+
+// AudienceDiff is CoverageDiff for any one audience: a row of the Ingress ->
+// audience table in apphost.go (ADR-0059 D6 / V7).
+func AudienceDiff(routes []apispec.Route, paths []IngressEntry, audience apispec.Audience) (uncovered, foreign []string) {
 	for _, rt := range routes {
-		if rt.Audience != apispec.AudienceParticipant {
+		if rt.Audience != audience {
 			continue
 		}
 		covered := false
@@ -223,7 +229,7 @@ func CoverageDiff(routes []apispec.Route, paths []IngressEntry) (uncovered, fore
 		// new matching logic is needed here — only the pathType == "Prefix"
 		// filter that used to skip this loop for Exact entries is gone.
 		for _, rt := range routes {
-			if rt.Audience == apispec.AudienceParticipant {
+			if rt.Audience == audience {
 				continue
 			}
 			if covers(rt.Pattern, e.Path, e.PathType) {

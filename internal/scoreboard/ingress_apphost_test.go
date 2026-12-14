@@ -1,0 +1,121 @@
+package scoreboard_test
+
+// ADR-0059 V7 (a)(c), stage S2: the real routes against the real render of the
+// scoreboard and docs charts. FAILS without helm. I15's own test is unchanged.
+
+import (
+	"os/exec"
+	"testing"
+
+	"github.com/Qfour/falco-ctf-app/internal/apispec"
+	ip "github.com/Qfour/falco-ctf-app/internal/apispec/ingressparity"
+)
+
+func appHostRender(t *testing.T) ([]apispec.Route, []ip.HostIngress) {
+	t.Helper()
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Fatal("helm is not on PATH: ADR-0059 V7 may not be skipped (Dockerfile.test installs helm)")
+	}
+	ings, err := ip.RenderAppHost()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// journeyHost given: scoreboard 2 (operator, participant) + docs-admin 1.
+	if len(ings) != 3 {
+		t.Fatalf("rendered %d Ingresses on the app host, want 3: %+v", len(ings), ings)
+	}
+	return newSpecFixture(t).srv.Routes(), ings
+}
+
+func TestADR0059_V7_AppHostAllowLists(t *testing.T) {
+	routes, ings := appHostRender(t)
+	for _, v := range ip.CheckAppHostIngresses(routes, ings) {
+		t.Error(v)
+	}
+}
+
+// V7 (c) for S2's two rows: each mutation of the real render (add / drop a
+// path, edit an Ingress) or of the real routes must be caught.
+func TestADR0059_V7_MutationsAreCaught(t *testing.T) {
+	routes, ings := appHostRender(t)
+	if v := ip.CheckAppHostIngresses(routes, ings); len(v) != 0 {
+		t.Fatalf("control already violates: %v", v)
+	}
+	const op, pt = "scoreboard/scoreboard", "scoreboard/scoreboard-journey"
+	type ingMut func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress
+	muts := []struct {
+		name, id, op, path, pathType string // op: add | drop | edit | route
+		edit                         ingMut
+		route                        apispec.Route
+	}{
+		{name: "operator adds the catch-all Prefix /", id: op, op: "add", path: "/", pathType: "Prefix"},
+		{name: "participant drops /portal", id: pt, op: "drop", path: "/portal"},
+		{name: "operator drops /api/admin/", id: op, op: "drop", path: "/api/admin/"},
+		{name: "participant adds /api/state", id: pt, op: "add", path: "/api/state", pathType: "Exact"},
+		{name: "/static/ on both rows", id: op, op: "add", path: "/static/", pathType: "Prefix"},
+		{name: "/portal on both rows", id: op, op: "add", path: "/portal", pathType: "Exact"},
+		{name: "operator adds /healthz (infra)", id: op, op: "add", path: "/healthz", pathType: "Exact"},
+		{name: "operator adds /falco/events (internal)", id: op, op: "add", path: "/falco/events", pathType: "Exact"},
+		{name: "participant adds /internal/ (internal)", id: pt, op: "add", path: "/internal/", pathType: "Prefix"},
+		{name: "participant adds /oauth2/ (reserved)", id: pt, op: "add", path: "/oauth2/", pathType: "Prefix"},
+		{name: "operator adds Exact /oauth2", id: op, op: "add", path: "/oauth2", pathType: "Exact"},
+		{name: "operator overlaps docs-admin", id: op, op: "add", path: "/docs-admin/x", pathType: "Exact"},
+		{name: "a pathType other than Exact or Prefix", id: op, op: "add", path: "/x", pathType: "ImplementationSpecific"},
+		{name: "operator rule without a host", id: op, op: "edit", edit: func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress {
+			g.Hosts[0] = ""
+			return in
+		}},
+		{name: "participant on another host", id: pt, op: "edit", edit: func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress {
+			g.Hosts[0] = "journey.example.invalid"
+			return in
+		}},
+		{name: "an Ingress outside the table", id: op, op: "edit", edit: func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress {
+			return append(in, ip.HostIngress{Chart: "scoreboard", AuthIngress: ip.AuthIngress{Name: "scoreboard-extra", Hosts: g.Hosts, Paths: []ip.IngressEntry{{Path: "/extra", PathType: "Exact"}}}})
+		}},
+		{name: "the operator Ingress is missing", id: op, op: "edit", edit: func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress {
+			*g = in[len(in)-1] // overwrite with the last, then drop the last
+			return in[:len(in)-1]
+		}},
+		{name: "a participant route nobody listed (#95)", op: "route", route: apispec.Route{Method: "GET", Pattern: "/newpage", Audience: apispec.AudienceParticipant}},
+		{name: "an operator route nobody listed", op: "route", route: apispec.Route{Method: "GET", Pattern: "/api/operator-only", Audience: apispec.AudienceOperator}},
+		{name: "an operator route under a participant Prefix", op: "route", route: apispec.Route{Method: "GET", Pattern: "/api/users/{user}/audit", Audience: apispec.AudienceOperator}},
+		{name: "an internal route under the operator Prefix", op: "route", route: apispec.Route{Method: "POST", Pattern: "/api/admin/ingest", Audience: apispec.AudienceInternal}},
+	}
+	for _, m := range muts {
+		t.Run(m.name, func(t *testing.T) {
+			in, rts := make([]ip.HostIngress, len(ings)), append([]apispec.Route(nil), routes...)
+			var g *ip.HostIngress
+			for i, x := range ings {
+				in[i] = ip.HostIngress{Chart: x.Chart, AuthIngress: ip.AuthIngress{Name: x.Name, Hosts: append([]string(nil), x.Hosts...), Paths: append([]ip.IngressEntry(nil), x.Paths...)}}
+				if x.ID() == m.id {
+					g = &in[i]
+				}
+			}
+			if g == nil && m.op != "route" {
+				t.Fatalf("no Ingress %s in the real render: the mutation is vacuous", m.id)
+			}
+			switch m.op {
+			case "add":
+				g.Paths = append(g.Paths, ip.IngressEntry{Path: m.path, PathType: m.pathType})
+			case "drop":
+				var keep []ip.IngressEntry
+				for _, e := range g.Paths {
+					if e.Path != m.path {
+						keep = append(keep, e)
+					}
+				}
+				if len(keep) == len(g.Paths) {
+					t.Fatalf("%s has no path %s: the mutation is vacuous", m.id, m.path)
+				}
+				g.Paths = keep
+			case "edit":
+				in = m.edit(in, g)
+			case "route":
+				rts = append(rts, m.route)
+			}
+			if v := ip.CheckAppHostIngresses(rts, in); len(v) == 0 {
+				t.Fatalf("mutation %q went undetected", m.name)
+			}
+		})
+	}
+}
