@@ -357,8 +357,8 @@ func TestAuthz_AllDeclaredGatesEnforced(t *testing.T) {
 	// counts that summed the same; now both are literal sets (selected by
 	// apispec.AuthzIdentitySources, like the collector's forward set), so a
 	// route entering or leaving either is a named diff.
-	if adminGated != 10 {
-		t.Fatalf("expected exactly 10 Authz: admin routes (ADR-0005 canon: GET /, GET /api/state, POST /api/admin/reset, POST /api/admin/users/{user}/display-name; app#292 QA Board: GET /api/admin/board/threads, GET /api/admin/board/threads/{tid}, POST /api/admin/board/threads/{tid}/reply, POST /api/admin/board/threads/{tid}/state, POST /api/admin/board/messages/{mid}/state; ADR-0034: POST /api/admin/users/{user}/profile-reset), got %d", adminGated)
+	if adminGated != 11 {
+		t.Fatalf("expected exactly 11 Authz: admin routes (ADR-0005 canon: GET /, GET /api/state, ADR-0059 D5: GET /admin, POST /api/admin/reset, POST /api/admin/users/{user}/display-name; app#292 QA Board: GET /api/admin/board/threads, GET /api/admin/board/threads/{tid}, POST /api/admin/board/threads/{tid}/reply, POST /api/admin/board/threads/{tid}/state, POST /api/admin/board/messages/{mid}/state; ADR-0034: POST /api/admin/users/{user}/profile-reset), got %d", adminGated)
 	}
 	if selfGated != 7 {
 		t.Fatalf("expected exactly 7 Authz: self-or-admin routes (GET /api/users/{user}/me, GET /api/users/{user}/journey, POST /api/challenges/{cid}/submit-detect, POST /api/users/{user}/challenges/{cid}/steps/{idx}/check, POST /api/users/{user}/challenges/{cid}/hints/{idx}, POST /api/users/{user}/challenges/{cid}/reset-dirty, ADR-0034: POST /api/users/{user}/profile — P25's 4 QA self-or-admin(-write) routes are gone, cutover), got %d", selfGated)
@@ -369,9 +369,9 @@ func TestAuthz_AllDeclaredGatesEnforced(t *testing.T) {
 		t.Fatalf("expected exactly 1 Authz: self route (ADR-0056 D4: POST /api/users/{user}/challenges/{cid}/questions/{qid}/answer), got %d", selfOnlyGated)
 	}
 	// GET /static/{asset} is ADR-0028's single static route; POST
-	// /csp-report is Issue #95.
+	// /csp-report is Issue #95; GET /login is ADR-0059 D4.
 	pinRouteSet(t, "identity source none", none, []string{
-		"GET /healthz", "GET /metrics", "GET /portal", "GET /static/{asset}", "POST /csp-report",
+		"GET /healthz", "GET /login", "GET /metrics", "GET /portal", "GET /static/{asset}", "POST /csp-report",
 	})
 	// internal-claimed-identity is internal-only (browser path closed); the
 	// collector-only participant display-name route went in ADR-0034 D12 S1.

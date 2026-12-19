@@ -257,7 +257,7 @@ paths:
 
   /:
     get:
-      summary: Operator dashboard HTML shell (polls /api/state)
+      summary: Operator dashboard HTML shell (polls /api/state); alias of /admin
       operationId: dashboard
       tags: [infra, operator]
       x-ctf-audience: operator
@@ -266,6 +266,9 @@ paths:
       x-ctf-collector-forward: false
       x-ctf-rate-limit: none
       description: |
+        The same handler as `GET /admin` (ADR-0059 D5), kept as its alias
+        until ADR-0059 stage S6b makes `/` the public page.
+
         Admin-gated at the app layer as well as at ingress (P18-1
         defense-in-depth): a non-admin identity — including a blank
         `X-Auth-Request-Email`, or any identity when `ADMIN_EMAILS` is empty —
@@ -294,6 +297,57 @@ paths:
           description: served for any path other than "/" (catch-all)
           content:
             text/plain: {}
+
+  /admin:
+    get:
+      summary: Operator dashboard HTML shell (polls /api/state)
+      operationId: adminDashboard
+      tags: [operator]
+      x-ctf-audience: operator
+      x-ctf-authz: admin
+      x-ctf-origin-guard: false
+      x-ctf-collector-forward: false
+      x-ctf-rate-limit: none
+      description: |
+        ADR-0059 D5: the operator dashboard's path, on the operator
+        Ingress (`/check-admin`) as an Exact entry. Admin-gated at the app
+        layer too (P18-1): a blank or non-admin `X-Auth-Request-Email`, an
+        empty `ADMIN_EMAILS`, or no admin predicate wired at all gets the
+        403 HTML stub (fail-closed). Headers as `GET /`: `X-Frame-Options:
+        DENY`, `frame-ancestors 'none'`, `Cache-Control: no-store`.
+      responses:
+        "200":
+          description: dashboard HTML (admin)
+          content:
+            text/html: {}
+        "403":
+          description: caller is not an admin (HTML stub, not JSON)
+          content:
+            text/html: {}
+
+  /login:
+    get:
+      summary: Send a signed-in caller on by role (ADR-0059 D4)
+      operationId: login
+      tags: [participant]
+      x-ctf-audience: participant
+      x-ctf-authz: none
+      x-ctf-origin-guard: false
+      x-ctf-collector-forward: false
+      x-ctf-rate-limit: none
+      description: |
+        On the participant Ingress (`/check-participant`) as an Exact entry,
+        so a caller who has not signed in is sent to sign-in with
+        rd = `/login` and one the roster does not know gets the ingress 403.
+        The handler answers `302` with `Location: /admin` when the identity
+        auth-policy stamped is in `ADMIN_EMAILS`, and `Location: /portal`
+        otherwise (no header included). The Location is one of these two
+        constant relative paths: no query parameter, `Host` or forwarded
+        header is read, and no request value is echoed. `Cache-Control:
+        no-store`. No body.
+      responses:
+        "302":
+          description: redirect to /admin (admin) or /portal (everyone else)
 
   /portal:
     get:

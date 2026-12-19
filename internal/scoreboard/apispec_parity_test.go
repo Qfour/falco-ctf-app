@@ -220,8 +220,9 @@ func TestAPISpec_V1_RouteSetMatchesSpec(t *testing.T) {
 	// ADR-0056 D4 then adds the investigate answer route (POST
 	// /api/users/{user}/challenges/{cid}/questions/{qid}/answer): 31 + 1 = 32.
 	// ADR-0057 D7 (S7b) then adds GET /api/story: 32 + 1 = 33.
-	if len(routes) != 33 {
-		t.Errorf("expected 33 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route), got %d: %v", len(routes), routes)
+	// ADR-0059 S3 then adds GET /admin and GET /login: 33 + 2 = 35 (D12).
+	if len(routes) != 35 {
+		t.Errorf("expected 35 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route + the ADR-0059 /admin and /login), got %d: %v", len(routes), routes)
 	}
 }
 

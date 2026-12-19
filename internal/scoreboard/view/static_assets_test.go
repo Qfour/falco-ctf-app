@@ -322,7 +322,7 @@ func TestStaticAssets_ShapesOutsideTheAssetRoute(t *testing.T) {
 // own identifier.
 func TestHTMLShells_AreNoStore(t *testing.T) {
 	mux := staticTestMux(t)
-	for _, path := range []string{"/", "/portal"} {
+	for _, path := range []string{"/", "/admin", "/portal"} {
 		w := doGET(mux, path, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d, want 200", path, w.Code)

@@ -584,7 +584,7 @@ func TestRenderPortal_TtydIframeAllowedByCSP(t *testing.T) {
 // renderPortal is for /portal.
 func TestIndexHandler_CSPHeaderAndNonceInBody(t *testing.T) {
 	render := func() (int, string, string) {
-		h := New(nil, nil, "", slog.New(slog.DiscardHandler))
+		h := New(func(*http.Request) bool { return true }, nil, "", slog.New(slog.DiscardHandler))
 		r := httptest.NewRequest("GET", "/", nil)
 		w := httptest.NewRecorder()
 		h.index(w, r)

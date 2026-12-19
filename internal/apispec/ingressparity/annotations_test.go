@@ -48,7 +48,8 @@ func renderedAnnotations(t *testing.T, template string) map[string]string {
 // is closed by a 403 on any X-Auth-Request-* header" controls rest on
 // (POST /falco/events, POST /internal/exfil/{cid}; the participant display-name
 // route that was the first of these is gone, ADR-0034 S1): BOTH
-// Ingress objects (the participant journey one and the admin catch-all) must
+// Ingress objects (the participant and the operator allow-lists, disjoint
+// with no catch-all since ADR-0059 D6) must
 // run an auth subrequest and list X-Auth-Request-Email in
 // auth-response-headers, so every request reaching the scoreboard through a
 // browser carries the header. If either annotation were dropped, browser

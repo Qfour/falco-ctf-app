@@ -155,10 +155,11 @@ const (
 var portalTmpl = template.Must(template.New(portalRootTmpl).ParseFS(portalFS, portalTmplGlob))
 
 type Handler struct {
-	// isAdmin gates the operator dashboard index page (GET /). It mirrors the
-	// api handler's identity check (X-Auth-Request-Email ∈ ADMIN_EMAILS). Nil =
-	// no gate (kept for tests / callers that don't supply an allowlist); the
-	// production wiring always supplies it.
+	// isAdmin gates the operator dashboard (GET /admin and its alias GET /) and
+	// picks GET /login's Location. It mirrors the api handler's identity check
+	// (X-Auth-Request-Email ∈ ADMIN_EMAILS). Nil = nobody is an admin: the
+	// dashboard 403s and /login sends everyone to /portal (fail-closed,
+	// ADR-0059 D5); the production wiring always supplies it.
 	isAdmin func(*http.Request) bool
 	// deriveUser derives the DISPLAY-ONLY username the portal shell pre-fills
 	// into the Journey/Me panes (api.NewUsernameDeriver — see that function's doc
@@ -189,11 +190,11 @@ type Handler struct {
 	cspReportLimiter *ratelimit.Limiter
 }
 
-// New builds the view handler. isAdmin, when non-nil, gates GET / (the
+// New builds the view handler. isAdmin gates GET /admin and GET / (the
 // full-event operator dashboard) to admins only — defense-in-depth (P18-1)
 // behind the already-admin-gated ingress host — and also drives the GET
-// /portal role injection (P23-1: which tab/pane the shell shows by default).
-// Pass nil to leave / ungated (tests). deriveUser supplies the /portal
+// /portal role injection (P23-1: which tab/pane the shell shows by default)
+// and GET /login's Location. Nil = nobody is an admin. deriveUser supplies the /portal
 // username hint (api.NewUsernameDeriver); nil = no hint. ttydSuffix (P23-4)
 // supplies the Terminal pane's iframe host suffix; "" = no iframe (fail-safe
 // placeholder). logger may be nil (tests); production wiring always
@@ -210,7 +211,8 @@ func New(isAdmin func(*http.Request) bool, deriveUser func(*http.Request) string
 }
 
 // Routes returns the view package's declarative route table (ADR-0005 V2).
-// GET / (admin dashboard), GET /portal (P23-1 unified shell), POST
+// GET /admin (admin dashboard; GET / is its alias until ADR-0059 S6b), GET
+// /login (ADR-0059 D4), GET /portal (P23-1 unified shell), POST
 // /csp-report (Issue #95) and the single static-asset route GET
 // /static/{asset} (ADR-0028: cybercore-css, design tokens, self-hosted fonts,
 // all under content-hash names) make up the route table left after the
@@ -233,6 +235,28 @@ func (h *Handler) Routes() []apispec.Route {
 			CollectorForward: false,
 			RateLimit:        "none",
 			Handler:          http.HandlerFunc(h.index),
+		},
+		{
+			// ADR-0059 D5: the dashboard's own path (operator Ingress, Exact).
+			Method:           "GET",
+			Pattern:          "/admin",
+			Audience:         apispec.AudienceOperator,
+			Authz:            apispec.AuthzAdmin,
+			OriginGuarded:    false,
+			CollectorForward: false,
+			RateLimit:        "none",
+			Handler:          http.HandlerFunc(h.dashboard),
+		},
+		{
+			// ADR-0059 D4: behind the participant Ingress (/check-participant).
+			Method:           "GET",
+			Pattern:          "/login",
+			Audience:         apispec.AudienceParticipant,
+			Authz:            apispec.AuthzNone,
+			OriginGuarded:    false,
+			CollectorForward: false,
+			RateLimit:        "none",
+			Handler:          http.HandlerFunc(h.login),
 		},
 		{
 			Method:           "GET",
@@ -321,6 +345,26 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	h.dashboard(w, r)
+}
+
+// login is ADR-0059 D4: a 302 to one of two constant relative paths by role.
+// It reads no query, Host or forwarded header, so it cannot be an open
+// redirect; the role is the same isAdmin gate the dashboard uses (nil = not
+// an admin, so /portal).
+func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+	to := "/portal"
+	if h.isAdmin != nil && h.isAdmin(r) {
+		to = "/admin"
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", to)
+	w.WriteHeader(http.StatusFound)
+}
+
+// dashboard serves the operator dashboard: GET /admin (ADR-0059 D5) and, until
+// stage S6b deletes it, GET / through index.
+func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 	// writeSecurityHeaders (Issue #114 — previously wired only into
 	// GET /portal, see csp.go's doc) MUST run before any Content-Type /
 	// WriteHeader / Write below — headers cannot be added after the first
@@ -343,8 +387,9 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 	// data source (/api/state) is independently admin-gated too; this gate stops
 	// the HTML from being served at all to a non-admin. Fail-closed: a missing
 	// or non-admin identity gets 403 (the isAdmin predicate returns false for a
-	// blank header and for an empty allowlist).
-	if h.isAdmin != nil && !h.isAdmin(r) {
+	// blank header and for an empty allowlist), and so does every caller when
+	// no predicate is wired (ADR-0059 D5).
+	if h.isAdmin == nil || !h.isAdmin(r) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte("<!doctype html><meta charset=utf-8><title>403</title><p>forbidden"))
