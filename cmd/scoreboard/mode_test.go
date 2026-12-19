@@ -244,8 +244,8 @@ func exitCode(err error) int {
 }
 
 // The built binary: arguments that name no mode exit 2 with a reason and start nothing; the
-// public mode listens on LISTEN_ADDR with no other env, answers 404 to every path (it serves no
-// route until S5), opens no store, and exits 0 on SIGTERM. (No argument is the server, which
+// public mode listens on LISTEN_ADDR with no other env, answers 404 with no-store to every path
+// outside its routes (all of those below), opens no store, and exits 0 on SIGTERM. (No argument is the server, which
 // internal/e2e/harness's TestRealBinary_BehindTheProxy starts.)
 func TestBinary_TheModesAtTheProcessBoundary(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "scoreboard")
@@ -299,8 +299,8 @@ func TestBinary_TheModesAtTheProcessBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if resp.StatusCode != http.StatusNotFound {
-			t.Errorf("serve-public GET %s = %d, want 404", path, resp.StatusCode)
+		if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("serve-public GET %s = %d, Cache-Control %q; want 404 and no-store", path, resp.StatusCode, resp.Header.Get("Cache-Control"))
 		}
 	}
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {

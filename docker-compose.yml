@@ -39,7 +39,9 @@ services:
   # the schedule only (empty = the chart's default), no volume, a read-only
   # root, the image's non-root user, no capability. On its own port: compose
   # does not split paths (the e2e harness does, from ingresspaths.Paths).
-  # It serves no route until S5 (every path is 404).
+  # From ADR-0059 S5, :8003 serves GET /static/{asset} (every other path is a
+  # 404 + no-store) and :8000 does not, so a portal opened on :8000 has no
+  # stylesheet: the UI path is `make e2e-serve` (ADR-0031 D1 (a)).
   scoreboard-public:
     build:
       context: .

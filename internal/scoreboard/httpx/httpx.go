@@ -40,6 +40,12 @@ func WriteJSON(w http.ResponseWriter, status int, body any) {
 // browser-path request; the cluster-internal callers (collector,
 // falcosidekick) never set them. Routes that are internal-only use this to
 // refuse the browser path before evaluating anything else.
+//
+// The premise holds only while every Ingress whose backend is the scoreboard's
+// main Service has an auth-url: the public Ingress (no auth, so no stamped
+// header) must reach the public face's Pod alone. That depends on ADR-0059 D7
+// and is checked by its V8 (internal/apispec/ingressparity, the backends) and
+// V9 (the selectors).
 func HasProxyIdentityHeader(r *http.Request) bool {
 	for k := range r.Header {
 		if strings.HasPrefix(http.CanonicalHeaderKey(k), "X-Auth-Request-") {

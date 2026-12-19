@@ -14,8 +14,8 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface/ingresspaths"
 )
 
-// appFixture is the table S6b will have (the real one is empty until S5), so the
-// split is seen working through the Proxy.
+// appFixture is the table S6b will have ({/ Exact, /static/ Prefix}), so both
+// kinds of row are seen working through the Proxy.
 var appFixture = []ingresspaths.IngressPath{{Path: "/", PathType: "Exact"}, {Path: "/static/", PathType: "Prefix"}}
 
 // identityHeaders lists the X-Auth-Request-* headers in h.
@@ -162,7 +162,8 @@ func TestCheckPublicFaceEnv_RejectsPlantedViolations(t *testing.T) {
 }
 
 // The real binary in its public mode, as the harness starts it: it listens,
-// answers 404 to every path (no route until S5), and exits 0 on SIGTERM.
+// answers 404 to every path outside its routes (all of those below), and exits
+// 0 on SIGTERM.
 func TestRealBinary_PublicFace(t *testing.T) {
 	root, err := RepoRoot(".")
 	if err != nil {

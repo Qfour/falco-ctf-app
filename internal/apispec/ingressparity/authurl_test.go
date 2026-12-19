@@ -87,7 +87,8 @@ func TestV12_MutationsAreCaught(t *testing.T) {
 	clone := func(in []AuthIngress) []AuthIngress {
 		out := make([]AuthIngress, len(in))
 		for i, g := range in {
-			cp := AuthIngress{Name: g.Name, Hosts: append([]string(nil), g.Hosts...), Annotations: map[string]string{}}
+			cp := AuthIngress{Name: g.Name, Hosts: append([]string(nil), g.Hosts...), Annotations: map[string]string{},
+				Paths: append([]IngressEntry(nil), g.Paths...), Backends: append([]string(nil), g.Backends...)}
 			for k, v := range g.Annotations {
 				cp.Annotations[k] = v
 			}
@@ -110,6 +111,16 @@ func TestV12_MutationsAreCaught(t *testing.T) {
 	}
 	const authKey = "nginx.ingress.kubernetes.io/auth-url"
 	const hdrKey = "nginx.ingress.kubernetes.io/auth-response-headers"
+	// backend points the last path of Ingress name at Service svc.
+	backend := func(in []AuthIngress, name, svc string) {
+		for i := range in {
+			if in[i].Name == name && len(in[i].Backends) > 0 {
+				in[i].Backends[len(in[i].Backends)-1] = svc
+				return
+			}
+		}
+		panic("no ingress with a backend: " + name)
+	}
 
 	sb := rendered["scoreboard"][""]
 	ws := rendered["ctf-user"]["user7"]
@@ -193,6 +204,19 @@ func TestV12_MutationsAreCaught(t *testing.T) {
 			return append(in, AuthIngress{Name: "scoreboard-extra", Annotations: map[string]string{authKey: AuthPolicyBase + "/check-participant", hdrKey: strings.Join(IdentityHeaders, ",")}})
 		}},
 		{"an Ingress disappears", "scoreboard", "", func(in []AuthIngress) []AuthIngress { return in[:1] }},
+		// ADR-0059 V8: the main Service is behind the auth-url Ingresses only.
+		{"admin without any auth-url", "scoreboard", "", func(in []AuthIngress) []AuthIngress {
+			set(in, "scoreboard", authKey, "\x00delete")
+			return in
+		}},
+		{"journey sends a path to the public face's Service", "scoreboard", "", func(in []AuthIngress) []AuthIngress {
+			backend(in, "scoreboard-journey", PublicService)
+			return in
+		}},
+		{"admin sends a path to another Service", "scoreboard", "", func(in []AuthIngress) []AuthIngress {
+			backend(in, "scoreboard", "scoreboard-x")
+			return in
+		}},
 		{"a new chart's Ingress with no pin", "newchart", "", func(in []AuthIngress) []AuthIngress { return in[:1] }},
 	}
 	for _, id := range IdentityHeaders {
@@ -230,6 +254,37 @@ func TestV12_MutationsAreCaught(t *testing.T) {
 				t.Fatalf("mutation %q went undetected by CheckAuthIngresses", m.name)
 			}
 		})
+	}
+}
+
+// ADR-0059 V8 on the public Ingress's own rule: no annotation, every path to the
+// public face's Service. A well-formed one is clean; each one-thing-wrong copy
+// is red for that thing.
+func TestV8_PublicIngressRule(t *testing.T) {
+	good := func() AuthIngress {
+		return AuthIngress{Name: PublicIngressName, Hosts: []string{"app.example.invalid"},
+			Paths: []IngressEntry{{"/static/", "Prefix"}}, Backends: []string{PublicService}}
+	}
+	if v := publicIngressViolations(good()); len(v) != 0 {
+		t.Fatalf("the well-formed public Ingress: %v", v)
+	}
+	annotate := func(k, v string) func(*AuthIngress) {
+		return func(g *AuthIngress) { g.Annotations = map[string]string{k: v} }
+	}
+	for name, c := range map[string]struct {
+		mut  func(*AuthIngress)
+		want string
+	}{
+		"a path to the main Service":  {func(g *AuthIngress) { g.Backends[0] = MainService }, `goes to Service "scoreboard"`},
+		"an auth-url":                 {annotate("nginx.ingress.kubernetes.io/auth-url", AuthPolicyBase+"/check-participant"), "carries annotations"},
+		"a passthrough annotation":    {annotate("nginx.ingress.kubernetes.io/ssl-redirect", "true"), "carries annotations"},
+		"a path with no backend read": {func(g *AuthIngress) { g.Backends = nil }, "extraction is broken"},
+	} {
+		g := good()
+		c.mut(&g)
+		if v := publicIngressViolations(g); !strings.Contains(strings.Join(v, "\n"), c.want) {
+			t.Errorf("%s: violations %v, want one with %q", name, v, c.want)
+		}
 	}
 }
 
