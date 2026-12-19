@@ -1,0 +1,57 @@
+// Package publicface is the scoreboard binary's public mode (ADR-0059 D1): the
+// process behind the app host's public Ingress, which serves the routes of
+// x-ctf-audience public and nothing else. It holds no DB, no flags, no answers,
+// no identity and no internal route. Its import closure is limited to the D1
+// allowlist and checked, with the files and env keys it may touch, by
+// internal/apispec/publicface_boundary_test.go (V3 (a)(b)).
+//
+// S4b-1a: the skeleton serves no route yet; GET /static/{asset} arrives in S5 and
+// GET / in S6b (D12). No binary reaches this package until S4b-1c wires
+// `scoreboard serve-public` to Run.
+package publicface
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+
+	"github.com/Qfour/falco-ctf-app/internal/apispec"
+	"github.com/Qfour/falco-ctf-app/internal/serverutil"
+)
+
+// Server is the public mode's handler. Its mux is built only by apispec.NewMux
+// from the route table, so the parity tests read exactly what it serves.
+type Server struct {
+	mux    *http.ServeMux
+	routes []apispec.Route
+}
+
+// New builds the public mode's mux from its route table.
+func New() *Server {
+	p := &Server{}
+	p.mux, p.routes = apispec.NewMux(routeTable())
+	return p
+}
+
+// routeTable is the public mode's routes: every one is x-ctf-audience public
+// (ADR-0059 D8). Empty until S5.
+func routeTable() []apispec.Route { return nil }
+
+// Routes returns a copy of the routes the mux serves.
+func (p *Server) Routes() []apispec.Route { return append([]apispec.Route(nil), p.routes...) }
+
+func (p *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { p.mux.ServeHTTP(w, r) }
+
+// Run is the whole public mode: it serves on LISTEN_ADDR until SIGINT/SIGTERM
+// and returns the process exit status. LISTEN_ADDR is the only env key it reads
+// until S6a adds D3's two.
+func Run(logOut io.Writer) int {
+	logger := slog.New(slog.NewJSONHandler(logOut, nil))
+	addr := serverutil.Env("LISTEN_ADDR", ":8000")
+	err := serverutil.Serve(addr, New(), logger, func() { logger.Info("public face listening", "addr", addr) })
+	if err != nil {
+		logger.Error("public face stopped", "err", err)
+		return 1
+	}
+	return 0
+}
