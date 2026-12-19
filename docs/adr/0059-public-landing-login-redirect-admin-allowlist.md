@@ -633,6 +633,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 
 - S4b-1a と S4b-1b は互いに依存しない。合わせて 400 行以内なら 1 本にしてよい。
 - S4b-1a が 400 行を超えるなら、表の file と検査の file を先に入れ、publicface の skeleton を後にする 2 本に分けてよい。表の file が先に main に入る順は変えない。
+- 本文 V3 (g) の 3 つ目の項目 (V1 を本体と公開に分ける、和 = spec・共通部分 = 空の test、植えた case「publicface の route を本体にも登録した fixture が赤」) は S4b-1c が持つ。S4b-1b の範囲の外。
 - binary から publicface に到達させる PR (S4b-1c) は、V3 (a)(b)(g) が main に入った後の最後の PR にする。検査を先に入れ、到達は後にする。
 - 本文の「S2〜S6b と P1 の相互リンク」は、P1a・P1b の各 PR に読み替える。merge の順は、app (S0〜S6b) → release の tag → P1a → P1b・P2 → prod の pin。
 
