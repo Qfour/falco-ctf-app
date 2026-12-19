@@ -5,9 +5,9 @@
 // allowlist and checked, with the files and env keys it may touch, by
 // internal/apispec/publicface_boundary_test.go (V3 (a)(b)).
 //
-// S4b-1a: the skeleton serves no route yet; GET /static/{asset} arrives in S5 and
-// GET / in S6b (D12). No binary reaches this package until S4b-1c wires
-// `scoreboard serve-public` to Run.
+// It serves no route yet; GET /static/{asset} arrives in S5 and GET / in S6b
+// (D12). `scoreboard serve-public` reaches Run, from cmd/scoreboard's mode switch
+// and from nowhere else (S4b-1c, V3 (d)).
 package publicface
 
 import (

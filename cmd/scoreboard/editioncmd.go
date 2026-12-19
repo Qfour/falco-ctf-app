@@ -3,9 +3,9 @@ package main
 // editioncmd.go is `scoreboard edition ...` (ADR-0056 D20, D19 A4e-2 and A4e-3): the arguments
 // of `edition check` and `edition render`, the call of edition.CheckEvent and of
 // edition.RenderEvent, the exit code and what is printed. main() reaches it only when
-// os.Args[1] is `edition`, before anything of the server is built, so a subcommand never starts
-// the server and the server's path never reaches this file (editioncmd_source_test.go fixes
-// both by reading the sources).
+// os.Args[1] is `edition` (modeOf's modeEdition, ADR-0059 D1), before anything of the server is
+// built, so a subcommand never starts the server and the server's path never reaches this file
+// (editioncmd_source_test.go fixes both by reading the sources).
 //
 // Layers (D20): this file reads no file and writes none (it imports no `os`): the readers and
 // the writers are internal/edition's, the guard of `--out` included, and it is given the two

@@ -113,12 +113,13 @@ func testFuncNames(t *testing.T, dir string) map[string]bool {
 }
 
 // wantMuxBuildingPackages pins muxBuildingPackages per binary, exactly
-// (ADR-0059 addendum 1 (3)). S4b-1c makes scoreboard
-// {internal/scoreboard, internal/scoreboard/publicface}.
+// (ADR-0059 addendum 1 (3)). From S4b-1c (cmd/scoreboard's `serve-public`
+// reaches publicface) scoreboard builds two muxes: the main one and the
+// public mode's.
 var wantMuxBuildingPackages = map[string][]string{
 	"auth-policy": {"internal/authpolicy"},
 	"collector":   {"internal/collector"},
-	"scoreboard":  {"internal/scoreboard"},
+	"scoreboard":  {"internal/scoreboard", "internal/scoreboard/publicface"},
 }
 
 // parityCoverageViolations returns why cmd/<cmdName> under root fails

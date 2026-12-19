@@ -8,10 +8,11 @@ package main
 //     how many times, is internal/edition/load_source_test.go's doorViolations, the one place
 //     that holds it: runEditionCheck, once each);
 //   - `scoreboard edition ...` is a subcommand that never starts the server: the first statement
-//     of main() is the switch on modeOf(os.Args[1:], os.Stderr) (ADR-0059 V3 (d)), whose
-//     modeEdition case is only os.Exit(runEdition(os.Args[2:], ...)), and runEdition is called
-//     there and nowhere else, so the server's path (everything after that statement: the
-//     handler, the wiring, the listener) cannot reach the subcommand. The same switch holds the
+//     of main() is the switch on modeOf(os.Args[1:], os.Stderr) (ADR-0059 V3 (d); modeOf's table
+//     is mode_test.go's), whose modeEdition case is only os.Exit(runEdition(os.Args[2:], ...)),
+//     and runEdition is called there and nowhere else, so the server's path (everything after
+//     that statement: the handler, the wiring, the listener) cannot reach the subcommand. The
+//     same switch holds the public mode's case (only os.Exit(publicface.Run(os.Stdout))) and the
 //     refusal (default: only os.Exit(exitBadArgs));
 //   - nothing the subcommand file declares is named by another non-test file of cmd/scoreboard
 //     (runEdition, by main's first statement only), so the server's code cannot reach it;
@@ -226,10 +227,11 @@ func isOSArgsFrom(e ast.Expr, low string) bool {
 // mainModeSwitchViolations judges the source of main.go (path p), ADR-0059 V3 (d): the first
 // statement of func main is the plain switch on modeOf(os.Args[1:], os.Stderr), whose clauses
 // are exactly `case modeServer:` with no statement (the server's start follows the switch),
-// `case modeEdition:` with only os.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr)), and
-// `default:` with only os.Exit(exitBadArgs) (so a mode the switch does not name, the refusal
-// among them, never goes on to the server). modeOf is called once and runEdition is named once:
-// no other path of main reaches the subcommand.
+// `case modeEdition:` with only os.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr)), `case
+// modePublic:` with only os.Exit(publicface.Run(os.Stdout)), and `default:` with only
+// os.Exit(exitBadArgs) (so a mode the switch does not name, the refusal among them, never goes
+// on to the server). modeOf is called once, runEdition is named once, and package publicface is
+// named once (that case): no other path of main reaches either.
 func mainModeSwitchViolations(p, src string) []string {
 	f, err := parser.ParseFile(token.NewFileSet(), p, src, 0)
 	if err != nil {
@@ -247,6 +249,10 @@ func mainModeSwitchViolations(p, src string) []string {
 	if c, ok := sw.Tag.(*ast.CallExpr); !ok || !isIdent(c.Fun, "modeOf") || len(c.Args) != 2 || !isOSArgsFrom(c.Args[0], "1") || !isSelector(c.Args[1], "os", "Stderr") {
 		out = append(out, p+": the switch is not on modeOf(os.Args[1:], os.Stderr)")
 	}
+	pf, dot := importLocal(f, publicfaceImport)
+	if dot {
+		out = append(out, p+": dot import of package publicface")
+	}
 	want := map[string]func([]ast.Stmt) bool{
 		"modeServer": func(b []ast.Stmt) bool { return len(b) == 0 },
 		"modeEdition": func(b []ast.Stmt) bool {
@@ -254,6 +260,12 @@ func mainModeSwitchViolations(p, src string) []string {
 				c, ok := e.(*ast.CallExpr)
 				return ok && isIdent(c.Fun, "runEdition") && len(c.Args) == 3 && isOSArgsFrom(c.Args[0], "2") &&
 					isSelector(c.Args[1], "os", "Stdout") && isSelector(c.Args[2], "os", "Stderr")
+			})
+		},
+		"modePublic": func(b []ast.Stmt) bool {
+			return exitsWith(b, func(e ast.Expr) bool {
+				c, ok := e.(*ast.CallExpr)
+				return ok && pf != "" && isSelector(c.Fun, pf, "Run") && len(c.Args) == 1 && isSelector(c.Args[0], "os", "Stdout")
 			})
 		},
 		"default": func(b []ast.Stmt) bool {
@@ -275,7 +287,7 @@ func mainModeSwitchViolations(p, src string) []string {
 		check, ok := want[key]
 		switch {
 		case !ok:
-			out = append(out, p+": the mode switch has a clause other than modeServer, modeEdition (one each) and default")
+			out = append(out, p+": the mode switch has a clause other than modeServer, modeEdition, modePublic (one each) and default")
 		case !check(cc.Body):
 			out = append(out, p+": the "+key+" clause of the mode switch is not its one statement")
 		}
@@ -286,15 +298,20 @@ func mainModeSwitchViolations(p, src string) []string {
 			out = append(out, p+": the mode switch has no "+key+" clause")
 		}
 	}
-	// modeOf: its declaration and the one call; runEdition: the one call.
+	// modeOf: its declaration and the one call; runEdition: the one call; publicface: the one use.
 	names := map[string]int{}
 	ast.Inspect(f, func(x ast.Node) bool {
-		if id, ok := x.(*ast.Ident); ok {
-			names[id.Name]++
+		switch x := x.(type) {
+		case *ast.Ident:
+			names[x.Name]++
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok && pf != "" && id.Name == pf {
+				names["package publicface"]++
+			}
 		}
 		return true
 	})
-	for name, n := range map[string]int{"modeOf": 2, "runEdition": 1} {
+	for name, n := range map[string]int{"modeOf": 2, "runEdition": 1, "package publicface": 1} {
 		if names[name] != n {
 			out = append(out, p+": "+name+" is named "+strconv.Itoa(names[name])+" times in main.go, want "+strconv.Itoa(n))
 		}
@@ -336,6 +353,7 @@ func TestMainBranchesToTheSubcommandFirstAndNeverStartsTheServerForIt(t *testing
 		head    = "\tswitch modeOf(os.Args[1:], os.Stderr) {\n"
 		server  = "\tcase modeServer:\n"
 		edition = "\t\tos.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr))\n"
+		public  = "\t\tos.Exit(publicface.Run(os.Stdout))\n"
 		refuse  = "\tdefault:\n\t\tos.Exit(exitBadArgs)\n"
 		logger  = "\tlogger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\n"
 	)
@@ -352,6 +370,10 @@ func TestMainBranchesToTheSubcommandFirstAndNeverStartsTheServerForIt(t *testing
 		{"a case the switch does not have", server, server + "\tcase modeRefused:\n"},
 		{"the edition case does not end the process", edition, "\t\trunEdition(os.Args[2:], os.Stdout, os.Stderr)\n"},
 		{"the subcommand given its own word", "runEdition(os.Args[2:]", "runEdition(os.Args[1:]"},
+		{"the public mode does more", public, "\t\tst, _ := store.Open(\"x\")\n\t\t_ = st\n" + public},
+		{"the public mode does not end the process", public, "\t\tpublicface.Run(os.Stdout)\n"},
+		{"the public mode is the server's", public, "\t\tos.Exit(runEdition(nil, os.Stdout, os.Stderr))\n"},
+		{"publicface on the server's path", logger, logger + "\tgo publicface.Run(os.Stdout)\n"},
 		{"runEdition called a second time", logger, logger + "\tdefer runEdition(nil, os.Stdout, os.Stderr)\n"},
 		{"modeOf called a second time", logger, logger + "\t_ = modeOf(nil, os.Stderr)\n"},
 	}
