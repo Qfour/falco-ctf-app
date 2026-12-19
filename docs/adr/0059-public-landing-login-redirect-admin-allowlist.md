@@ -467,7 +467,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 
 ## 追補 1 (2026-12-19。architect の文案、承認 = CTO (記録は private)): 段の表の実績 (S2a・S2b・S4a・S4a-2・P1a・P1b)、S4b-1 を 3 本に分ける、D1 の allowlist に `internal/apispec` を足す、V3 (b)・V3 (g) の判定の定義、env の key の集合の段階、旧い path の読み替え
 
-本文は書き換えない。以下は本文の D1・D12・V3 (b)(g) を補う。本文と食い違えば以下が優先する。行番号の版は app の `7b3b3368976822b376977032928d409a5638b9e9` (main `1c27a3c5f980fcc3303d3405823d97fd12239335` = S4a の merge に、S4a-2 の 2 commit を足したもの)。本文 Context の版 (`ad10670`) の行番号は、その版の位置として読む ((6))。
+本文は書き換えない。以下は本文の D1・D12・V3 (b)(g) を補う。本文と食い違えば以下が優先する。行番号の版は app の main `73a59f39a74d55cbbf461046d156626d195fb98c` (S4a-2 = #816 の squash の merge)。本文 Context の版 (`ad10670`) の行番号は、その版の位置として読む ((6))。
 
 **(1) 段の表と実際の違い (事実の記録)**
 - S2 は 2 本に分かれて main に入った。
@@ -519,32 +519,79 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - binary ごとの集合を完全一致で pin し、空なら赤にする。
   - pin の値: scoreboard は S4b-1c の前が {`internal/scoreboard`}、S4b-1c から {`internal/scoreboard`, `internal/scoreboard/publicface`}。collector と auth-policy は 1 つずつ。
 - 変えないもの: `cmdOwnsServeMux` と `TestSpecExistsForEveryMuxOwningBinary` (`mux_ownership_test.go:248`) は、`declaresServeMux` のまま (D8: 1 binary = 1 spec)。
-- 本文 V3 (g) の「`muxOwningDir` を全部の mux を作る package を返す形に変える」は、上の定義の集合を返す形と読む。
+- 本文 V3 (g) は「`muxOwningDir` を全部の mux を作る package を返す形に変える」と書いた。これは「上の定義の集合を返す別の関数を足す (名前は実装の時に決める)」と読む。
+  - `muxOwningDir` と `cmdOwnsServeMux` は今の判定のまま残す。新しい関数に向けるのは `TestParityTestsExistForEverySpec` (集合と pin) と `TestApispecNewMuxSingleCallPerMuxOwningPackage` の 2 つだけ。後者は閉包の全 package を走査する。参照が 1 つ以上ある package の集合が、新しい関数の集合と一致する。
+  - `apispec.NewMux` を呼ばずに `http.NewServeMux()` を直接作る package は、新しい集合に入らず、赤にもしない。その mux は route を 1 本も持てない (`Handle`・`HandleFunc` の selector は、`http.Handle` の DefaultServeMux を含めて、route.go の外では `TestNoDirectMuxRegistrationOutsideTable` (`internal/apispec/staticreg_test.go:113`) が赤にする)。その binary には、今の `TestSpecExistsForEveryMuxOwningBinary` が引き続き spec を要求する。
 
 **(4) V3 (b) の filesystem の判定の範囲**
 - 前提: assets は `embed.FS` の method `ReadFile` を使う (`staticassets.go:351`)。AST には型の情報が無い。そのため値の method の名前 (`Open`・`ReadFile`) だけでは、`embed.FS` と OS の filesystem を区別できない。
-- 決定: io/fs の package 関数 (`ReadFile`・`ReadDir`・`Stat`・`Sub`・`Glob`・`WalkDir`) と dot import を禁止し、値の method は判定しない。ただし、次の (b-1)〜(b-4) とあわせてだけ採る。
-- 考え方: 値が OS の filesystem に届くには、その値を作る入口を通る必要がある (`os.Open`・`os.DirFS`・`http.Dir`・`syscall.Open` など)。入口を全部閉じれば、method を判定しなくても、OS の filesystem に届く値は閉包の code に現れない。
+- 決定: io/fs の package 関数 (`ReadFile`・`ReadDir`・`Stat`・`Sub`・`Glob`・`WalkDir`) と dot import を禁止し、値の method は判定しない。ただし、次の (b-1)〜(b-5) とあわせてだけ採る。
+- 考え方: 値が OS の filesystem (path で開く file と unix socket を含む) に届くには、その値を作る入口を通る必要がある。入口の例は、`os.Open`・`os.DirFS`・`os.NewFile`・`http.Dir`・`syscall.Open`・`net.Dial("unix", …)`・`net.FileConn`、path を取る TLS の起動、template の `ParseFiles`。
+  - 閉包の module の code が使える入口を (b-1)〜(b-5) で閉じる。そうすれば method を判定しなくても、OS の filesystem に届く値は閉包の module の code に現れない。
+  - 閉じないもの (標準 library・第三者の package の内部が自分で読むもの) は、下の「残余」に列挙する。本文 D1 の「中身は主張の外」の具体である。
   - (b-1) 閉包のうち module の中の package の直接の import を、test が持つ閉じた表 (標準 library と第三者の 2 つ) に限る。
     - 表の初期値は、S4b-1a の時点の 7 package の直接の import の和。
     - 表に行を足すには security-engineer の R1 が要る。
-    - 表に入れてはならないもの (植えた case にする): `os/exec`・`io/ioutil`・`path/filepath`・`os/user`・`plugin`・`unsafe`・`C`・`net/http/pprof`・`net/http/cgi`・`database/sql`。
+    - 表に入れてはならないもの (植えた case にする):
+      - `os/exec`・`io/ioutil`・`path/filepath`・`os/user`・`plugin`
+      - `unsafe` (`//go:linkname` の前提でもある)・`C`
+      - `net/http/pprof`・`net/http/cgi`・`database/sql`
+      - `crypto/tls`・`crypto/x509` (path で鍵と証明書を開く)
+      - `archive/*`・`debug/*`・`go/*` (path で file を開く関数を持つ)
+      - `log/syslog` (unix socket)・`mime/multipart` (一時 file を書く)
+      - `runtime/pprof`・`runtime/trace`・`testing/*`・`golang.org/x/sys/*`
     - 本文 D1 の閉包全体の禁止 (`go list -deps`) は残す。
-  - (b-2) `os` と同じく、`syscall` も識別子の allowlist にする。許すのは `SIGINT`・`SIGTERM` だけ (`internal/serverutil/serverutil.go:93`)。
-  - (b-3) 名前が `ParseFiles`・`ParseGlob` の selector は、receiver を問わず赤にする (template が OS の filesystem を読む入口。`ParseFS` は許す)。本文の `net/http` の禁止の列に `ServeFileFS`・`FileServerFS` を足す。
+  - (b-2) `os` と同じく、`syscall` と `net` も識別子の allowlist にする。
+    - `syscall` が許すのは `SIGINT`・`SIGTERM` だけ (`internal/serverutil/serverutil.go:93`)。
+    - `net` の初期値は、S4b-1a の時点で閉包が使う識別子 (今は `SplitHostPort`・`ParseIP`。`internal/scoreboard/httpx/httpx.go:23`、`internal/scoreboard/ratelimit/ratelimit.go:217,226`)。
+    - `net` の allowlist に入れてはならないもの: `Dial`・`DialTimeout`・`Listen`・`ListenPacket`・`*Unix*`・`*TCP`・`*UDP`・`*IP` の Dial・Listen 系、`FileConn`・`FileListener`・`FilePacketConn`、`Dialer`・`ListenConfig`、`Resolve*Addr`・`UnixAddr`。
+    - これで unix socket は閉じる。listen は `serverutil` の `(*http.Server).ListenAndServe` (`serverutil.go:101`、"tcp") だけになる。
+  - (b-3) 次の名前の selector は、receiver を問わず赤にする。
+    - template が path で読む入口: `ParseFiles`・`ParseGlob` (`ParseFS` は許す)。
+    - path で証明書を開く入口: `ListenAndServeTLS`・`ServeTLS` (`http.` の関数と `(*http.Server)` の method の両方)。
+    - multipart で一時 file を書く入口: `ParseMultipartForm`・`FormFile`・`FormValue`・`PostFormValue`・`MultipartReader`・`ReadForm`。本文 D9 の「要求の body を読まない」とも合う。
+    - zoneinfo を読む入口: `LoadLocation`。D3 の日程は offset の固定で描くので要らない。
+    - 本文の `net/http` の禁止の列に `ServeFileFS`・`FileServerFS`・`NewFileTransport`・`NewFileTransportFS` を足す。
   - (b-4) 閉包のどの package も dot import をしない。import の別名は解決してから判定する。
+  - (b-5) 閉包の module の中の package の dir は、`.go` 以外の source を持たない (`.s`・`.c`・`.h`・`.cc`・`.syso`)。assembly の関数は AST の検査を通らずに syscall を出せるから。
+- 表と検査の置き場:
+  - 閉じた表は `internal/apispec/publicface_boundary_tables_test.go` 1 file に置く。中身は、D1 の module の allowlist (7 つ)、(b-1) の標準 library と第三者の import の表、(b-2) の `os`・`syscall`・`net` の識別子の allowlist、(b-3) の禁止の selector 名、(5) の env の key の集合。
+  - 検査は `internal/apispec/publicface_boundary_test.go` に置く。既存の `e2e_boundary_test.go`・`dependency_boundary_test.go` と同じ package で、同じ作法 (`go list -deps` と AST、植えた case を同じ file に置く) にする。
+  - 表を別の file にするのは、表の行の追加が 1 file の diff として見えるようにするため。
+  - 2 file とも workspace の review の下限の表 (FLOOR_RULES) の T3 に載せる ((9))。
 - 判定するのは非 test の file だけ。
 - 植えた case:
-  - 赤: `syscall.Open`、`path/filepath` の import、`template.ParseFiles`、`io/ioutil` の import、`fs.ReadFile(x, …)`、io/fs の dot import、別名 (`fsx "io/fs"`) を通した `fsx.ReadDir`。
+  - 赤:
+    - `syscall.Open`、`path/filepath` の import、`template.ParseFiles`、`io/ioutil` の import
+    - `fs.ReadFile(x, …)`、io/fs の dot import、別名 (`fsx "io/fs"`) を通した `fsx.ReadDir`
+    - `srv.ListenAndServeTLS("a", "b")`、`http.ServeTLS(l, h, "a", "b")`
+    - `net.Dial("unix", "/x")`、`net.FileConn(f)`、`crypto/tls` の import
+    - `r.FormValue("x")`、`time.LoadLocation("Asia/Tokyo")`
+    - package の dir に置いた `.s` の file
   - 緑: `embed.FS` の値の `ReadFile`。
 - 境界が弱まらない根拠:
-  - 本文の列挙には `syscall`・`path/filepath`・`io/ioutil`・template の `ParseFiles` が無かった。(b-1)〜(b-4) は本文より狭い。
+  - 本文の列挙には `syscall`・`path/filepath`・`io/ioutil`・template の `ParseFiles` が無かった。(b-1)〜(b-5) は本文より狭い。
   - 本文 D1 の「標準と第三者の package の中身は主張の外」は変えない。
 - `embed` を使える package を限る案は採らない。go:embed が読むのは build の時点の公開 repo の bytes で、守る境界 (実行時の filesystem・DB・secret) の外にあるから。
+- 残余 (閉じない。標準 library・第三者の package の内部が読むもの):
+  - `mime` は拡張子の表を引く最初の時に system の mime の file を読む。
+  - `time` は起動の時に `TZ` と `/etc/localtime` を読む。
+  - runtime は `GODEBUG`・`GOMAXPROCS` などの env を読む。
+  - `net` の resolver は名前を引く時に `/etc/resolv.conf`・`/etc/hosts` を読む。公開の mode は名前を引かない。
+  - `crypto/rand` は乱数の source を開く。
+  - 第三者の `prometheus` の process collector は、収集される時に `/proc/self` を読む。公開の mode は `/metrics` を持たないので収集されない。
+  - `os.Stdout`・`os.Stderr` の値の method は判定しない。触れるのは fd 1・2 だけ。
+  - どれも読むのは image の公開の bytes か、Pod が持つ値だけ。Pod は volume・secret を持たず、env は 3 つだけ (V3 (e)) なので、秘密に届く経路は無い。標準 library の内部の挙動は Go の文書に基づく読みで、この版の source では確かめていない (仮説)。
+  - network への送信は filesystem の主張の外で、egress の全拒否 (本文 D7・V9) が止める。
 
 **(5) env の key の集合の段階 (V3 (b))**
 - S4b-1a から S6a の前まで: key の literal の集合が {`LISTEN_ADDR`, `PUBLIC_EVENT_STARTS_AT`, `PUBLIC_EVENT_ENDS_AT`} の部分集合で、`LISTEN_ADDR` を含むこと。literal でない key は赤 (本文のまま)。
 - S6a から: 3 つと一致すること。S6a の PR が判定を切り替える。
+- 植えた case:
+  - (i) `LISTEN_ADDR` を欠く fixture は S4b-1a から赤。
+  - (ii) key が literal でない `serverutil.Env(k, …)` は S4b-1a から赤。
+  - (iii) {`LISTEN_ADDR`} だけの fixture は S6a の前は緑で、S6a から赤。
+  - S6a の PR の受け入れ条件は、(iii) が赤に変わったことを実出力で示すこと。
 - 境界が弱まらない根拠:
   - 守るべき性質は上限 (3 つの外の key を読まない) で、部分集合の判定はこの上限を S4b-1a から保つ。
   - 一致の判定が足すのは、使っていない key との drift の検出だけ。
@@ -559,7 +606,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - 前の発動条件に `vendor/**` が無かった理由は、記録が無い (仮説: 見落とし)。広げる向きの読み替えなので、確認が減ることは無い。
   - S6b からは `internal/scoreboard/publicface/**` の template も発動条件に入れる。CSP `style-src 'self'` の下で資産が読めない失敗は、ブラウザでしか見えないから。
   - ADR-0031 は Proposed なので、次の改訂 (または H2 の PR) が新しい path を直接書く。それまではこの項が正。
-- 規範として効いている写し (`.claude/rules/falco-ctf-app-conventions.md` の binary の置き場の 2 か所) は、別の PR で直す。
+- 規範として効いている写しは直す。対象は `.claude/rules/falco-ctf-app-conventions.md` の binary の置き場の 2 か所 (`.woff2` = `internal/scoreboard/view/vendor/fonts/` → `internal/scoreboard/assets/vendor/fonts/`)。期限は S4b-1a の merge の前。`.claude/rules` は CEO だけが変えられるので、CEO の手の PR で直す。追跡は #807。
 
 **(7) 残余 (受け入れる)**
 - 公開の mode でも、binary の全 package の初期化 (package 変数と `func init`) は `main()` より前に走る。D1 の閉包の主張と V3 (d) は、これを覆わない。
@@ -574,17 +621,18 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 | S2b (#812) | 運営の allow-list (`/` Exact・`/api/state` Exact・`/api/admin/` Prefix)、Ingress × audience の表 (2 行)、互いに素、Prefix `/` なし、`make deploy-local` の journeyHost | 実績 386 / 9 | Class-2 / 必須 | S2a | V7 (a)(c) の 2 行の分 (変異 23 本)。I15 の文は不変 |
 | S4a (#815) | registry と資産の bytes を `assets` へ移し、sourcehygiene の閉集合の prefix を合わせる | 実績: 移動の commit (23 file) + 399 / 22 | Class-2 / 必須 (workspace の review の下限の表が先) | S3 | 既存の static の test。16 資産と描画が移動の前後で一致 |
 | S4a-2 (#816) | pin を `assets` の test へ移す (移動の commit)、`Static()`、`embeddedSources` の非公開、bytes の複製、`Names()` の nil を error に | 実績: 移動の commit + 173 / 10 | Class-2 / 必須 | S4a | 既存の static の test と移した pin。本体 35・公開 0・spec 35 |
-| S4b-1a | `publicface` (route 0 本、`NewMux` 1 回、`requiredParityTestFuncs` 4 本)、V3 (a)(b) を (2)(4)(5) の形で | ~330 / 6 | Class-2 / 必須 | S4a-2 | V3 (a)(b) (起点 = publicface)。binary からは到達しない。本体 35・公開 0・spec 35 |
+| S4b-1a | `publicface` (route 0 本、`NewMux` 1 回、`requiredParityTestFuncs` 4 本)、V3 (a)(b) を (2)(4)(5) の形で | ~370 / 7 | Class-2 / 必須 | S4a-2・workspace の下限の表の対の PR ((9)) | V3 (a)(b) (起点 = publicface)。binary からは到達しない。本体 35・公開 0・spec 35 |
 | S4b-1b | V3 (g) の改修 ((3)) | ~170 / 4 | Class-2 / 必須 | S4a-2 | V3 (g) の植えた case。pin = scoreboard 1・collector 1・auth-policy 1 |
 | S4b-1c | `serve-public` の振り分け、未知の引数の拒否 (exit 2)、edition の main の検査の書き換え、scoreboard の pin を 2 に | ~200 / 5 | Class-2 / 必須 | S4b-1a・S4b-1b | V3 (d)、V3 (g) の実 tree (scoreboard = {`internal/scoreboard`, `internal/scoreboard/publicface`})。本体 35・公開 0・spec 35 |
 | S4b-2 | 本文のまま | ~330 / 7 | Class-2 / 必須 | S4b-1c | V3 (e)、V9 |
 | S5a | 本文のまま | ~110 / 5 | Class-2 / 必須 | S4a-2 | V15 |
-| S6a | 本文の範囲 + V3 (b) の env の判定を一致に | ~160 / 5 | Class-2 / 不要 | S5 | V11、V3 (b) の env の一致 |
+| S6a | 本文の範囲 + V3 (b) の env の判定を一致に | ~160 / 5 | Class-2 / 不要 | S5 | V11、V3 (b) の env の一致 ((5) の植えた case (iii) が赤に変わる) |
 | P1a (platform) | rego (公開の Ingress、本体を backend にする Ingress は auth-url 必須)、helmfile の日程の値の口 | 実績 255 / 4 (draft) | Class-2 / 必須 | S6b・release の tag・V14 の記録 | V12 (a) |
 | P1b (platform) | `preflight-identity.sh` (EndpointSlice と selftest)、`verify-auth.sh` | ~340 / 4 | Class-2 / 必須 | P1a | V12 (b)、V13 |
 | P2 (platform) | 本文のまま | ~150 / 6 | Class-1 / 不要 | P1b | — |
 
 - S4b-1a と S4b-1b は互いに依存しない。合わせて 400 行以内なら 1 本にしてよい。
+- S4b-1a が 400 行を超えるなら、表の file と検査の file を先に入れ、publicface の skeleton を後にする 2 本に分けてよい。表の file が先に main に入る順は変えない。
 - binary から publicface に到達させる PR (S4b-1c) は、V3 (a)(b)(g) が main に入った後の最後の PR にする。検査を先に入れ、到達は後にする。
 - 本文の「S2〜S6b と P1 の相互リンク」は、P1a・P1b の各 PR に読み替える。merge の順は、app (S0〜S6b) → release の tag → P1a → P1b・P2 → prod の pin。
 
@@ -592,6 +640,8 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - (2) は D10 の提案の中身を変えるので、architect の合意 (yes) と CTO の承認が要る。
 - (3)〜(5) は本文より広げない。それでも公開の mode の境界の検査の定義を変えるので、security-engineer の R1 を受ける。
 - V3 (b)(g) は (3)〜(5) の形で読む。新しい V の番号は作らない。
+- S4b-1a の merge の前に、workspace の対の PR が要る。その PR は `internal/apispec/publicface_boundary_tables_test.go` と `internal/apispec/publicface_boundary_test.go` を、review の下限の表 (FLOOR_RULES) の T3 に `pending` で先に足す。S4a と同じ順 (S4a は下限の表の PR を先に merge した)。S4b-1a の merge の後に `pending` を外す。
+- workspace の `REFACTORING.md` の P30 (段の表・前提・段ごとの V) を (8) に合わせる対の PR を、本追補の merge と同じ作業の中で出す。
 
 **Signposts (本追補)**
 - (b-1) の表への追加の要求が S6b までに 3 件を超える → `go/types` で型を判定する検査に移す。
