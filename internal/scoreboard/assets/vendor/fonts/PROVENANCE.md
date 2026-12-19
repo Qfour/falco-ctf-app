@@ -107,12 +107,13 @@ url(...)` in the vendored stylesheet is a same-origin reference to one of the
    spaces. The upstream URL must not remain, and `staticassets.go` resolves
    `asset:<file>` to the `/static/<stem>.<hash>.woff2` URL at start-up
    (ADR-0028 D2); a malformed or unregistered reference makes the scoreboard
-   refuse to start (`buildAssetRegistry`), and `make test` catches it first.
+   refuse to start (`assets.Build`), and `make test` catches it first.
 5. `shasum -a 256` every downloaded file and update the pin table.
 6. If the set of woff2 files changed (a file added, renamed or dropped),
-   update both: the `//go:embed` lines and `EmbeddedSources()` in
+   update both: the `//go:embed` lines and `embeddedSources()` in
    `internal/scoreboard/assets/staticassets.go` (woff2 entries BEFORE
-   `fonts.css`), and `wantLogicalNames` in `staticassets_test.go`. The pin
+   `fonts.css`), and `wantLogicalNames` in
+   `internal/scoreboard/assets/registry_test.go`. The pin
    change needs security-engineer review (ADR-0028 D5).
 7. Re-run the external-reference audit (`grep -oE 'https?://[^)]+'` and
    `grep -c '@import'` over the new `fonts.css`) before committing; the

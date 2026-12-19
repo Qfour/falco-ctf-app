@@ -65,7 +65,9 @@ colors cannot live in these files.
 ## Adding or changing a glyph
 
 1. Draw it on the 24 x 24 grid, white fill, keep it under 3 KB.
-2. Add it to `avatarAssetGlyphs` in `staticassets.go` and to `wantLogicalNames`
-   and `wantAvatarGlyphs` in the tests (the registry pin: security-engineer
-   review).
+2. Add it to the glyph table `avatar.GlyphNames()` (`internal/scoreboard/avatar`;
+   `avatarAssetGlyphs` in `staticassets.go` is derived from it), to
+   `wantLogicalNames` in `internal/scoreboard/assets/registry_test.go` (the
+   registry pin: security-engineer review) and to `wantAvatarGlyphs` in
+   `internal/scoreboard/view/avatar_assets_test.go`.
 3. Update the table above (bytes, sha256: `shasum -a 256 <file>`).
