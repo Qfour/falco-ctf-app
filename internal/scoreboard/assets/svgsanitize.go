@@ -1,4 +1,4 @@
-package view
+package assets
 
 import (
 	"bytes"
@@ -20,7 +20,7 @@ import (
 // An XHTML <script> (xmlns="http://www.w3.org/1999/xhtml") is not an svg
 // element, so it falls out for the same reason as <set>, with no special case.
 //
-// It runs when the registry is built (buildAssetRegistry), so a bad SVG is a
+// It runs when the registry is built (Build), so a bad SVG is a
 // START-UP failure of the scoreboard, never a runtime strip and never a file
 // that quietly serves. The parse is encoding/xml in strict mode with no
 // Entity map: an undefined entity is a parse error, and a <!ENTITY> or

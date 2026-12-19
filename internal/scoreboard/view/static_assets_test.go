@@ -2,17 +2,19 @@ package view
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"regexp"
-	"sort"
 	"strings"
 	"testing"
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
 )
 
 // ADR-0028 Verification V1-V6 for the static-asset registry. The route-set
@@ -39,10 +41,20 @@ func doGET(mux http.Handler, target string, hdr map[string]string) *httptest.Res
 	return w
 }
 
+// servedName is the last path segment of a registered asset's URL.
+func servedName(t *testing.T, reg *assets.Registry, name string) string {
+	t.Helper()
+	u, err := reg.URL(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimPrefix(u, assets.URLPrefix)
+}
+
 // wantLogicalNames is the registry pin (ADR-0028 D5). Adding, renaming or
 // removing an asset changes this list, and a PR that changes it needs
 // security-engineer review (the registry is what 'script-src self' and the
-// public cache trust). Extensions are pinned separately below.
+// public cache trust). Extensions are pinned separately in the assets package.
 var wantLogicalNames = []string{
 	// ADR-0034 D9 (limited supersede of ADR-0028 D5): the 8 avatar glyphs.
 	"avatars/bug.svg",
@@ -63,41 +75,25 @@ var wantLogicalNames = []string{
 	"tokens.css",
 }
 
-// TestStaticAssets_RegistryPin is V6's pin: the logical-name set and the
-// extension set are fixed, and every served name has the <stem>.<hash><ext>
-// shape.
+// TestStaticAssets_RegistryPin is V6's pin: the logical-name set is fixed,
+// and every served name has the <stem>.<hash><ext> shape and is distinct.
 func TestStaticAssets_RegistryPin(t *testing.T) {
-	var got []string
-	for name := range staticAssets.byName {
-		got = append(got, name)
-	}
-	sort.Strings(got)
+	got := staticAssets.Names()
 	if !reflect.DeepEqual(got, wantLogicalNames) {
 		t.Fatalf("static asset registry names changed (D5 pin — needs security-engineer review):\n got  %v\n want %v", got, wantLogicalNames)
 	}
 
-	gotExts := map[string]bool{}
-	for ext := range staticAssetTypes {
-		gotExts[ext] = true
-	}
-	if !reflect.DeepEqual(gotExts, map[string]bool{".css": true, ".woff2": true, ".svg": true}) {
-		t.Fatalf("allowed static asset extensions = %v, want exactly .css, .woff2 and .svg (D5 + ADR-0034 D9: no .js while CSP carries script-src 'self'; .svg only through the sanitizer, only under avatars/)", gotExts)
-	}
-	if !reflect.DeepEqual(staticAssetDirs, map[string]string{"avatars": ".svg"}) {
-		t.Fatalf("static asset directories = %v, want exactly avatars -> .svg (ADR-0034 D9)", staticAssetDirs)
-	}
-
 	servedRe := regexp.MustCompile(`^[a-z0-9]+(?:[.-][a-z0-9]+)*\.[0-9a-f]{16}\.(css|woff2|svg)$`)
-	for name, a := range staticAssets.byName {
-		if !servedRe.MatchString(a.servedName) {
-			t.Errorf("%s: served name %q does not match <stem>.<16 hex>.<ext>", name, a.servedName)
+	served := map[string]bool{}
+	for _, name := range got {
+		s := servedName(t, staticAssets, name)
+		if !servedRe.MatchString(s) {
+			t.Errorf("%s: served name %q does not match <stem>.<16 hex>.<ext>", name, s)
 		}
-		if staticAssets.byServed[a.servedName] != a {
-			t.Errorf("%s: byServed does not map %q back to the asset", name, a.servedName)
-		}
+		served[s] = true
 	}
-	if len(staticAssets.byServed) != len(staticAssets.byName) {
-		t.Errorf("byServed has %d entries, byName %d", len(staticAssets.byServed), len(staticAssets.byName))
+	if len(served) != len(got) {
+		t.Errorf("%d distinct served names for %d logical names", len(served), len(got))
 	}
 }
 
@@ -110,32 +106,32 @@ func TestBuildAssetRegistry_Rejects(t *testing.T) {
 	css := []byte("a{}")
 	cases := []struct {
 		name    string
-		in      []assetSource
+		in      []assets.Source
 		wantErr string
 	}{
-		{"a script cannot be registered (D5)", []assetSource{{"app.js", []byte("alert(1)")}}, `"app.js": extension ".js" is not allowed`},
-		{"a name with no extension (LICENSE next to the vendored files)", []assetSource{{"LICENSE", []byte("x")}}, `"LICENSE": extension "" is not allowed`},
-		{"a markdown file (PROVENANCE.md next to the vendored files)", []assetSource{{"readme.md", []byte("x")}}, `"readme.md": extension ".md" is not allowed`},
-		{"a subdirectory in the name", []assetSource{{"fonts/a.woff2", []byte("x")}}, `"fonts/a.woff2": not a single lower-case path segment`},
-		{"a nested subdirectory under avatars/", []assetSource{{"avatars/x/a.svg", []byte(okSVG)}}, `"avatars/x/a.svg": not a single lower-case path segment`},
-		{"a stylesheet under avatars/ (the directory takes only .svg)", []assetSource{{"avatars/a.css", css}}, `"avatars/a.css": not a single lower-case path segment`},
-		{"an svg at the top level (ADR-0034 D9: only under avatars/)", []assetSource{{"a.svg", []byte(okSVG)}}, `"a.svg": .svg is allowed only inside a directory`},
-		{"an svg in another directory", []assetSource{{"icons/a.svg", []byte(okSVG)}}, `"icons/a.svg": not a single lower-case path segment`},
-		{"an upper-case avatar name", []assetSource{{"avatars/Falcon.svg", []byte(okSVG)}}, `"avatars/Falcon.svg": not a single lower-case path segment`},
-		{"an upper-case name", []assetSource{{"Tokens.css", css}}, `"Tokens.css": not a single lower-case path segment`},
-		{"a duplicate name", []assetSource{{"a.css", css}, {"a.css", css}}, `"a.css" registered twice`},
-		{"an empty file", []assetSource{{"a.css", nil}}, `"a.css" is empty`},
-		{"a reference to an unregistered asset", []assetSource{{"a.css", []byte("x{src:url(asset:missing.woff2)}")}}, `"a.css" references "missing.woff2", which is not registered`},
-		{"a reference to an asset listed AFTER it", []assetSource{{"a.css", []byte("x{src:url(asset:b.woff2)}")}, {"b.woff2", []byte("w")}}, `"a.css" references "b.woff2", which is not registered before it`},
-		{"a double-quoted reference", []assetSource{{"b.woff2", []byte("w")}, {"a.css", []byte(`x{src:url("asset:b.woff2")}`)}}, `"a.css": an "asset:" reference is left unresolved`},
-		{"a reference with spaces inside url()", []assetSource{{"b.woff2", []byte("w")}, {"a.css", []byte("x{src:url( asset:b.woff2 )}")}}, `"a.css": an "asset:" reference is left unresolved`},
+		{"a script cannot be registered (D5)", []assets.Source{assets.NewSource("app.js", []byte("alert(1)"))}, `"app.js": extension ".js" is not allowed`},
+		{"a name with no extension (LICENSE next to the vendored files)", []assets.Source{assets.NewSource("LICENSE", []byte("x"))}, `"LICENSE": extension "" is not allowed`},
+		{"a markdown file (PROVENANCE.md next to the vendored files)", []assets.Source{assets.NewSource("readme.md", []byte("x"))}, `"readme.md": extension ".md" is not allowed`},
+		{"a subdirectory in the name", []assets.Source{assets.NewSource("fonts/a.woff2", []byte("x"))}, `"fonts/a.woff2": not a single lower-case path segment`},
+		{"a nested subdirectory under avatars/", []assets.Source{assets.NewSource("avatars/x/a.svg", []byte(okSVG))}, `"avatars/x/a.svg": not a single lower-case path segment`},
+		{"a stylesheet under avatars/ (the directory takes only .svg)", []assets.Source{assets.NewSource("avatars/a.css", css)}, `"avatars/a.css": not a single lower-case path segment`},
+		{"an svg at the top level (ADR-0034 D9: only under avatars/)", []assets.Source{assets.NewSource("a.svg", []byte(okSVG))}, `"a.svg": .svg is allowed only inside a directory`},
+		{"an svg in another directory", []assets.Source{assets.NewSource("icons/a.svg", []byte(okSVG))}, `"icons/a.svg": not a single lower-case path segment`},
+		{"an upper-case avatar name", []assets.Source{assets.NewSource("avatars/Falcon.svg", []byte(okSVG))}, `"avatars/Falcon.svg": not a single lower-case path segment`},
+		{"an upper-case name", []assets.Source{assets.NewSource("Tokens.css", css)}, `"Tokens.css": not a single lower-case path segment`},
+		{"a duplicate name", []assets.Source{assets.NewSource("a.css", css), assets.NewSource("a.css", css)}, `"a.css" registered twice`},
+		{"an empty file", []assets.Source{assets.NewSource("a.css", nil)}, `"a.css" is empty`},
+		{"a reference to an unregistered asset", []assets.Source{assets.NewSource("a.css", []byte("x{src:url(asset:missing.woff2)}"))}, `"a.css" references "missing.woff2", which is not registered`},
+		{"a reference to an asset listed AFTER it", []assets.Source{assets.NewSource("a.css", []byte("x{src:url(asset:b.woff2)}")), assets.NewSource("b.woff2", []byte("w"))}, `"a.css" references "b.woff2", which is not registered before it`},
+		{"a double-quoted reference", []assets.Source{assets.NewSource("b.woff2", []byte("w")), assets.NewSource("a.css", []byte(`x{src:url("asset:b.woff2")}`))}, `"a.css": an "asset:" reference is left unresolved`},
+		{"a reference with spaces inside url()", []assets.Source{assets.NewSource("b.woff2", []byte("w")), assets.NewSource("a.css", []byte("x{src:url( asset:b.woff2 )}"))}, `"a.css": an "asset:" reference is left unresolved`},
 		{"an empty registry", nil, "registry is empty"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reg, err := buildAssetRegistry(tc.in)
+			reg, err := assets.Build(tc.in)
 			if err == nil {
-				t.Fatalf("buildAssetRegistry accepted %q, want an error (got %d assets)", tc.name, len(reg.byName))
+				t.Fatalf("buildAssetRegistry accepted %q, want an error (got %d assets)", tc.name, len(reg.Names()))
 			}
 			if !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("buildAssetRegistry(%q) failed for a different reason:\n got  %v\n want it to contain %q", tc.name, err, tc.wantErr)
@@ -146,7 +142,7 @@ func TestBuildAssetRegistry_Rejects(t *testing.T) {
 	// The check is about the resolved CSS, not about the word: prose that
 	// merely DESCRIBES the form inside a comment (fonts.css does) is fine.
 	t.Run("asset: inside a CSS comment is not a reference", func(t *testing.T) {
-		if _, err := buildAssetRegistry([]assetSource{{"a.css", []byte("/* the asset:<file> form is resolved at start-up */ a{}")}}); err != nil {
+		if _, err := assets.Build([]assets.Source{assets.NewSource("a.css", []byte("/* the asset:<file> form is resolved at start-up */ a{}"))}); err != nil {
 			t.Fatalf("a comment mentioning asset: was rejected: %v", err)
 		}
 	})
@@ -156,12 +152,12 @@ func TestBuildAssetRegistry_Rejects(t *testing.T) {
 // served name, and the name of every CSS that references it; an unrelated
 // asset keeps its name.
 func TestStaticAssets_HashProperties(t *testing.T) {
-	build := func(font string) *assetRegistry {
+	build := func(font string) *assets.Registry {
 		t.Helper()
-		reg, err := buildAssetRegistry([]assetSource{
-			{"f.woff2", []byte(font)},
-			{"fonts.css", []byte("@font-face{src:url(asset:f.woff2)}")},
-			{"tokens.css", []byte(":root{--a:1}")},
+		reg, err := assets.Build([]assets.Source{
+			assets.NewSource("f.woff2", []byte(font)),
+			assets.NewSource("fonts.css", []byte("@font-face{src:url(asset:f.woff2)}")),
+			assets.NewSource("tokens.css", []byte(":root{--a:1}")),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -169,19 +165,22 @@ func TestStaticAssets_HashProperties(t *testing.T) {
 		return reg
 	}
 	a, b := build("font-bytes-1"), build("font-bytes-2")
-	if a.byName["f.woff2"].servedName == b.byName["f.woff2"].servedName {
+	if servedName(t, a, "f.woff2") == servedName(t, b, "f.woff2") {
 		t.Error("changing the font's bytes did not change its served name")
 	}
-	if a.byName["fonts.css"].servedName == b.byName["fonts.css"].servedName {
+	if servedName(t, a, "fonts.css") == servedName(t, b, "fonts.css") {
 		t.Error("changing the font did not change fonts.css's served name — the CSS references the font, its name must follow (D2)")
 	}
-	if a.byName["tokens.css"].servedName != b.byName["tokens.css"].servedName {
+	if servedName(t, a, "tokens.css") != servedName(t, b, "tokens.css") {
 		t.Error("an unrelated asset's served name changed")
 	}
-	if want := "url(/static/" + a.byName["f.woff2"].servedName + ")"; !bytes.Contains(a.byName["fonts.css"].body, []byte(want)) {
-		t.Errorf("fonts.css body does not contain the resolved reference %q: %s", want, a.byName["fonts.css"].body)
+	m := http.NewServeMux() // a's own route, as view's table wires the shared one
+	m.Handle("GET "+assets.RoutePattern, a.Handler())
+	fontsBody := doGET(m, "/static/"+servedName(t, a, "fonts.css"), nil).Body.Bytes()
+	if want := "url(/static/" + servedName(t, a, "f.woff2") + ")"; !bytes.Contains(fontsBody, []byte(want)) {
+		t.Errorf("fonts.css body does not contain the resolved reference %q: %s", want, fontsBody)
 	}
-	if bytes.Contains(a.byName["fonts.css"].body, []byte("asset:")) {
+	if bytes.Contains(fontsBody, []byte("asset:")) {
 		t.Error("fonts.css still carries an unresolved asset: placeholder")
 	}
 }
@@ -191,8 +190,9 @@ func TestStaticAssets_HashProperties(t *testing.T) {
 // the right Content-Type; a matching If-None-Match gets an empty 304.
 func TestStaticAssets_ServeAndCacheHeaders(t *testing.T) {
 	mux := staticTestMux(t)
-	for name, a := range staticAssets.byName {
-		url := "/static/" + a.servedName
+	wantCTs := map[string]string{".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
+	for _, name := range staticAssets.Names() {
+		url := assets.URLPrefix + servedName(t, staticAssets, name)
 		w := doGET(mux, url, nil)
 		if w.Code != http.StatusOK {
 			t.Errorf("%s: GET %s = %d, want 200 (body %q)", name, url, w.Code, w.Body.String())
@@ -201,7 +201,7 @@ func TestStaticAssets_ServeAndCacheHeaders(t *testing.T) {
 		if got := w.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
 			t.Errorf("%s: Cache-Control = %q", name, got)
 		}
-		wantCT := staticAssetTypes[a.name[strings.LastIndex(a.name, "."):]]
+		wantCT := wantCTs[name[strings.LastIndex(name, "."):]]
 		if got := w.Header().Get("Content-Type"); got != wantCT {
 			t.Errorf("%s: Content-Type = %q, want %q", name, got, wantCT)
 		}
@@ -215,8 +215,10 @@ func TestStaticAssets_ServeAndCacheHeaders(t *testing.T) {
 		if w.Body.Len() == 0 {
 			t.Errorf("%s: 200 with an empty body", name)
 		}
-		if !bytes.Equal(w.Body.Bytes(), a.body) {
-			t.Errorf("%s: served %d bytes, want the registry's %d", name, w.Body.Len(), len(a.body))
+		// The served name carries the first 16 hex of the body's sha256, so a
+		// body other than the registry's bytes does not match it.
+		if sum := sha256.Sum256(w.Body.Bytes()); !strings.Contains(url, "."+hex.EncodeToString(sum[:])[:16]+".") {
+			t.Errorf("%s: served %d bytes whose sha256 is not the hash in %s", name, w.Body.Len(), url)
 		}
 		if name == "tokens.css" && !strings.Contains(w.Body.String(), ":root") {
 			t.Errorf("tokens.css served without a :root block — the design tokens are missing: %.200q", w.Body.String())
@@ -238,7 +240,7 @@ func TestStaticAssets_ServeAndCacheHeaders(t *testing.T) {
 // The shapes that miss the asset route altogether are the next test's.
 func TestStaticAssets_NotFoundIsNoStoreJSON(t *testing.T) {
 	mux := staticTestMux(t)
-	tokens := staticAssets.byName["tokens.css"].servedName
+	tokens := servedName(t, staticAssets, "tokens.css")
 	for _, path := range []string{
 		"/static/tokens.css",                  // un-hashed
 		"/static/cybercore.min.css",           // un-hashed
@@ -281,7 +283,7 @@ func TestStaticAssets_NotFoundIsNoStoreJSON(t *testing.T) {
 //     dashboard HTML 200 and this test goes red.
 func TestStaticAssets_ShapesOutsideTheAssetRoute(t *testing.T) {
 	mux := staticTestMux(t) // isAdmin always true
-	tokens := staticAssets.byName["tokens.css"].servedName
+	tokens := servedName(t, staticAssets, "tokens.css")
 
 	for _, path := range []string{"/static/..%2Fx", "/static/%2e%2e", "/static/%2e%2e%2f"} {
 		t.Run("asset route 404: "+path, func(t *testing.T) {
@@ -401,7 +403,7 @@ func checkAssetRefs(mux http.Handler, doc string) (found int, problems []string)
 		if strings.HasPrefix(ref, "/vendor/") {
 			problems = append(problems, from+" references the removed "+ref)
 		}
-		if !strings.HasPrefix(ref, staticURLPrefix) {
+		if !strings.HasPrefix(ref, assets.URLPrefix) {
 			problems = append(problems, from+" references "+ref+", outside /static/")
 		}
 		w := doGET(mux, ref, nil)
@@ -462,7 +464,7 @@ func TestRenderedDocuments_AssetReferencesResolve(t *testing.T) {
 func TestCheckAssetRefs_MutationsGoRed(t *testing.T) {
 	mux := staticTestMux(t)
 	doc := doGET(mux, "/portal", nil).Body.String()
-	tokensURL := "/static/" + staticAssets.byName["tokens.css"].servedName
+	tokensURL := "/static/" + servedName(t, staticAssets, "tokens.css")
 	if !strings.Contains(doc, tokensURL) {
 		t.Fatalf("rendered /portal does not link %s", tokensURL)
 	}
@@ -494,13 +496,13 @@ func TestCheckAssetRefs_MutationsGoRed(t *testing.T) {
 		}
 	})
 	t.Run("a registry missing tokens.css fails the render", func(t *testing.T) {
-		var srcs []assetSource
-		for _, s := range embeddedAssetSources() {
-			if s.name != "tokens.css" {
+		var srcs []assets.Source
+		for _, s := range assets.EmbeddedSources() {
+			if s.Name() != "tokens.css" {
 				srcs = append(srcs, s)
 			}
 		}
-		reg, err := buildAssetRegistry(srcs)
+		reg, err := assets.Build(srcs)
 		if err != nil {
 			t.Fatal(err)
 		}

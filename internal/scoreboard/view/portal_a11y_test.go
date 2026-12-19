@@ -81,7 +81,7 @@ func contrastRatio(t *testing.T, a, b string) float64 {
 // the --p-accent it falls back to (focusRingRef). --text-mute was 3.28:1 on
 // --surface-2 before P28-0a.
 func TestTokens_TextContrastMeetsWCAGAA(t *testing.T) {
-	raw, err := os.ReadFile("static/tokens.css")
+	raw, err := os.ReadFile("../assets/static/tokens.css")
 	if err != nil {
 		t.Fatal(err)
 	}

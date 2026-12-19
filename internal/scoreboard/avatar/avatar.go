@@ -158,7 +158,7 @@ func Parse(id string) (glyph, color string, ok bool) {
 }
 
 // File returns the asset file name for id's glyph ("falcon.svg"), stored under
-// view/static/avatars/ (served as avatars-<glyph>.<hash>.svg by the static
+// assets/static/avatars/ (served as avatars-<glyph>.<hash>.svg by the static
 // registry). The colour is NOT in the file: it is applied from
 // ColorToken on the <img> background, so 8 files cover 48 ids.
 func File(id string) (string, bool) {

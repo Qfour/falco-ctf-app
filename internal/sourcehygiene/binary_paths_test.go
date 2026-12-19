@@ -139,7 +139,7 @@ func (s *binaryPathScanner) finish(r *report) []string {
 // binary-paths.tsv changes this list in the same diff (the file is what the scanner reads).
 var appBinaryPaths = []string{
 	".tgz\tcharts/*/charts/",
-	".woff2\tinternal/scoreboard/view/vendor/fonts/",
+	".woff2\tinternal/scoreboard/assets/vendor/fonts/",
 }
 
 // appBinaryFiles are the binary files app tracks, by name (app#542, review-5x 93 R1#2): the
@@ -147,11 +147,11 @@ var appBinaryPaths = []string{
 // is a reviewed line in internal/sourcehygiene/**, not a file that happens to sit in a listed
 // directory. .tgz is not in the list: it is helm dependency build output, untracked.
 var appBinaryFiles = []string{
-	"internal/scoreboard/view/vendor/fonts/chakrapetch-500.woff2",
-	"internal/scoreboard/view/vendor/fonts/chakrapetch-600.woff2",
-	"internal/scoreboard/view/vendor/fonts/chakrapetch-700.woff2",
-	"internal/scoreboard/view/vendor/fonts/inter-var.woff2",
-	"internal/scoreboard/view/vendor/fonts/jetbrainsmono-var.woff2",
+	"internal/scoreboard/assets/vendor/fonts/chakrapetch-500.woff2",
+	"internal/scoreboard/assets/vendor/fonts/chakrapetch-600.woff2",
+	"internal/scoreboard/assets/vendor/fonts/chakrapetch-700.woff2",
+	"internal/scoreboard/assets/vendor/fonts/inter-var.woff2",
+	"internal/scoreboard/assets/vendor/fonts/jetbrainsmono-var.woff2",
 }
 
 // checkAppBinaryFiles: the files the walk took for binary are exactly appBinaryFiles plus
@@ -245,7 +245,7 @@ func TestRealGate_RejectsABinaryOutsideTheClosedSet(t *testing.T) {
 		{"a .woff2 outside the font directory is outside the closed set",
 			map[string]string{"static/a.woff2": woff}, []string{"static/a.woff2: binary file (.woff2) outside"}},
 		{"a .woff2 in the font directory is skipped",
-			map[string]string{"internal/scoreboard/view/vendor/fonts/a.woff2": woff}, nil},
+			map[string]string{"internal/scoreboard/assets/vendor/fonts/a.woff2": woff}, nil},
 		{"a .tgz below charts/<name>/charts/ is skipped",
 			map[string]string{"charts/scoreboard/charts/dep-1.0.0.tgz": "\x1f\x8b\x08\x00"}, nil},
 		{"a .tgz directly under charts/<name>/ is outside",

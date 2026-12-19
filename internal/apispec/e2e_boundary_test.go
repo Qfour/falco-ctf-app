@@ -516,7 +516,7 @@ func TestProductDoesNotReadDataTestID(t *testing.T) {
 	if n == 0 {
 		t.Fatal("no template files found under internal/scoreboard/view/templates — the scan is looking in the wrong place")
 	}
-	for _, sub := range []string{"templates", "static"} {
+	for _, sub := range []string{"templates", "../assets/static"} { // ADR-0059 S4a moved static/
 		if bad := testIDReaders(t, filepath.Join(view, sub)); len(bad) > 0 {
 			t.Errorf("product files in view/%s read data-testid: %v (ADR-0031 V3)", sub, bad)
 		}

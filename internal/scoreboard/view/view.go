@@ -39,10 +39,14 @@ import (
 	"net/http"
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/httpx"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/identityobs"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/ratelimit"
 )
+
+// staticAssets is the shared static-asset registry (ADR-0059 D1).
+var staticAssets = assets.Static
 
 //go:embed templates/index.html
 var indexHTML string
@@ -70,7 +74,7 @@ type indexData struct {
 	// Assets resolves logical static-asset names to their content-hash URLs
 	// ({{.Assets.URL "tokens.css"}}, ADR-0028 D2). Templates never spell a
 	// literal /static/... path.
-	Assets *assetRegistry
+	Assets *assets.Registry
 	// Nonce (Issue #114) is the CSP script-src nonce generated fresh for
 	// THIS response by writeSecurityHeaders and simultaneously stamped onto
 	// the Content-Security-Policy response header — see portalData.Nonce's
@@ -218,7 +222,7 @@ func New(isAdmin func(*http.Request) bool, deriveUser func(*http.Request) string
 // all under content-hash names) make up the route table left after the
 // P19-2b cutover removed GET /me and GET /journey (see the package doc above).
 //
-// The static route's Pattern is the named constant staticRoutePattern
+// The static route's Pattern is the named constant assets.RoutePattern
 // (staticassets.go), not a string built by concatenating "GET "+path at a
 // mux.HandleFunc call site the way the pre-ADR-0005 code did — that
 // concatenation is exactly what defeated a literal-grep route extraction
@@ -274,13 +278,13 @@ func (h *Handler) Routes() []apispec.Route {
 			// registry in staticassets.go; adding an asset adds no route, no spec
 			// operation and no ingress entry.
 			Method:           "GET",
-			Pattern:          staticRoutePattern,
+			Pattern:          assets.RoutePattern,
 			Audience:         apispec.AudienceParticipant,
 			Authz:            apispec.AuthzNone,
 			OriginGuarded:    false,
 			CollectorForward: false,
 			RateLimit:        "none",
-			Handler:          staticAssets.handler(),
+			Handler:          staticAssets.Handler(),
 		},
 		{
 			// POST /csp-report (Issue #95 / P23-6 follow-up) — the sink

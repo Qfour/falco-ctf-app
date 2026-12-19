@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Falco CTF · scoreboard</title>
 <!-- Chakra Petch / Inter / JetBrains Mono (app#96, P12 follow-up): vendored,
-     self-hosted, SIL OFL — see internal/scoreboard/view/vendor/fonts/
+     self-hosted, SIL OFL — see internal/scoreboard/assets/vendor/fonts/
      PROVENANCE.md for the fetch URL/sha256/license per file and
      staticassets.go for the go:embed serving paths. Same-origin only, never
      a CDN (P12: egress-zero) — replaces the former fonts.googleapis.com
@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="{{.Assets.URL "fonts.css"}}">
 <!-- Design tokens (app#116): single hex source for the --falco/--bg/--accent
      custom properties this page's CSS below consumes via var(...). Self-
-     hosted, same-origin (see internal/scoreboard/view/staticassets.go /
+     hosted, same-origin (see internal/scoreboard/assets/staticassets.go /
      static/tokens.css's own doc for the full "why"). This page no longer
      defines these properties itself — they cascade in from this stylesheet,
      loaded before the <style> block below so it can rely on them. -->
