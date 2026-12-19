@@ -170,9 +170,10 @@ func serveHTTPLabelCalls(t *testing.T, name, src string) (folded []bool) {
 }
 
 // Every mux-owning binary's ServeHTTP that observes a labelled metric gives the
-// method label through httpx.MethodLabel. The packages are the ones the ServeMux
-// ownership walk (muxOwningDir, the same as ADR-0005 V6) finds for the binaries
-// that have a spec, not a list kept here.
+// method label through httpx.MethodLabel. The packages are every package that
+// builds a mux in the binaries that have a spec (muxBuildingPackages, ADR-0059
+// V3 (g): from S4b-1c the scoreboard binary has two, the main one and the public
+// mode's), not a list kept here and not the first one a walk meets.
 func TestEveryServeHTTPLabelsTheMethodThroughTheOneFold(t *testing.T) {
 	root := repoRoot(t)
 	cmds := make([]string, 0, len(specNameForCmd))
@@ -182,11 +183,15 @@ func TestEveryServeHTTPLabelsTheMethodThroughTheOneFold(t *testing.T) {
 	sort.Strings(cmds)
 	sawCalls := map[string]int{}
 	for _, c := range cmds {
-		dir, ok := muxOwningDir(t, root, c)
-		if !ok {
-			t.Fatalf("cmd/%s: no mux-owning package found", c)
+		pkgs := muxBuildingPackages(t, root, c)
+		if len(pkgs) == 0 {
+			t.Fatalf("cmd/%s: no mux-building package found", c)
 		}
-		for _, path := range nonTestGoFiles(t, dir) {
+		var paths []string
+		for _, rel := range pkgs {
+			paths = append(paths, nonTestGoFiles(t, filepath.Join(root, rel))...)
+		}
+		for _, path := range paths {
 			b, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatal(err)

@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -32,6 +33,7 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/catalog"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/api"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface"
 	"github.com/Qfour/falco-ctf-app/internal/store"
 )
 
@@ -172,10 +174,13 @@ func TestAPISpec_V1_RouteSetMatchesSpec(t *testing.T) {
 	if len(routes) == 0 {
 		t.Fatal("scoreboard.Handler.Routes() returned zero routes — extraction is broken, not clean")
 	}
-	specOps := spec.Operations()
-	if len(specOps) == 0 {
+	if len(spec.Operations()) == 0 {
 		t.Fatal("docs/openapi-scoreboard.yaml parsed to zero operations — spec loading is broken, not clean")
 	}
+	// ADR-0059 V3 (g): the main mux holds the operations whose audience is not
+	// public; the public ones are internal/scoreboard/publicface's V1, and
+	// TestAPISpec_ModeSplit_UnionIsTheSpec holds the two together.
+	_, specOps := opsByAudience(spec.Operations())
 
 	specOnly, implOnly := specparity.RouteSetDiff(specOps, routes)
 	if len(specOnly) > 0 {
@@ -223,6 +228,98 @@ func TestAPISpec_V1_RouteSetMatchesSpec(t *testing.T) {
 	// ADR-0059 S3 then adds GET /admin and GET /login: 33 + 2 = 35 (D12).
 	if len(routes) != 35 {
 		t.Errorf("expected 35 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route + the ADR-0059 /admin and /login), got %d: %v", len(routes), routes)
+	}
+}
+
+// wantMainRoutes is the main mux's route count (D12: 35 from S3 until S5 moves
+// GET /static/{asset} to the public mode).
+const wantMainRoutes = 35
+
+// opsByAudience splits the spec's operations into x-ctf-audience public (the
+// public mode's mux) and the rest (the main mux), ADR-0059 D8.
+func opsByAudience(ops map[string]map[string]any) (public, rest map[string]map[string]any) {
+	public, rest = map[string]map[string]any{}, map[string]map[string]any{}
+	for k, op := range ops {
+		if a, _ := specparity.StringExt(op, "x-ctf-audience"); a == string(apispec.AudiencePublic) {
+			public[k] = op
+		} else {
+			rest[k] = op
+		}
+	}
+	return public, rest
+}
+
+// modeSplitViolations is ADR-0059 D8 / V3 (g) for the scoreboard binary's two
+// muxes: no route is on both, their union is the spec's operations, and each
+// holds exactly its audience's operations (public on the public mode's mux,
+// the rest on the main one).
+func modeSplitViolations(ops map[string]map[string]any, mainRoutes, publicRoutes []apispec.Route) []string {
+	var out []string
+	onPublic := map[string]bool{}
+	for _, rt := range publicRoutes {
+		onPublic[rt.MuxPattern()] = true
+	}
+	for _, rt := range mainRoutes {
+		if onPublic[rt.MuxPattern()] {
+			out = append(out, rt.MuxPattern()+" is on both muxes")
+		}
+	}
+	union := append(append([]apispec.Route(nil), mainRoutes...), publicRoutes...)
+	if specOnly, implOnly := specparity.RouteSetDiff(ops, union); len(specOnly)+len(implOnly) > 0 {
+		out = append(out, fmt.Sprintf("the union of the two muxes is not the spec: on neither %v, undocumented %v", specOnly, implOnly))
+	}
+	publicOps, mainOps := opsByAudience(ops)
+	if specOnly, implOnly := specparity.RouteSetDiff(publicOps, publicRoutes); len(specOnly)+len(implOnly) > 0 {
+		out = append(out, fmt.Sprintf("the public mode's mux is not the public operations: missing %v, not public %v", specOnly, implOnly))
+	}
+	if specOnly, implOnly := specparity.RouteSetDiff(mainOps, mainRoutes); len(specOnly)+len(implOnly) > 0 {
+		out = append(out, fmt.Sprintf("the main mux is not the other operations: missing %v, public or undocumented %v", specOnly, implOnly))
+	}
+	return out
+}
+
+// TestAPISpec_ModeSplit_UnionIsTheSpec is ADR-0059 V3 (g)'s third item on the
+// real spec and the real muxes: main 35, public 0, spec 35 (D12) with an empty
+// intersection. The public mux is empty until S5, so the rule is also run on a
+// planted public route: on the public mux only it passes, and registered on the
+// main mux too it is red.
+func TestAPISpec_ModeSplit_UnionIsTheSpec(t *testing.T) {
+	ops := loadScoreboardSpec(t).Operations()
+	mainRoutes, publicRoutes := newSpecFixture(t).srv.Routes(), publicface.New().Routes()
+	if len(ops) != wantMainRoutes+wantPublicSpecOperations || len(mainRoutes) != wantMainRoutes || len(publicRoutes) != wantPublicSpecOperations {
+		t.Errorf("spec %d, main %d, public %d; want %d, %d, %d (ADR-0059 D12)", len(ops), len(mainRoutes), len(publicRoutes), wantMainRoutes+wantPublicSpecOperations, wantMainRoutes, wantPublicSpecOperations)
+	}
+	for _, v := range modeSplitViolations(ops, mainRoutes, publicRoutes) {
+		t.Error(v)
+	}
+
+	planted := apispec.Route{Method: "GET", Pattern: "/planted-public", Audience: apispec.AudiencePublic, Authz: apispec.AuthzNone, RateLimit: "per-IP", Handler: http.NotFoundHandler()}
+	withOp := func(audience string) map[string]map[string]any {
+		m := make(map[string]map[string]any, len(ops)+1)
+		for k, op := range ops {
+			m[k] = op
+		}
+		m[planted.MuxPattern()] = map[string]any{"x-ctf-audience": audience}
+		return m
+	}
+	both := append(append([]apispec.Route(nil), mainRoutes...), planted)
+	pub := append(append([]apispec.Route(nil), publicRoutes...), planted)
+	if v := modeSplitViolations(withOp("public"), mainRoutes, pub); len(v) != 0 {
+		t.Errorf("a public route on the public mux only: %v, want none (the cases below are red for what they plant)", v)
+	}
+	for name, c := range map[string]struct {
+		ops        map[string]map[string]any
+		main, publ []apispec.Route
+		want       string
+	}{
+		"a publicface route registered on the main mux too": {withOp("public"), both, pub, "on both muxes"},
+		"a public operation served by the main mux only":    {withOp("public"), both, publicRoutes, "public mode's mux is not"},
+		"a participant operation on the public mux":         {withOp("participant"), mainRoutes, pub, "public mode's mux is not"},
+		"an operation on neither mux":                       {withOp("public"), mainRoutes, publicRoutes, "union of the two muxes"},
+	} {
+		if v := modeSplitViolations(c.ops, c.main, c.publ); !strings.Contains(strings.Join(v, "\n"), c.want) {
+			t.Errorf("%s: violations %v, want one with %q", name, v, c.want)
+		}
 	}
 }
 
