@@ -128,13 +128,16 @@ func TestRun_ReportsAListenFailure(t *testing.T) {
 	}
 }
 
-// With no route, every path is the mux's 404.
-func TestServeHTTP_NoRouteIs404(t *testing.T) {
-	for _, path := range []string{"/", "/static/x", "/api/state"} {
+// ADR-0059 V6, the public mode's rows: a path outside its routes is a 404 with
+// `Cache-Control: no-store` (D9's wrapper; the mux's own 404 sets no cache
+// header), whatever its shape under /static/ and wherever else it points.
+func TestV6_PublicModeAnswers404NoStoreOutsideItsRoutes(t *testing.T) {
+	srv := publicface.New()
+	for _, path := range []string{"/nope", "/static", "/static/", "/static/a/b", "/static/x/", "/", "/api/state", "/healthz", "/portal"} {
 		w := httptest.NewRecorder()
-		publicface.New().ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
-		if w.Code != http.StatusNotFound {
-			t.Errorf("GET %s = %d, want 404", path, w.Code)
+		srv.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusNotFound || w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("GET %s = %d, Cache-Control %q; want 404 and no-store", path, w.Code, w.Header().Get("Cache-Control"))
 		}
 	}
 }

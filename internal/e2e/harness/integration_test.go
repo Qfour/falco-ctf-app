@@ -9,9 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface/ingresspaths"
 )
 
 // buildScoreboard builds cmd/scoreboard (CGO off, like scoreboard/Dockerfile).
@@ -134,6 +137,29 @@ func TestRealBinary_BehindTheProxy(t *testing.T) {
 	csp := h.Get("Content-Security-Policy")
 	if !strings.Contains(csp, "frame-src https://*."+TtydSuffix) || !strings.Contains(csp, "'nonce-") {
 		t.Errorf("portal CSP = %q: want the nonce and frame-src from PORTAL_TTYD_SUFFIX", csp)
+	}
+	// Each stylesheet the portal links answers 200 through the proxy, and of the
+	// two children only the one the public Ingress's table picks for its path
+	// serves it (ADR-0059 D11): from S5, when the table holds /static/, the
+	// public face, and the main child answers 404.
+	page, _ := io.ReadAll(do(t, "GET", origin+"/portal", nil).Body)
+	sheets := regexp.MustCompile(`<link rel="stylesheet" href="(/static/[^"]+)"`).FindAllStringSubmatch(string(page), -1)
+	if len(sheets) == 0 {
+		t.Fatalf("the portal links no /static/ stylesheet: the check below would see nothing\n%.500s", page)
+	}
+	for _, m := range sheets {
+		owner, other := child.URL(), pub.URL()
+		if ingresspaths.RoutesToPublic(ingresspaths.Paths, m[1]) {
+			owner, other = other, owner
+		}
+		for _, c := range []struct {
+			base string
+			want int
+		}{{origin, 200}, {owner, 200}, {other, 404}} {
+			if code := do(t, "GET", c.base+m[1], nil).StatusCode; code != c.want {
+				t.Errorf("GET %s%s = %d, want %d (the child that serves it: %s)", c.base, m[1], code, c.want, owner)
+			}
+		}
 	}
 
 	// Origin guard. Through the proxy a foreign Origin never reaches the child:

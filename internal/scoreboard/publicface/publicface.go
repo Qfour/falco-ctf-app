@@ -40,7 +40,22 @@ func routeTable() []apispec.Route { return nil }
 // Routes returns a copy of the routes the mux serves.
 func (p *Server) Routes() []apispec.Route { return append([]apispec.Route(nil), p.routes...) }
 
-func (p *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { p.mux.ServeHTTP(w, r) }
+// ServeHTTP is the mux behind D9's wrapper: a response that is neither a 200 nor
+// a 304 (the mux's 404, 405 and redirects, a route's own 404, a 429) carries
+// `Cache-Control: no-store`, so a shared cache in front of the anonymous public
+// Ingress keeps no refusal. The main mode's limiter is not changed (D9).
+func (p *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.mux.ServeHTTP(noStoreUnlessServed{w}, r)
+}
+
+type noStoreUnlessServed struct{ http.ResponseWriter }
+
+func (w noStoreUnlessServed) WriteHeader(code int) {
+	if code != http.StatusOK && code != http.StatusNotModified {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
 
 // Run is the whole public mode: it serves on LISTEN_ADDR until SIGINT/SIGTERM
 // and returns the process exit status. LISTEN_ADDR is the only env key it reads

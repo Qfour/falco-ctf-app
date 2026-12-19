@@ -3,9 +3,11 @@
 package e2e
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/Qfour/falco-ctf-app/internal/e2e/harness"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface/ingresspaths"
 )
 
 // ADR-0059 V15 (S5a) in the browser: Chromium accepts the integrity values the
@@ -34,6 +36,26 @@ func TestE2E_SRI_PortalStylesheetsPassIntegrityAndApply(t *testing.T) {
 })()`)
 	for _, p := range problems {
 		t.Errorf("stylesheet SRI: %s\n%s", p, b.diagnostics())
+	}
+	// The bytes the browser checked came from the child the public Ingress's
+	// table picks for the path (from ADR-0059 S5, /static/: the public face); the
+	// other child answers 404 for it (D11).
+	hrefs := Eval[[]string](b, `Array.prototype.map.call(document.querySelectorAll('link[rel~="stylesheet"]'), function (l) { return l.getAttribute('href'); })`)
+	for _, h := range hrefs {
+		owner, other := e.Child.URL(), e.Public.URL()
+		if ingresspaths.RoutesToPublic(ingresspaths.Paths, h) {
+			owner, other = other, owner
+		}
+		for base, want := range map[string]int{owner: http.StatusOK, other: http.StatusNotFound} {
+			resp, err := http.Get(base + h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != want {
+				t.Errorf("GET %s%s = %d, want %d (the child that serves it: %s)", base, h, resp.StatusCode, want, owner)
+			}
+		}
 	}
 	b.AssertClean(0, nil)
 }

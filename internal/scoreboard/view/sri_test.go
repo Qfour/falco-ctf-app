@@ -40,6 +40,8 @@ func stylesheetLinks(doc string) []string {
 
 // checkStylesheetSRI is V15 against one rendered document: each stylesheet
 // link's integrity must equal the sha384 of what the mux serves for its href.
+// The tests pass staticTestMux, the app host's split, so from ADR-0059 S5 the
+// bytes are the public mode's (the process that serves /static/).
 func checkStylesheetSRI(mux http.Handler, doc string) (found int, problems []string) {
 	for _, tag := range stylesheetLinks(doc) {
 		found++

@@ -99,7 +99,20 @@ type AuthIngress struct {
 	Hosts       []string
 	Annotations map[string]string
 	Paths       []IngressEntry // every rule's paths (ADR-0059 V7, apphost.go)
+	Backends    []string       // the backend Service of each path, in order (ADR-0059 V8)
 }
+
+// ADR-0059 D6 / D7 / V8 (V12 extended): the scoreboard chart's public Ingress
+// has no annotation at all (no auth-url, no passthrough) and sends every path to
+// the public face's Service; every other scoreboard Ingress has its role's
+// auth-url (RolePin) and sends every path to the main Service. So the main
+// Service is behind auth-url Ingresses only, which is the premise of
+// httpx.HasProxyIdentityHeader (C7).
+const (
+	PublicIngressName = "scoreboard-public"
+	MainService       = "scoreboard"
+	PublicService     = "scoreboard-public"
+)
 
 type renderedAuthIngress struct {
 	Kind     string `yaml:"kind"`
@@ -111,7 +124,14 @@ type renderedAuthIngress struct {
 		Rules []struct {
 			Host string `yaml:"host"`
 			HTTP struct {
-				Paths []IngressEntry `yaml:"paths"`
+				Paths []struct {
+					IngressEntry `yaml:",inline"`
+					Backend      struct {
+						Service struct {
+							Name string `yaml:"name"`
+						} `yaml:"service"`
+					} `yaml:"backend"`
+				} `yaml:"paths"`
 			} `yaml:"http"`
 		} `yaml:"rules"`
 	} `yaml:"spec"`
@@ -169,7 +189,10 @@ func parseAuthIngresses(doc []byte) ([]AuthIngress, error) {
 		ai := AuthIngress{Name: ri.Metadata.Name, Annotations: ri.Metadata.Annotations}
 		for _, rule := range ri.Spec.Rules {
 			ai.Hosts = append(ai.Hosts, rule.Host)
-			ai.Paths = append(ai.Paths, rule.HTTP.Paths...)
+			for _, p := range rule.HTTP.Paths {
+				ai.Paths = append(ai.Paths, p.IngressEntry)
+				ai.Backends = append(ai.Backends, p.Backend.Service.Name)
+			}
 		}
 		res = append(res, ai)
 	}
@@ -194,6 +217,10 @@ func CheckAuthIngresses(chart, username string, got []AuthIngress) []string {
 	}
 	for _, ing := range got {
 		id := chart + "/" + ing.Name
+		if chart == "scoreboard" && ing.Name == PublicIngressName {
+			v = append(v, publicIngressViolations(ing)...)
+			continue
+		}
 		pin, ok := RolePin(chart, ing.Name, username)
 		if !ok {
 			v = append(v, fmt.Sprintf("%s: Ingress has no role pin (RolePin); every Ingress needs one so its auth endpoint is checked", id))
@@ -206,6 +233,9 @@ func CheckAuthIngresses(chart, username string, got []AuthIngress) []string {
 		}
 		if authURL != pin {
 			v = append(v, fmt.Sprintf("%s: auth-url = %q, want exactly %q", id, authURL, pin))
+		}
+		if chart == "scoreboard" {
+			v = append(v, backendViolations(id, ing, MainService)...)
 		}
 		if chart == "ctf-user" {
 			for _, h := range ing.Hosts {
@@ -225,6 +255,36 @@ func CheckAuthIngresses(chart, username string, got []AuthIngress) []string {
 			if !headers[strings.ToLower(need)] {
 				v = append(v, fmt.Sprintf("%s: auth-response-headers %q lacks %s (the client's copy would reach the backend)", id, ing.Annotations["nginx.ingress.kubernetes.io/auth-response-headers"], need))
 			}
+		}
+	}
+	return v
+}
+
+// publicIngressViolations is V8 for the public Ingress: not one annotation, and
+// every path to the public face's Service.
+func publicIngressViolations(ing AuthIngress) []string {
+	id := "scoreboard/" + ing.Name
+	var v []string
+	if len(ing.Annotations) > 0 {
+		keys := make([]string, 0, len(ing.Annotations))
+		for k := range ing.Annotations {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		v = append(v, fmt.Sprintf("%s: carries annotations %v; the public Ingress has none (no auth-url, no passthrough: ADR-0059 D6, V8)", id, keys))
+	}
+	return append(v, backendViolations(id, ing, PublicService)...)
+}
+
+// backendViolations: every path of ing goes to Service want (ADR-0059 V8).
+func backendViolations(id string, ing AuthIngress, want string) []string {
+	if len(ing.Backends) == 0 || len(ing.Backends) != len(ing.Paths) {
+		return []string{fmt.Sprintf("%s: %d paths and %d backends: extraction is broken (ADR-0059 V8)", id, len(ing.Paths), len(ing.Backends))}
+	}
+	var v []string
+	for i, b := range ing.Backends {
+		if b != want {
+			v = append(v, fmt.Sprintf("%s: path %s goes to Service %q, want %q (ADR-0059 V8)", id, ing.Paths[i].Path, b, want))
 		}
 	}
 	return v

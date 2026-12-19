@@ -18,6 +18,10 @@ package scoreboard_test
 // is the REAL-fixture half (mirrors apispec_parity_test.go's split from
 // internal/apispec/parity_test.go for I14): a real scoreboard.Handler's
 // Routes() against a real `helm template` of charts/scoreboard.
+//
+// From ADR-0059 S5 I15 is D10's text over the app host's three Ingresses
+// (public, participant, operator); ingress_apphost_test.go checks all three
+// rows (V7) and this file keeps the participant row's ADR-0021 checks.
 
 import (
 	"os/exec"
@@ -159,36 +163,44 @@ func TestI15_DeadExactEntriesAdvisory(t *testing.T) {
 	}
 }
 
-// TestI15_StaticAssetsArePrefixOnly is ADR-0028 V5. The participant ingress
-// carries ONE /static/ Prefix entry (content-hash names cannot be listed) and
-// no /vendor/ entry, and an operator route placed under /static/ goes red in
-// the reverse check — the Prefix opens that path space, so the gate is what
-// keeps it participant-only.
+// TestI15_StaticAssetsArePrefixOnly is ADR-0028 V5 on the app host (ADR-0059
+// D6). The scoreboard chart's app-host Ingresses carry ONE /static/ Prefix entry
+// (content-hash names cannot be listed), no Exact /static entry and no /vendor/
+// entry; which Ingress holds it (the public one from ADR-0059 S5) is V7's to pin
+// (ingress_apphost_test.go, ingressparity's publicpaths_test.go). An operator
+// route placed under /static/ goes red as a route outside the audience of the
+// Ingress that holds the Prefix: the Prefix opens that path space, so the gate
+// is what keeps it to one audience.
 func TestI15_StaticAssetsArePrefixOnly(t *testing.T) {
-	allRoutes, entries := allRoutesAndIngressPaths(t)
+	routes, ings := appHostRender(t)
 
 	staticPrefix := 0
-	for _, e := range entries {
-		switch {
-		case e.Path == "/static/" && e.PathType == "Prefix":
-			staticPrefix++
-		case strings.HasPrefix(e.Path, "/vendor"):
-			t.Errorf("ingress-journey.yaml still carries the removed /vendor entry %+v", e)
-		case strings.HasPrefix(e.Path, "/static") && e.PathType != "Prefix":
-			t.Errorf("ingress-journey.yaml carries an Exact /static entry %+v — hashed names cannot be listed (ADR-0028 D4)", e)
+	for _, ing := range ings {
+		if ing.Chart != "scoreboard" {
+			continue
+		}
+		for _, e := range ing.Paths {
+			switch {
+			case e.Path == "/static/" && e.PathType == "Prefix":
+				staticPrefix++
+			case strings.HasPrefix(e.Path, "/vendor"):
+				t.Errorf("%s still carries the removed /vendor entry %+v", ing.ID(), e)
+			case strings.HasPrefix(e.Path, "/static") && e.PathType != "Prefix":
+				t.Errorf("%s carries an Exact /static entry %+v — hashed names cannot be listed (ADR-0028 D4)", ing.ID(), e)
+			}
 		}
 	}
 	if staticPrefix != 1 {
-		t.Errorf("want exactly one {/static/, Prefix} entry, got %d in %v", staticPrefix, entries)
+		t.Errorf("want exactly one {/static/, Prefix} entry on the app host, got %d in %+v", staticPrefix, ings)
 	}
 
-	mutated := append(append([]apispec.Route(nil), allRoutes...), apispec.Route{
+	mutated := append(append([]apispec.Route(nil), routes...), apispec.Route{
 		Method:   "GET",
 		Pattern:  "/static/operator-only.json",
 		Audience: apispec.AudienceOperator,
 		Authz:    apispec.AuthzAdmin,
 	})
-	if _, foreign := ingressparity.CoverageDiff(mutated, entries); len(foreign) == 0 {
-		t.Error("an operator route under /static/ did not turn the I15 reverse check red")
+	if v := ingressparity.CheckAppHostIngresses(mutated, ings); !strings.Contains(strings.Join(v, "\n"), "reaches a route outside audience") {
+		t.Errorf("an operator route under /static/ was not seen as reached through the Ingress that holds /static/: %v", v)
 	}
 }

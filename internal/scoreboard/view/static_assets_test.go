@@ -14,6 +14,8 @@ import (
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface/ingresspaths"
 )
 
 // ADR-0028 Verification V1-V6 for the static-asset registry. The route-set
@@ -21,13 +23,24 @@ import (
 // apispec_parity_test.go; the I15 half (V5) lives in
 // ingress_journey_parity_test.go.
 
-// staticTestMux wires the real view routes (admin allowed, participant
-// "user1") into a fresh mux, the way scoreboard.NewHandler does.
+// staticTestMux is the app host as its Ingresses split it (ADR-0059 D6, D11): a
+// path of the public Ingress's table (ingresspaths.Paths, cleaned as the e2e
+// proxy cleans it) goes to the public mode's mux, any other to the real view
+// routes (admin allowed, participant "user1") in a fresh mux, the way
+// scoreboard.NewHandler builds it. From S5 the table holds /static/, so the
+// asset bytes these tests (and sri_test.go's V15) read are the public mode's.
 func staticTestMux(t *testing.T) http.Handler {
 	t.Helper()
 	h := New(func(*http.Request) bool { return true }, func(*http.Request) string { return "user1" }, "", slog.New(slog.DiscardHandler))
 	mux, _ := apispec.NewMux(h.Routes())
-	return mux
+	public := publicface.New()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ingresspaths.RoutesToPublic(ingresspaths.Paths, r.URL.Path) {
+			public.ServeHTTP(w, r)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func doGET(mux http.Handler, target string, hdr map[string]string) *httptest.ResponseRecorder {
@@ -146,40 +159,41 @@ func TestStaticAssets_NotFoundIsNoStoreJSON(t *testing.T) {
 }
 
 // TestStaticAssets_ShapesOutsideTheAssetRoute pins WHERE each odd /static/
-// shape is answered. The participant ingress carries a /static/ Prefix entry,
-// so every one of these reaches the app. Which handler answers differs, and
-// the difference is the security-relevant part:
+// shape is answered through the app host (staticTestMux's split). The mux is
+// built with an admin identity, so a shape that reached the dashboard's handler
+// unchecked would be its HTML 200 and turn this red.
 //
-//   - a single segment (even a percent-encoded dot-dot) matches
-//     GET /static/{asset} and gets staticassets.go's JSON 404 + no-store;
-//   - anything else does not match that route and FALLS THROUGH to GET /
-//     (the admin dashboard's handler), which is 404 only because of its
-//     `r.URL.Path != "/"` check in view.go. Here the mux is built with an
-//     admin identity, so if that check is deleted these paths return the
-//     dashboard HTML 200 and this test goes red.
+//   - Several segments (/static, /static/a/b, ...) do not match
+//     GET /static/{asset}. Until ADR-0059 S5 they FALL THROUGH to GET / (the
+//     dashboard's handler), 404 only because of its `r.URL.Path != "/"` check
+//     in view.go; from S5 the public Ingress's /static/ sends them to the
+//     public mode, whose mux has no GET / (ADR-0059 V6; publicface's own test
+//     pins its no-store). Either way the stdlib's plain 404.
+//   - A percent-encoded dot-dot cleans to a path outside /static/, so it stays
+//     on the view mux: the asset route's JSON 404 until S5, and from S5 (no
+//     asset route there) the same fall-through to GET / and its check.
 func TestStaticAssets_ShapesOutsideTheAssetRoute(t *testing.T) {
 	mux := staticTestMux(t) // isAdmin always true
 	tokens := servedName(t, staticAssets, "tokens.css")
 
 	for _, path := range []string{"/static/..%2Fx", "/static/%2e%2e", "/static/%2e%2e%2f"} {
-		t.Run("asset route 404: "+path, func(t *testing.T) {
+		t.Run("404, never the dashboard: "+path, func(t *testing.T) {
 			w := doGET(mux, path, nil)
-			if w.Code != http.StatusNotFound || w.Header().Get("Cache-Control") != "no-store" ||
-				!strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
-				t.Fatalf("GET %s = %d, Cache-Control %q, Content-Type %q, body %q; want the asset route's JSON 404 + no-store",
-					path, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("Content-Type"), w.Body.String())
+			if w.Code != http.StatusNotFound || strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+				t.Fatalf("GET %s = %d, Content-Type %q, body %.200q; want a 404 that is not the dashboard",
+					path, w.Code, w.Header().Get("Content-Type"), w.Body.String())
 			}
 		})
 	}
 
 	for _, path := range []string{"/static", "/static/", "/static/a/b", "/static/x/", "/static/" + tokens + "/x"} {
-		t.Run("falls through to GET / and is 404'd there: "+path, func(t *testing.T) {
+		t.Run("matches no route and is the plain 404: "+path, func(t *testing.T) {
 			w := doGET(mux, path, nil)
-			// http.NotFound from index(): text/plain, the stdlib body. The
-			// dashboard would be text/html, the asset route application/json.
+			// http.NotFound: text/plain, the stdlib body. The dashboard would be
+			// text/html, the asset route application/json.
 			if w.Code != http.StatusNotFound || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") ||
 				w.Body.String() != "404 page not found\n" {
-				t.Fatalf("GET %s = %d, Content-Type %q, body %q; want index()'s plain 404 (path check in view.go)",
+				t.Fatalf("GET %s = %d, Content-Type %q, body %q; want the plain 404 (index()'s path check, or the public mode's mux)",
 					path, w.Code, w.Header().Get("Content-Type"), w.Body.String())
 			}
 		})
