@@ -302,6 +302,43 @@ func TestV8_PublicIngressRule(t *testing.T) {
 	}
 }
 
+// ADR-0059 V8 on the real scoreboard render (journeyHost): a spec.defaultBackend
+// or a rule with no http path, planted in the rendered text of the public or the
+// participant Ingress, is read by the parser and red; the control is clean.
+func TestV8_NoDefaultBackendNorPathlessRule(t *testing.T) {
+	v12MustHelm(t)
+	out, err := helmTemplate("scoreboard", Recipes()[0].Args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := string(out)
+	check := func(doc string) []string {
+		got, err := parseAuthIngresses([]byte(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return CheckAuthIngresses("scoreboard", "", got)
+	}
+	if v := check(base); len(v) != 0 {
+		t.Fatalf("control already violates: %v", v)
+	}
+	const host = "  rules:\n    - host: \"app.example.invalid\"\n      http:\n"
+	const toMain = "  defaultBackend:\n    service:\n      name: scoreboard\n      port:\n        number: 80\n"
+	public, journey := host+"        paths:\n          - path: /static/", host+"        # Participant allow-list"
+	for _, m := range []struct{ name, old, new, want string }{
+		{"the public Ingress gains defaultBackend scoreboard", public, toMain + public, "spec.defaultBackend"},
+		{"the participant Ingress gains defaultBackend scoreboard", journey, toMain + journey, "spec.defaultBackend"},
+		{"the public Ingress gains a rule with no http path", public, "  rules:\n    - host: \"other.example.invalid\"\n" + strings.TrimPrefix(public, "  rules:\n"), "no http path"},
+	} {
+		if strings.Count(base, m.old) != 1 {
+			t.Fatalf("%s: anchor occurs %d times, want 1", m.name, strings.Count(base, m.old))
+		}
+		if v := check(strings.Replace(base, m.old, m.new, 1)); !strings.Contains(strings.Join(v, "\n"), m.want) {
+			t.Errorf("%s: violations %v, want one with %q", m.name, v, m.want)
+		}
+	}
+}
+
 // V12: the free-form annotation passthroughs cannot replace the gate, and the
 // obsolete values that used to choose the auth endpoint (or turn the gate off)
 // fail the render instead of being silently ignored. Each case is the ONLY

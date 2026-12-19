@@ -179,6 +179,60 @@ type publicDeployment struct {
 	} `yaml:"spec"`
 }
 
+// CheckPublicImageParity: the public Deployment's container runs the same image
+// (string and imagePullPolicy) as the main Deployment's `scoreboard` container.
+// The main Pod renders the hashed asset names and their SRI values (S5a); the
+// public Pod serves the bytes (S5). Two images would send the portal names the
+// public Pod does not have, or bytes the integrity values refuse. Each Deployment
+// must appear once with that one container, and the values must be non-empty.
+func CheckPublicImageParity(doc []byte) []string {
+	type ctr struct{ Name, Image, ImagePullPolicy string }
+	images := map[string][]ctr{}
+	dec := yaml.NewDecoder(bytes.NewReader(doc))
+	for {
+		var d struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name string `yaml:"name"`
+			} `yaml:"metadata"`
+			Spec struct {
+				Template struct {
+					Spec struct {
+						Containers []struct {
+							Name            string `yaml:"name"`
+							Image           string `yaml:"image"`
+							ImagePullPolicy string `yaml:"imagePullPolicy"`
+						} `yaml:"containers"`
+					} `yaml:"spec"`
+				} `yaml:"template"`
+			} `yaml:"spec"`
+		}
+		if err := dec.Decode(&d); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return []string{fmt.Sprintf("parse helm output: %v", err)}
+		}
+		if d.Kind != "Deployment" || (d.Metadata.Name != MainService && d.Metadata.Name != PublicDeploymentName) {
+			continue
+		}
+		for _, c := range d.Spec.Template.Spec.Containers {
+			if d.Metadata.Name == PublicDeploymentName || c.Name == MainService {
+				images[d.Metadata.Name] = append(images[d.Metadata.Name], ctr{c.Name, c.Image, c.ImagePullPolicy})
+			}
+		}
+	}
+	main, public := images[MainService], images[PublicDeploymentName]
+	if len(main) != 1 || len(public) != 1 {
+		return []string{fmt.Sprintf("the render has %d `scoreboard` containers in Deployment scoreboard and %d containers in Deployment %s, want 1 and 1", len(main), len(public), PublicDeploymentName)}
+	}
+	if main[0].Image == "" || main[0].ImagePullPolicy == "" || main[0].Image != public[0].Image || main[0].ImagePullPolicy != public[0].ImagePullPolicy {
+		return []string{fmt.Sprintf("Deployment scoreboard runs %q (%s) and Deployment %s %q (%s): want the same non-empty image and pull policy (ADR-0059 S5a/S5)",
+			main[0].Image, main[0].ImagePullPolicy, PublicDeploymentName, public[0].Image, public[0].ImagePullPolicy)}
+	}
+	return nil
+}
+
 func isTrue(b *bool) bool  { return b != nil && *b }
 func isFalse(b *bool) bool { return b != nil && !*b }
 

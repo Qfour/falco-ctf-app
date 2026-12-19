@@ -163,8 +163,19 @@ func TestServeHTTP_TheAssetRoute(t *testing.T) {
 		srv.ServeHTTP(w, httptest.NewRequest(method, path, nil))
 		return w
 	}
-	if w := get(http.MethodGet, tokens); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || !strings.Contains(w.Body.String(), ":root") {
+	const immutable = "public, max-age=31536000, immutable"
+	w := get(http.MethodGet, tokens)
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != immutable || !strings.Contains(w.Body.String(), ":root") {
 		t.Errorf("GET %s = %d, Cache-Control %q; want the tokens with the immutable header", tokens, w.Code, w.Header().Get("Cache-Control"))
+	}
+	// A matching If-None-Match is the empty 304, still cacheable: the wrapper
+	// leaves a 304 alone as it leaves a 200.
+	cond := httptest.NewRequest(http.MethodGet, tokens, nil)
+	cond.Header.Set("If-None-Match", w.Header().Get("ETag"))
+	w304 := httptest.NewRecorder()
+	srv.ServeHTTP(w304, cond)
+	if w304.Code != http.StatusNotModified || w304.Body.Len() != 0 || w304.Header().Get("Cache-Control") != immutable || w.Header().Get("ETag") == "" {
+		t.Errorf("conditional GET %s = %d, %d body bytes, Cache-Control %q; want an empty 304 with the immutable header", tokens, w304.Code, w304.Body.Len(), w304.Header().Get("Cache-Control"))
 	}
 	for _, path := range []string{"/static/tokens.css", "/static/..%2Fx", "/static/%2e%2e"} {
 		if w := get(http.MethodGet, path); w.Code != http.StatusNotFound || w.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {

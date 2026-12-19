@@ -1,27 +1,28 @@
 package scoreboard_test
 
-// ADR-0021 (Issue #238) — Hard Invariant I15: the scoreboard's single-origin
-// production ingress (charts/scoreboard/templates/ingress-journey.yaml)
-// must let EVERY apispec.AudienceParticipant mux Route through, and must
-// NOT let any other-audience route through via a Prefix entry. This is a
-// THIRD artifact ADR-0005's I14 (mux vs. docs/openapi-scoreboard.yaml) is
-// structurally blind to — #95 (POST /csp-report) and #235
-// (/vendor/cybercore.min.css, /static/tokens.css — landed in PRODUCTION;
-// ADR-0028 later folded all static assets into one /static/ Prefix entry)
-// were both mux-declared-and-spec-declared routes missing from this
-// allow-list. See docs/adr/0021-ingress-participant-route-coverage-gate.md
-// for the full Context/Decision/Verification.
+// Hard Invariant I15 is ADR-0059 D10's text (from S5): the scoreboard chart
+// draws three Ingresses on the app host (public ingress-public.yaml,
+// participant ingress-journey.yaml, operator ingress.yaml), each of whose
+// allow-list reaches exactly its own audience's routes, disjoint, with no
+// catch-all. The whole of it is ingress_apphost_test.go (V7 (a)-(c), against
+// the main and the public mode's routes together), with
+// internal/apispec/ingressparity's publicpaths_test.go (V7 (d)) and
+// authurl_test.go (V8, backends and auth-url).
+//
+// This file keeps the participant row's original checks from ADR-0021 (Issue
+// #238; the Exact half is ADR-0022): every apispec.AudienceParticipant route
+// of the main mux is reachable through ingress-journey.yaml, and no entry of
+// it reaches a route of another audience. That artifact is what I14 (mux vs.
+// docs/openapi-scoreboard.yaml) is blind to: #95 (POST /csp-report) and #235
+// (/vendor/cybercore.min.css, /static/tokens.css, in PRODUCTION) were routes
+// in the mux and the spec but missing from the allow-list. It also holds
+// ADR-0028 V5 for the app host (TestI15_StaticAssetsArePrefixOnly).
 //
 // The comparison logic itself (covers/CoverageDiff/DeadExact) is generic
 // and synthetic-input-tested in internal/apispec/ingressparity's own
 // coverage_test.go (V(I15)-5 cases 2-5, D3's 4 boundary cases). This file
-// is the REAL-fixture half (mirrors apispec_parity_test.go's split from
-// internal/apispec/parity_test.go for I14): a real scoreboard.Handler's
-// Routes() against a real `helm template` of charts/scoreboard.
-//
-// From ADR-0059 S5 I15 is D10's text over the app host's three Ingresses
-// (public, participant, operator); ingress_apphost_test.go checks all three
-// rows (V7) and this file keeps the participant row's ADR-0021 checks.
+// is the REAL-fixture half: a real scoreboard.Handler's Routes() against a
+// real `helm template` of charts/scoreboard.
 
 import (
 	"os/exec"
