@@ -9,29 +9,30 @@
 # 持つコンテナなので、使わない package は置かない)。
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS kubectl
 
-ARG KUBECTL_VERSION=v1.35.10
-# **現在の決定 (2026-11-01、v1.35.9 -> v1.35.10、追跡: app#338。経緯は app#291 と git log)**:
-# - 版: v1.35.10 (stable-1.35.txt。.go-version = 1.26.10、取得した binary の buildinfo も
-#   amd64 / arm64 とも go1.26.10)。skew policy (https://kubernetes.io/releases/version-skew-policy/,
+ARG KUBECTL_VERSION=v1.35.12
+# **現在の決定 (2026-12-20、v1.35.10 -> v1.35.12、追跡: app#338。経緯は app#291 と git log)**:
+# - 版: v1.35.12 (stable-1.35.txt。取得した binary の buildinfo は amd64 / arm64 とも go1.26.11。
+#   v1.35.10 は go1.26.10)。skew policy (https://kubernetes.io/releases/version-skew-policy/,
 #   apiserver ±1 minor) 上、cluster 1.34 に対する in-policy kubectl は 1.33-1.35。v1.36 系は
 #   skew+2 で対象外。
 # - 解消: Go toolchain / stdlib 由来の指摘 (GO-2026-6809 crypto/x509 など) は PR CI の
 #   scan で消えたことを確認した。
-# - **残存 (実測、PR CI run 41298574014)**: golang.org/x/net v0.56.0 = Critical 1 / High 6
+# - **残存 (v1.35.10 の実測、PR CI run 41298574014。v1.35.12 も x/net / x/text は同じ版 = 下の再測定)**: golang.org/x/net v0.56.0 = Critical 1 / High 6
 #   (fix v0.60.0)、golang.org/x/text v0.39.0 = High 1 (fix v0.41.0)。v1.35.10 / v1.34.13 /
 #   v1.36.6 の go.mod も同じ版で、1.34 系や 1.36 系へ動かしても解消しない。このため
 #   build (ttyd)/scan は赤のまま (required check ではない)。
-# - **再測定 2026-12-20 (版は据え置き。buildinfo は `go version -m`、linux/amd64、arm64 は 1.35.12 のみ追加で測り同値)**:
-#   in-policy の最新は v1.35.12 (Go 1.26.11 / x/net v0.56.0 / x/text v0.39.0)、v1.34.13 (Go 1.26.10 / v0.56.0 / v0.39.0)、
-#   v1.33.13 (Go 1.25.11 / v0.38.0 / v0.23.0)。どれも解除条件を満たさない (1.35.12 は stdlib の High だけ解消)。
+# - **再測定 2026-12-20 (`go version -m`、linux/amd64。v1.35.12 は arm64 も測り同値)**:
+#   v1.35.12 (Go 1.26.11 / x/net v0.56.0 / x/text v0.39.0) に上げた。Go stdlib の High は消え、x/net と x/text の
+#   指摘は **残る**。in-policy の他の最新も同じ: v1.34.13 (Go 1.26.10 / v0.56.0 / v0.39.0)、v1.33.13 (Go 1.25.11 /
+#   v0.38.0 / v0.23.0)。in-policy で解除条件を満たす release はまだ無い。
 #   参考: skew 対象外の v1.36.8 は Go 1.26.11 / x/net v0.62.0 / x/text v0.43.0 で条件を満たす (採用は skew policy の判断)。
 # - **解除条件**: kubectl の x/net >= v0.60.0 **かつ** x/text >= v0.41.0 になった時点で bump
 #   する。**再点検の期限は次の stand-up の前**。
 # KUBECTL_VERSION を上げたら、下の sha256 を両 arch とも更新すること。
 # 取得元: https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/<arch>/kubectl.sha256 の実値
-# (v1.35.10 は取得した binary の shasum とも一致を確認した)。
-ARG KUBECTL_SHA256_AMD64=c49a28f1f4efc4d475ed05f47f2ce8e563bf7bef69ed77fe1b924ea6d83b6327
-ARG KUBECTL_SHA256_ARM64=283f1be6a46b3695b625e25030106b8ffe18bd0d3a900f5b65c259ca407f04f5
+# (v1.35.12 は取得した binary の shasum とも一致を確認した)。
+ARG KUBECTL_SHA256_AMD64=8f92535a14b567adbda5b48f8192105ad42f53027d9b5f9edb869451809917e6
+ARG KUBECTL_SHA256_ARM64=5b00a68918f73c03b370264504ba5d378b39493d3267130b69f29cab0e019569
 RUN ARCH="$(uname -m)" \
  && case "${ARCH}" in \
         aarch64) ARCH=arm64; SHA256="${KUBECTL_SHA256_ARM64}" ;; \
