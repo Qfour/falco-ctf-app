@@ -16,7 +16,7 @@
      a CDN (P12: egress-zero) — replaces the former fonts.googleapis.com
      <link> + its two fonts.gstatic.com preconnects (no longer needed:
      same-origin requests don't benefit from preconnect). -->
-<link rel="stylesheet" href="{{.Assets.URL "fonts.css"}}">
+<link rel="stylesheet" href="{{.Assets.URL "fonts.css"}}" integrity="{{.Assets.Integrity "fonts.css"}}">
 <!-- ===== cybercore-css (P23-6): vendored, self-hosted, MIT — see
      internal/scoreboard/assets/vendor/cybercore/PROVENANCE.md for the pinned
      npm version/commit/shasum and staticassets.go for the go:embed serving
@@ -37,7 +37,7 @@
      --cyber-* overrides in tokens.css can win over cybercore.min.css's own
      defaults by source-order (both have equal specificity on shared
      selectors; later wins). -->
-<link rel="stylesheet" href="{{.Assets.URL "cybercore.min.css"}}">
+<link rel="stylesheet" href="{{.Assets.URL "cybercore.min.css"}}" integrity="{{.Assets.Integrity "cybercore.min.css"}}">
 <!-- ===== Design tokens (app#116): single hex source ===== Every custom
      property this page's CSS below consumes via var(...) — the --falco/
      --accent-style base palette, the --cyber-*/--color-*/--font-* cybercore
@@ -51,7 +51,7 @@
      same-origin (staticassets.go), loaded AFTER cybercore.min.css above so
      its --cyber-* overrides still win by source order (see that link's
      comment). -->
-<link rel="stylesheet" href="{{.Assets.URL "tokens.css"}}">
+<link rel="stylesheet" href="{{.Assets.URL "tokens.css"}}" integrity="{{.Assets.Integrity "tokens.css"}}">
 {{template "css.tmpl" . -}}
 {{template "css-avatar.tmpl" . -}}
 {{template "css-profile.tmpl" . -}}
