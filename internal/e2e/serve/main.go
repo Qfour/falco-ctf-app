@@ -125,7 +125,15 @@ func run() error {
 		_ = ln.Close()
 		return fmt.Errorf("seed %s: %w", seed, err)
 	}
-	proxy, err := harness.NewProxy(ln, child, email)
+	// The same binary's public mode, behind the same proxy: the public Ingress's
+	// paths go to it (ADR-0059 D11).
+	pub, err := harness.StartPublicFace(startCtx, bin)
+	if err != nil {
+		_ = ln.Close()
+		return err
+	}
+	defer pub.Close()
+	proxy, err := harness.NewAppProxy(ln, child, pub, email)
 	if err != nil {
 		return err
 	}
@@ -138,6 +146,8 @@ func run() error {
 	case <-ctx.Done():
 	case <-child.Done():
 		return fmt.Errorf("the scoreboard child exited:\n%s", child.Logs())
+	case <-pub.Done():
+		return fmt.Errorf("the public face child exited:\n%s", pub.Logs())
 	}
 	return nil
 }

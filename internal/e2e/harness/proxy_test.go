@@ -35,7 +35,7 @@ func echoSite(t *testing.T) *Site {
 	return site
 }
 
-func newTestProxy(t *testing.T, up Upstream) *Proxy {
+func newTestProxy(t *testing.T, up *Site) *Proxy {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

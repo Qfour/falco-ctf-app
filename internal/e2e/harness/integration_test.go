@@ -89,7 +89,13 @@ func TestRealBinary_BehindTheProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(child.Close)
-	proxy, err := NewProxy(ln, child, "user1@"+IdentityDomain)
+	pub, err := StartPublicFace(ctx, bin)
+	if err != nil {
+		ln.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(pub.Close)
+	proxy, err := NewAppProxy(ln, child, pub, "user1@"+IdentityDomain)
 	if err != nil {
 		t.Fatal(err)
 	}

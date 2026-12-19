@@ -34,6 +34,29 @@ services:
       # Mount challenges/ live so falco-rule.yaml edits reload on container restart.
       - ./challenges:/app/challenges:ro
 
+  # The public face (ADR-0059 D7, D11), in the shape of the chart's Deployment
+  # scoreboard-public: the same image with `serve-public`, env LISTEN_ADDR and
+  # the schedule only (empty = the chart's default), no volume, a read-only
+  # root, the image's non-root user, no capability. On its own port: compose
+  # does not split paths (the e2e harness does, from ingresspaths.Paths).
+  # It serves no route until S5 (every path is 404).
+  scoreboard-public:
+    build:
+      context: .
+      dockerfile: scoreboard/Dockerfile
+    image: docker.io/falco-ctf/scoreboard:dev
+    command: ["serve-public"]
+    ports:
+      - "8003:8000"
+    environment:
+      LISTEN_ADDR: ":8000"
+      PUBLIC_EVENT_STARTS_AT: ""
+      PUBLIC_EVENT_ENDS_AT: ""
+    read_only: true
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   # Participant-facing front (P11.5 full one-pipe). Forwards submit
   # and rewrites the boss exfil drop to the scoreboard's internal
   # sink. Locally reachable on :8002; workspaces would only ever hit this.

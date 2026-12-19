@@ -28,6 +28,7 @@ type Env struct {
 	Root   string
 	User   string
 	Child  *harness.Scoreboard
+	Public *harness.PublicFace
 	Proxy  *harness.Proxy
 	Stub   *harness.TLSStub
 	Seeder *harness.Seeder
@@ -100,7 +101,21 @@ func NewEnv(t *testing.T, seed string) *Env {
 		child.Close()
 	})
 
-	proxy, err := harness.NewProxy(ln, child, email)
+	// The public face (`scoreboard serve-public`, ADR-0059 D11): the proxy sends
+	// it the public Ingress's paths, as the app host does.
+	pub, err := harness.StartPublicFace(ctx, bin)
+	if err != nil {
+		_ = ln.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("public face log:\n%s", pub.Logs())
+		}
+		pub.Close()
+	})
+	t.Logf("public face (serve-public) listening at %s", pub.URL())
+	proxy, err := harness.NewAppProxy(ln, child, pub, email)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +132,7 @@ func NewEnv(t *testing.T, seed string) *Env {
 		HostRules:    harness.HostResolverRules(map[string]string{stub.Host(): stub.Addr()}),
 		SPKIHash:     stub.SPKIHash(),
 	})
-	return &Env{T: t, Ctx: ctx, Root: root, User: user, Child: child, Proxy: proxy, Stub: stub, Seeder: seeder, Plan: plan, B: b}
+	return &Env{T: t, Ctx: ctx, Root: root, User: user, Child: child, Public: pub, Proxy: proxy, Stub: stub, Seeder: seeder, Plan: plan, B: b}
 }
 
 // Detail reads the user's journey over HTTP (not through the proxy, so it is
