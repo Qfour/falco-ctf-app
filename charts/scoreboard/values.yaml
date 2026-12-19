@@ -241,7 +241,9 @@ ingress:
   # ADR-0059 D6: a non-empty journeyHost other than `host` FAILS the render
   # (host-split is withdrawn until the stage-2 ADR, which lifts this guard),
   # and so does an empty `host`. With journeyHost empty only the operator
-  # allow-list renders (no participant paths). ttyd stays on its OWN per-user subdomain regardless
+  # allow-list renders (no participant paths: the operator dashboard's own /static/
+  # assets and /csp-report then 404, so the dashboard UI is unstyled in that mode).
+  # ttyd stays on its OWN per-user subdomain regardless
   # (`userN.<dnsSuffix>` — see charts/ctf-user, unrelated to this host).
   journeyHost: ""
   # REMOVED (ADR-0034 D4): `journeyAuthUrl`. The participant Ingress's auth-url is

@@ -98,6 +98,7 @@ type AuthIngress struct {
 	Name        string
 	Hosts       []string
 	Annotations map[string]string
+	Paths       []IngressEntry // every rule's paths (ADR-0059 V7, apphost.go)
 }
 
 type renderedAuthIngress struct {
@@ -109,6 +110,9 @@ type renderedAuthIngress struct {
 	Spec struct {
 		Rules []struct {
 			Host string `yaml:"host"`
+			HTTP struct {
+				Paths []IngressEntry `yaml:"paths"`
+			} `yaml:"http"`
 		} `yaml:"rules"`
 	} `yaml:"spec"`
 }
@@ -165,6 +169,7 @@ func parseAuthIngresses(doc []byte) ([]AuthIngress, error) {
 		ai := AuthIngress{Name: ri.Metadata.Name, Annotations: ri.Metadata.Annotations}
 		for _, rule := range ri.Spec.Rules {
 			ai.Hosts = append(ai.Hosts, rule.Host)
+			ai.Paths = append(ai.Paths, rule.HTTP.Paths...)
 		}
 		res = append(res, ai)
 	}
