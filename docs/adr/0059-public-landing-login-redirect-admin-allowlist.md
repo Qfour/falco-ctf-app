@@ -464,3 +464,136 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - Q2 = 載せる event の情報は開始と終了の日時の 2 つだけ (自由文の欄は作らない)。
   - Q3 = 運営の dashboard は `/admin` に移す (別の host に分けるかは別の判断)。
   - Q4 = 検索に載せない (`noindex`)。
+
+## 追補 1 (2026-12-19。architect の文案、承認 = CTO (記録は private)): 段の表の実績 (S2a・S2b・S4a・S4a-2・P1a・P1b)、S4b-1 を 3 本に分ける、D1 の allowlist に `internal/apispec` を足す、V3 (b)・V3 (g) の判定の定義、env の key の集合の段階、旧い path の読み替え
+
+本文は書き換えない。以下は本文の D1・D12・V3 (b)(g) を補う。本文と食い違えば以下が優先する。行番号の版は app の `7b3b3368976822b376977032928d409a5638b9e9` (main `1c27a3c5f980fcc3303d3405823d97fd12239335` = S4a の merge に、S4a-2 の 2 commit を足したもの)。本文 Context の版 (`ad10670`) の行番号は、その版の位置として読む ((6))。
+
+**(1) 段の表と実際の違い (事実の記録)**
+- S2 は 2 本に分かれて main に入った。
+  - S2a (#809) = host の `fail` の規則と、values.yaml の host-split の注記の取り下げ (V7 (b))。
+  - S2b (#812) = 運営の allow-list と、app の host の Ingress の集合の検査 (V7 (a)(c) のうち参加者・運営の 2 行の分。変異 23 本)。
+  - I15 の文と既存の I15 の test は変えていない (切り替えは本文のとおり S5)。
+- S4a (#815) は本文の見込み (~250 行 / 8 file、Class-1、R1 不要) と違った。
+  - `go:embed` は package の dir の外 (親の dir) を読めない。そのため registry の code に加えて、資産の bytes 23 file も `internal/scoreboard/view/{static,vendor}/**` から `internal/scoreboard/assets/{static,vendor}/**` へ動いた。規模は、移動だけの commit (23 file、内容の変更 0) と、22 file・399 行。
+  - 移動で 2 つの置き場が変わった。1 つは `internal/sourcehygiene` の binary の置き場の閉集合 (`testdata/binary-paths.tsv`・`binary_paths_test.go`) の `.woff2` の prefix (ADR-0051)。もう 1 つは SVG の sanitizer の置き場 (workspace の review の下限の表で T3)。
+  - このため S4a は Class-2・R1 必須として扱い、workspace の review の下限の表を先に直した。閉集合の行の数・拡張子・広さは変えていない。
+  - 振る舞いは変わっていない。`/static/` の 16 資産の配信名・status・header・body の sha256、304、404、index と portal の描画の出力が、移動の前後で一致した (#815 の記録)。
+- S4a-2 (#816) は新しい段で、S4a の review の持ち越しを片付ける。振る舞いは変えない。
+  - 葉の package の安全の pin (論理名・`Build` の reject・sanitizer の reject) を `assets` の test へ移す (移動だけの commit)。
+  - `assets.Static` を accessor `Static()` にする (`internal/scoreboard/assets/staticassets.go:405-407`)。
+  - `embeddedSources` を非公開にする (`:360-376`)。
+  - `Build` が bytes を複製する。`Names()` は nil の registry を error にする。
+- platform の P1 を P1a と P1b に分ける。
+  - P1a = rego (公開の Ingress の規則と、本体を backend にする Ingress は auth-url 必須) と、helmfile の日程の値の口 (V12 (a))。
+  - P1b = `preflight-identity.sh` (V12 (b)) と `verify-auth.sh` (V13)。
+  - どちらも本文の P1 の前提 (S6b・release の tag・V14 の記録) を引き継ぐ。P1a → P1b の順で続けて merge する。prod の pin は P1b の後。
+
+**(2) D1 の allowlist に `internal/apispec` を足す (6 → 7)**
+- 決定: publicface の import の閉包のうち、module の中の package の allowlist を、本文 D1 の 6 つに `internal/apispec` を足した 7 つにする。
+  - 照合は import path の完全一致にする。`internal/apispec/specparity` と `internal/apispec/ingressparity` は入らない。どちらも `gopkg.in/yaml.v3` を import し、後者は `os/exec` も import する (`internal/apispec/ingressparity/helm.go:9,13`)。
+- 理由:
+  - mux への登録は `apispec.NewMux` (`internal/apispec/route.go:366`) だけが行う。ほかの `Handle`・`HandleFunc` の参照は、`TestNoDirectMuxRegistrationOutsideTable` (`internal/apispec/staticreg_test.go:113`) が赤にする。
+  - つまり route の表を持つ mux は apispec を通らないと作れない。publicface が I14 の機構 (route の表と spec の parity) に乗るには apispec が要る。
+  - apispec の非 test の code は `net/http` だけを import する (`route.go:62`、`TestInternalApispecIsStdlibOnly` = `internal/apispec/dependency_boundary_test.go:311`)。状態・env・filesystem を持たない。
+- 境界が弱まらない根拠:
+  - 「標準 library だけを import する」ことは安全の根拠にならない (`os/exec` も標準 library)。
+  - 保証の出所は、apispec が閉包の一員として V3 (a)(b) の走査 ((4) の形) を受けること。
+  - 代わりに、apispec の非 test の変更は今後 V3 (b) を通る。これは望む結合である。
+- D10 の Hard Invariant の提案の文は「D1 の allowlist」を指すので、文は変えずに 7 つと読む。昇格の条件は変えない。
+
+**(3) V3 (g) の「mux を作る package」の定義**
+- 定義: mux を持つ binary (今の `cmdOwnsServeMux` で判定。`internal/apispec/mux_ownership_test.go:196`) の import の閉包のうち、module の中の package で、非 test の file が `apispec.NewMux` を参照するもの。
+  - 参照の判定は import の別名を解決して行う (`internal/apispec/newmux_singlecall_test.go:76-92` の `importLocalNames`)。
+  - `internal/apispec` 自身は自分の `NewMux` を修飾なしで呼ぶので、この集合に入らない。名前で除外するのではなく、定義によって外れる。
+  - `declaresServeMux` (`mux_ownership_test.go:132`) で閉包の全部を拾う案は採らない。apispec 自身 (`route.go:367`) を拾ってしまい、除外の表が要るから。
+- 定義が抜け道にならないための規則 (どれも植えた case を持つ):
+  - (g-1) module の非 test の file は `internal/apispec` を dot import しない。dot import は selector を隠すから。
+  - (g-2) `apispec.NewMux` の参照は、左辺が 2 つで `_` を含まない代入の右辺の呼び出しだけにする。値としての参照、`return` の中、引数の中は赤にする。wrapper を通すと、mux を作る package が呼び手から見えなくなるから。今の 3 か所はこの形をしている (`internal/scoreboard/server.go:409`、`internal/collector/collector.go:237`、`internal/authpolicy/server.go:133`)。
+  - (g-3) 1 package の参照は 1 つ (今の単一呼び出しの規則)。
+- `TestApispecNewMuxSingleCallPerMuxOwningPackage` (`newmux_singlecall_test.go:215`) の変更:
+  - 対象から `declaresServeMux` の述語を外し、mux を持つ binary の閉包のうち、module の中の全 package を走査する。参照が 0 の package では何もしない。
+  - publicface に `*http.ServeMux` の field を持たせて対象に入れる案は採らない。field を消す refactor で、黙って対象から外れる (fail-open) から。
+- `TestParityTestsExistForEverySpec` (`internal/apispec/parity_coverage_test.go:127`) の変更:
+  - binary ごとに、mux を作る package の全部に `requiredParityTestFuncs` (`:73-78`) を要求する。
+  - binary ごとの集合を完全一致で pin し、空なら赤にする。
+  - pin の値: scoreboard は S4b-1c の前が {`internal/scoreboard`}、S4b-1c から {`internal/scoreboard`, `internal/scoreboard/publicface`}。collector と auth-policy は 1 つずつ。
+- 変えないもの: `cmdOwnsServeMux` と `TestSpecExistsForEveryMuxOwningBinary` (`mux_ownership_test.go:248`) は、`declaresServeMux` のまま (D8: 1 binary = 1 spec)。
+- 本文 V3 (g) の「`muxOwningDir` を全部の mux を作る package を返す形に変える」は、上の定義の集合を返す形と読む。
+
+**(4) V3 (b) の filesystem の判定の範囲**
+- 前提: assets は `embed.FS` の method `ReadFile` を使う (`staticassets.go:351`)。AST には型の情報が無い。そのため値の method の名前 (`Open`・`ReadFile`) だけでは、`embed.FS` と OS の filesystem を区別できない。
+- 決定: io/fs の package 関数 (`ReadFile`・`ReadDir`・`Stat`・`Sub`・`Glob`・`WalkDir`) と dot import を禁止し、値の method は判定しない。ただし、次の (b-1)〜(b-4) とあわせてだけ採る。
+- 考え方: 値が OS の filesystem に届くには、その値を作る入口を通る必要がある (`os.Open`・`os.DirFS`・`http.Dir`・`syscall.Open` など)。入口を全部閉じれば、method を判定しなくても、OS の filesystem に届く値は閉包の code に現れない。
+  - (b-1) 閉包のうち module の中の package の直接の import を、test が持つ閉じた表 (標準 library と第三者の 2 つ) に限る。
+    - 表の初期値は、S4b-1a の時点の 7 package の直接の import の和。
+    - 表に行を足すには security-engineer の R1 が要る。
+    - 表に入れてはならないもの (植えた case にする): `os/exec`・`io/ioutil`・`path/filepath`・`os/user`・`plugin`・`unsafe`・`C`・`net/http/pprof`・`net/http/cgi`・`database/sql`。
+    - 本文 D1 の閉包全体の禁止 (`go list -deps`) は残す。
+  - (b-2) `os` と同じく、`syscall` も識別子の allowlist にする。許すのは `SIGINT`・`SIGTERM` だけ (`internal/serverutil/serverutil.go:93`)。
+  - (b-3) 名前が `ParseFiles`・`ParseGlob` の selector は、receiver を問わず赤にする (template が OS の filesystem を読む入口。`ParseFS` は許す)。本文の `net/http` の禁止の列に `ServeFileFS`・`FileServerFS` を足す。
+  - (b-4) 閉包のどの package も dot import をしない。import の別名は解決してから判定する。
+- 判定するのは非 test の file だけ。
+- 植えた case:
+  - 赤: `syscall.Open`、`path/filepath` の import、`template.ParseFiles`、`io/ioutil` の import、`fs.ReadFile(x, …)`、io/fs の dot import、別名 (`fsx "io/fs"`) を通した `fsx.ReadDir`。
+  - 緑: `embed.FS` の値の `ReadFile`。
+- 境界が弱まらない根拠:
+  - 本文の列挙には `syscall`・`path/filepath`・`io/ioutil`・template の `ParseFiles` が無かった。(b-1)〜(b-4) は本文より狭い。
+  - 本文 D1 の「標準と第三者の package の中身は主張の外」は変えない。
+- `embed` を使える package を限る案は採らない。go:embed が読むのは build の時点の公開 repo の bytes で、守る境界 (実行時の filesystem・DB・secret) の外にあるから。
+
+**(5) env の key の集合の段階 (V3 (b))**
+- S4b-1a から S6a の前まで: key の literal の集合が {`LISTEN_ADDR`, `PUBLIC_EVENT_STARTS_AT`, `PUBLIC_EVENT_ENDS_AT`} の部分集合で、`LISTEN_ADDR` を含むこと。literal でない key は赤 (本文のまま)。
+- S6a から: 3 つと一致すること。S6a の PR が判定を切り替える。
+- 境界が弱まらない根拠:
+  - 守るべき性質は上限 (3 つの外の key を読まない) で、部分集合の判定はこの上限を S4b-1a から保つ。
+  - 一致の判定が足すのは、使っていない key との drift の検出だけ。
+  - V3 (e) は本文のまま S4b-2 から効く。
+
+**(6) 旧い path の読み替え (S4a の移動)**
+- 方針: 読み替えはこの項の 1 か所で宣言し、他の ADR には追補を足さない。各 ADR の file:line は、その ADR を書いた版の事実として読む。
+- ADR-0059 の C18 と D7 の `internal/scoreboard/view/staticassets.go:…` は本文の版の位置。今の位置は `internal/scoreboard/assets/staticassets.go` で、registry と accessor が `:394-407`、拡張子の表が `:85-91`、依存 (avatar・httpx) が `:18-19`。
+- ADR-0028 と ADR-0051 の path の記述は、その版の事実として読む。今の置き場は `internal/scoreboard/assets/{static,vendor}/**`。ADR-0051 の閉集合の行の数・拡張子・広さは変わっていない。ADR-0028 の Verification が名前で指す test (`TestStaticAssets_RegistryPin`・`TestStaticAssets_HashProperties`・`TestBuildAssetRegistry_Rejects`・`TestSanitizeSVG_Rejects`) は、S4a-2 から `internal/scoreboard/assets/registry_test.go` と `svgsanitize_test.go` に在る (名前は変えていない)。
+- ADR-0031 D4 の「ブラウザ確認」の発動条件の `internal/scoreboard/view/static/**` は、`internal/scoreboard/assets/**` (`*_test.go` を除く) と読む。
+  - `vendor/**` も含める理由: portal は `vendor/` の CSS とフォントを読む。`staticassets.go` は Content-Type・cache・S5a の SRI を決める。
+  - 前の発動条件に `vendor/**` が無かった理由は、記録が無い (仮説: 見落とし)。広げる向きの読み替えなので、確認が減ることは無い。
+  - S6b からは `internal/scoreboard/publicface/**` の template も発動条件に入れる。CSP `style-src 'self'` の下で資産が読めない失敗は、ブラウザでしか見えないから。
+  - ADR-0031 は Proposed なので、次の改訂 (または H2 の PR) が新しい path を直接書く。それまではこの項が正。
+- 規範として効いている写し (`.claude/rules/falco-ctf-app-conventions.md` の binary の置き場の 2 か所) は、別の PR で直す。
+
+**(7) 残余 (受け入れる)**
+- 公開の mode でも、binary の全 package の初期化 (package 変数と `func init`) は `main()` より前に走る。D1 の閉包の主張と V3 (d) は、これを覆わない。
+- 今の版で非 test の `func init` は `internal/scoreboard/avatar/avatar.go:85` の 1 つだけ。1 行の package 変数の初期化で `os.`・`serverutil.`・`sql.Open`・`exec.` を呼ぶものは無い (grep)。複数行の初期化と、初期化が呼ぶ関数の中は見ていない (仮説)。
+- 受け入れる理由: 公開の Pod は volume・secret・`envFrom`・SA の token を持たず、env は 3 つだけ (V3 (e)、本文 D7)。初期化の code が何を読もうとしても、Pod の中に読める秘密と DB は無い。
+
+**(8) 段の表 (本文 D12 の変わる行の置き換え)**
+
+| 段 | 範囲 | 規模 | Class / R1 | 前提 | merge の時点で緑の V (と件数) |
+|---|---|---|---|---|---|
+| S2a (#809) | host の `fail` の規則、host-split の注記の取り下げ、`LoadIngressEntries` が journeyHost と同じ値を host に渡す | 実績 86 行 / 5 file | Class-2 / 必須 | S1 | V7 (b)。Ingress は既定値で 1、journeyHost = host で 2 |
+| S2b (#812) | 運営の allow-list (`/` Exact・`/api/state` Exact・`/api/admin/` Prefix)、Ingress × audience の表 (2 行)、互いに素、Prefix `/` なし、`make deploy-local` の journeyHost | 実績 386 / 9 | Class-2 / 必須 | S2a | V7 (a)(c) の 2 行の分 (変異 23 本)。I15 の文は不変 |
+| S4a (#815) | registry と資産の bytes を `assets` へ移し、sourcehygiene の閉集合の prefix を合わせる | 実績: 移動の commit (23 file) + 399 / 22 | Class-2 / 必須 (workspace の review の下限の表が先) | S3 | 既存の static の test。16 資産と描画が移動の前後で一致 |
+| S4a-2 (#816) | pin を `assets` の test へ移す (移動の commit)、`Static()`、`embeddedSources` の非公開、bytes の複製、`Names()` の nil を error に | 実績: 移動の commit + 173 / 10 | Class-2 / 必須 | S4a | 既存の static の test と移した pin。本体 35・公開 0・spec 35 |
+| S4b-1a | `publicface` (route 0 本、`NewMux` 1 回、`requiredParityTestFuncs` 4 本)、V3 (a)(b) を (2)(4)(5) の形で | ~330 / 6 | Class-2 / 必須 | S4a-2 | V3 (a)(b) (起点 = publicface)。binary からは到達しない。本体 35・公開 0・spec 35 |
+| S4b-1b | V3 (g) の改修 ((3)) | ~170 / 4 | Class-2 / 必須 | S4a-2 | V3 (g) の植えた case。pin = scoreboard 1・collector 1・auth-policy 1 |
+| S4b-1c | `serve-public` の振り分け、未知の引数の拒否 (exit 2)、edition の main の検査の書き換え、scoreboard の pin を 2 に | ~200 / 5 | Class-2 / 必須 | S4b-1a・S4b-1b | V3 (d)、V3 (g) の実 tree (scoreboard = {`internal/scoreboard`, `internal/scoreboard/publicface`})。本体 35・公開 0・spec 35 |
+| S4b-2 | 本文のまま | ~330 / 7 | Class-2 / 必須 | S4b-1c | V3 (e)、V9 |
+| S5a | 本文のまま | ~110 / 5 | Class-2 / 必須 | S4a-2 | V15 |
+| S6a | 本文の範囲 + V3 (b) の env の判定を一致に | ~160 / 5 | Class-2 / 不要 | S5 | V11、V3 (b) の env の一致 |
+| P1a (platform) | rego (公開の Ingress、本体を backend にする Ingress は auth-url 必須)、helmfile の日程の値の口 | 実績 255 / 4 (draft) | Class-2 / 必須 | S6b・release の tag・V14 の記録 | V12 (a) |
+| P1b (platform) | `preflight-identity.sh` (EndpointSlice と selftest)、`verify-auth.sh` | ~340 / 4 | Class-2 / 必須 | P1a | V12 (b)、V13 |
+| P2 (platform) | 本文のまま | ~150 / 6 | Class-1 / 不要 | P1b | — |
+
+- S4b-1a と S4b-1b は互いに依存しない。合わせて 400 行以内なら 1 本にしてよい。
+- binary から publicface に到達させる PR (S4b-1c) は、V3 (a)(b)(g) が main に入った後の最後の PR にする。検査を先に入れ、到達は後にする。
+- 本文の「S2〜S6b と P1 の相互リンク」は、P1a・P1b の各 PR に読み替える。merge の順は、app (S0〜S6b) → release の tag → P1a → P1b・P2 → prod の pin。
+
+**(9) 承認・review・Verification**
+- (2) は D10 の提案の中身を変えるので、architect の合意 (yes) と CTO の承認が要る。
+- (3)〜(5) は本文より広げない。それでも公開の mode の境界の検査の定義を変えるので、security-engineer の R1 を受ける。
+- V3 (b)(g) は (3)〜(5) の形で読む。新しい V の番号は作らない。
+
+**Signposts (本追補)**
+- (b-1) の表への追加の要求が S6b までに 3 件を超える → `go/types` で型を判定する検査に移す。
+- test 専用の依存として `golang.org/x/tools/go/packages` を入れる判断が、別の理由で出る → V3 (b) の値の method を型で判定する。
+- cmd/scoreboard の閉包に、初期化で filesystem・env・DB に触れる package が現れる → 呼び出しグラフを使う V3 (h) を足す。
