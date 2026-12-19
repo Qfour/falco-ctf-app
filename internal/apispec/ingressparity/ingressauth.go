@@ -72,7 +72,7 @@ func Recipes() []Recipe {
 // recipe. A chart that gains or loses an Ingress must change this table (and
 // the role pin below) in the same PR.
 var ExpectedCount = map[string]int{
-	"scoreboard":  2, // scoreboard (admin, /check-admin) + scoreboard-journey (participant, /check-participant)
+	"scoreboard":  3, // scoreboard (admin, /check-admin) + scoreboard-journey (participant, /check-participant) + scoreboard-public (no auth-url, ADR-0059 V8)
 	"docs":        1, // docs-admin (/check-admin)
 	"ctf-user":    1, // ttyd (/check-workspace?host=<username>)
 	"auth-policy": 0,

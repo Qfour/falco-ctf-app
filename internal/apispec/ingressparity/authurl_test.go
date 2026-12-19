@@ -58,25 +58,27 @@ func TestV12_EveryIngressUsesItsRolesAuthEndpoint(t *testing.T) {
 		t.Fatalf("AppCharts() = %v: extraction is broken (want at least scoreboard, docs, ctf-user, auth-policy, collector)", charts)
 	}
 
-	total, withoutAuthURL := 0, 0
+	total := 0
+	var withoutAuthURL []string
 	for _, r := range Recipes() {
 		got := rendered[r.Chart][r.Username]
 		for _, g := range got {
 			total++
 			if g.Annotations["nginx.ingress.kubernetes.io/auth-url"] == "" {
-				withoutAuthURL++
+				withoutAuthURL = append(withoutAuthURL, r.Chart+"/"+g.Name)
 			}
 		}
 		for _, v := range CheckAuthIngresses(r.Chart, r.Username, got) {
 			t.Errorf("%s", v)
 		}
 	}
-	// Non-vacuous: scoreboard 2 + docs 1 + ctf-user 1 x 2 usernames.
-	if total != 5 {
-		t.Fatalf("rendered %d Ingress objects in total, want 5 (scoreboard 2, docs 1, ctf-user 1 per username x2): the extraction is broken, not clean", total)
+	// Non-vacuous: scoreboard 3 + docs 1 + ctf-user 1 x 2 usernames.
+	if total != 6 {
+		t.Fatalf("rendered %d Ingress objects in total, want 6 (scoreboard 3, docs 1, ctf-user 1 per username x2): the extraction is broken, not clean", total)
 	}
-	if withoutAuthURL != 0 {
-		t.Errorf("%d Ingress objects have no auth-url, want 0", withoutAuthURL)
+	// ADR-0059 V8: the one Ingress without an auth-url is the public one.
+	if len(withoutAuthURL) != 1 || withoutAuthURL[0] != "scoreboard/"+PublicIngressName {
+		t.Errorf("Ingress objects without auth-url: %v, want exactly [scoreboard/%s]", withoutAuthURL, PublicIngressName)
 	}
 }
 
@@ -125,7 +127,7 @@ func TestV12_MutationsAreCaught(t *testing.T) {
 	sb := rendered["scoreboard"][""]
 	ws := rendered["ctf-user"]["user7"]
 	docs := rendered["docs"][""]
-	if len(sb) != 2 || len(ws) != 1 || len(docs) != 1 {
+	if len(sb) != 3 || len(ws) != 1 || len(docs) != 1 {
 		t.Fatalf("unexpected real render: scoreboard=%d ctf-user=%d docs=%d", len(sb), len(ws), len(docs))
 	}
 	// controls
@@ -215,6 +217,18 @@ func TestV12_MutationsAreCaught(t *testing.T) {
 		}},
 		{"admin sends a path to another Service", "scoreboard", "", func(in []AuthIngress) []AuthIngress {
 			backend(in, "scoreboard", "scoreboard-x")
+			return in
+		}},
+		{"public sends a path to the main Service", "scoreboard", "", func(in []AuthIngress) []AuthIngress {
+			backend(in, PublicIngressName, MainService)
+			return in
+		}},
+		{"public gains an auth-url", "scoreboard", "", func(in []AuthIngress) []AuthIngress {
+			set(in, PublicIngressName, authKey, AuthPolicyBase+"/check-participant")
+			return in
+		}},
+		{"public gains a passthrough annotation", "scoreboard", "", func(in []AuthIngress) []AuthIngress {
+			set(in, PublicIngressName, "nginx.ingress.kubernetes.io/ssl-redirect", "true")
 			return in
 		}},
 		{"a new chart's Ingress with no pin", "newchart", "", func(in []AuthIngress) []AuthIngress { return in[:1] }},

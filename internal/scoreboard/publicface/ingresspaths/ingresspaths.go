@@ -25,10 +25,10 @@ type IngressPath struct {
 	PathType string
 }
 
-// Paths is the public Ingress's paths. Empty until S5 brings the Ingress with
-// `/static/` Prefix (S6b adds `/` Exact): a path here before the public mode
-// serves it would send the portal's CSS to a 404.
-var Paths = []IngressPath{}
+// Paths is the public Ingress's paths: `/static/` Prefix from S5 (S6b adds `/`
+// Exact). A path goes here in the same change that makes the public mode serve
+// it and the chart route it (otherwise the portal's CSS is a 404).
+var Paths = []IngressPath{{Path: "/static/", PathType: "Prefix"}}
 
 // RoutesToPublic reports whether table sends the request path p to the public
 // face; every other path goes to the scoreboard. It judges path.Clean("/"+p),

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
 	ip "github.com/Qfour/falco-ctf-app/internal/apispec/ingressparity"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface"
 )
 
 func appHostRender(t *testing.T) ([]apispec.Route, []ip.HostIngress) {
@@ -20,11 +21,12 @@ func appHostRender(t *testing.T) ([]apispec.Route, []ip.HostIngress) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// journeyHost given: scoreboard 2 (operator, participant) + docs-admin 1.
-	if len(ings) != 3 {
-		t.Fatalf("rendered %d Ingresses on the app host, want 3: %+v", len(ings), ings)
+	// journeyHost given: scoreboard 3 (operator, participant, public; S5) + docs-admin 1.
+	if len(ings) != 4 {
+		t.Fatalf("rendered %d Ingresses on the app host, want 4: %+v", len(ings), ings)
 	}
-	return newSpecFixture(t).srv.Routes(), ings
+	// The binary's two muxes: the main one and the public mode's (D8).
+	return append(newSpecFixture(t).srv.Routes(), publicface.New().Routes()...), ings
 }
 
 func TestADR0059_V7_AppHostAllowLists(t *testing.T) {
@@ -34,14 +36,14 @@ func TestADR0059_V7_AppHostAllowLists(t *testing.T) {
 	}
 }
 
-// V7 (c) for S2's two rows: each mutation of the real render (add / drop a
-// path, edit an Ingress) or of the real routes must be caught.
+// V7 (c) for the three rows (public from S5): each mutation of the real render
+// (add / drop a path, edit an Ingress) or of the real routes must be caught.
 func TestADR0059_V7_MutationsAreCaught(t *testing.T) {
 	routes, ings := appHostRender(t)
 	if v := ip.CheckAppHostIngresses(routes, ings); len(v) != 0 {
 		t.Fatalf("control already violates: %v", v)
 	}
-	const op, pt = "scoreboard/scoreboard", "scoreboard/scoreboard-journey"
+	const op, pt, pb = "scoreboard/scoreboard", "scoreboard/scoreboard-journey", "scoreboard/scoreboard-public"
 	type ingMut func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress
 	muts := []struct {
 		name, id, op, path, pathType string // op: add | drop | edit | route
@@ -52,7 +54,23 @@ func TestADR0059_V7_MutationsAreCaught(t *testing.T) {
 		{name: "participant drops /portal", id: pt, op: "drop", path: "/portal"},
 		{name: "operator drops /api/admin/", id: op, op: "drop", path: "/api/admin/"},
 		{name: "participant adds /api/state", id: pt, op: "add", path: "/api/state", pathType: "Exact"},
-		{name: "/static/ on both rows", id: op, op: "add", path: "/static/", pathType: "Prefix"},
+		{name: "/static/ on the operator row too", id: op, op: "add", path: "/static/", pathType: "Prefix"},
+		{name: "/static/ on the public and participant rows", id: pt, op: "add", path: "/static/", pathType: "Prefix"},
+		{name: "public drops /static/", id: pb, op: "drop", path: "/static/"},
+		{name: "public adds /api/state", id: pb, op: "add", path: "/api/state", pathType: "Exact"},
+		{name: "public adds /portal", id: pb, op: "add", path: "/portal", pathType: "Exact"},
+		{name: "public adds the catch-all Prefix /", id: pb, op: "add", path: "/", pathType: "Prefix"},
+		{name: "public adds /healthz (infra)", id: pb, op: "add", path: "/healthz", pathType: "Exact"},
+		{name: "public rule without a host", id: pb, op: "edit", edit: func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress {
+			g.Hosts[0] = ""
+			return in
+		}},
+		{name: "the public Ingress is missing", id: pb, op: "edit", edit: func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress {
+			*g = in[len(in)-1]
+			return in[:len(in)-1]
+		}},
+		{name: "a public route nobody listed", op: "route", route: apispec.Route{Method: "GET", Pattern: "/public-new", Audience: apispec.AudiencePublic}},
+		{name: "a participant route under the public Prefix", op: "route", route: apispec.Route{Method: "GET", Pattern: "/static/me/{user}", Audience: apispec.AudienceParticipant}},
 		{name: "/portal on both rows", id: op, op: "add", path: "/portal", pathType: "Exact"},
 		{name: "participant drops /login", id: pt, op: "drop", path: "/login"},
 		{name: "/login on both rows", id: op, op: "add", path: "/login", pathType: "Exact"},

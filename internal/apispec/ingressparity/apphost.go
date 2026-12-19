@@ -1,9 +1,10 @@
 package ingressparity
 
-// ADR-0059 D6 / V7 (stage S2): the app host's Ingresses are allow-lists, one per
-// audience, with no catch-all, checked against the Ingress -> audience table
-// (S2: participant and operator rows; S5 adds public). CheckAppHostIngresses
-// lists what it checks.
+// ADR-0059 D6 / V7 (stage S2; I15 from S5): the app host's Ingresses are
+// allow-lists, one per audience, with no catch-all, checked against the
+// Ingress -> audience table (public, participant, operator: D10's I15).
+// CheckAppHostIngresses lists what it checks. The routes it is given are the
+// binary's two muxes together (the public mode's and the main one).
 
 import (
 	"fmt"
@@ -15,6 +16,7 @@ import (
 
 // AllowListAudience maps "<chart>/<Ingress name>" to the audience it reaches.
 var AllowListAudience = map[string]apispec.Audience{
+	"scoreboard/scoreboard-public":  apispec.AudiencePublic,
 	"scoreboard/scoreboard-journey": apispec.AudienceParticipant,
 	"scoreboard/scoreboard":         apispec.AudienceOperator,
 }

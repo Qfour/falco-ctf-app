@@ -1,0 +1,39 @@
+{{- if and .Values.ingress.enabled .Values.ingress.journeyHost }}
+{{- /* ADR-0059 D6: the public allow-list of the app host. Drawn with the
+     participant Ingress (journeyHost set; ingress.yaml's host guards apply), on
+     the same host. It has NO annotation: no auth-url, no auth-signin, no
+     passthrough. That is safe only because its backend is the public face's
+     Service alone, whose Pod holds no DB, secret, identity or internal route
+     (D7); the main Service stays behind auth-url Ingresses (V8). This file is
+     the canonical list of the public paths; the Go copy is
+     internal/scoreboard/publicface/ingresspaths (V7 (d) checks they are equal).
+     /static/ (ADR-0028's one asset route): Prefix, the served names are
+     content-hash names. S6b adds `/` Exact. */ -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: scoreboard-public
+  namespace: scoreboard
+  labels:
+    {{- include "falco-ctf-common.labels" (dict "name" "scoreboard-public" "managedBy" .Release.Service) | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.journeyHost | quote }}
+      http:
+        paths:
+          - path: /static/
+            pathType: Prefix
+            backend:
+              service:
+                name: scoreboard-public
+                port:
+                  number: 80
+  {{- if .Values.ingress.tls }}
+  tls:
+    # The same host as the participant Ingress: the ingress-nginx wildcard
+    # default-ssl-certificate, no per-host secretName.
+    - hosts:
+        - {{ .Values.ingress.journeyHost | quote }}
+  {{- end }}
+{{- end }}

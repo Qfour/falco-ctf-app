@@ -35,7 +35,8 @@ func TestOverlaps(t *testing.T) {
 	}
 }
 
-// V7 (b): the host rules and the Ingress count (defaults 1, journeyHost 2).
+// V7 (b): the host rules and the Ingress count (defaults 1, journeyHost 3 from
+// S5: operator, participant, public).
 func TestV7b_AppHostRules(t *testing.T) {
 	v12MustHelm(t)
 	const host = "app.example.invalid"
@@ -45,7 +46,7 @@ func TestV7b_AppHostRules(t *testing.T) {
 		names string
 	}{
 		{"chart defaults", nil, "scoreboard"},
-		{"journeyHost = host", []string{"--set", "ingress.host=" + host, "--set", "ingress.journeyHost=" + host}, "scoreboard,scoreboard-journey"},
+		{"journeyHost = host", []string{"--set", "ingress.host=" + host, "--set", "ingress.journeyHost=" + host}, "scoreboard,scoreboard-journey,scoreboard-public"},
 	} {
 		got, err := RenderIngresses(Recipe{Chart: "scoreboard", Args: c.args})
 		if err != nil {
