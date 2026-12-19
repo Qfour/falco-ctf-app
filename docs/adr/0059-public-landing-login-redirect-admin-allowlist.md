@@ -649,7 +649,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - test 専用の依存として `golang.org/x/tools/go/packages` を入れる判断が、別の理由で出る → V3 (b) の値の method を型で判定する。
 - cmd/scoreboard の閉包に、初期化で filesystem・env・DB に触れる package が現れる → 呼び出しグラフを使う V3 (h) を足す。
 
-## 追補 2 (2026-12-20。architect の文案、承認 = CTO (記録は private)): S4b-1・S4b-2 の実績、S4c の path の表を葉の package に置く、追補 1 (3) の読み替えと訂正、S4b-2 で決めた点の追認、公開の Pod の cluster での確認 (V16)、conventions の直しの時期
+## 追補 2 (2026-12-19。architect の文案、承認 = CTO (記録は private)): S4b-1・S4b-2 の実績、S4c の path の表を葉の package に置く、追補 1 (3) の読み替えと訂正、S4b-2 で決めた点の追認、公開の Pod の cluster での確認 (V16)、conventions の直しの時期
 
 本文と追補 1 は書き換えない。以下は D6・D11・D12・V7 (d)・V13・V14 と追補 1 (3)(8) を補う。食い違えば以下が優先する。行番号の版は app の main `1623809733a17d122993fe524b7c651a4bb4d43c` (S4b-2 の 3 本目 = #827 の squash の merge)。
 
@@ -676,12 +676,12 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - 実装 (#822) は、3 つ目の `TestEveryServeHTTPLabelsTheMethodThroughTheOneFold` も `muxBuildingPackages` に向けた (`internal/apispec/request_label_boundary_test.go:177-186`)。
 - 理由: 公開の package が binary に入ると、`muxOwningDir` が返す「最初に見つかった 1 つ」は走査の順で決まる。そのため、method の label の検査が 2 つの package のうち 1 つしか見なくなる。
 - 今後の規則:
-  - `muxOwningDir` は bool の答え (`cmdOwnsServeMux`、`parity_coverage_test.go:178`) にだけ使う。
+  - `muxOwningDir` は bool の答え (`cmdOwnsServeMux` = `mux_ownership_test.go:197`。直接の呼び手は `parity_coverage_test.go:178`) にだけ使う。
   - 「mux を作る package はどれか」を知りたい新しい呼び手は `muxBuildingPackages` を使う。
 
 **(3) 追補 1 (3) の (g-2) の理由の訂正**
 - 追補 1 は「wrapper を通すと mux を作る package が見えなくなるから (g-2) で止める」と書いた。訂正する。
-- (g-2) (`internal/apispec/newmux_singlecall_test.go:144`) が止めるのは次の 2 つだけ。
+- (g-2) (`internal/apispec/newmux_singlecall_test.go:144`) が止めるのは、たとえば次の形 (ほかに `var a, b = apispec.NewMux(…)` の宣言の形と、`_` で受ける形も止まる)。
   - `return apispec.NewMux(…)` の形の 1 行の wrapper。
   - 値・引数としての参照。
 - 一度代入してから返す wrapper (`m, r := apispec.NewMux(x); return m, r`) は (g-2) を通る。
@@ -711,7 +711,10 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - 正典は `charts/scoreboard/templates/ingress-public.yaml` (D6 のまま)。葉の表を chart から生成もしないし、chart を表から生成もしない。
   - V7 (d) は ingressparity の test に置く。中身は次の 2 つ。
     - (d-1) 写し: 描画の (path, pathType) の集合と葉の表が完全一致すること。
-    - (d-2) 差分: 次の path について、葉の関数の答えと、ingressparity の `prefixMatches`・Exact (`internal/apispec/ingressparity/apphost.go:55`) を描画に当てた答えが一致すること。対象 = 表の各行、`/static`・`/static/`・`/staticx`・`/static/a/b`・`/`・`/portal`・`/api/state`・`/login`・`/admin`・`/static/../api/state`。
+    - (d-2) 差分: 次の path について、葉の関数の答えと、ingressparity の `prefixMatches` (`internal/apispec/ingressparity/apphost.go:55`) と Exact の判定 (`Overlaps`、`:62`) を描画に当てた答えが一致すること。対象 = 表の各行、`/static`・`/static/`・`/staticx`・`/static/a/b`・`/`・`/portal`・`/api/state`・`/login`・`/admin`・`/static/../api/state`。
+      - 両方の側に同じ入力を渡す: `path.Clean` の後の path。dot-segment の解決は ingress-nginx の正規化を写したもので、これは仮説 (V13 の負の case `/static/../api/state` と V14 (a) が確かめる)。`path.Clean` は末尾の `/` を落とすが、公開の表 (`/` Exact・`/static/` Prefix) では答えが変わらない (Prefix は末尾の `/` を無視し、`/` は Clean しても `/`)。
+      - (d-2) 自身の植えた case: 文字列の prefix で判定する偽の関数 (`/staticx` を公開と答える) と、Clean しない偽の関数 (`/static/../api/state` を公開と答える) が赤になること。
+      - S4c-1 の時点では実際の表が空なので、(d-2) は植えた表 {`/` Exact, `/static/` Prefix} に対しても走らせる (空の表で空虚に緑にならないように)。
   - 葉の形の検査も同じ file に置く。植えた case: 表に `/portal` を足す、`os` を import する、`func init` を足す。どれも赤。
   - S5 の前は公開の Ingress が無いので、(d-1) は「両方が空」で緑。S5 が非空の assert を足す (V3 (f) と同じ扱い)。
 - 3 つの表の一致は鎖で固定し、表と mux を直接比べる test は作らない。
@@ -759,7 +762,8 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - 公開の 3 file = `deployment-public.yaml`・`networkpolicy-public.yaml`・`service-public.yaml`。本体の `deployment.yaml`・`networkpolicy.yaml` は T3。
   - V3 (d) の検査の file = `cmd/scoreboard/mode_test.go`。
   - 葉の package は T2 のままでよい。本番の binary に入らず、その門は ingressparity にあるから。
-  - `internal/scoreboard/publicface/**` は、S5 (配信を始める段) から T3 にすることを勧める (非拘束)。
+  - `internal/scoreboard/publicface/` の直下 (葉の `ingresspaths` を除く) は、S5 (配信を始める段) から T3 にすることを勧める (非拘束)。
+  - 葉が本番の binary に入らないことは、S4c-1 が機械で固定する (葉の import path を test 専用の依存の一覧に足すか、同じ性質を確かめる検査を置く)。Signpost の 1 つ目 (publicface が実行時に表を要る) が起きたら、この固定を外すことになる。
 
 **(7) V16 (新): 公開の Pod の cluster での確認 (colima。S5 の merge の前。記録は S5 の PR の本文)**
 - S5 から、公開の Pod が app の origin の `/static/` を配る。その前に、本番と同じ chart の描画で次を確かめる。
@@ -776,7 +780,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - V14 (b) に足す: 負荷の間の公開の Pod の peak の memory、CPU の throttle、restart・OOMKilled の数。
 - 本番の cluster では V12 (b)・V13 が次の stand-up で確かめる。
 
-**(8) V13 に足す (h) (P1b)**
+**(8) V13 の末尾に足す項 (本追補では (h) と呼ぶ。P1b)**
 - 未認証の `GET /` に偽造した admin の `X-Auth-Request-Email` を付けても、body の sha256 が付けないときと同じであること。
 
 **(9) 段の表 (本文 D12・追補 1 (8) の変わる行の置き換え)**
