@@ -158,8 +158,43 @@ func pfScanFile(t *testing.T, path, rel string, inServerutil bool, res *pfResult
 		s, err := strconv.Unquote(lit.Value)
 		return s, err == nil
 	}
+	// osGetenv: fun is os.Getenv / os.LookupEnv.
+	osGetenv := func(fun ast.Expr) bool {
+		sel, ok := fun.(*ast.SelectorExpr)
+		if !ok || (sel.Sel.Name != "Getenv" && sel.Sel.Name != "LookupEnv") {
+			return false
+		}
+		id, ok := sel.X.(*ast.Ident)
+		return ok && id.Obj == nil && names[id.Name] == "os"
+	}
+	// inGetterBody (5): the innermost enclosing function is serverutil's
+	// top-level func Env or EnvInt itself (not a function literal, not another
+	// function, not a package variable's initializer). Only there may os.Getenv /
+	// os.LookupEnv take a key that is not a literal: the key is the getter's
+	// parameter, whose literal the caller's call holds.
+	var stack []ast.Node
+	inGetterBody := func() bool {
+		for i := len(stack) - 1; i >= 0; i-- {
+			switch fn := stack[i].(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.FuncDecl:
+				return fn.Recv == nil && (fn.Name.Name == "Env" || fn.Name.Name == "EnvInt")
+			}
+		}
+		return false
+	}
 	called := map[ast.Node]bool{}
 	ast.Inspect(f, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		var parent ast.Node
+		if len(stack) > 0 {
+			parent = stack[len(stack)-1]
+		}
+		stack = append(stack, n)
 		switch x := n.(type) {
 		case *ast.CallExpr:
 			if envFn(x.Fun) {
@@ -169,10 +204,24 @@ func pfScanFile(t *testing.T, path, rel string, inServerutil bool, res *pfResult
 				} else {
 					report(x.Pos(), types.ExprString(x.Fun)+" with a key that is not a string literal (5)")
 				}
-			} else if sel, ok := x.Fun.(*ast.SelectorExpr); ok && inServerutil && (sel.Sel.Name == "Getenv" || sel.Sel.Name == "LookupEnv") {
+			} else if inServerutil && osGetenv(x.Fun) {
+				called[x.Fun] = true
 				if k, ok := literalKey(x); ok {
 					res.envKeys[k] = true // a literal read by serverutil itself is a key too
+				} else if !inGetterBody() {
+					report(x.Pos(), types.ExprString(x.Fun)+" with a key that is not a literal outside the body of serverutil's Env / EnvInt (5)")
 				}
+			}
+		case *ast.Ident:
+			// serverutil's own Env / EnvInt used as a value (var Get = Env).
+			if inServerutil && (x.Name == "Env" || x.Name == "EnvInt") && !called[x] {
+				if p, ok := parent.(*ast.SelectorExpr); ok && p.Sel == x {
+					break
+				}
+				if p, ok := parent.(*ast.FuncDecl); ok && p.Name == x {
+					break
+				}
+				report(x.Pos(), x.Name+" is used as a value, so its key is not a literal (5)")
 			}
 		case *ast.SelectorExpr:
 			what := types.ExprString(x)
@@ -190,6 +239,8 @@ func pfScanFile(t *testing.T, path, rel string, inServerutil bool, res *pfResult
 					report(x.Pos(), what+" is outside the os allowlist (D1)")
 				} else if (sel == "Getenv" || sel == "LookupEnv") && !inServerutil {
 					report(x.Pos(), what+" outside internal/serverutil (D1: env is read through serverutil.Env)")
+				} else if (sel == "Getenv" || sel == "LookupEnv") && !called[x] {
+					report(x.Pos(), what+" is used as a value, so its key is not a literal (5)")
 				}
 			case "syscall":
 				if !slices.Contains(publicFaceSyscallIdents, sel) {
@@ -365,6 +416,14 @@ func pfSrc(imports, body string) map[string]string {
 		"\n\t\"" + pfServerutil + "\"\n)\n\nvar _ = serverutil.Env(\"LISTEN_ADDR\", \"\")\n\n" + body + "\n"}
 }
 
+// pfServerutilSrc is pfSrc's publicface file plus a planted serverutil file
+// (reached through publicface's import, so it is judged as serverutil).
+func pfServerutilSrc(body string) map[string]string {
+	files := pfSrc("", "")
+	files["internal/serverutil/s.go"] = "package serverutil\n\n" + body + "\n"
+	return files
+}
+
 func TestPublicFaceBoundary_CatchesPlantedViolations(t *testing.T) {
 	sv := "\t" + strconv.Quote(pfModule+"internal/scoreboard/assets") + "\n"
 	cases := []struct {
@@ -403,6 +462,17 @@ func TestPublicFaceBoundary_CatchesPlantedViolations(t *testing.T) {
 		{"a key outside the set", pfSrc("", "var _ = serverutil.EnvInt(\"FLAGS_FILE\", 0)"), `"FLAGS_FILE" is outside the allowed set`},
 		{"Env as a value", pfSrc("", "var get = serverutil.Env"), "is used as a value"},
 		{"a key read through an alias", pfSrc("\tsu \""+pfServerutil+"\"", "var _ = su.Env(\"ADMIN_EMAILS\", \"\")"), `"ADMIN_EMAILS" is outside the allowed set`},
+		// (5) inside serverutil, judged by property, not by a getter's name: a
+		// key that is not a literal is read only in the body of func Env / EnvInt.
+		{"a new getter in serverutil", pfServerutilSrc("import \"os\"\n\nfunc EnvBool(key string) bool { return os.Getenv(key) == \"1\" }"), "os.Getenv with a key that is not a literal outside the body"},
+		{"a function literal in serverutil", pfServerutilSrc("import \"os\"\n\nvar get = func(k string) string { return os.Getenv(k) }"), "os.Getenv with a key that is not a literal outside the body"},
+		{"a function literal inside Env", pfServerutilSrc("import \"os\"\n\nfunc Env(key, fallback string) string {\n\tf := func() string { return os.LookupEnv(key) }\n\treturn f()\n}"), "os.LookupEnv with a key that is not a literal outside the body"},
+		{"Env aliased in serverutil", pfServerutilSrc("var Get = Env\n\nfunc Env(key, fallback string) string { return fallback }"), "Env is used as a value"},
+		{"os.Getenv as a value in serverutil", pfServerutilSrc("import \"os\"\n\nvar get = os.Getenv"), "os.Getenv is used as a value"},
+		// green: serverutil's Env and EnvInt as they are written today.
+		{"green: serverutil's Env and EnvInt", pfServerutilSrc("import (\n\t\"os\"\n\t\"strconv\"\n\t\"strings\"\n)\n\n" +
+			"func Env(key, fallback string) string {\n\tif v := os.Getenv(key); v != \"\" {\n\t\treturn v\n\t}\n\treturn fallback\n}\n\n" +
+			"func EnvInt(key string, fallback int) int {\n\tv := os.Getenv(key)\n\tif v == \"\" {\n\t\treturn fallback\n\t}\n\tn, err := strconv.Atoi(strings.TrimSpace(v))\n\tif err != nil {\n\t\treturn fallback\n\t}\n\treturn n\n}"), ""},
 		// The planted closure reaches a real package: its own file is judged too.
 		{"through a second package", map[string]string{
 			"internal/scoreboard/publicface/p.go": pfSrc(sv, "")["internal/scoreboard/publicface/p.go"],
