@@ -12,11 +12,13 @@ package apispec
 // hand-maintaining a second cmd->package map.
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -110,14 +112,46 @@ func testFuncNames(t *testing.T, dir string) map[string]bool {
 	return out
 }
 
+// wantMuxBuildingPackages pins muxBuildingPackages per binary, exactly
+// (ADR-0059 addendum 1 (3)). S4b-1c makes scoreboard
+// {internal/scoreboard, internal/scoreboard/publicface}.
+var wantMuxBuildingPackages = map[string][]string{
+	"auth-policy": {"internal/authpolicy"},
+	"collector":   {"internal/collector"},
+	"scoreboard":  {"internal/scoreboard"},
+}
+
+// parityCoverageViolations returns why cmd/<cmdName> under root fails
+// ADR-0059 V3 (g): its mux-building package set is empty or differs from
+// want, or one of those packages lacks a requiredParityTestFuncs entry.
+func parityCoverageViolations(t *testing.T, root, cmdName string, want []string) []string {
+	t.Helper()
+	got := muxBuildingPackages(t, root, cmdName)
+	var out []string
+	if len(got) == 0 {
+		out = append(out, "no package in the closure references apispec.NewMux")
+	}
+	if !slices.Equal(got, want) {
+		out = append(out, fmt.Sprintf("mux-building packages %v, pinned %v", got, want))
+	}
+	for _, rel := range got {
+		have := testFuncNames(t, filepath.Join(root, rel))
+		for _, fn := range requiredParityTestFuncs {
+			if !have[fn] {
+				out = append(out, fmt.Sprintf("%s has no %s in any *_test.go", rel, fn))
+			}
+		}
+	}
+	return out
+}
+
 // TestParityTestsExistForEverySpec is the machine guarantee task #148
 // closes: for every cmd/<name> entry in specNameForCmd (every binary V6 has
 // already determined owns a ServeMux and therefore must have a
-// docs/openapi-*.yaml), the mux-owning internal package — mechanically
-// located via muxOwningDir, the SAME BFS/import-graph walk
-// TestSpecExistsForEveryMuxOwningBinary uses, not a second hand-authored
-// cmd->package map — must also declare every function in
-// requiredParityTestFuncs in one of its *_test.go files.
+// docs/openapi-*.yaml), EVERY package that builds a mux
+// (muxBuildingPackages, ADR-0059 V3 (g)) must declare every function in
+// requiredParityTestFuncs in one of its *_test.go files, and that set is
+// pinned per binary (wantMuxBuildingPackages).
 //
 // "Spec exists" (V6) without "the tests that keep it honest exist" is
 // exactly the drift I14 forbids: a reader sees docs/openapi-<x>.yaml,
@@ -132,22 +166,20 @@ func TestParityTestsExistForEverySpec(t *testing.T) {
 		cmds = append(cmds, cmdName)
 	}
 	sort.Strings(cmds) // deterministic subtest order
+	if pinned := sortedKeys(wantMuxBuildingPackages); !slices.Equal(pinned, cmds) {
+		t.Fatalf("wantMuxBuildingPackages pins %v but specNameForCmd has %v", pinned, cmds)
+	}
 
 	sawAny := false
 	for _, cmdName := range cmds {
 		specFile := specNameForCmd[cmdName]
 		t.Run(cmdName, func(t *testing.T) {
-			dir, found := muxOwningDir(t, root, cmdName)
-			if !found {
+			if _, found := muxOwningDir(t, root, cmdName); !found {
 				t.Fatalf("cmd/%s has a specNameForCmd entry (docs/%s) but the mechanical ServeMux walk (muxOwningDir) found no mux-owning package for it — specNameForCmd and the ownership walk have diverged", cmdName, specFile)
 			}
 			sawAny = true
-			relDir := strings.TrimPrefix(dir, root+string(filepath.Separator))
-			have := testFuncNames(t, dir)
-			for _, fn := range requiredParityTestFuncs {
-				if !have[fn] {
-					t.Fatalf("cmd/%s has a spec (docs/%s) but internal package %s has no %s in any *_test.go — a spec was added without the parity test that keeps it honest (ADR-0005 I14): spec existence alone does not guarantee V1/V3b coverage", cmdName, specFile, relDir, fn)
-				}
+			if v := parityCoverageViolations(t, root, cmdName, wantMuxBuildingPackages[cmdName]); len(v) > 0 {
+				t.Fatalf("cmd/%s has a spec (docs/%s) but its mux-building packages are not all held to the parity tests (ADR-0005 I14, ADR-0059 V3 (g)): %v", cmdName, specFile, v)
 			}
 		})
 	}

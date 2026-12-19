@@ -45,19 +45,22 @@ package apispec
 //     loud rather than silent, but still a defect this check can catch at
 //     build/test time instead of at runtime.
 //
-// Per mux-owning package (declaresServeMux == true, the SAME mechanical
-// predicate V6 — mux_ownership_test.go — uses to decide which binaries need
-// a docs/openapi-*.yaml), at most ONE call to apispec.NewMux may exist
-// across that package's non-test .go files, and that call's return values
-// may never be discarded — wholly (a bare *ast.ExprStmt) or partially (an
-// assignment with the blank identifier `_` in either LHS slot).
+// In every package of a mux-owning binary's closure (ADR-0059 V3 (g): not
+// only the ones declaresServeMux matches), at most ONE call to
+// apispec.NewMux may exist, its return values may never be discarded, and
+// (g-2) every reference is the callee of the single RHS of an assignment
+// with two LHS targets, neither `_` — a value reference, `return`, an
+// argument or `var a, b = ...` would let a wrapper hide the package that
+// builds the mux; (g-3) there is one reference. (g-1): newmux_shape_test.go.
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -91,14 +94,10 @@ func importLocalNames(f *ast.File, path string) map[string]bool {
 	return out
 }
 
-// muxOwningPackageDirs mechanically enumerates every package directory
-// that ITSELF declares/constructs an http.ServeMux (declaresServeMux ==
-// true — mux_ownership_test.go's V6 predicate), walking the same
-// mux-owning-cmd/* import-graph BFS scanTargets (staticreg_test.go) already
-// performs. A route-table sub-package that only HANDS its Routes() up to a
-// parent (api/view/ingest) is deliberately excluded from this set — it
-// never itself holds a mux, so it structurally cannot be the site of a
-// second NewMux call; only the package holding h.mux can be.
+// muxOwningPackageDirs enumerates every package directory in the closure of
+// every mux-owning cmd/* binary (the same BFS scanTargets performs). It no
+// longer filters on declaresServeMux (ADR-0059 V3 (g)): a package can build
+// its mux with `m, r := apispec.NewMux(...)` without naming http.ServeMux.
 func muxOwningPackageDirs(t *testing.T, root string) []string {
 	t.Helper()
 	cmdDir := filepath.Join(root, "cmd")
@@ -122,7 +121,7 @@ func muxOwningPackageDirs(t *testing.T, root string) []string {
 			}
 			visited[pkg] = true
 			dir := filepath.Join(root, strings.TrimPrefix(pkg, modulePrefix))
-			if declaresServeMux(t, dir) && !seenOwning[dir] {
+			if !seenOwning[dir] {
 				seenOwning[dir] = true
 				owning = append(owning, dir)
 			}
@@ -137,6 +136,65 @@ func muxOwningPackageDirs(t *testing.T, root string) []string {
 func isBlankIdent(expr ast.Expr) bool {
 	ident, ok := expr.(*ast.Ident)
 	return ok && ident.Name == "_"
+}
+
+// newMuxReferences returns every selector in path that resolves (through
+// importLocalNames) to apispec.NewMux, and the subset that breaks (g-2).
+// Both `=` and `:=` are accepted.
+func newMuxReferences(t *testing.T, fset *token.FileSet, path string) (refs, misshaped []string) {
+	t.Helper()
+	f, err := parser.ParseFile(fset, path, nil, 0)
+	if err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	names := importLocalNames(f, apispecImportPath)
+	isRef := func(n ast.Node) (*ast.SelectorExpr, bool) {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "NewMux" {
+			return nil, false
+		}
+		ident, ok := sel.X.(*ast.Ident)
+		return sel, ok && names[ident.Name]
+	}
+	allowed := map[*ast.SelectorExpr]bool{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if a, ok := n.(*ast.AssignStmt); ok && len(a.Lhs) == 2 && len(a.Rhs) == 1 && !isBlankIdent(a.Lhs[0]) && !isBlankIdent(a.Lhs[1]) {
+			if call, ok := a.Rhs[0].(*ast.CallExpr); ok {
+				if sel, ok := isRef(call.Fun); ok {
+					allowed[sel] = true
+				}
+			}
+		}
+		return true
+	})
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := isRef(n); ok {
+			refs = append(refs, fset.Position(sel.Pos()).String())
+			if !allowed[sel] {
+				misshaped = append(misshaped, refs[len(refs)-1])
+			}
+		}
+		return true
+	})
+	return refs, misshaped
+}
+
+// newMuxPackageViolations returns every apispec.NewMux reference in dir's
+// non-test files and every (g-2) / (g-3) violation.
+func newMuxPackageViolations(t *testing.T, dir string) (refs, violations []string) {
+	t.Helper()
+	fset := token.NewFileSet()
+	for _, path := range nonTestGoFiles(t, dir) {
+		r, misshaped := newMuxReferences(t, fset, path)
+		refs = append(refs, r...)
+		for _, m := range misshaped {
+			violations = append(violations, m+" (g-2: not the callee of `a, b = apispec.NewMux(...)`)")
+		}
+	}
+	if len(refs) > 1 {
+		violations = append(violations, fmt.Sprintf("(g-3) %d references in one package: %v", len(refs), refs))
+	}
+	return refs, violations
 }
 
 // newMuxCallSites parses path and returns every call-site position
@@ -216,15 +274,20 @@ func TestApispecNewMuxSingleCallPerMuxOwningPackage(t *testing.T) {
 	root := repoRoot(t)
 	dirs := muxOwningPackageDirs(t, root)
 	if len(dirs) == 0 {
-		t.Fatal("muxOwningPackageDirs returned zero packages — the BFS/declaresServeMux mechanism is broken (this check must never be a silent no-op, ADR-0005 V8-2)")
+		t.Fatal("muxOwningPackageDirs returned zero packages — the closure BFS is broken (this check must never be a silent no-op, ADR-0005 V8-2)")
 	}
 
 	sawAnyNewMuxCall := false
+	var gotSet []string
 	for _, dir := range dirs {
 		dir := dir
 		rel, err := filepath.Rel(root, dir)
 		if err != nil {
 			rel = dir
+		}
+		refs, violations := newMuxPackageViolations(t, dir)
+		if len(refs) > 0 {
+			gotSet = append(gotSet, filepath.ToSlash(rel))
 		}
 		t.Run(rel, func(t *testing.T) {
 			fset := token.NewFileSet()
@@ -234,8 +297,8 @@ func TestApispecNewMuxSingleCallPerMuxOwningPackage(t *testing.T) {
 				allCalls = append(allCalls, calls...)
 				allDiscarded = append(allDiscarded, discarded...)
 			}
-			if len(allCalls) == 0 {
-				return // this mux-owning package doesn't itself call NewMux — nothing to check here.
+			if len(refs) == 0 {
+				return // no reference to apispec.NewMux in this package — nothing to check here.
 			}
 			sawAnyNewMuxCall = true
 			if len(allCalls) > 1 {
@@ -244,10 +307,27 @@ func TestApispecNewMuxSingleCallPerMuxOwningPackage(t *testing.T) {
 			if len(allDiscarded) > 0 {
 				t.Fatalf("package %s calls apispec.NewMux with (part of) its return value discarded: %v — capture BOTH the *http.ServeMux and the installed-subset return value (see the real call sites' own h.mux, h.routes = apispec.NewMux(...) pattern in scoreboard/server.go, internal/collector/collector.go, internal/authpolicy/server.go): dropping the routes half means h.routes can no longer report what the mux truly serves, and dropping the mux half leaves h.mux nil (a guaranteed nil-pointer panic on the first real request)", rel, allDiscarded)
 			}
+			if len(violations) > 0 {
+				t.Fatalf("package %s must reference apispec.NewMux once, as `h.mux, h.routes = apispec.NewMux(...)` (ADR-0059 V3 (g)): %v", rel, violations)
+			}
 		})
 	}
 	if !sawAnyNewMuxCall {
 		t.Fatal("no mux-owning package called apispec.NewMux at all — the detector or the production wiring is broken (this check must never be a silent no-op, ADR-0005 V8-2)")
+	}
+	entries, err := os.ReadDir(filepath.Join(root, "cmd"))
+	if err != nil {
+		t.Fatalf("read cmd dir: %v", err)
+	}
+	var wantSet []string
+	for _, e := range entries {
+		if e.IsDir() && cmdOwnsServeMux(t, root, e.Name()) {
+			wantSet = append(wantSet, muxBuildingPackages(t, root, e.Name())...)
+		}
+	}
+	sort.Strings(wantSet)
+	if wantSet = slices.Compact(wantSet); !slices.Equal(gotSet, wantSet) {
+		t.Errorf("packages referencing apispec.NewMux %v != union of muxBuildingPackages %v", gotSet, wantSet)
 	}
 }
 
