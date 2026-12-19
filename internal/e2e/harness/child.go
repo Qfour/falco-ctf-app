@@ -192,8 +192,8 @@ func mustParseURL(s string) *url.URL {
 	return u
 }
 
-// Scoreboard is a running cmd/scoreboard child.
-type Scoreboard struct {
+// process is a child the harness started: *Scoreboard and *PublicFace.
+type process struct {
 	addr string
 	cmd  *exec.Cmd
 	logs *logBuffer
@@ -202,21 +202,24 @@ type Scoreboard struct {
 	err  error // set before done is closed
 }
 
+// Scoreboard is a running cmd/scoreboard child.
+type Scoreboard struct{ *process }
+
 func (s *Scoreboard) upstreamAddr() string { return s.addr }
 
 // URL is the child's own base URL (loopback). Seeds use it directly; browsers
 // reach the child only through the Proxy.
-func (s *Scoreboard) URL() string { return "http://" + s.addr }
+func (s *process) URL() string { return "http://" + s.addr }
 
 // Logs returns what the child has written to stdout and stderr so far.
-func (s *Scoreboard) Logs() string { return s.logs.String() }
+func (s *process) Logs() string { return s.logs.String() }
 
 // Done is closed when the child has exited.
-func (s *Scoreboard) Done() <-chan struct{} { return s.done }
+func (s *process) Done() <-chan struct{} { return s.done }
 
 // Close asks the child to stop (SIGTERM, then SIGKILL once WaitDelay has
 // passed) and waits for it.
-func (s *Scoreboard) Close() {
+func (s *process) Close() {
 	s.stop()
 	<-s.done
 }
@@ -245,82 +248,107 @@ func StartScoreboard(ctx context.Context, c ScoreboardConfig) (*Scoreboard, erro
 			addr = v
 		}
 	}
+	p, err := startProcess(ctx, "scoreboard", c.Binary, nil, env, c.WorkDir, addr, `"msg":"listening"`)
+	if err != nil {
+		return nil, err
+	}
+	// The child answers /healthz 200 (the public mode answers 404).
+	if err := p.expectStatus(ctx, "/healthz", http.StatusOK); err != nil {
+		return nil, p.fail("scoreboard", "/healthz", err)
+	}
+	if err := p.stillUp("scoreboard", `"msg":"listen failed"`); err != nil {
+		return nil, err
+	}
+	return &Scoreboard{p}, nil
+}
 
-	logs := newLogBuffer()
+// startProcess runs bin with args and exactly env, and returns once it has
+// logged listening (the marker) and accepts connections on addr. ctx bounds the
+// start-up only: a failure to come up in time is the deadline, never a sleep.
+func startProcess(ctx context.Context, name, bin string, args, env []string, dir, addr, listening string) (*process, error) {
+	logs := newLogBuffer(listening)
 	// The child's lifetime is its own context, not ctx (which only bounds the
 	// start-up): cancelling it sends SIGTERM and, after WaitDelay, SIGKILL.
 	killCtx, stop := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(killCtx, c.Binary)
+	cmd := exec.CommandContext(killCtx, bin, args...)
 	cmd.Env = env
-	cmd.Dir = c.WorkDir
+	cmd.Dir = dir
 	cmd.Stdout = logs
 	cmd.Stderr = logs
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second
 	if err := cmd.Start(); err != nil {
 		stop()
-		return nil, fmt.Errorf("harness: start scoreboard: %w", err)
+		return nil, fmt.Errorf("harness: start %s: %w", name, err)
 	}
-	s := &Scoreboard{addr: addr, cmd: cmd, logs: logs, stop: stop, done: make(chan struct{})}
+	s := &process{addr: addr, cmd: cmd, logs: logs, stop: stop, done: make(chan struct{})}
 	go func() {
 		s.err = cmd.Wait()
 		close(s.done)
 	}()
-
-	fail := func(why string, cause error) (*Scoreboard, error) {
-		s.Close()
-		return nil, fmt.Errorf("harness: scoreboard %s: %w\nchild log:\n%s", why, cause, logs.String())
-	}
-	// The child logs "listening" just before ListenAndServe, so wait for that
+	// The child logs the marker just before ListenAndServe, so wait for that
 	// line (an event, not a clock), then dial until the socket is bound — the
 	// gap is microseconds.
 	select {
 	case <-logs.listening:
 	case <-s.done:
-		return fail("exited during start-up", errOrExit(s.err))
+		return nil, s.fail(name, "exited during start-up", errOrExit(s.err))
 	case <-ctx.Done():
-		return fail("did not report listening", ctx.Err())
+		return nil, s.fail(name, "did not report listening", ctx.Err())
 	}
 	for {
 		conn, derr := net.Dial("tcp", addr)
 		if derr == nil {
 			_ = conn.Close()
-			break
+			return s, nil
 		}
 		select {
 		case <-s.done:
-			return fail("exited during start-up", errOrExit(s.err))
+			return nil, s.fail(name, "exited during start-up", errOrExit(s.err))
 		case <-ctx.Done():
-			return fail("did not accept connections", ctx.Err())
+			return nil, s.fail(name, "did not accept connections", ctx.Err())
 		default:
 			runtime.Gosched()
 		}
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.URL()+"/healthz", nil)
+}
+
+// fail stops the child and returns the error with its log.
+func (s *process) fail(name, why string, cause error) error {
+	s.Close()
+	return fmt.Errorf("harness: %s %s: %w\nchild log:\n%s", name, why, cause, s.logs.String())
+}
+
+// expectStatus asks the child for path directly and checks the status.
+func (s *process) expectStatus(ctx context.Context, path string, want int) error {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.URL()+path, nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fail("/healthz", err)
+		return err
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fail("/healthz", fmt.Errorf("status %d", resp.StatusCode))
+	if resp.StatusCode != want {
+		return fmt.Errorf("status %d, want %d", resp.StatusCode, want)
 	}
-	// LISTEN_ADDR is a port that was free a moment ago (freeLoopbackAddr), not
-	// one held for the child, so the answer above could come from another
-	// process that took the port in between, while the child's own bind failed.
-	// The child logs "listen failed" and exits in that case: check that it is
-	// still running and has not said so. (Narrower, not closed: the child logs
-	// the configured address, not a bound one, so it cannot be told to take :0
-	// and report the port it got.)
+	return nil
+}
+
+// stillUp: LISTEN_ADDR is a port that was free a moment ago (freeLoopbackAddr),
+// not one held for the child, so an answer could come from another process that
+// took the port in between, while the child's own bind failed. The child logs
+// failedMsg and exits in that case: check that it is still running and has not
+// said so. (Narrower, not closed: the child logs the configured address, not a
+// bound one, so it cannot be told to take :0 and report the port it got.)
+func (s *process) stillUp(name, failedMsg string) error {
 	select {
 	case <-s.done:
-		return fail("exited right after start-up", errOrExit(s.err))
+		return s.fail(name, "exited right after start-up", errOrExit(s.err))
 	default:
 	}
-	if strings.Contains(logs.String(), `"msg":"listen failed"`) {
-		return fail("could not bind "+addr, errors.New("listen failed"))
+	if strings.Contains(s.logs.String(), failedMsg) {
+		return s.fail(name, "could not bind "+s.addr, errors.New(failedMsg))
 	}
-	return s, nil
+	return nil
 }
 
 func errOrExit(err error) error {
@@ -330,21 +358,24 @@ func errOrExit(err error) error {
 	return err
 }
 
-// logBuffer collects a child's output and signals the first "listening" line.
+// logBuffer collects a child's output and signals the first line with marker.
 type logBuffer struct {
 	mu        sync.Mutex
 	buf       bytes.Buffer
+	marker    []byte
 	listening chan struct{}
 	signalled bool
 }
 
-func newLogBuffer() *logBuffer { return &logBuffer{listening: make(chan struct{})} }
+func newLogBuffer(marker string) *logBuffer {
+	return &logBuffer{marker: []byte(marker), listening: make(chan struct{})}
+}
 
 func (l *logBuffer) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	n, err := l.buf.Write(p)
-	if !l.signalled && bytes.Contains(l.buf.Bytes(), []byte(`"msg":"listening"`)) {
+	if !l.signalled && bytes.Contains(l.buf.Bytes(), l.marker) {
 		l.signalled = true
 		close(l.listening)
 	}
