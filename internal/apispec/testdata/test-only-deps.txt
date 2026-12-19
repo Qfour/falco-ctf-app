@@ -47,3 +47,6 @@ github.com/kylelemons/godebug
 github.com/Qfour/falco-ctf-app/internal/e2e
 github.com/Qfour/falco-ctf-app/internal/apispec/specparity
 github.com/Qfour/falco-ctf-app/internal/apispec/ingressparity
+# The public Ingress's path table and split (ADR-0059 addendum 2 (4)): read by
+# the e2e harness and ingressparity's tests; publicface does not import it.
+github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface/ingresspaths

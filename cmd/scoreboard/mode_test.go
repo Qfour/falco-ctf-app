@@ -127,11 +127,12 @@ func TestModeOf_TheTableOfV3d(t *testing.T) {
 const publicfaceImport = "github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface"
 
 // publicfaceImporters lists the non-test files of cmd/ and internal/ (slash path -> source) that
-// import package publicface; the package's own files are not looked at.
+// import package publicface; the package's own files (its directory exactly, not the ones below
+// it such as the ingresspaths leaf) are not looked at.
 func publicfaceImporters(files map[string]string) []string {
 	var out []string
 	for _, p := range slices.Sorted(maps.Keys(files)) {
-		if strings.HasPrefix(p, "internal/scoreboard/publicface/") {
+		if rest, ok := strings.CutPrefix(p, "internal/scoreboard/publicface/"); ok && !strings.Contains(rest, "/") {
 			continue
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), p, files[p], parser.ImportsOnly)
@@ -157,7 +158,7 @@ func TestOnlyMainReachesThePublicMode(t *testing.T) {
 		t.Errorf("publicface is imported by %v, want [%s] only", got, cmdMainFile)
 	}
 	imp := "package x\n\nimport \"" + publicfaceImport + "\"\n"
-	for _, path := range []string{"internal/scoreboard/x.go", "cmd/scoreboard/x.go", "internal/scoreboard/api/x.go"} {
+	for _, path := range []string{"internal/scoreboard/x.go", "cmd/scoreboard/x.go", "internal/scoreboard/api/x.go", "internal/scoreboard/publicface/ingresspaths/x.go"} {
 		planted := maps.Clone(files)
 		planted[path] = imp
 		if got := publicfaceImporters(planted); slices.Equal(got, []string{cmdMainFile}) {
