@@ -16,10 +16,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface/ingresspaths"
 )
 
 // IdentityHeader is the header the real ingress (oauth2-proxy / auth-policy)
@@ -28,10 +31,11 @@ import (
 const IdentityHeader = "X-Auth-Request-Email"
 
 // Upstream is a server the Proxy may forward to. The only implementations are
-// *Scoreboard (the child this harness started) and *Site (a page server this
-// harness started): the method is unexported, so nothing outside this package
-// can hand the Proxy an arbitrary URL, and an env var or an argument cannot
-// redirect it (ADR-0031 D1 (b), V8).
+// *Scoreboard and *PublicFace (the children this harness started) and *Site (a
+// page server this harness started): the method is unexported, so nothing
+// outside this package can hand the Proxy an arbitrary URL, and an env var or an
+// argument cannot redirect it (ADR-0031 D1 (b), V8; ADR-0059 D11 adds
+// *PublicFace).
 type Upstream interface {
 	upstreamAddr() string
 }
@@ -101,8 +105,19 @@ type faultRule struct {
 
 // Proxy is the reverse proxy in front of an Upstream. It
 //
-//  1. overwrites X-Auth-Request-Email on every request (the ingress does the
-//     same, so a client cannot choose its identity),
+//  0. in front of the app (NewAppProxy), sends the paths of the public
+//     Ingress's table to the public face and every other path to the
+//     scoreboard, as the app host's Ingresses split them (ADR-0059 D6, D11;
+//     ingresspaths.RoutesToPublic, after the refusal of 2, so the refusal
+//     covers both children),
+//  1. overwrites X-Auth-Request-Email on every request it sends to the
+//     scoreboard or a Site (the ingress does the same, so a client cannot
+//     choose its identity) and, on what it sends to the public face, injects
+//     nothing and removes every X-Auth-Request-* header (stripIdentity). This
+//     differs from production on purpose: the public Ingress has no auth-url,
+//     so ingress-nginx passes a client's X-Auth-Request-* through to the public
+//     Pod; the harness's identity is a capability, and production never hands
+//     the public Pod a verified identity (ADR-0059 addendum 2 (4)),
 //  2. answers 403 itself, before anything is forwarded, to a request that is
 //     not the page's own (see refusal): the identity is a capability, and
 //     without this any page in the same browser (or a DNS-rebound name) could
@@ -132,24 +147,70 @@ type Proxy struct {
 	faults  []*faultRule
 }
 
-// NewProxy starts serving ln, forwarding to up with the identity email.
-func NewProxy(ln net.Listener, up Upstream, email string) (*Proxy, error) {
+// identityHeaderPrefix starts every header the ingress's auth layer sets.
+const identityHeaderPrefix = "X-Auth-Request-"
+
+// stripIdentity removes every X-Auth-Request-* header: what the public face gets.
+func stripIdentity(h http.Header) {
+	for k := range h {
+		if strings.HasPrefix(http.CanonicalHeaderKey(k), identityHeaderPrefix) {
+			delete(h, k)
+		}
+	}
+}
+
+// NewProxy starts serving ln, forwarding every request to site (the self-test's
+// page server) with the identity email.
+func NewProxy(ln net.Listener, site *Site, email string) (*Proxy, error) {
+	if site == nil {
+		return nil, errors.New("harness: NewProxy needs a site")
+	}
+	return newProxy(ln, site, nil, nil, email)
+}
+
+// NewAppProxy starts serving ln in front of the app: the paths of
+// ingresspaths.Paths go to pf, every other one to sb with the identity
+// email (ADR-0059 D11).
+func NewAppProxy(ln net.Listener, sb *Scoreboard, pf *PublicFace, email string) (*Proxy, error) {
+	if sb == nil || pf == nil {
+		return nil, errors.New("harness: NewAppProxy needs the scoreboard and its public face")
+	}
+	return newProxy(ln, sb, pf, ingresspaths.Paths, email)
+}
+
+func newProxy(ln net.Listener, up, public Upstream, table []ingresspaths.IngressPath, email string) (*Proxy, error) {
 	if ln == nil || up == nil {
 		return nil, errors.New("harness: NewProxy needs a listener and an upstream")
 	}
 	if email == "" || strings.ContainsAny(email, "\r\n") {
 		return nil, fmt.Errorf("harness: invalid identity e-mail %q", email)
 	}
+	if public == nil && len(table) > 0 {
+		return nil, errors.New("harness: a public path table needs a public upstream")
+	}
+	if err := checkTable(table); err != nil {
+		return nil, err
+	}
 	tcp, ok := ln.Addr().(*net.TCPAddr)
 	if !ok {
 		return nil, fmt.Errorf("harness: NewProxy needs a TCP listener, got %T", ln.Addr())
 	}
 	target := mustParseURL("http://" + up.upstreamAddr())
+	var publicTarget *url.URL
+	if public != nil {
+		publicTarget = mustParseURL("http://" + public.upstreamAddr())
+	}
 	host := net.JoinHostPort("127.0.0.1", strconv.Itoa(tcp.Port))
 	p := &Proxy{up: up, email: email, ln: ln, host: host, origin: "http://" + host, closing: make(chan struct{})}
 	p.cond = sync.NewCond(&p.mu)
 	p.rp = &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
+			if publicTarget != nil && ingresspaths.RoutesToPublic(table, pr.In.URL.Path) {
+				pr.SetURL(publicTarget)
+				pr.Out.Host = pr.In.Host
+				stripIdentity(pr.Out.Header)
+				return
+			}
 			pr.SetURL(target)
 			pr.Out.Host = pr.In.Host
 			pr.Out.Header.Set(IdentityHeader, email)

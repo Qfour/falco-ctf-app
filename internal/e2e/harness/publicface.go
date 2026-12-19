@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"strings"
+
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface/ingresspaths"
 )
 
 // PublicFaceEnv is the whole environment of the public face child, in the
@@ -42,7 +44,8 @@ func CheckPublicFaceEnv(env []string) error {
 }
 
 // PublicFace is a running `scoreboard serve-public` child: the process behind
-// the public Ingress (ADR-0059 D7). No Proxy forwards to it yet (S4c-2b).
+// the public Ingress (ADR-0059 D7). The Proxy sends it the paths of
+// ingresspaths.Paths and nothing else.
 type PublicFace struct{ *process }
 
 func (p *PublicFace) upstreamAddr() string { return p.addr }
@@ -71,4 +74,16 @@ func StartPublicFace(ctx context.Context, bin string) (*PublicFace, error) {
 		return nil, err
 	}
 	return &PublicFace{p}, nil
+}
+
+// checkTable refuses a table ingresspaths.RoutesToPublic would read wrongly (it
+// matches nothing for these): a path that is not absolute, a pathType other
+// than Exact and Prefix, or the catch-all Prefix /. newProxy runs it.
+func checkTable(table []ingresspaths.IngressPath) error {
+	for _, e := range table {
+		if !strings.HasPrefix(e.Path, "/") || (e.PathType != "Exact" && e.PathType != "Prefix") || (e.PathType == "Prefix" && e.Path == "/") {
+			return fmt.Errorf("harness: public Ingress path %+v is not an Exact or a non-catch-all Prefix path", e)
+		}
+	}
+	return nil
 }

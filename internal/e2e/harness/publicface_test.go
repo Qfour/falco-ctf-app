@@ -2,11 +2,126 @@ package harness
 
 import (
 	"context"
+	"io"
+	"net"
 	"net/http"
+	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface/ingresspaths"
 )
+
+// appFixture is the table S6b will have (the real one is empty until S5), so the
+// split is seen working through the Proxy.
+var appFixture = []ingresspaths.IngressPath{{Path: "/", PathType: "Exact"}, {Path: "/static/", PathType: "Prefix"}}
+
+// identityHeaders lists the X-Auth-Request-* headers in h.
+func identityHeaders(h http.Header) []string {
+	var out []string
+	for k := range h {
+		if strings.HasPrefix(http.CanonicalHeaderKey(k), identityHeaderPrefix) {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// The Proxy splits by ingresspaths.RoutesToPublic: the public paths reach the
+// public upstream with no X-Auth-Request-* header at all, the others the main
+// one with the injected identity; and the refusal comes first, for both.
+func TestAppProxy_ForwardsByTheTable(t *testing.T) {
+	var hits atomic.Int32
+	site := func(name string) *Site {
+		s, err := NewSite(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits.Add(1)
+			_, _ = io.WriteString(w, name+" ["+strings.Join(identityHeaders(r.Header), ",")+"] "+r.Header.Get(IdentityHeader))
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.Close)
+		return s
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newProxy(ln, site("main"), nil, appFixture, "user1@e2e.test"); err == nil {
+		t.Error("a table with no public upstream was accepted")
+	}
+	p, err := newProxy(ln, site("main"), site("public"), appFixture, "user1@e2e.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	// The main child sees the injected e-mail (and, as before this change, the
+	// client's other X-Auth-Request-* headers); the public one sees none.
+	const toMain = "main [X-Auth-Request-Email,X-Auth-Request-Groups,X-Auth-Request-User] user1@e2e.test"
+	client := map[string]string{IdentityHeader: "user9@e2e.test", "X-Auth-Request-User": "user9", "X-Auth-Request-Groups": "admins"}
+	for _, c := range [][2]string{
+		{"/", "public [] "},
+		{"/static/a.css", "public [] "},
+		{"/static", "public [] "},
+		{"/static/../static/a.css", "public [] "},
+		{"/portal", toMain},
+		{"/staticx", toMain},
+		{"/api/state", toMain},
+	} {
+		body, _ := io.ReadAll(do(t, "GET", p.Origin()+c[0], client).Body)
+		if string(body) != c[1] {
+			t.Errorf("GET %s reached %q, want %q", c[0], body, c[1])
+		}
+	}
+	// The refusal comes before the split: a foreign Origin on a public path, and
+	// an internal path, reach neither child.
+	before := hits.Load()
+	for _, c := range []struct {
+		path string
+		hdr  map[string]string
+	}{
+		{"/static/a.css", map[string]string{"Origin": "https://evil.test"}},
+		{"/", map[string]string{"Sec-Fetch-Site": "cross-site"}},
+		{"/internal/exfil", nil},
+	} {
+		if code := do(t, "GET", p.Origin()+c.path, c.hdr).StatusCode; code != http.StatusForbidden {
+			t.Errorf("GET %s %v: %d, want 403", c.path, c.hdr, code)
+		}
+	}
+	if after := hits.Load(); after != before {
+		t.Errorf("a refused request reached a child (%d -> %d)", before, after)
+	}
+}
+
+// What the public face is sent has no identity header: stripIdentity removes them
+// all, and an implementation that injects the identity (or removes only the
+// e-mail) would be seen.
+func TestStripIdentity_LeavesNoIdentityHeader(t *testing.T) {
+	client := http.Header{}
+	client.Set(IdentityHeader, "user9@e2e.test")
+	client.Set("X-Auth-Request-User", "user9")
+	client.Set("x-auth-request-preferred-username", "user9")
+	client.Set("Accept", "text/html")
+	h := client.Clone()
+	stripIdentity(h)
+	if got := identityHeaders(h); len(got) > 0 || h.Get("Accept") != "text/html" {
+		t.Errorf("after stripIdentity: identity %v, Accept %q", got, h.Get("Accept"))
+	}
+	for name, impl := range map[string]func(http.Header){
+		"injects the identity":   func(h http.Header) { stripIdentity(h); h.Set(IdentityHeader, "user1@e2e.test") },
+		"removes only the email": func(h http.Header) { h.Del(IdentityHeader) },
+		"removes nothing":        func(http.Header) {},
+	} {
+		h := client.Clone()
+		impl(h)
+		if len(identityHeaders(h)) == 0 {
+			t.Errorf("planted %q: no identity header seen", name)
+		}
+	}
+}
 
 func TestCheckPublicFaceEnv_RejectsPlantedViolations(t *testing.T) {
 	good := []string{"LISTEN_ADDR=127.0.0.1:9", "PUBLIC_EVENT_STARTS_AT=", "PUBLIC_EVENT_ENDS_AT="}
@@ -31,6 +146,18 @@ func TestCheckPublicFaceEnv_RejectsPlantedViolations(t *testing.T) {
 		if CheckPublicFaceEnv(c.env) == nil {
 			t.Errorf("%s: accepted %v", c.name, c.env)
 		}
+	}
+	for _, bad := range [][]ingresspaths.IngressPath{
+		{{Path: "/", PathType: "Prefix"}},
+		{{Path: "/x", PathType: "ImplementationSpecific"}},
+		{{Path: "x", PathType: "Exact"}},
+	} {
+		if checkTable(bad) == nil {
+			t.Errorf("checkTable accepted %+v", bad)
+		}
+	}
+	if err := checkTable(ingresspaths.Paths); err != nil {
+		t.Error(err)
 	}
 }
 
