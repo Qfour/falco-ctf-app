@@ -322,38 +322,28 @@ func pfGoListDenied(t *testing.T, dir string, pkgs []string) []string {
 // allowlisted package too. Each must exist with a non-test .go file.
 func pfRoots(t *testing.T, root string) []string {
 	t.Helper()
-	var roots []string
 	for _, pkg := range publicFaceModuleAllowlist {
 		dir := filepath.Join(root, strings.TrimPrefix(pkg, pfModule))
 		if m, _ := filepath.Glob(filepath.Join(dir, "*.go")); len(m) == 0 {
-			// DEFERRED until S4b-1a's 2nd commit (ii), which restores the strict
-			// form: only publicface, not written yet, may be missing here.
-			if pkg == pfPublicFace {
-				continue
-			}
 			t.Fatalf("allowlisted package %s has no .go file at %s: the scan would start from nothing", pkg, dir)
 		}
-		roots = append(roots, pkg)
 	}
-	return roots
+	return slices.Clone(publicFaceModuleAllowlist)
 }
 
 func TestPublicFaceBoundary_RealTree(t *testing.T) {
 	root := pfRepoRoot(t)
 	res := pfScan(t, root, pfRoots(t, root))
-	// DEFERRED until S4b-1a's 2nd commit (ii), which restores the strict form
-	// (pfEnvViolations: a subset that holds LISTEN_ADDR): until publicface
-	// exists nothing reads LISTEN_ADDR, so only the subset half applies here.
-	envViolations := slices.DeleteFunc(pfEnvViolations(res.envKeys), func(v string) bool { return strings.HasSuffix(v, "is never read (5)") })
-	for _, v := range append(res.violations, envViolations...) {
+	for _, v := range append(res.violations, pfEnvViolations(res.envKeys)...) {
 		t.Error(v)
 	}
-	// -1 = publicface, part of pfRoots's deferral (restored by S4b-1a's 2nd commit (ii)).
-	if len(res.closure) < len(publicFaceModuleAllowlist)-1 || res.files < len(publicFaceModuleAllowlist)-1 {
+	if len(res.closure) < len(publicFaceModuleAllowlist) || res.files < len(publicFaceModuleAllowlist) {
 		t.Fatalf("closure %v, %d files: the scan saw less than the allowlist", res.closure, res.files)
 	}
-	// DEFERRED until S4b-1a's 2nd commit (ii): the assert that publicface's own
-	// closure (the V3 (a) closure proper) holds internal/apispec.
+	// The closure of publicface alone is the V3 (a) closure proper.
+	if own := pfScan(t, root, []string{pfPublicFace}); !slices.Contains(own.closure, pfModule+"internal/apispec") {
+		t.Errorf("publicface's closure %v has no internal/apispec: its mux is not built by apispec.NewMux", own.closure)
+	}
 	if bad := pfGoListDenied(t, root, pfRoots(t, root)); len(bad) > 0 {
 		t.Errorf("go list -deps of the closure holds %v (D1)", bad)
 	}

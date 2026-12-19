@@ -1,0 +1,140 @@
+package publicface_test
+
+// The four parity entry points internal/apispec/parity_coverage_test.go
+// requires of every package that builds a mux (requiredParityTestFuncs; ADR-0059
+// 追補 1 (3) holds publicface to them from S4b-1c). The public mode's mux holds
+// the spec's x-ctf-audience public operations and nothing else (D8). It serves
+// no route until S5, so each test pins the count, guards against an empty spec,
+// and also runs its property on a planted public route: a property never seen to
+// fail on this package's input proves nothing.
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Qfour/falco-ctf-app/internal/apispec"
+	"github.com/Qfour/falco-ctf-app/internal/apispec/specparity"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface"
+)
+
+// wantPublicRoutes is ADR-0059 D12's count: 0 until S5 (/static/{asset}), 2 from S6b.
+const wantPublicRoutes = 0
+
+// publicOps is the spec's public operations; the spec itself must not be empty.
+func publicOps(t *testing.T) map[string]map[string]any {
+	t.Helper()
+	spec, err := specparity.LoadSpec(filepath.Join("..", "..", "..", "docs", "openapi-scoreboard.yaml"))
+	if err != nil {
+		t.Fatalf("load docs/openapi-scoreboard.yaml: %v", err)
+	}
+	all := spec.Operations()
+	if len(all) == 0 {
+		t.Fatal("the spec parsed to zero operations: loading is broken, not clean")
+	}
+	out := map[string]map[string]any{}
+	for k, op := range all {
+		if a, _ := specparity.StringExt(op, "x-ctf-audience"); a == string(apispec.AudiencePublic) {
+			out[k] = op
+		}
+	}
+	return out
+}
+
+func liveRoutes(t *testing.T) []apispec.Route {
+	t.Helper()
+	routes := publicface.New().Routes()
+	if len(routes) != wantPublicRoutes {
+		t.Fatalf("the public mode serves %d routes, want %d (ADR-0059 D12): %v", len(routes), wantPublicRoutes, routes)
+	}
+	return routes
+}
+
+var planted = apispec.Route{Method: "GET", Pattern: "/", Audience: apispec.AudiencePublic, Authz: apispec.AuthzNone, RateLimit: "per-IP", Handler: http.NotFoundHandler()}
+
+func TestAPISpec_V1_RouteSetMatchesSpec(t *testing.T) {
+	ops, routes := publicOps(t), liveRoutes(t)
+	if len(ops) != wantPublicRoutes {
+		t.Errorf("the spec declares %d public operations, want %d", len(ops), wantPublicRoutes)
+	}
+	specOnly, implOnly := specparity.RouteSetDiff(ops, routes)
+	if len(specOnly) > 0 || len(implOnly) > 0 {
+		t.Errorf("documented but not implemented: %v; implemented but undocumented: %v", specOnly, implOnly)
+	}
+	if _, implOnly := specparity.RouteSetDiff(ops, append(routes, planted)); len(implOnly) != 1 {
+		t.Errorf("a planted undocumented public route: implOnly = %v, want it", implOnly)
+	}
+}
+
+func TestAPISpec_V3b_StringExtParity(t *testing.T) {
+	ops, routes := publicOps(t), liveRoutes(t)
+	keys := map[string]func(apispec.Route) string{
+		"x-ctf-audience":   func(rt apispec.Route) string { return string(rt.Audience) },
+		"x-ctf-authz":      func(rt apispec.Route) string { return string(rt.Authz) },
+		"x-ctf-rate-limit": func(rt apispec.Route) string { return rt.RateLimit },
+	}
+	lying := map[string]map[string]any{planted.MuxPattern(): {"x-ctf-audience": "public", "x-ctf-authz": "admin", "x-ctf-rate-limit": "per-IP"}}
+	for key, value := range keys {
+		if missing, mismatched := specparity.StringExtParity(ops, routes, key, value); len(missing) > 0 || len(mismatched) > 0 {
+			t.Errorf("%s: missing %v, mismatched %v", key, missing, mismatched)
+		}
+	}
+	if _, mismatched := specparity.StringExtParity(lying, []apispec.Route{planted}, "x-ctf-authz", keys["x-ctf-authz"]); len(mismatched) != 1 {
+		t.Errorf("a planted spec that says admin for a none route: mismatched = %v, want it", mismatched)
+	}
+}
+
+func TestAPISpec_IdentitySourceProperty(t *testing.T) {
+	routes := liveRoutes(t)
+	// The public mode declares no claimed route, so checked is 0 here.
+	if _, v := specparity.IdentitySourceViolations(routes); len(v) > 0 {
+		t.Errorf("violations: %v", v)
+	}
+	if _, v := specparity.PublicAudienceViolations(routes); len(v) > 0 {
+		t.Errorf("public rule: %v", v)
+	}
+	for _, rt := range routes {
+		if rt.Audience != apispec.AudiencePublic {
+			t.Errorf("%s has audience %q; the public mode serves public routes only (ADR-0059 D8)", rt.MuxPattern(), rt.Audience)
+		}
+	}
+	naming := planted
+	naming.Pattern = "/u/{user}"
+	if _, v := specparity.IdentitySourceViolations([]apispec.Route{naming}); len(v) != 1 {
+		t.Errorf("a planted none route with {user}: violations = %v, want one", v)
+	}
+}
+
+func TestAPISpec_RouteLabelIsClosed(t *testing.T) {
+	for _, v := range specparity.RouteLabelViolations(liveRoutes(t)) {
+		t.Error(v)
+	}
+	subtree := planted
+	subtree.Method, subtree.Pattern = "", "/static/"
+	if v := specparity.RouteLabelViolations([]apispec.Route{subtree}); len(v) != 1 {
+		t.Errorf("a planted method-less subtree route: violations = %v, want one", v)
+	}
+}
+
+// Run reads LISTEN_ADDR and reports a listen failure as exit status 1.
+func TestRun_ReportsAListenFailure(t *testing.T) {
+	t.Setenv("LISTEN_ADDR", "bad address")
+	var log bytes.Buffer
+	if code := publicface.Run(&log); code != 1 || !strings.Contains(log.String(), "public face stopped") {
+		t.Fatalf("Run = %d, log %q; want 1 and the stop line", code, log.String())
+	}
+}
+
+// With no route, every path is the mux's 404.
+func TestServeHTTP_NoRouteIs404(t *testing.T) {
+	for _, path := range []string{"/", "/static/x", "/api/state"} {
+		w := httptest.NewRecorder()
+		publicface.New().ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, w.Code)
+		}
+	}
+}
