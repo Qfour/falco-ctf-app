@@ -27,6 +27,9 @@ var publicFaceStdlibImports = []string{
 	"hash/fnv", "io", "log/slog", "math", "mime", "net", "net/http", "os",
 	"os/signal", "path", "regexp", "sort", "strconv", "strings", "sync",
 	"syscall", "time",
+	// Pure in-memory computation: the asset registry's SRI value for a
+	// stylesheet (sha384, base64). ADR-0059 D7 / V15, S5a.
+	"crypto/sha512", "encoding/base64",
 }
 
 // publicFaceThirdPartyImports (b-1): the third-party packages a module package

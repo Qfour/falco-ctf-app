@@ -5,7 +5,9 @@ package assets
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/sha512"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -133,6 +135,7 @@ type staticAsset struct {
 	contentType string
 	etag        string
 	csp         string // Content-Security-Policy of the response; "" = none
+	integrity   string // SRI value of a stylesheet; "" for every other type
 }
 
 // Registry maps logical names to their served form and back.
@@ -201,6 +204,17 @@ func Build(sources []Source) (*Registry, error) {
 		}
 		sum := sha256.Sum256(body)
 		hash := hex.EncodeToString(sum[:])[:assetHashLen]
+		// SRI (ADR-0059 D7 / V15, S5a): the digest is over body, the bytes
+		// Handler serves for servedName (after url(asset:…) resolution), the
+		// same slice the served name and the ETag come from. It is NOT over the
+		// embedded source: fonts.css's source differs from what is served, and
+		// a browser checking the served bytes against a hash of the source
+		// would block the stylesheet.
+		var integrity string
+		if ext == ".css" {
+			sri := sha512.Sum384(body)
+			integrity = "sha384-" + base64.StdEncoding.EncodeToString(sri[:])
+		}
 		a := &staticAsset{
 			name:        src.name,
 			servedName:  stem + "." + hash + ext,
@@ -208,6 +222,7 @@ func Build(sources []Source) (*Registry, error) {
 			contentType: ctype,
 			etag:        `"` + hash + `"`,
 			csp:         csp,
+			integrity:   integrity,
 		}
 		reg.byName[a.name] = a
 		reg.byServed[a.servedName] = a
@@ -258,6 +273,26 @@ func (g *Registry) URL(name string) (string, error) {
 		return "", fmt.Errorf("static asset %q is not registered", name)
 	}
 	return URLPrefix + a.servedName, nil
+}
+
+// Integrity returns a stylesheet's Subresource Integrity value
+// ("sha384-<base64>"), which templates put next to its URL
+// (integrity="{{.Assets.Integrity "tokens.css"}}", ADR-0059 D7 / V15). With it
+// the browser refuses CSS other than these bytes, even when /static/ is
+// answered by another Pod on the same origin. An unknown name, a name that is
+// not a stylesheet, or a nil registry is an error, as it is for URL.
+func (g *Registry) Integrity(name string) (string, error) {
+	if g == nil {
+		return "", fmt.Errorf("static asset %q integrity requested but no registry is attached", name)
+	}
+	a, ok := g.byName[name]
+	if !ok {
+		return "", fmt.Errorf("static asset %q is not registered", name)
+	}
+	if a.integrity == "" {
+		return "", fmt.Errorf("static asset %q has no integrity value (only .css carries one)", name)
+	}
+	return a.integrity, nil
 }
 
 // Names returns every registered logical name, sorted. A nil registry is an

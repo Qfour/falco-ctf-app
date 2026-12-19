@@ -11,14 +11,14 @@
      a CDN (P12: egress-zero) — replaces the former fonts.googleapis.com
      <link> + its two fonts.gstatic.com preconnects (no longer needed:
      same-origin requests don't benefit from preconnect). -->
-<link rel="stylesheet" href="{{.Assets.URL "fonts.css"}}">
+<link rel="stylesheet" href="{{.Assets.URL "fonts.css"}}" integrity="{{.Assets.Integrity "fonts.css"}}">
 <!-- Design tokens (app#116): single hex source for the --falco/--bg/--accent
      custom properties this page's CSS below consumes via var(...). Self-
      hosted, same-origin (see internal/scoreboard/assets/staticassets.go /
      static/tokens.css's own doc for the full "why"). This page no longer
      defines these properties itself — they cascade in from this stylesheet,
      loaded before the <style> block below so it can rely on them. -->
-<link rel="stylesheet" href="{{.Assets.URL "tokens.css"}}">
+<link rel="stylesheet" href="{{.Assets.URL "tokens.css"}}" integrity="{{.Assets.Integrity "tokens.css"}}">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { font-size: 16px; }
