@@ -648,3 +648,172 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - (b-1) の表への追加の要求が S6b までに 3 件を超える → `go/types` で型を判定する検査に移す。
 - test 専用の依存として `golang.org/x/tools/go/packages` を入れる判断が、別の理由で出る → V3 (b) の値の method を型で判定する。
 - cmd/scoreboard の閉包に、初期化で filesystem・env・DB に触れる package が現れる → 呼び出しグラフを使う V3 (h) を足す。
+
+## 追補 2 (2026-12-19。architect の文案、承認 = CTO (記録は private)): S4b-1・S4b-2 の実績、S4c の path の表を葉の package に置く、追補 1 (3) の読み替えと訂正、S4b-2 で決めた点の追認、公開の Pod の cluster での確認 (V16)、conventions の直しの時期
+
+本文と追補 1 は書き換えない。以下は D6・D11・D12・V7 (d)・V13・V14 と追補 1 (3)(8) を補う。食い違えば以下が優先する。行番号の版は app の main `1623809733a17d122993fe524b7c651a4bb4d43c` (S4b-2 の 3 本目 = #827 の squash の merge)。
+
+**(1) 段の実績 (事実の記録)**
+- S4b-1b (#818、385 行 / 4 file): V3 (g) の改修。
+  - `muxBuildingPackages` を足した (`internal/apispec/mux_ownership_test.go:241`)。
+  - binary ごとの pin を足した (`internal/apispec/parity_coverage_test.go:119`)。
+- S4b-1a は 2 本。
+  - #819 (652 行 / 2 file): 表と境界の検査。
+  - #821 (221 行 / 3 file): `publicface` の骨組み (route 0 本)。
+  - #819 は 1 PR 400 行の上限を超えた。理由は PR の本文にある (test の file だけ、判定の関数を 2 file に閉じる、植えた case を分けない)。
+- S4b-1c は 3 本。
+  - #822 (120 行): route の表の分割の検査。
+  - #823 (389 行): main の形を `modeOf` に変えた。
+  - #824 (411 行): 到達。上限を 11 行超えた理由は PR の本文にある。
+  - 到達させる PR を最後に置く順 (追補 1 (8)) は守った。
+- S4b-2 は 3 本。
+  - #825 (369 行): 公開の Deployment と V3 (e)。
+  - #826 (372 行): Service・NetworkPolicy と V9。
+  - #827 (119 行): V3 (e) を閉じた allowlist にした。
+- workspace の review の下限の表: sanitizer の移動先と、境界の検査の 2 file を T3 にした。どちらも `pending` で先に足し、app の merge の後に外した。
+
+**(2) 追補 1 (3) の読み替え: 新しい関数に向ける test は 3 つ**
+- 実装 (#822) は、3 つ目の `TestEveryServeHTTPLabelsTheMethodThroughTheOneFold` も `muxBuildingPackages` に向けた (`internal/apispec/request_label_boundary_test.go:177-186`)。
+- 理由: 公開の package が binary に入ると、`muxOwningDir` が返す「最初に見つかった 1 つ」は走査の順で決まる。そのため、method の label の検査が 2 つの package のうち 1 つしか見なくなる。
+- 今後の規則:
+  - `muxOwningDir` は bool の答え (`cmdOwnsServeMux` = `mux_ownership_test.go:197`。直接の呼び手は `parity_coverage_test.go:178`) にだけ使う。
+  - 「mux を作る package はどれか」を知りたい新しい呼び手は `muxBuildingPackages` を使う。
+
+**(3) 追補 1 (3) の (g-2) の理由の訂正**
+- 追補 1 は「wrapper を通すと mux を作る package が見えなくなるから (g-2) で止める」と書いた。訂正する。
+- (g-2) (`internal/apispec/newmux_singlecall_test.go:144`) が止めるのは、たとえば次の形 (ほかに `var a, b = apispec.NewMux(…)` の宣言の形と、`_` で受ける形も止まる)。
+  - `return apispec.NewMux(…)` の形の 1 行の wrapper。
+  - 値・引数としての参照。
+- 一度代入してから返す wrapper (`m, r := apispec.NewMux(x); return m, r`) は (g-2) を通る。
+- 新しい package に置いた wrapper を止めているのは、binary ごとの集合の完全一致の pin (`parity_coverage_test.go:119`)。wrapper の package が集合に現れるので赤になる。
+- 残余 (仮説。未検証の読み): すでに pin にある package の中に wrapper を置き、自分の mux と 1 つの参照を共有する形は、pin でも (g-3) でも止まらない。追補 1 の前からある残余で、本追補は広げも狭めもしない。
+
+**(4) S4c の path の表の置き場 (D6・D11・V7 (d) の読み替え)**
+- 実装の時に、表を `publicface.IngressPaths` に置く形は 2 つの検査とぶつかった。
+  - import の循環: `internal/apispec/e2e_boundary_test.go:33,392` が `internal/e2e/harness` を import している。harness → publicface → apispec で循環になる。
+  - `cmd/scoreboard/mode_test.go:154` (`TestOnlyMainReachesThePublicMode`。V3 (d)): `cmd/`・`internal/` の非 test の file のうち、publicface を import してよいのは `cmd/scoreboard/main.go` だけ。
+- 決定: 表は葉の package `internal/scoreboard/publicface/ingresspaths` に置く。
+  - 本文の `publicface.IngressPaths` は、この葉の表と読む。
+  - harness・`internal/e2e`・ingressparity の test がこれを読む。publicface 自身は読まない。
+  - D1 の allowlist (7 つ) と D10 の提案の文は変えない。葉は公開の mode の閉包の外にある。publicface が葉を import すると V3 (a) が赤になる。それを許すには ADR が要る。
+- 不採用:
+  - apispec の test から harness を外し、V3 (d) の走査から `internal/e2e/` を外す案: 検査を緩める。循環を解いても V3 (d) とのぶつかりは残る。
+  - S5 に送る案: 「検査を先に、到達を後に」(追補 1 (8)) が崩れる。
+- 葉の形 (検査で固定する):
+  - 非 test の file の import は {`path`, `strings`} の部分集合。
+  - 持ってよいもの: 表 1 つ (path と pathType の literal) と、振り分けの純関数 1 つ。
+  - 持たないもの: `func init`、関数を呼ぶ package 変数、method。
+- 振り分けの関数は Kubernetes の pathType の意味で判定する。
+  - Exact は文字列の一致。
+  - Prefix は要素の単位で判定し、末尾の `/` を無視する。
+  - 判定は harness の拒否と同じく `path.Clean` の後の path に対して行う。
+- 正典と写しの向き:
+  - 正典は `charts/scoreboard/templates/ingress-public.yaml` (D6 のまま)。葉の表を chart から生成もしないし、chart を表から生成もしない。
+  - V7 (d) は ingressparity の test に置く。中身は次の 2 つ。
+    - (d-1) 写し: 描画の (path, pathType) の集合と葉の表が完全一致すること。
+    - (d-2) 差分: 次の path について、葉の関数の答えと、ingressparity の `prefixMatches` (`internal/apispec/ingressparity/apphost.go:55`) と Exact の判定 (`Overlaps`、`:62`) を描画に当てた答えが一致すること。対象 = 表の各行、`/static`・`/static/`・`/staticx`・`/static/a/b`・`/`・`/portal`・`/api/state`・`/login`・`/admin`・`/static/../api/state`。
+      - 両方の側に同じ入力を渡す: `path.Clean` の後の path。dot-segment の解決は ingress-nginx の正規化を写したもので、これは仮説 (V13 の負の case `/static/../api/state` と V14 (a) が確かめる)。`path.Clean` は末尾の `/` を落とすが、公開の表 (`/` Exact・`/static/` Prefix) では答えが変わらない (Prefix は末尾の `/` を無視し、`/` は Clean しても `/`)。
+      - あわせて、葉の関数が生の path と `path.Clean` の後の path に同じ答えを返すことも求める (harness は関数に生の path を渡す。Clean した入力だけを比べると、Clean しない実装を区別できない)。
+      - (d-2) 自身の植えた case: 文字列の prefix で判定する偽の関数 (`/staticx` を公開と答える) と、Clean しない偽の関数 (`/static/../api/state` を公開と答える) が赤になること。
+      - S4c-1 の時点では実際の表が空なので、(d-2) は植えた表 {`/` Exact, `/static/` Prefix} に対しても走らせる (空の表で空虚に緑にならないように)。
+  - 葉の形の検査も同じ file に置く。植えた case: 表に `/portal` を足す、`os` を import する、`func init` を足す。どれも赤。
+  - S5 の前は公開の Ingress が無いので、(d-1) は「両方が空」で緑。S5 が非空の assert を足す (V3 (f) と同じ扱い)。
+- 3 つの表の一致は鎖で固定し、表と mux を直接比べる test は作らない。
+  - chart ↔ spec の audience `public`: V7 (a) (S5)。
+  - spec の `public` ↔ 公開の mux: V3 (f)、publicface の V1。
+  - chart ↔ 葉の表: V7 (d)。
+- 締める検査: `publicfaceImporters` (`cmd/scoreboard/mode_test.go:131-136`) は、`internal/scoreboard/publicface/` の下を prefix で除いている。これを publicface の dir の完全一致に締める (緩めではない。下の dir の file が publicface を import すれば赤になる)。
+- 本番との違い (受け入れる):
+  - 本番の公開の Ingress は auth を持たないので、ingress-nginx は client が送った `X-Auth-Request-*` を公開の Pod へそのまま通す。
+  - harness は、公開の子へ転送する要求から `X-Auth-Request-` で始まる header を全部消し、identity も注入しない。
+  - 理由: 注入した identity は capability (ADR-0031 D1 (b)) であり、本番は公開の Pod に検証済みの identity を渡さない。
+  - 「公開の body は identity の header に依らない」は harness では確かめない。V1 (unit) と、追加する V13 (h) で確かめる。
+  - harness の test: 公開の子が受けた要求に identity の header が無いこと。植えた case = 注入する実装が赤。
+  - host・origin・fetch-site・内部の path の拒否 (`internal/e2e/harness/proxy.go:226`) は、振り分けより前に両方の子に効く。ADR-0031 V8 は変わらない。
+- 本文 D12 の S4c (Class-1・R1 推奨) は、S4c-1 と S4c-2 に分ける ((9))。
+
+**(5) V3 (d) の実装 (#823・#824) と振る舞いの変化**
+- mode の振り分けは `modeOf` (`cmd/scoreboard/main.go:445`) の 1 か所だけで、main の最初の switch (`:37`) が呼ぶ。
+- **振る舞いの変化**: 未知の第 1 引数と `serve-public` の後ろの引数は、stderr に理由を出して exit 2 で止まる。今までは黙って本体を起動していた。chart の本体の Deployment は args を持たない。
+- V3 (d) の検査 (`cmd/scoreboard/mode_test.go`):
+  - `modeOf` の表と、植えた偽の実装 5 本。
+  - `publicface` を import する非 test の file は main.go だけ。
+  - package main に `func init` も、関数を呼ぶ package 変数も無い。
+  - 実際の binary を build して確かめる。exit 2、公開の mode が全部の path に 404、SIGTERM で exit 0、DB の dir に何も書かない。
+- 本体の V1 の比較相手は「audience が `public` 以外」に狭めた。`TestAPISpec_ModeSplit_UnionIsTheSpec` が、和 = spec・共通部分 = 空 で補う (#822。`internal/scoreboard/apispec_parity_test.go:243,286`)。
+
+**(6) S4b-2 で本文が決めていなかった点 (追認)**
+- 公開の Deployment は**常に描く**。有効にする値は持たない。
+  - 理由: 描画の形が 1 つなので、V3 (e)・V9・V12 (b) が values の組み合わせで飛ばされる経路が無い。
+  - 公開の Ingress は `journeyHost` があるときだけ描くので、「Ingress があって backend が無い」状態はできない。
+  - 誰も届かない Pod が環境によって 1 つ残る (requests 10m・32Mi)。これは受け入れる。
+  - 有効にする値を後から足すのは、本 ADR の変更とする。
+- ServiceAccount は `default`。token は mount しない (`deployment-public.yaml:33`)。`serviceAccountName` は V3 (e) の閉じた allowlist の外なので、足せば赤 (`internal/apispec/ingressparity/publicpod.go:41-61`)。
+- `enableServiceLinks: false` (`:35`)。D7 の「env は 3 つだけ」を実行時にも近づける。
+  - 残余 (仮説): kubelet はこの値に依らず `KUBERNETES_SERVICE_*` を足し、image は `PATH` を持つ。module の code はそれを読まない (V3 (b))。V16 で記録する。
+- resources (`charts/scoreboard/values.yaml:291-293`): requests 10m・32Mi、limits 100m・64Mi。cluster では未検証で、V16・V14 (b) で確かめる。
+  - 追補 1 (7) により、全 package の初期化 (k8s client を含む) が公開の mode でも走る。64Mi はそれを含めて足りるかが問い。
+  - `GOMEMLIMIT` は env の閉集合の外なので使わない。直すときは limits を上げる。
+- nodeSelector と tolerations は本体と共有する (`deployment-public.yaml:38-46`)。公開の Pod の CPU は limits で頭打ちになる。本体への影響は V14 (b) で測る。
+- 日程の 2 つの値は S4b-2 で chart に入った (`deployment-public.yaml:60-63`)。binary が読むのは S6a から。S6a の範囲からは chart の値が外れる。
+- 公開の NetworkPolicy は `policyTypes: [Ingress, Egress]` で、egress の規則を持たない。DNS も含めて送信は無い。公開の mode は名前を引かないので、これでよい。
+- V3 (e) は、Pod の spec・container・port の key の閉じた allowlist と、2 つの securityContext の完全一致にした (#827)。key を足すのは ingressparity の変更。
+- V9 の表 (`internal/apispec/ingressparity/netpol.go:236-246`) には、本文 D7 の表に加えて、Deployment 自身の selector の 2 行がある。追認する。
+- 直す点: chart の公開の 3 file と、V3 (d) の検査の file の review の下限が、本体の同じ役割の file より低い。workspace の review の下限の表の対の PR で T3 にする。
+  - 公開の 3 file = `deployment-public.yaml`・`networkpolicy-public.yaml`・`service-public.yaml`。本体の `deployment.yaml`・`networkpolicy.yaml` は T3。
+  - V3 (d) の検査の file = `cmd/scoreboard/mode_test.go`。
+  - 葉の package は T2 のままでよい。本番の binary に入らず、その門は ingressparity にあるから。
+  - `internal/scoreboard/publicface/` の直下 (葉の `ingresspaths` を除く) は、S5 (配信を始める段) から T3 にすることを勧める (非拘束)。
+  - 葉が本番の binary に入らないことは、S4c-1 が機械で固定する (葉の import path を test 専用の依存の一覧に足すか、同じ性質を確かめる検査を置く)。Signpost の 1 つ目 (publicface が実行時に表を要る) が起きたら、この固定を外すことになる。
+
+**(7) V16 (新): 公開の Pod の cluster での確認 (colima。S5 の merge の前。記録は S5 の PR の本文)**
+- S5 から、公開の Pod が app の origin の `/static/` を配る。その前に、本番と同じ chart の描画で次を確かめる。
+  - (a) Ready になる。10 分の後に restartCount 0。
+  - (b) process の UID が 65532、root fs が read-only。
+    - 方法の候補: `kubectl debug --target` の ephemeral container から `/proc/<pid>/status` と `mountinfo` を読む。namespace の Pod Security の下で動くかは仮説。
+  - (c) probe が tcpSocket で、Ready が port の open に従う。
+  - (d) NetworkPolicy:
+    - ingress-nginx の namespace 以外の Pod からの接続が届かない。
+    - ingress-nginx の namespace からは HTTP の応答が来る (S5 の前は 404)。
+    - 公開の Pod の netns から DNS と `scoreboard:80` に届かない。
+    - colima の CNI が NetworkPolicy を実施しないときは「判定不能」と記録し、次の stand-up の V13 に移す。
+  - (e) idle の working set を記録する。
+- V14 (b) に足す: 負荷の間の公開の Pod の peak の memory、CPU の throttle、restart・OOMKilled の数。
+- 本番の cluster では V12 (b)・V13 が次の stand-up で確かめる。
+
+**(8) V13 の末尾に足す項 (本追補では (h) と呼ぶ。P1b)**
+- 未認証の `GET /` に偽造した admin の `X-Auth-Request-Email` を付けても、body の sha256 が付けないときと同じであること。
+
+**(9) 段の表 (本文 D12・追補 1 (8) の変わる行の置き換え)**
+
+| 段 | 範囲 | 規模 | Class / R1 | 前提 | merge の時点で緑の V (と件数) |
+|---|---|---|---|---|---|
+| S4b-1a (#819・#821) | 境界の検査と閉じた表、publicface の骨組み (route 0 本) | 実績 652 / 2 + 221 / 3 | Class-2 / 必須 | S4a-2・workspace の下限の表・conventions (#820) | V3 (a)(b)。本体 35・公開 0・spec 35 |
+| S4b-1b (#818) | V3 (g) の改修 | 実績 385 / 4 | Class-2 / 必須 | S4a-2 | V3 (g) の植えた case。pin 各 1 |
+| S4b-1c (#822・#823・#824) | V1 の分割と和・共通部分、`modeOf` と exit 2、到達と V3 (d)、pin 2 | 実績 120 / 2 + 389 / 4 + 411 / 6 | Class-2 / 必須 | S4b-1a・S4b-1b | V3 (d)、V3 (g) の実 tree。本体 35・公開 0・spec 35 |
+| S4b-2 (#825・#826・#827) | Deployment と V3 (e)、Service・NetworkPolicy と V9、V3 (e) の閉じた allowlist | 実績 369 / 4 + 372 / 5 + 119 / 2 | Class-2 / 必須 | S4b-1c | V3 (e)、V9 |
+| S4c-1 | 葉の package (表 = 空、振り分けの関数)、V7 (d-1)(d-2) と葉の形の検査 (ingressparity)、`publicfaceImporters` の締め | ~250 / 5 | Class-2 / 必須 | S4b-2 | V7 (d) (表は空 = 公開の Ingress が無いことと一致) |
+| S4c-2 | harness の `*PublicFace` (子の起動、env は `LISTEN_ADDR` と D3 の 2 つ)、proxy の振り分け、公開の子への identity の header の削除、compose の service | ~260 / 6 | Class-2 / 推奨 | S4c-1 | ADR-0031 V8、(4) の harness の test、`make e2e` |
+| V16 (colima) | (7) | — | — | S4b-2 | 記録 = S5 の PR の本文 |
+| S5 | 本文 + V7 (d) の非空の assert、表 = {`/static/` Prefix}。conventions の行は S5 と対の PR | ~380 / 13 | Class-2 / 必須 | S4c-2・S5a・V16 の記録・(6) の下限の表の対の PR | 本文のまま |
+| S6a | 日程を binary が読む (fail-soft)、V3 (b) の env の判定を一致に。chart の値は S4b-2 で済み | ~120 / 4 | Class-2 / 不要 | S5 | V11、追補 1 (5) の (iii) が赤に変わる |
+| S6b | 本文のまま。表 = {`/` Exact, `/static/` Prefix} | ~400 / 12 | Class-2 / 必須 | S6a | 本文のまま |
+| P1b (platform) | 追補 1 + V13 (h) | ~360 / 4 | Class-2 / 必須 | P1a | V12 (b)、V13 |
+
+- S4c-1 は I8 の門の package (ingressparity) を変えるので、R1 は必須とする。
+- S4c-2 は本番に載らないが、注入した identity の行き先を変えるので、R1 を勧める。
+
+**(10) conventions (`.claude/rules/falco-ctf-app-conventions.md`) の直し**
+- UID の一覧への `scoreboard-public` の行、SecurityContext が必須の対象、I1・I8・I14・I15・Participant path・Identity 表の行は、S5 と対の PR 1 本で直す。chart の値と env・Prod 値の供給の行は、S6a と対の PR で直す。どちらも CEO の手の PR。
+- どちらも、対の段の merge の直後に merge する。直す前は、今の文が main の実装を正しく記述している。
+
+**(11) 承認・review・Verification**
+- (4) と (6) の追認は、本文 D6・D7・D11 の読みを変える。そのため architect の合意 (yes, if = (4) の条件) と CTO の承認が要る。
+- V16 は記録による確認で、機械の検査ではない。Hard Invariant には昇格させない。
+- 新しい V の番号は V16 だけ。V7 (d) と V13 (h) は既存の V の中身として読む。
+
+**Signposts (本追補)**
+- publicface が実行時に path の表を要るようになる (link の描画・404 の判定など) → 表を publicface に戻す設計を再検討する (循環と V3 (d) を解く別の案)。
+- 葉の表と chart を同時に直す PR が 1 回の event の準備の中で 3 本を超える → 片方からもう片方を生成する。
+- V16 (e)・V14 (b) で公開の Pod の peak の memory が limits の 75% を超える、または event 中に OOMKilled・restart が出る → limits を上げる (values の変更)。
+- 同じ path を harness と ingress-nginx が違う Ingress に振り分けた事例が V14 (a)・V13 で見つかる → (d-2) の対象の path を足し、葉の関数を直す。
