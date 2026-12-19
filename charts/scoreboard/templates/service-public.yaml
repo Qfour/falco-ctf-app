@@ -1,0 +1,16 @@
+# ADR-0059 D7: the public face's Service. It selects the public Pod alone (V9).
+apiVersion: v1
+kind: Service
+metadata:
+  name: scoreboard-public
+  namespace: scoreboard
+  labels:
+    {{- include "falco-ctf-common.labels" (dict "name" "scoreboard-public" "managedBy" .Release.Service) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: scoreboard-public
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
