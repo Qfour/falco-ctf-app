@@ -67,8 +67,8 @@ func TestMainRefusesRetiredEnvFirst(t *testing.T) {
 	if end < 0 || !strings.Contains(after[:end], "os.Exit(1)") {
 		t.Fatalf("the refusal of the retired names does not end in os.Exit(1) right away: %q", after)
 	}
-	if edition := strings.Index(src, `os.Args[1] == "edition"`); edition < 0 || edition > at {
-		t.Fatal("the edition subcommand is no longer dispatched before the server's checks (main.go's order changed)")
+	if modes := strings.Index(src, "switch modeOf(os.Args[1:], os.Stderr) {"); modes < 0 || modes > at {
+		t.Fatal("the modes (the edition subcommand among them) are no longer dispatched before the server's checks (main.go's order changed)")
 	}
 }
 

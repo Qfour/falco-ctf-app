@@ -8,9 +8,11 @@ package main
 //     how many times, is internal/edition/load_source_test.go's doorViolations, the one place
 //     that holds it: runEditionCheck, once each);
 //   - `scoreboard edition ...` is a subcommand that never starts the server: the first statement
-//     of main() is `if len(os.Args) > 1 && os.Args[1] == "edition" { os.Exit(runEdition(...)) }`,
-//     and runEdition is called there and nowhere else, so the server's path (everything after
-//     that statement: the handler, the wiring, the listener) cannot reach the subcommand;
+//     of main() is the switch on modeOf(os.Args[1:], os.Stderr) (ADR-0059 V3 (d)), whose
+//     modeEdition case is only os.Exit(runEdition(os.Args[2:], ...)), and runEdition is called
+//     there and nowhere else, so the server's path (everything after that statement: the
+//     handler, the wiring, the listener) cannot reach the subcommand. The same switch holds the
+//     refusal (default: only os.Exit(exitBadArgs));
 //   - nothing the subcommand file declares is named by another non-test file of cmd/scoreboard
 //     (runEdition, by main's first statement only), so the server's code cannot reach it;
 //   - the command opens and writes no file: editioncmd.go imports `errors`, `fmt`, `io`,
@@ -202,72 +204,100 @@ func TestOnlyTheCommandNamesTheSurfaceOfEditionCheck(t *testing.T) {
 	}
 }
 
-// mainEditionBranchViolations judges the source of main.go (path p): the first statement of
-// func main is the `edition` branch, which calls runEdition with the arguments after `edition`
-// and the two streams, and ends the process with its result; and runEdition is called nowhere
-// else in the file.
-func mainEditionBranchViolations(p, src string) []string {
+// exitsWith reports whether body is exactly one statement, os.Exit(x), with arg(x) true.
+func exitsWith(body []ast.Stmt, arg func(ast.Expr) bool) bool {
+	if len(body) != 1 {
+		return false
+	}
+	es, ok := body[0].(*ast.ExprStmt)
+	if !ok {
+		return false
+	}
+	call, ok := es.X.(*ast.CallExpr)
+	return ok && isSelector(call.Fun, "os", "Exit") && len(call.Args) == 1 && arg(call.Args[0])
+}
+
+// isOSArgsFrom reports whether e is os.Args[low:].
+func isOSArgsFrom(e ast.Expr, low string) bool {
+	sl, ok := e.(*ast.SliceExpr)
+	return ok && sl.High == nil && !sl.Slice3 && isSelector(sl.X, "os", "Args") && isLit(sl.Low, token.INT, low)
+}
+
+// mainModeSwitchViolations judges the source of main.go (path p), ADR-0059 V3 (d): the first
+// statement of func main is the plain switch on modeOf(os.Args[1:], os.Stderr), whose clauses
+// are exactly `case modeServer:` with no statement (the server's start follows the switch),
+// `case modeEdition:` with only os.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr)), and
+// `default:` with only os.Exit(exitBadArgs) (so a mode the switch does not name, the refusal
+// among them, never goes on to the server). modeOf is called once and runEdition is named once:
+// no other path of main reaches the subcommand.
+func mainModeSwitchViolations(p, src string) []string {
 	f, err := parser.ParseFile(token.NewFileSet(), p, src, 0)
 	if err != nil {
 		return []string{p + ": does not parse: " + err.Error()}
 	}
-	var fd *ast.FuncDecl
-	for _, d := range f.Decls {
-		if x, ok := d.(*ast.FuncDecl); ok && x.Recv == nil && x.Name.Name == "main" {
-			fd = x
-		}
-	}
-	if fd == nil || fd.Body == nil || len(fd.Body.List) == 0 {
+	fd := declNamed(f, "main")
+	if fd == nil || fd.Recv != nil || len(fd.Body.List) == 0 {
 		return []string{p + ": func main is not found"}
 	}
+	sw, ok := fd.Body.List[0].(*ast.SwitchStmt)
+	if !ok || sw.Init != nil {
+		return []string{p + ": the first statement of main is not the plain switch on modeOf"}
+	}
 	var out []string
-	first, ok := fd.Body.List[0].(*ast.IfStmt)
-	if !ok || first.Init != nil || first.Else != nil {
-		return append(out, p+": the first statement of main is not the plain `if` of the edition branch")
+	if c, ok := sw.Tag.(*ast.CallExpr); !ok || !isIdent(c.Fun, "modeOf") || len(c.Args) != 2 || !isOSArgsFrom(c.Args[0], "1") || !isSelector(c.Args[1], "os", "Stderr") {
+		out = append(out, p+": the switch is not on modeOf(os.Args[1:], os.Stderr)")
 	}
-	// condition: len(os.Args) > 1 && os.Args[1] == "edition"
-	and, ok := first.Cond.(*ast.BinaryExpr)
-	if !ok || and.Op != token.LAND {
-		out = append(out, p+": the condition of the edition branch is not `a && b`")
-	} else {
-		if gt, ok := and.X.(*ast.BinaryExpr); !ok || gt.Op != token.GTR || !isLit(gt.Y, token.INT, "1") || !isCallTo(gt.X, "len") {
-			out = append(out, p+": the first operand of the edition branch is not `len(os.Args) > 1`")
+	want := map[string]func([]ast.Stmt) bool{
+		"modeServer": func(b []ast.Stmt) bool { return len(b) == 0 },
+		"modeEdition": func(b []ast.Stmt) bool {
+			return exitsWith(b, func(e ast.Expr) bool {
+				c, ok := e.(*ast.CallExpr)
+				return ok && isIdent(c.Fun, "runEdition") && len(c.Args) == 3 && isOSArgsFrom(c.Args[0], "2") &&
+					isSelector(c.Args[1], "os", "Stdout") && isSelector(c.Args[2], "os", "Stderr")
+			})
+		},
+		"default": func(b []ast.Stmt) bool {
+			return exitsWith(b, func(e ast.Expr) bool { return isIdent(e, "exitBadArgs") })
+		},
+	}
+	seen := map[string]bool{}
+	for _, s := range sw.Body.List {
+		cc := s.(*ast.CaseClause)
+		key := "default"
+		if cc.List != nil {
+			key = "?"
+			if len(cc.List) == 1 {
+				if id, ok := cc.List[0].(*ast.Ident); ok {
+					key = id.Name
+				}
+			}
 		}
-		eq, ok := and.Y.(*ast.BinaryExpr)
-		if !ok || eq.Op != token.EQL || !isLit(eq.Y, token.STRING, `"edition"`) || !isIndexOfOSArgs(eq.X, "1") {
-			out = append(out, p+": the second operand of the edition branch is not `os.Args[1] == \"edition\"`")
+		check, ok := want[key]
+		switch {
+		case !ok:
+			out = append(out, p+": the mode switch has a clause other than modeServer, modeEdition (one each) and default")
+		case !check(cc.Body):
+			out = append(out, p+": the "+key+" clause of the mode switch is not its one statement")
+		}
+		seen[key] = true
+	}
+	for _, key := range slices.Sorted(maps.Keys(want)) {
+		if !seen[key] {
+			out = append(out, p+": the mode switch has no "+key+" clause")
 		}
 	}
-	// body: exactly os.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr))
-	if len(first.Body.List) != 1 {
-		return append(out, p+": the edition branch does more than end the process")
-	}
-	es, ok := first.Body.List[0].(*ast.ExprStmt)
-	exit, isCall := ast.Expr(nil), false
-	if ok {
-		exit, isCall = es.X, true
-	}
-	call, ok := exit.(*ast.CallExpr)
-	if !isCall || !ok || !isSelector(call.Fun, "os", "Exit") || len(call.Args) != 1 {
-		return append(out, p+": the edition branch does not end with os.Exit(runEdition(...))")
-	}
-	inner, ok := call.Args[0].(*ast.CallExpr)
-	if !ok || !isIdent(inner.Fun, "runEdition") || len(inner.Args) != 3 {
-		return append(out, p+": os.Exit in the edition branch is not given runEdition(args, stdout, stderr)")
-	}
-	if sl, ok := inner.Args[0].(*ast.SliceExpr); !ok || sl.High != nil || !isLit(sl.Low, token.INT, "2") {
-		out = append(out, p+": runEdition is not given os.Args[2:]")
-	}
-	// runEdition is called here and nowhere else in the file
-	n := 0
+	// modeOf: its declaration and the one call; runEdition: the one call.
+	names := map[string]int{}
 	ast.Inspect(f, func(x ast.Node) bool {
-		if id, ok := x.(*ast.Ident); ok && id.Name == "runEdition" {
-			n++
+		if id, ok := x.(*ast.Ident); ok {
+			names[id.Name]++
 		}
 		return true
 	})
-	if n != 1 {
-		out = append(out, p+": runEdition is named "+strconv.Itoa(n)+" times in main.go, want exactly 1")
+	for name, n := range map[string]int{"modeOf": 2, "runEdition": 1} {
+		if names[name] != n {
+			out = append(out, p+": "+name+" is named "+strconv.Itoa(names[name])+" times in main.go, want "+strconv.Itoa(n))
+		}
 	}
 	return out
 }
@@ -287,16 +317,6 @@ func isSelector(e ast.Expr, pkg, name string) bool {
 	return ok && isIdent(sel.X, pkg) && sel.Sel.Name == name
 }
 
-func isCallTo(e ast.Expr, fn string) bool {
-	c, ok := e.(*ast.CallExpr)
-	return ok && isIdent(c.Fun, fn) && len(c.Args) == 1 && isSelector(c.Args[0], "os", "Args")
-}
-
-func isIndexOfOSArgs(e ast.Expr, idx string) bool {
-	ix, ok := e.(*ast.IndexExpr)
-	return ok && isSelector(ix.X, "os", "Args") && isLit(ix.Index, token.INT, idx)
-}
-
 func replaceOnceSrc(t *testing.T, src, old, repl string) string {
 	t.Helper()
 	if strings.Count(src, old) != 1 {
@@ -307,29 +327,41 @@ func replaceOnceSrc(t *testing.T, src, old, repl string) string {
 
 func TestMainBranchesToTheSubcommandFirstAndNeverStartsTheServerForIt(t *testing.T) {
 	src := readNonTest(t)[cmdMainFile]
-	for _, v := range mainEditionBranchViolations(cmdMainFile, src) {
+	for _, v := range mainModeSwitchViolations(cmdMainFile, src) {
 		t.Error(v)
 	}
 
 	// The scan itself: copies of the real main.go with one change each.
-	const branch = "\tif len(os.Args) > 1 && os.Args[1] == \"edition\" {\n\t\tos.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr))\n\t}\n"
+	const (
+		head    = "\tswitch modeOf(os.Args[1:], os.Stderr) {\n"
+		server  = "\tcase modeServer:\n"
+		edition = "\t\tos.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr))\n"
+		refuse  = "\tdefault:\n\t\tos.Exit(exitBadArgs)\n"
+		logger  = "\tlogger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\n"
+	)
 	cases := []struct{ name, old, repl string }{
-		{"another word", `os.Args[1] == "edition"`, `os.Args[1] == "Edition"`},
-		{"an or: the server's argv would branch", `len(os.Args) > 1 && os.Args[1]`, `len(os.Args) > 1 || os.Args[1]`},
-		{"no length guard", `len(os.Args) > 1 && os.Args[1]`, `len(os.Args) > 0 && os.Args[1]`},
-		{"the branch does not end the process", "os.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr))", "runEdition(os.Args[2:], os.Stdout, os.Stderr)"},
-		{"the branch gives the subcommand its own word too", "runEdition(os.Args[2:]", "runEdition(os.Args[1:]"},
-		{"the branch is not first", branch + "\n\tlogger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\n", "\tlogger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\n\n" + branch},
-		{"the branch does more", "\t\tos.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr))\n", "\t\tlogger := 1\n\t\t_ = logger\n\t\tos.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr))\n"},
-		{"runEdition called a second time", "\tlogger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\n", "\tlogger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\n\tdefer runEdition(nil, os.Stdout, os.Stderr)\n"},
+		{"an init before the switch", head, "\t_ = os.Getenv(\"SCOREBOARD_DB\")\n" + head},
+		{"a store opened before the switch", head, "\tst, _ := store.Open(\"x\")\n\t_ = st\n" + head},
+		{"the switch with an init", head, "\tswitch n := len(os.Args); modeOf(os.Args[1:], os.Stderr) {\n"},
+		{"the program name taken for an argument", "modeOf(os.Args[1:]", "modeOf(os.Args"},
+		{"an unknown argument goes on to the server", refuse, "\tdefault:\n"},
+		{"no default", refuse, ""},
+		{"the server's case does something", server, server + "\t\t_ = os.Getenv(\"LISTEN_ADDR\")\n"},
+		{"a fallthrough from the server's case", server, server + "\t\tfallthrough\n"},
+		{"two modes in one case", server, "\tcase modeServer, modeRefused:\n"},
+		{"a case the switch does not have", server, server + "\tcase modeRefused:\n"},
+		{"the edition case does not end the process", edition, "\t\trunEdition(os.Args[2:], os.Stdout, os.Stderr)\n"},
+		{"the subcommand given its own word", "runEdition(os.Args[2:]", "runEdition(os.Args[1:]"},
+		{"runEdition called a second time", logger, logger + "\tdefer runEdition(nil, os.Stdout, os.Stderr)\n"},
+		{"modeOf called a second time", logger, logger + "\t_ = modeOf(nil, os.Stderr)\n"},
 	}
 	for _, c := range cases {
 		mutated := replaceOnceSrc(t, src, c.old, c.repl)
-		if v := mainEditionBranchViolations(cmdMainFile, mutated); len(v) == 0 {
+		if v := mainModeSwitchViolations(cmdMainFile, mutated); len(v) == 0 {
 			t.Errorf("%s: no violation was reported", c.name)
 		}
 	}
-	if v := mainEditionBranchViolations(cmdMainFile, "package main\n\nfunc other() {}\n"); len(v) == 0 {
+	if v := mainModeSwitchViolations(cmdMainFile, "package main\n\nfunc other() {}\n"); len(v) == 0 {
 		t.Error("a file with no main was not reported")
 	}
 }
