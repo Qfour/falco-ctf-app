@@ -62,9 +62,13 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine-slim@sha256:5d8bb9437d74a600ec5dbf9
 # re-pin 2026-12-14: v3.24/main dropped 1.30.8-r2 (`apk add` failed with `breaks: world[nginx=1.30.8-r2]`
 # in the PR CI build); it now serves 1.30.9-r0, the version scripts/check-apk-pins.sh lists. Pin only.
 # Measured 2026-12-19 against the same base digest (the tag did not move; `apk policy`, after `apk update`):
-#   busybox / busybox-binsh / ssl_client 1.37.0-r32: the base has 1.37.0-r31, which the docs scan flags High
-#     (one each, fix 1.37.0-r32); v3.24/main serves 1.37.0-r32. All three come from the one busybox
-#     source package, so they are pinned together (a partial bump would leave one of them at r31).
+#   busybox / busybox-binsh / ssl_client 1.37.0-r35: the base has 1.37.0-r31, which the docs scan flags High
+#     (one each, fix 1.37.0-r32); the pin is the version v3.24/main serves for linux/amd64, the platform
+#     CI builds and ships. The index moved within hours of the first measurement: r32 was pinned and the
+#     amd64 build failed with `breaks: world[busybox=1.37.0-r32]`; the amd64 index (v3.24.4-354) served
+#     only r35, while the aarch64 index (v3.24.4-334, a lagging builder) still served r32, so a local
+#     arm64 build fails on this pin until that index catches up. All three come from the one busybox
+#     source package, so they are pinned together (busybox-binsh requires busybox of its own version).
 # Measured 2026-12-07 against the base above (`apk policy`, after `apk update`):
 #   nginx 1.30.8-r2 (2026-12-07): the base has 1.30.6-r1 (High, fix 1.30.7-r0, app#670). The base's nginx is the
 #     nginx.org build, but v3.24/main (a repository the base already lists, signed with the keys it
@@ -86,7 +90,7 @@ USER root
 # own beside it as nginx.conf.apk-new): `rm` without -f fails the build if that file is absent,
 # and the two greps fail it if the base's unprivileged settings (pid under /tmp, conf.d include)
 # are not the file that is there.
-RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 busybox=1.37.0-r32 busybox-binsh=1.37.0-r32 ssl_client=1.37.0-r32 nginx=1.30.9-r0 \
+RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 busybox=1.37.0-r35 busybox-binsh=1.37.0-r35 ssl_client=1.37.0-r35 nginx=1.30.9-r0 \
  && rm /etc/nginx/nginx.conf.apk-new \
  && grep -Eq '^pid +/tmp/nginx\.pid;' /etc/nginx/nginx.conf \
  && grep -Eq '^ +include /etc/nginx/conf\.d/\*\.conf;' /etc/nginx/nginx.conf
