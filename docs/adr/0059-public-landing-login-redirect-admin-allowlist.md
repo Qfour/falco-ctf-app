@@ -713,6 +713,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
     - (d-1) 写し: 描画の (path, pathType) の集合と葉の表が完全一致すること。
     - (d-2) 差分: 次の path について、葉の関数の答えと、ingressparity の `prefixMatches` (`internal/apispec/ingressparity/apphost.go:55`) と Exact の判定 (`Overlaps`、`:62`) を描画に当てた答えが一致すること。対象 = 表の各行、`/static`・`/static/`・`/staticx`・`/static/a/b`・`/`・`/portal`・`/api/state`・`/login`・`/admin`・`/static/../api/state`。
       - 両方の側に同じ入力を渡す: `path.Clean` の後の path。dot-segment の解決は ingress-nginx の正規化を写したもので、これは仮説 (V13 の負の case `/static/../api/state` と V14 (a) が確かめる)。`path.Clean` は末尾の `/` を落とすが、公開の表 (`/` Exact・`/static/` Prefix) では答えが変わらない (Prefix は末尾の `/` を無視し、`/` は Clean しても `/`)。
+      - あわせて、葉の関数が生の path と `path.Clean` の後の path に同じ答えを返すことも求める (harness は関数に生の path を渡す。Clean した入力だけを比べると、Clean しない実装を区別できない)。
       - (d-2) 自身の植えた case: 文字列の prefix で判定する偽の関数 (`/staticx` を公開と答える) と、Clean しない偽の関数 (`/static/../api/state` を公開と答える) が赤になること。
       - S4c-1 の時点では実際の表が空なので、(d-2) は植えた表 {`/` Exact, `/static/` Prefix} に対しても走らせる (空の表で空虚に緑にならないように)。
   - 葉の形の検査も同じ file に置く。植えた case: 表に `/portal` を足す、`os` を import する、`func init` を足す。どれも赤。
