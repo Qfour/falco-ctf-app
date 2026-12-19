@@ -110,9 +110,9 @@ url(...)` in the vendored stylesheet is a same-origin reference to one of the
    refuse to start (`buildAssetRegistry`), and `make test` catches it first.
 5. `shasum -a 256` every downloaded file and update the pin table.
 6. If the set of woff2 files changed (a file added, renamed or dropped),
-   update both: the `//go:embed` lines and `embeddedAssetSources()` in
-   `internal/scoreboard/view/staticassets.go` (woff2 entries BEFORE
-   `fonts.css`), and `wantLogicalNames` in `static_assets_test.go`. The pin
+   update both: the `//go:embed` lines and `EmbeddedSources()` in
+   `internal/scoreboard/assets/staticassets.go` (woff2 entries BEFORE
+   `fonts.css`), and `wantLogicalNames` in `staticassets_test.go`. The pin
    change needs security-engineer review (ADR-0028 D5).
 7. Re-run the external-reference audit (`grep -oE 'https?://[^)]+'` and
    `grep -c '@import'` over the new `fonts.css`) before committing; the

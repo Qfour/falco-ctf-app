@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
 )
 
 // ADR-0034 D9 + V6: the avatar glyphs, their SVG sanitizer, the response
@@ -27,8 +29,22 @@ var (
 // each add exactly one defect to it.
 const okSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#fff"><path d="M2 2h20v20H2z"/></svg>`
 
-func avatarSVGSource(body string) []assetSource {
-	return []assetSource{{"avatars/x.svg", []byte(body)}}
+func avatarSVGSource(body string) []assets.Source {
+	return []assets.Source{assets.NewSource("avatars/x.svg", []byte(body))}
+}
+
+// registeredGlyphs is the glyph set the registry serves (internal/scoreboard/assets).
+func registeredGlyphs(t *testing.T) []string {
+	t.Helper()
+	urls, err := staticAssets.AvatarURLs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for g := range urls {
+		out = append(out, g)
+	}
+	return out
 }
 
 // TestSanitizeSVG_Rejects is V6: one defect per case, each refused for ITS
@@ -77,14 +93,14 @@ func TestSanitizeSVG_Rejects(t *testing.T) {
 		{"not XML", `<svg`, `not well-formed XML`},
 		{"empty of elements", ` `, `no root element`},
 		{"too large", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="` + strings.Repeat("M0 0 ", 1000) + `"/></svg>`, `more than the 4096 a glyph may take`},
-		{"too many elements", wrap(strings.Repeat(p, maxSVGElements)), `more than 32 elements`},
+		{"too many elements", wrap(strings.Repeat(p, 32)), `more than 32 elements`},
 	}
 	if len(cases) < 10 {
 		t.Fatalf("only %d fixtures; V6 wants a spread of 10 or more", len(cases))
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := buildAssetRegistry(avatarSVGSource(tc.svg))
+			_, err := assets.Build(avatarSVGSource(tc.svg))
 			if err == nil {
 				t.Fatalf("buildAssetRegistry accepted %q, want a start-up error", tc.name)
 			}
@@ -100,7 +116,7 @@ func TestSanitizeSVG_Rejects(t *testing.T) {
 	// The control: the reject cases are okSVG plus one defect, so okSVG itself
 	// must pass, or every case above would be rejected for the wrong reason.
 	t.Run("the base glyph the cases are built from passes", func(t *testing.T) {
-		if _, err := buildAssetRegistry(avatarSVGSource(okSVG)); err != nil {
+		if _, err := assets.Build(avatarSVGSource(okSVG)); err != nil {
 			t.Fatalf("okSVG rejected: %v", err)
 		}
 	})
@@ -109,7 +125,7 @@ func TestSanitizeSVG_Rejects(t *testing.T) {
 // TestSanitizeSVG_DuplicateAttribute: a repeated attribute is refused (the
 // decoder lets it through; browsers disagree on which one wins).
 func TestSanitizeSVG_DuplicateAttribute(t *testing.T) {
-	err := sanitizeSVG("avatars/x.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0" d="M1 1"/></svg>`))
+	_, err := assets.Build(avatarSVGSource(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0" d="M1 1"/></svg>`))
 	if err == nil || !strings.Contains(err.Error(), "attribute d on <path> is repeated") {
 		t.Fatalf("a repeated attribute: got %v, want it refused as repeated", err)
 	}
@@ -118,21 +134,18 @@ func TestSanitizeSVG_DuplicateAttribute(t *testing.T) {
 // TestAvatarAssets_AllEightPassTheSanitizer is V6's positive half: the files
 // that ship go through the real registry, and each is a small glyph.
 func TestAvatarAssets_AllEightPassTheSanitizer(t *testing.T) {
+	mux := staticTestMux(t)
 	for _, g := range wantAvatarGlyphs {
-		b, err := avatarFS.ReadFile("static/avatars/" + g + ".svg")
-		if err != nil {
-			t.Fatalf("%s: %v", g, err)
-		}
-		if err := sanitizeSVG("avatars/"+g+".svg", b); err != nil {
+		w := doGET(mux, assets.URLPrefix+servedName(t, staticAssets, "avatars/"+g+".svg"), nil)
+		b := w.Body.Bytes()
+		if _, err := assets.Build([]assets.Source{assets.NewSource("avatars/"+g+".svg", b)}); err != nil {
 			t.Errorf("%s: %v", g, err)
 		}
 		if len(b) > 3*1024 {
 			t.Errorf("%s: %d bytes, want <= 3 KB (a glyph is a few paths)", g, len(b))
 		}
-		if a, ok := staticAssets.byName["avatars/"+g+".svg"]; !ok {
-			t.Errorf("%s: not in the registry", g)
-		} else if a.csp != staticSVGCSP || a.contentType != "image/svg+xml" {
-			t.Errorf("%s: csp %q contentType %q", g, a.csp, a.contentType)
+		if csp, ct := w.Header().Get("Content-Security-Policy"), w.Header().Get("Content-Type"); w.Code != http.StatusOK || csp != "default-src 'none'; style-src 'unsafe-inline'; sandbox" || ct != "image/svg+xml" {
+			t.Errorf("%s: %d csp %q contentType %q", g, w.Code, csp, ct)
 		}
 	}
 }
@@ -143,8 +156,9 @@ func TestAvatarAssets_AllEightPassTheSanitizer(t *testing.T) {
 func TestStaticAssets_SVGResponseHeaders(t *testing.T) {
 	mux := staticTestMux(t)
 	var svgs int
-	for name, a := range staticAssets.byName {
-		w := doGET(mux, "/static/"+a.servedName, nil)
+	for _, name := range staticAssets.Names() {
+		url := assets.URLPrefix + servedName(t, staticAssets, name)
+		w := doGET(mux, url, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: %d", name, w.Code)
 		}
@@ -166,7 +180,7 @@ func TestStaticAssets_SVGResponseHeaders(t *testing.T) {
 			t.Errorf("%s: Content-Security-Policy = %q", name, csp)
 		}
 		// the 304 repeats it (a cache revalidation must not drop the CSP)
-		w2 := doGET(mux, "/static/"+a.servedName, map[string]string{"If-None-Match": w.Header().Get("ETag")})
+		w2 := doGET(mux, url, map[string]string{"If-None-Match": w.Header().Get("ETag")})
 		if w2.Code != http.StatusNotModified || w2.Header().Get("Content-Security-Policy") != csp {
 			t.Errorf("%s: 304 = %d, CSP %q", name, w2.Code, w2.Header().Get("Content-Security-Policy"))
 		}
@@ -181,11 +195,11 @@ func TestStaticAssets_SVGResponseHeaders(t *testing.T) {
 // a tokens.css variable and tokens.css has no other --avatar- variable; every
 // color has its CSS class in the rendered portal.
 func TestAvatarAssets_CoverGlyphsAndColors(t *testing.T) {
-	if got := append([]string(nil), avatarAssetGlyphs...); !equalAsSets(got, wantAvatarGlyphs) {
+	if got := registeredGlyphs(t); !equalAsSets(got, wantAvatarGlyphs) {
 		t.Fatalf("avatarAssetGlyphs = %v, want %v", got, wantAvatarGlyphs)
 	}
 
-	entries, err := os.ReadDir("static/avatars")
+	entries, err := os.ReadDir("../assets/static/avatars")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +250,7 @@ var (
 // palette steps that tokens.css defines as literals).
 func avatarTokenValues(t *testing.T) map[string]string {
 	t.Helper()
-	src := string(tokensCSSBytes)
+	src := doGET(staticTestMux(t), assets.URLPrefix+servedName(t, staticAssets, "tokens.css"), nil).Body.String()
 	literal := map[string]string{}
 	for _, m := range cssVarDefRe.FindAllStringSubmatch(src, -1) {
 		literal[m[1]] = strings.ToUpper(m[2])
@@ -337,7 +351,7 @@ func TestAvatarColors_Distinguishable(t *testing.T) {
 // has one served URL per glyph, in the /static/ hash-name shape, and each URL
 // answers 200 as an SVG.
 func TestAvatarURLs(t *testing.T) {
-	urls, err := staticAssets.avatarURLs()
+	urls, err := staticAssets.AvatarURLs()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +368,7 @@ func TestAvatarURLs(t *testing.T) {
 			t.Errorf("%s: GET %s = %d %q", g, u, w.Code, w.Header().Get("Content-Type"))
 		}
 	}
-	if _, err := (*assetRegistry)(nil).avatarURLs(); err == nil {
+	if _, err := (*assets.Registry)(nil).AvatarURLs(); err == nil {
 		t.Error("a nil registry produced urls")
 	}
 }

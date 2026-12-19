@@ -7,7 +7,7 @@
 # portal's templates/portal/*.tmpl partials, P28-0a). Before app#116, the SAME hex
 # codes were hand-duplicated across index.html and portal.html in three
 # separate `:root` namespaces with nothing stopping them from silently
-# drifting apart. internal/scoreboard/view/static/tokens.css is now the ONE
+# drifting apart. internal/scoreboard/assets/static/tokens.css is now the ONE
 # place a hex literal for the Falco CTF palette is written down; the two
 # templates only reference it via `var(--...)`. This script makes that
 # mechanical rather than a convention someone can forget.

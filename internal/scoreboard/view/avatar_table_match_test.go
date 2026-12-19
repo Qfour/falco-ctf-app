@@ -15,12 +15,12 @@ import (
 // so a glyph/colour added to one side alone fails here instead of rendering a
 // broken image for a valid id.
 func TestAvatarAssets_MatchAvatarTable(t *testing.T) {
-	if got, want := avatarAssetGlyphs, avatar.GlyphNames(); !equalAsSets(got, want) {
+	if got, want := registeredGlyphs(t), avatar.GlyphNames(); !equalAsSets(got, want) {
 		t.Fatalf("registered avatar glyphs = %v, want avatar.GlyphNames() = %v", got, want)
 	}
 
 	// Every glyph name in the table resolves to a served URL.
-	urls, err := staticAssets.avatarURLs()
+	urls, err := staticAssets.AvatarURLs()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,8 +38,8 @@ func TestAvatarAssets_MatchAvatarTable(t *testing.T) {
 		if !ok {
 			t.Fatalf("avatar.File(%q) not ok for a table id", id)
 		}
-		if _, err := avatarFS.ReadFile("static/avatars/" + f); err != nil {
-			t.Errorf("id %q: file %s is not embedded: %v", id, f, err)
+		if _, err := staticAssets.URL("avatars/" + f); err != nil {
+			t.Errorf("id %q: file %s is not registered: %v", id, f, err)
 		}
 	}
 
@@ -64,7 +64,7 @@ func TestAvatarAssets_MatchAvatarTable(t *testing.T) {
 // TestAvatarURLsJSON_IsTheRegistry: the ASSETS.avatars object the portal
 // serializes is the registry's content-hashed URL map, not a fixed path.
 func TestAvatarURLsJSON_IsTheRegistry(t *testing.T) {
-	want, err := staticAssets.avatarURLs()
+	want, err := staticAssets.AvatarURLs()
 	if err != nil {
 		t.Fatal(err)
 	}

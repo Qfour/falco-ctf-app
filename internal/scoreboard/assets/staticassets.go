@@ -1,4 +1,6 @@
-package view
+// Package assets is the static asset registry, a leaf package that the view
+// and the public mode can both import (ADR-0059 D1, C18).
+package assets
 
 import (
 	"bytes"
@@ -9,6 +11,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -32,7 +35,7 @@ import (
 // anything else are 404 (D2).
 //
 // D5 — what may live here: public, display-only assets that are identical for
-// every viewer. Enforced mechanically, not by prose: buildAssetRegistry
+// every viewer. Enforced mechanically, not by prose: Build
 // rejects every extension but .css, .woff2 and .svg (so a script can never be
 // registered while CSP carries script-src 'self'), and the set of logical
 // names is pinned by TestStaticAssets_RegistryPin — changing that pin needs a
@@ -43,16 +46,16 @@ import (
 // staticAssetDirs), because a participant's picture is one of 8 glyphs drawn
 // for this repo. An SVG is a document, not an image format: it can carry
 // script, a foreignObject, an external reference. So an .svg is never served
-// as-is: buildAssetRegistry parses it and checks every (namespace, element)
+// as-is: Build parses it and checks every (namespace, element)
 // and (namespace, attribute) against an allow-list (svgsanitize.go), and a
 // name outside the list is a START-UP error, not a runtime strip. The response
 // also carries a CSP of its own (staticSVGCSP), so a script that somehow got in
 // still cannot run when the URL is opened directly.
 const (
-	// staticRoutePattern is the single mux/spec pattern for static assets.
-	staticRoutePattern = "/static/{asset}"
-	// staticURLPrefix is what every served URL starts with.
-	staticURLPrefix = "/static/"
+	// RoutePattern is the single mux/spec pattern for static assets.
+	RoutePattern = "/static/{asset}"
+	// URLPrefix is what every served URL starts with.
+	URLPrefix = "/static/"
 
 	// staticImmutableCache is the Cache-Control of a content-hash name.
 	staticImmutableCache = "public, max-age=31536000, immutable"
@@ -110,12 +113,18 @@ const (
 	staticSVGCSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 )
 
-// assetSource is one input to the registry. Sources are processed in order;
+// Source is one input to the registry. Sources are processed in order;
 // a CSS source may only reference sources listed BEFORE it.
-type assetSource struct {
+type Source struct {
 	name string // logical name, e.g. "tokens.css"
 	data []byte
 }
+
+// NewSource returns the input for one logical name.
+func NewSource(name string, data []byte) Source { return Source{name, data} }
+
+// Name returns the source's logical name.
+func (s Source) Name() string { return s.name }
 
 type staticAsset struct {
 	name        string // logical name
@@ -126,17 +135,17 @@ type staticAsset struct {
 	csp         string // Content-Security-Policy of the response; "" = none
 }
 
-// assetRegistry maps logical names to their served form and back.
-type assetRegistry struct {
+// Registry maps logical names to their served form and back.
+type Registry struct {
 	byName   map[string]*staticAsset
 	byServed map[string]*staticAsset
 }
 
-// buildAssetRegistry resolves references and hashes every source. Any
+// Build resolves references and hashes every source. Any
 // problem (bad name, disallowed extension, duplicate, unresolved reference)
 // is an error: a registry that is wrong must not start.
-func buildAssetRegistry(sources []assetSource) (*assetRegistry, error) {
-	reg := &assetRegistry{
+func Build(sources []Source) (*Registry, error) {
+	reg := &Registry{
 		byName:   make(map[string]*staticAsset, len(sources)),
 		byServed: make(map[string]*staticAsset, len(sources)),
 	}
@@ -173,7 +182,7 @@ func buildAssetRegistry(sources []assetSource) (*assetRegistry, error) {
 					rerr = fmt.Errorf("static asset %q references %q, which is not registered before it", src.name, target)
 					return m
 				}
-				return []byte("url(" + staticURLPrefix + dep.servedName + ")")
+				return []byte("url(" + URLPrefix + dep.servedName + ")")
 			})
 			if rerr != nil {
 				return nil, rerr
@@ -237,7 +246,7 @@ func logicalStem(name, ext string) (string, error) {
 // URL returns the served URL for a logical name. It is what templates call
 // ({{.Assets.URL "tokens.css"}}). An unknown name — or a nil registry — is an
 // ERROR, so a typo fails the render loudly instead of emitting a dead link.
-func (g *assetRegistry) URL(name string) (string, error) {
+func (g *Registry) URL(name string) (string, error) {
 	if g == nil {
 		return "", fmt.Errorf("static asset %q requested but no registry is attached", name)
 	}
@@ -245,14 +254,24 @@ func (g *assetRegistry) URL(name string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("static asset %q is not registered", name)
 	}
-	return staticURLPrefix + a.servedName, nil
+	return URLPrefix + a.servedName, nil
 }
 
-// handler is GET /static/{asset}: a registered served name answers 200/304;
+// Names returns every registered logical name, sorted.
+func (g *Registry) Names() []string {
+	out := make([]string, 0, len(g.byName))
+	for name := range g.byName {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Handler is GET /static/{asset}: a registered served name answers 200/304;
 // anything else is 404 + no-store + {"error": ...}. no-store on the 404
 // matters: served names are computable from the public repo, so a probe
 // before a deploy must not leave a 404 in a shared cache (D3).
-func (g *assetRegistry) handler() http.Handler {
+func (g *Registry) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a, ok := g.byServed[r.PathValue("asset")]
 		if !ok {
@@ -277,7 +296,7 @@ func (g *assetRegistry) handler() http.Handler {
 	})
 }
 
-// --- embedded inputs (D5: view/static and view/vendor only) ---------------
+// --- embedded inputs (D5: assets/static and assets/vendor only) -----------
 
 //go:embed static/tokens.css
 var tokensCSSBytes []byte
@@ -319,23 +338,23 @@ var avatarAssetGlyphs = avatar.GlyphNames()
 
 // avatarAssetSources reads one source per glyph; a missing file is a build
 // bug, so it panics at start-up like the rest of the registry.
-func avatarAssetSources() []assetSource {
-	out := make([]assetSource, 0, len(avatarAssetGlyphs))
+func avatarAssetSources() []Source {
+	out := make([]Source, 0, len(avatarAssetGlyphs))
 	for _, g := range avatarAssetGlyphs {
 		b, err := avatarFS.ReadFile("static/avatars/" + g + ".svg")
 		if err != nil {
-			panic("view: avatar asset " + g + ": " + err.Error())
+			panic("assets: avatar asset " + g + ": " + err.Error())
 		}
-		out = append(out, assetSource{"avatars/" + g + ".svg", b})
+		out = append(out, Source{"avatars/" + g + ".svg", b})
 	}
 	return out
 }
 
-// embeddedAssetSources lists every first-party asset. woff2 files come first
+// EmbeddedSources lists every first-party asset. woff2 files come first
 // because fonts.css references them. This list IS the registry's logical-name
 // set; TestStaticAssets_RegistryPin pins it.
-func embeddedAssetSources() []assetSource {
-	srcs := []assetSource{
+func EmbeddedSources() []Source {
+	srcs := []Source{
 		{"chakrapetch-500.woff2", fontChakraPetch500Bytes},
 		{"chakrapetch-600.woff2", fontChakraPetch600Bytes},
 		{"chakrapetch-700.woff2", fontChakraPetch700Bytes},
@@ -348,11 +367,11 @@ func embeddedAssetSources() []assetSource {
 	return append(srcs, avatarAssetSources()...)
 }
 
-// avatarURLs returns the served URL of every avatar glyph, keyed by glyph id.
+// AvatarURLs returns the served URL of every avatar glyph, keyed by glyph id.
 // The portal's JavaScript cannot call {{.Assets.URL}}, so a template that
 // needs the URLs serializes this map (the names are content hashes and change
 // with the bytes).
-func (g *assetRegistry) avatarURLs() (map[string]string, error) {
+func (g *Registry) AvatarURLs() (map[string]string, error) {
 	out := make(map[string]string, len(avatarAssetGlyphs))
 	for _, glyph := range avatarAssetGlyphs {
 		u, err := g.URL("avatars/" + glyph + ".svg")
@@ -364,13 +383,13 @@ func (g *assetRegistry) avatarURLs() (map[string]string, error) {
 	return out, nil
 }
 
-// staticAssets is the process-wide registry, built once at init from the
+// Static is the process-wide registry, built once at init from the
 // embedded bytes. A build failure panics at start-up (same stance as
 // template.Must): serving with a wrong registry is worse than not starting.
-var staticAssets = func() *assetRegistry {
-	reg, err := buildAssetRegistry(embeddedAssetSources())
+var Static = func() *Registry {
+	reg, err := Build(EmbeddedSources())
 	if err != nil {
-		panic("view: static asset registry: " + err.Error())
+		panic("assets: static asset registry: " + err.Error())
 	}
 	return reg
 }()

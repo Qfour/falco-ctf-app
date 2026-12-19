@@ -6,7 +6,7 @@ Fails (exit 1) if a raw hex color literal — 6-digit (#RRGGBB) OR 3-digit
 shorthand (#RGB) — appears outside a comment in ANY file under
 internal/scoreboard/view/templates/ (recursive: index.html and the portal's
 templates/portal/*.tmpl partials, P28-0a).
-internal/scoreboard/view/static/tokens.css is the ONE place a hex literal
+internal/scoreboard/assets/static/tokens.css is the ONE place a hex literal
 for the Falco CTF palette is written down (app#116); the two templates only
 reference it via `var(--...)`.
 
@@ -155,7 +155,7 @@ def main() -> int:
             print(f"  {h}", file=sys.stderr)
         print(
             "  → templates must reference design tokens via var(--...); add a new\n"
-            "    token to internal/scoreboard/view/static/tokens.css (single hex\n"
+            "    token to internal/scoreboard/assets/static/tokens.css (single hex\n"
             "    source, app#116) instead of hand-typing a hex literal here.",
             file=sys.stderr,
         )

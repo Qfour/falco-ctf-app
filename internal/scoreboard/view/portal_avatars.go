@@ -17,7 +17,7 @@ import (
 // start-up (avatarAssetSources); the error branches here are unreachable and
 // degrade to an empty object rather than a broken page.
 func avatarURLsJSON() template.JS {
-	m, err := staticAssets.avatarURLs()
+	m, err := staticAssets.AvatarURLs()
 	if err != nil {
 		return template.JS("{}")
 	}

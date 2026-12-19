@@ -10,7 +10,7 @@
      a data: URL stays inside img-src 'self' data:. -->
 <link rel="icon" href="data:,">
 <!-- Chakra Petch / Inter / JetBrains Mono (app#96, P12 follow-up): vendored,
-     self-hosted, SIL OFL — see internal/scoreboard/view/vendor/fonts/
+     self-hosted, SIL OFL — see internal/scoreboard/assets/vendor/fonts/
      PROVENANCE.md for the fetch URL/sha256/license per file and
      staticassets.go for the go:embed serving paths. Same-origin only, never
      a CDN (P12: egress-zero) — replaces the former fonts.googleapis.com
@@ -18,7 +18,7 @@
      same-origin requests don't benefit from preconnect). -->
 <link rel="stylesheet" href="{{.Assets.URL "fonts.css"}}">
 <!-- ===== cybercore-css (P23-6): vendored, self-hosted, MIT — see
-     internal/scoreboard/view/vendor/cybercore/PROVENANCE.md for the pinned
+     internal/scoreboard/assets/vendor/cybercore/PROVENANCE.md for the pinned
      npm version/commit/shasum and staticassets.go for the go:embed serving
      path. Loaded from OUR OWN origin only, never a CDN (P12: egress-zero for
      this asset).
@@ -44,7 +44,7 @@
      override block described above, and the --p-* unified portal tokens
      (P23 portal-redesign; #pane-scoreboard/#pane-story/#pane-me/
      #pane-terminal and the shared .p-* component classes all read these) —
-     now lives in ONE place: internal/scoreboard/view/static/tokens.css (see
+     now lives in ONE place: internal/scoreboard/assets/static/tokens.css (see
      that file's own doc for the full "why" and the exact value-for-value
      provenance of every token). This page no longer defines any of these
      properties itself; they cascade in from this stylesheet. Self-hosted,

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
+
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
 )
 
 // portalData is the template payload for templates/portal.html. All fields
@@ -119,7 +121,7 @@ type portalData struct {
 	// Assets resolves logical static-asset names to their content-hash URLs
 	// ({{.Assets.URL "tokens.css"}}, ADR-0028 D2); the root shell's <link>
 	// tags are the only callers. An unknown name fails the render.
-	Assets *assetRegistry
+	Assets *assets.Registry
 }
 
 // ttydURLFor builds the caller's own ttyd origin from their derived username

@@ -8,7 +8,7 @@ blinking, no text under 13px, state and type never shown by color alone (T12: no
 
 | What | File |
 |---|---|
-| Every color (hex) and every role token | `internal/scoreboard/view/static/tokens.css` (section 1 = hexes, section 5 = `--ui-*` roles, light blocks after `:root`) |
+| Every color (hex) and every role token | `internal/scoreboard/assets/static/tokens.css` (section 1 = hexes, section 5 = `--ui-*` roles, light blocks after `:root`) |
 | Rules of the existing panes, then the new components (end of file) | `templates/portal/css.tmpl` |
 | Focus ring, reduced motion, placeholder, `.sr-only` | `templates/portal/css-a11y.tmpl` (served last) |
 | Theme button (markup) | `templates/portal/portal.tmpl`, `#portal-theme-toggle` in `#portal-identity` |

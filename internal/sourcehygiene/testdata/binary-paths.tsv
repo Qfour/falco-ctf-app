@@ -8,4 +8,4 @@
 # below it. ascending by extension, then prefix; no row twice. Adding a row needs security review.
 # app tracks no .pdf; a consumer passes its own file with --binary-paths (platform: its decks).
 .tgz	charts/*/charts/
-.woff2	internal/scoreboard/view/vendor/fonts/
+.woff2	internal/scoreboard/assets/vendor/fonts/
