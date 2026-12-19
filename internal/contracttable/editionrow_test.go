@@ -271,77 +271,98 @@ func (s *edSource) subcommands() (map[string]string, error) {
 	return words, nil
 }
 
-// edMainWord is the word of main.go's edition branch: the `if` whose body calls runEdition, and
-// whose condition compares os.Args[1] with the word (`os.Args[1] == "<word>"`). There must be
-// exactly one such comparison in such an `if`; a branch of another subcommand (an `if` that does
-// not call runEdition) is not looked at.
+// edMainWord is the word of main.go's edition branch. Since ADR-0059 V3 (d) the arguments choose
+// the mode in main.go's modeOf, so the branch has two halves: the case of a switch whose body calls
+// runEdition (exactly one, of exactly one mode M), and the case of modeOf's switch whose body
+// returns M, which holds the word (exactly one string). Another mode's case (one that does not
+// call runEdition, or does not return M) is not looked at. If main.go changes this shape, change
+// this reader with it: the word the contract table quotes is read from it.
 func edMainWord(src string) (string, error) {
 	f, err := parser.ParseFile(token.NewFileSet(), edMainPath, src, 0)
 	if err != nil {
 		return "", err
 	}
-	var found []string
+	var modes []string
 	ast.Inspect(f, func(n ast.Node) bool {
-		ifs, ok := n.(*ast.IfStmt)
-		if !ok || !edCallsRunEdition(ifs.Body) {
-			return true
+		if cc, ok := n.(*ast.CaseClause); ok && edCallsRunEdition(cc.Body) {
+			modes = append(modes, edCaseWords(cc, func(e ast.Expr) (string, bool) {
+				if id, ok := e.(*ast.Ident); ok {
+					return id.Name, true
+				}
+				return "", false
+			})...)
 		}
-		found = append(found, edArgsWords(ifs.Cond)...)
 		return true
 	})
+	if len(modes) != 1 {
+		return "", fmt.Errorf("%s has %d modes in the cases that call runEdition, want 1 (modeEdition)", edMainPath, len(modes))
+	}
+	var found []string
+	for _, d := range f.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok || fd.Name.Name != "modeOf" || fd.Body == nil {
+			continue
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if cc, ok := n.(*ast.CaseClause); ok && edReturns(cc.Body, modes[0]) {
+				found = append(found, edCaseWords(cc, func(e ast.Expr) (string, bool) {
+					lit, ok := e.(*ast.BasicLit)
+					if !ok || lit.Kind != token.STRING {
+						return "", false
+					}
+					w, err := strconv.Unquote(lit.Value)
+					return w, err == nil
+				})...)
+			}
+			return true
+		})
+	}
 	if len(found) != 1 {
-		return "", fmt.Errorf("%s has %d comparisons of os.Args[1] with a string in an if whose body calls runEdition, want 1 (the edition branch); if main.go's edition branch changed its shape, change this reader (edMainWord) with it: the word the contract table quotes is read from that branch", edMainPath, len(found))
+		return "", fmt.Errorf("%s has %d words in the cases of modeOf that return %s, want 1 (the edition branch)", edMainPath, len(found), modes[0])
 	}
 	return found[0], nil
 }
 
-// edCallsRunEdition reports whether the block calls runEdition.
-func edCallsRunEdition(b *ast.BlockStmt) bool {
-	calls := false
-	ast.Inspect(b, func(n ast.Node) bool {
-		if c, ok := n.(*ast.CallExpr); ok {
-			if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "runEdition" {
-				calls = true
-			}
+// edCaseWords reads each expression of a case with read; one it cannot read is "?" (so a case of
+// a computed word is never one word).
+func edCaseWords(cc *ast.CaseClause, read func(ast.Expr) (string, bool)) []string {
+	var out []string
+	for _, e := range cc.List {
+		w, ok := read(e)
+		if !ok {
+			w = "?"
 		}
-		return true
-	})
+		out = append(out, w)
+	}
+	return out
+}
+
+// edCallsRunEdition reports whether the statements call runEdition.
+func edCallsRunEdition(body []ast.Stmt) bool {
+	calls := false
+	for _, s := range body {
+		ast.Inspect(s, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "runEdition" {
+					calls = true
+				}
+			}
+			return true
+		})
+	}
 	return calls
 }
 
-// edArgsWords are the strings that the expression compares os.Args[1] with (`os.Args[1] ==
-// "<word>"`), wherever they are in it.
-func edArgsWords(e ast.Expr) []string {
-	var found []string
-	ast.Inspect(e, func(n ast.Node) bool {
-		b, ok := n.(*ast.BinaryExpr)
-		if !ok || b.Op != token.EQL {
-			return true
+// edReturns reports whether the statements have `return <name>`.
+func edReturns(body []ast.Stmt, name string) bool {
+	for _, s := range body {
+		if r, ok := s.(*ast.ReturnStmt); ok && len(r.Results) == 1 {
+			if id, ok := r.Results[0].(*ast.Ident); ok && id.Name == name {
+				return true
+			}
 		}
-		ix, ok := b.X.(*ast.IndexExpr)
-		if !ok {
-			return true
-		}
-		sel, ok := ix.X.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != "Args" {
-			return true
-		}
-		if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "os" {
-			return true
-		}
-		if one, ok := ix.Index.(*ast.BasicLit); !ok || one.Value != "1" {
-			return true
-		}
-		lit, ok := b.Y.(*ast.BasicLit)
-		if !ok || lit.Kind != token.STRING {
-			return true
-		}
-		if w, err := strconv.Unquote(lit.Value); err == nil {
-			found = append(found, w)
-		}
-		return true
-	})
-	return found
+	}
+	return false
 }
 
 // edAuthoringHandlers are the cases of runEdition that are a content author's tools (ADR-0056
@@ -879,19 +900,25 @@ func TestEditionRows(t *testing.T) {
 		if !slices.Equal(sorted(c.practice.valued), []string{"--challenges", "--cid"}) {
 			t.Errorf("the arguments of render --practice read are %q", c.practice.valued)
 		}
-		// A branch of another subcommand in main.go (one that does not call runEdition) does not
-		// change the word read, and a second comparison in the edition branch is refused.
-		const branch = `if len(os.Args) > 1 && os.Args[1] == "edition" {`
-		if n := strings.Count(mainSrc, branch); n != 1 {
-			t.Fatalf("main.go has the edition branch %d times, want once: the cases below do not test what they say", n)
+		// A case of another mode in modeOf (one that does not return the edition's mode) does not
+		// change the word read; a second word for the edition's mode, or a second mode handed to
+		// runEdition, is refused.
+		const word, run = "\tcase \"edition\":\n", "\tcase modeEdition:\n"
+		if strings.Count(mainSrc, word) != 1 || strings.Count(mainSrc, run) != 1 {
+			t.Fatalf("main.go does not have modeOf's edition case and main's runEdition case once each: the cases below do not test what they say")
 		}
-		other := strings.Replace(mainSrc, branch, "if len(os.Args) > 1 && os.Args[1] == \"other\" {\n\t\treturn\n\t}\n\t"+branch, 1)
+		other := strings.Replace(mainSrc, word, "\tcase \"other\":\n\t\treturn modeServer\n"+word, 1)
 		if w, err := edMainWord(other); err != nil || w != "edition" {
-			t.Errorf("with a branch of another subcommand, the word read is %q (%v), want edition", w, err)
+			t.Errorf("with a case of another mode, the word read is %q (%v), want edition", w, err)
 		}
-		twice := strings.Replace(mainSrc, branch, `if len(os.Args) > 1 && (os.Args[1] == "edition" || os.Args[1] == "editions") {`, 1)
-		if _, err := edMainWord(twice); err == nil {
-			t.Error("an edition branch with two words was read as one word")
+		for name, src := range map[string]string{
+			"two words":                   strings.Replace(mainSrc, word, "\tcase \"edition\", \"editions\":\n", 1),
+			"a second case of the mode":   strings.Replace(mainSrc, word, "\tcase \"editions\":\n\t\treturn modeEdition\n"+word, 1),
+			"two modes handed to edition": strings.Replace(mainSrc, run, "\tcase modeEdition, modeRefused:\n", 1),
+		} {
+			if _, err := edMainWord(src); err == nil {
+				t.Errorf("%s: read as one word", name)
+			}
 		}
 		if c.exits != [4]int{0, 1, 2, 3} {
 			t.Errorf("the exit codes read are %v", c.exits)
@@ -1065,7 +1092,7 @@ func TestEditionRows(t *testing.T) {
 			{"--story renamed", repl(cmdSrc, `const storyFlag = "--story"`, `const storyFlag = "--story-file"`), mainSrc},
 			{"an author's subcommand taken out", repl(cmdSrc, "\tcase subcommandClueSalt:\n\t\treturn runEditionClueSalt(args[1:], stdout, stderr)\n", ""), mainSrc},
 			{"a third author's subcommand", repl(cmdSrc, "\tcase subcommandClueDraw:\n", "\tcase alsoFlag:\n\t\treturn runEditionClueOther(args[1:], stdout, stderr)\n\tcase subcommandClueDraw:\n"), mainSrc},
-			{"main.go's word", cmdSrc, repl(mainSrc, `os.Args[1] == "edition"`, `os.Args[1] == "editions"`)},
+			{"main.go's word", cmdSrc, repl(mainSrc, `case "edition":`, `case "editions":`)},
 			{"no editioncmd.go", "", mainSrc},
 			{"no main.go", cmdSrc, ""},
 		} {
