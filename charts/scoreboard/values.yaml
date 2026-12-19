@@ -279,6 +279,19 @@ resources:
   requests: { cpu: 25m, memory: 64Mi }
   limits:   { cpu: 200m, memory: 256Mi }
 
+# ADR-0059 D3 / D7: the public face, Deployment scoreboard-public (the same image
+# in its `serve-public` mode, templates/deployment-public.yaml). Always rendered.
+# eventStartsAt / eventEndsAt reach the public Deployment only, as
+# PUBLIC_EVENT_STARTS_AT / PUBLIC_EVENT_ENDS_AT (RFC 3339 with an offset, seconds
+# 0, e.g. 2026-12-01T10:00:00+09:00). Empty (default, I7) = no schedule line.
+# Its resources are small: it serves bytes rendered at start-up.
+publicFace:
+  eventStartsAt: ""
+  eventEndsAt: ""
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits:   { cpu: 100m, memory: 64Mi }
+
 # Prod hardening — off by default (local), enabled via helmfile prod env.
 podDisruptionBudget:
   enabled: false   # maxUnavailable: 0 (replicas=1; block voluntary drains)

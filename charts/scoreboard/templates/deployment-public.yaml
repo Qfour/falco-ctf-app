@@ -1,0 +1,76 @@
+{{- /*
+  ADR-0059 D7: the public face. The scoreboard image in its public mode
+  (`serve-public`), which holds no state: no volume, no secret, no envFrom, no
+  ServiceAccount token, and env is LISTEN_ADDR plus D3's schedule only. Checked on
+  the render by internal/apispec/ingressparity/publicpod.go (V3 (e)).
+  Its labels say app.kubernetes.io/name: scoreboard-public and never scoreboard,
+  so no selector of the scoring process picks this Pod and its own selectors pick
+  nothing else (D7's table, V9 in netpol.go). Stateless, so out of I1:
+  RollingUpdate with no gap. No Ingress reaches it until S5 (ADR-0059 D12).
+*/}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scoreboard-public
+  namespace: scoreboard
+  labels:
+    {{- include "falco-ctf-common.labels" (dict "name" "scoreboard-public" "managedBy" .Release.Service) | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: scoreboard-public
+  template:
+    metadata:
+      labels:
+        {{- include "falco-ctf-common.labels" (dict "name" "scoreboard-public" "managedBy" .Release.Service) | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      # No Service env (SCOREBOARD_SERVICE_HOST ...) either: the env is the three below.
+      enableServiceLinks: false
+      securityContext:
+        {{- include "falco-ctf-common.podSecurityContext" (dict) | nindent 8 }}
+      {{- /* The same node tier as the scoreboard (values.yaml nodeSelector). */}}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: scoreboard-public
+          image: {{ include "falco-ctf-common.image" (dict "repository" .Values.image.repository "tag" .Values.image.tag "appVersion" .Chart.AppVersion) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve-public"]
+          securityContext:
+            {{- include "falco-ctf-common.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: LISTEN_ADDR
+              value: ":8000"
+            - name: PUBLIC_EVENT_STARTS_AT
+              value: {{ .Values.publicFace.eventStartsAt | quote }}
+            - name: PUBLIC_EVENT_ENDS_AT
+              value: {{ .Values.publicFace.eventEndsAt | quote }}
+          # tcpSocket, not httpGet: the public mode listens only after it is ready
+          # to serve, `/` is rate-limited and `/healthz` belongs to the scoring
+          # process (ADR-0059 D7). Liveness sees a dead process, not a hung one.
+          readinessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 1
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.publicFace.resources | nindent 12 }}
