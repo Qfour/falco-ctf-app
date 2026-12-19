@@ -7,6 +7,12 @@ package ingressparity
 // add what the template does not show. The Pod-level and container-level
 // securityContext are read field by field, as the kubelet merges them.
 //
+// The typed reads below only see the fields they name, so the Pod spec, the
+// container, its ports and both securityContexts are also read as maps and held
+// to the closed allowlists here (publicShape): a key the render does not have
+// today (runAsGroup 0, appArmorProfile, procMount, hostPort, sysctls, hostAliases,
+// lifecycle, ...) is a violation until this table names it.
+//
 // Imported only from *_test.go files, like the rest of this package.
 
 import (
@@ -14,6 +20,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -26,6 +34,90 @@ const PublicDeploymentName = "scoreboard-public"
 // PublicEnvKeys is the exact env of the public container: LISTEN_ADDR and D3's
 // schedule (ADR-0059 D7, V3 (e)), sorted.
 var PublicEnvKeys = []string{"LISTEN_ADDR", "PUBLIC_EVENT_ENDS_AT", "PUBLIC_EVENT_STARTS_AT"}
+
+// The closed allowlists of the public Pod's shape (ADR-0059 V3 (e)): the keys the
+// chart renders today, nodeSelector and tolerations included (values.yaml shares
+// the scoreboard's node tier). Adding a key here is a reviewed change.
+var (
+	PublicPodSpecKeys   = []string{"automountServiceAccountToken", "containers", "enableServiceLinks", "nodeSelector", "securityContext", "tolerations"}
+	PublicContainerKeys = []string{"args", "env", "image", "imagePullPolicy", "livenessProbe", "name", "ports", "readinessProbe", "resources", "securityContext"}
+	PublicPortKeys      = []string{"containerPort", "name", "protocol"}
+)
+
+// The exact securityContexts: falco-ctf-common.podSecurityContext (no fsGroup) and
+// falco-ctf-common.containerSecurityContext, the helpers the scoreboard uses (D7).
+// Key set and values must both match.
+var (
+	PublicPodSecurityContext = map[string]any{
+		"runAsNonRoot":   true,
+		"runAsUser":      65532,
+		"runAsGroup":     65532,
+		"seccompProfile": map[string]any{"type": "RuntimeDefault"},
+	}
+	PublicContainerSecurityContext = map[string]any{
+		"readOnlyRootFilesystem":   true,
+		"allowPrivilegeEscalation": false,
+		"capabilities":             map[string]any{"drop": []any{"ALL"}},
+	}
+)
+
+// publicShape reads the public Deployment's Pod spec as maps and holds it to the
+// allowlists above.
+func publicShape(n *yaml.Node) []string {
+	var raw struct {
+		Spec struct {
+			Template struct {
+				Spec map[string]any `yaml:"spec"`
+			} `yaml:"template"`
+		} `yaml:"spec"`
+	}
+	if err := n.Decode(&raw); err != nil {
+		return []string{fmt.Sprintf("parse %s: %v", PublicDeploymentName, err)}
+	}
+	var viol []string
+	keysIn := func(where string, m map[string]any, allowed []string) {
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if !slices.Contains(allowed, k) {
+				viol = append(viol, fmt.Sprintf("%s: %s has key %q outside the allowlist %v", PublicDeploymentName, where, k, allowed))
+			}
+		}
+	}
+	exact := func(where string, got, want map[string]any) {
+		if !reflect.DeepEqual(got, want) {
+			viol = append(viol, fmt.Sprintf("%s: %s = %v, want exactly %v (the common helper's render)", PublicDeploymentName, where, got, want))
+		}
+	}
+	pod := raw.Spec.Template.Spec
+	keysIn("the Pod spec", pod, PublicPodSpecKeys)
+	podSC, _ := pod["securityContext"].(map[string]any)
+	exact("the Pod securityContext", podSC, PublicPodSecurityContext)
+	containers, _ := pod["containers"].([]any)
+	for i, c := range containers {
+		cm, ok := c.(map[string]any)
+		if !ok {
+			viol = append(viol, fmt.Sprintf("%s: containers[%d] is not a mapping", PublicDeploymentName, i))
+			continue
+		}
+		keysIn(fmt.Sprintf("containers[%d]", i), cm, PublicContainerKeys)
+		sc, _ := cm["securityContext"].(map[string]any)
+		exact(fmt.Sprintf("containers[%d].securityContext", i), sc, PublicContainerSecurityContext)
+		ports, _ := cm["ports"].([]any)
+		for j, p := range ports {
+			pm, ok := p.(map[string]any)
+			if !ok {
+				viol = append(viol, fmt.Sprintf("%s: containers[%d].ports[%d] is not a mapping", PublicDeploymentName, i, j))
+				continue
+			}
+			keysIn(fmt.Sprintf("containers[%d].ports[%d]", i, j), pm, PublicPortKeys)
+		}
+	}
+	return viol
+}
 
 type secContext struct {
 	RunAsNonRoot   *bool  `yaml:"runAsNonRoot"`
@@ -96,23 +188,28 @@ func isFalse(b *bool) bool { return b != nil && !*b }
 // is a violation, never clean.
 func CheckPublicDeployment(doc []byte) []string {
 	var found []publicDeployment
+	var nodes []*yaml.Node
 	dec := yaml.NewDecoder(bytes.NewReader(doc))
 	for {
-		var d publicDeployment
-		if err := dec.Decode(&d); err != nil {
+		var n yaml.Node
+		if err := dec.Decode(&n); err != nil {
 			if errors.Is(err, io.EOF) {
 				break
 			}
 			return []string{fmt.Sprintf("parse helm output: %v", err)}
 		}
+		var d publicDeployment
+		if err := n.Decode(&d); err != nil {
+			return []string{fmt.Sprintf("parse helm output: %v", err)}
+		}
 		if d.Kind == "Deployment" && d.Metadata.Name == PublicDeploymentName {
-			found = append(found, d)
+			found, nodes = append(found, d), append(nodes, &n)
 		}
 	}
 	if len(found) != 1 {
 		return []string{fmt.Sprintf("the render has %d Deployment %s, want exactly 1: extraction is broken or the public face is gone", len(found), PublicDeploymentName)}
 	}
-	var viol []string
+	viol := publicShape(nodes[0])
 	bad := func(format string, a ...any) {
 		viol = append(viol, PublicDeploymentName+": "+fmt.Sprintf(format, a...))
 	}
