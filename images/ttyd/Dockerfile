@@ -21,6 +21,10 @@ ARG KUBECTL_VERSION=v1.35.10
 #   (fix v0.60.0)、golang.org/x/text v0.39.0 = High 1 (fix v0.41.0)。v1.35.10 / v1.34.13 /
 #   v1.36.6 の go.mod も同じ版で、1.34 系や 1.36 系へ動かしても解消しない。このため
 #   build (ttyd)/scan は赤のまま (required check ではない)。
+# - **再測定 2026-12-20 (版は据え置き。buildinfo は `go version -m`、linux/amd64、arm64 は 1.35.12 のみ追加で測り同値)**:
+#   in-policy の最新は v1.35.12 (Go 1.26.11 / x/net v0.56.0 / x/text v0.39.0)、v1.34.13 (Go 1.26.10 / v0.56.0 / v0.39.0)、
+#   v1.33.13 (Go 1.25.11 / v0.38.0 / v0.23.0)。どれも解除条件を満たさない (1.35.12 は stdlib の High だけ解消)。
+#   参考: skew 対象外の v1.36.8 は Go 1.26.11 / x/net v0.62.0 / x/text v0.43.0 で条件を満たす (採用は skew policy の判断)。
 # - **解除条件**: kubectl の x/net >= v0.60.0 **かつ** x/text >= v0.41.0 になった時点で bump
 #   する。**再点検の期限は次の stand-up の前**。
 # KUBECTL_VERSION を上げたら、下の sha256 を両 arch とも更新すること。
@@ -86,9 +90,16 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 #   base の digest を f59abe65 (alpine 3.24.4) に上げると base が 1.2.6-r3 を持つので、D3 の規則どおり外した (app#670 の併せての項)。
 #   同じ digest の base が持つ版 (実測): libssl3 / libcrypto3 3.5.9-r0 (index 3.5.10-r0)・zlib 1.3.2-r1 (index 1.4-r0) は
 #   まだ index より古い = 上の pin は要る。base の版が pin 以上になったら (digest を上げて) 外す。
+# busybox / busybox-binsh / ssl_client 1.37.0-r35 (2026-12-20): base (digest f59abe65、tag 3.24 は動いていない) の
+#   1.37.0-r31 が scan で High (各 1 件、fix 1.37.0-r32)。pin は linux/amd64 の index (v3.24.4-361、`apk policy`、
+#   `apk update` 後) が提供する版で、platform CI が build して出荷する arch。docs image (PR #814) と同じ値・同じ理由:
+#   amd64 の index は r35 のみを持ち、aarch64 の index (遅れて更新される builder) は r32 を持つ日があり、
+#   その間は local の arm64 build だけがこの pin で落ちる (index が追い付くまで。pin は緩めない)。3 つは busybox の
+#   1 つの source package から出るので揃えて pin する (busybox-binsh は同じ版の busybox を要求する)。
+#   外す条件: base の digest が r35 以上を持ったら (ADR-0036 D3)。
 # kubectl (Go toolchain High) は本 alpine bump のスコープ外 — バージョン選定の
 # 経緯は上の ARG KUBECTL_VERSION 直下のコメント (workspace#33) を参照。
-RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 \
+RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 busybox=1.37.0-r35 busybox-binsh=1.37.0-r35 ssl_client=1.37.0-r35 \
  && apk add --no-cache \
         "ttyd=1.7.7-r0" \
         "tini=0.19.0-r3" \
