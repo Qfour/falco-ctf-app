@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -197,6 +198,56 @@ func cmdOwnsServeMux(t *testing.T, root, cmdName string) bool {
 	t.Helper()
 	_, found := muxOwningDir(t, root, cmdName)
 	return found
+}
+
+// moduleClosure returns every module-internal import path reachable from
+// cmd/<cmdName> (itself included), sorted. It is the same BFS as
+// muxOwningDir, but it does not stop at the first ServeMux declaration.
+func moduleClosure(t *testing.T, root, cmdName string) []string {
+	t.Helper()
+	start := modulePrefix + "cmd/" + cmdName
+	if len(nonTestGoFiles(t, filepath.Join(root, "cmd", cmdName))) == 0 {
+		t.Fatalf("cmd/%s has no non-test .go file — the closure walk would be empty", cmdName)
+	}
+	visited := map[string]bool{}
+	queue := []string{start}
+	for len(queue) > 0 {
+		pkg := queue[0]
+		queue = queue[1:]
+		if visited[pkg] {
+			continue
+		}
+		visited[pkg] = true
+		queue = append(queue, importsOf(t, filepath.Join(root, strings.TrimPrefix(pkg, modulePrefix)))...)
+	}
+	out := make([]string, 0, len(visited))
+	for pkg := range visited {
+		out = append(out, pkg)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// muxBuildingPackages is ADR-0059 addendum 1 (3)'s "package that builds a
+// mux" set for cmd/<cmdName>: every package in moduleClosure whose non-test
+// files reference apispec.NewMux (the import alias resolved by
+// importLocalNames), as module-relative paths ("internal/scoreboard"),
+// sorted. internal/apispec calls its own NewMux unqualified, so it falls out
+// by the definition, not by a name-based exclusion. A package that builds an
+// http.ServeMux directly is not in the set: it cannot hold a route
+// (TestNoDirectMuxRegistrationOutsideTable), and its binary still needs a
+// spec through cmdOwnsServeMux, which keeps the declaresServeMux rule (D8).
+// muxOwningDir and cmdOwnsServeMux are deliberately left as they are.
+func muxBuildingPackages(t *testing.T, root, cmdName string) []string {
+	t.Helper()
+	var out []string
+	for _, pkg := range moduleClosure(t, root, cmdName) {
+		rel := strings.TrimPrefix(pkg, modulePrefix)
+		if refs, _ := newMuxPackageViolations(t, filepath.Join(root, rel)); len(refs) > 0 {
+			out = append(out, rel)
+		}
+	}
+	return out
 }
 
 // TestCmdOwnsServeMux_MechanicalDetermination pins the mechanism itself
