@@ -22,6 +22,7 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/api"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/detect"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/ingest"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/scoring"
 	"github.com/Qfour/falco-ctf-app/internal/serverutil"
 	"github.com/Qfour/falco-ctf-app/internal/store"
@@ -31,12 +32,14 @@ func main() {
 	// The arguments choose the mode in modeOf and nowhere else (ADR-0059 D1, V3 (d)). It is the
 	// first thing main does, and every mode but the server's ends the process in its case, so
 	// nothing of the server (env, catalog, flags, store, listener) runs for `edition ...`
-	// (ADR-0056 D20) or for arguments that name no mode (exit 2).
-	// editioncmd_source_test.go fixes this shape by reading the source.
+	// (ADR-0056 D20), for the public mode, or for arguments that name no mode (exit 2).
+	// mode_test.go and editioncmd_source_test.go fix this shape by reading the source.
 	switch modeOf(os.Args[1:], os.Stderr) {
 	case modeServer:
 	case modeEdition:
 		os.Exit(runEdition(os.Args[2:], os.Stdout, os.Stderr))
+	case modePublic:
+		os.Exit(publicface.Run(os.Stdout))
 	default:
 		os.Exit(exitBadArgs)
 	}
@@ -428,6 +431,7 @@ const (
 	modeRefused mode = iota
 	modeServer
 	modeEdition
+	modePublic
 )
 
 // exitBadArgs is the exit status of arguments that name no mode: a usage error (ADR-0059 D1).
@@ -435,9 +439,9 @@ const exitBadArgs = 2
 
 // modeOf is the one place the arguments (os.Args[1:]) choose the mode (ADR-0059 D1, V3 (d)):
 // none is the server, which takes no argument; `edition` is the subcommand, whose own arguments
-// are its own (ADR-0056 D20). Anything else is refused (`serve-public` too, until the public
-// mode is wired, ADR-0059 S4b-1c): the reason goes to stderr, and main ends with exitBadArgs
-// before anything of any mode runs (it used to start the server).
+// are its own (ADR-0056 D20); `serve-public` alone is the public mode. Anything else (an
+// unknown first word, or a word after `serve-public`) is refused: the reason goes to stderr, and
+// main ends with exitBadArgs before anything of any mode runs (it used to start the server).
 func modeOf(args []string, stderr io.Writer) mode {
 	if len(args) == 0 {
 		return modeServer
@@ -445,12 +449,18 @@ func modeOf(args []string, stderr io.Writer) mode {
 	switch args[0] {
 	case "edition":
 		return modeEdition
+	case "serve-public":
+		if len(args) == 1 {
+			return modePublic
+		}
+		fmt.Fprintln(stderr, "scoreboard: serve-public takes no argument (ADR-0059 D1)")
+		return modeRefused
 	}
 	word := args[0]
 	if len(word) > 32 {
 		word = word[:32] + "..."
 	}
-	fmt.Fprintf(stderr, "scoreboard: unknown argument %q: want none (the server) or `edition ...` (ADR-0059 D1)\n", word)
+	fmt.Fprintf(stderr, "scoreboard: unknown argument %q: want none (the server), `edition ...` or `serve-public` (ADR-0059 D1)\n", word)
 	return modeRefused
 }
 
