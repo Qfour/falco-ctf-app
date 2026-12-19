@@ -15,8 +15,9 @@ ARG KUBECTL_VERSION=v1.35.12
 #   v1.35.10 は go1.26.10)。skew policy (https://kubernetes.io/releases/version-skew-policy/,
 #   apiserver ±1 minor) 上、cluster 1.34 に対する in-policy kubectl は 1.33-1.35。v1.36 系は
 #   skew+2 で対象外。
-# - 解消: Go toolchain / stdlib 由来の指摘 (GO-2026-6809 crypto/x509 など) は PR CI の
-#   scan で消えたことを確認した。
+# - 解消: v1.35.10 では Go toolchain / stdlib 由来の指摘 (GO-2026-6809 crypto/x509 など) が
+#   PR CI の scan で消えたことを確認した。v1.35.12 (go1.26.11) の stdlib 指摘 (fix 1.26.11) の
+#   解消は **期待であり未確認**: この bump の PR CI の scan で確認する。
 # - **残存 (v1.35.10 の実測、PR CI run 41298574014。v1.35.12 も x/net / x/text は同じ版 = 下の再測定)**: golang.org/x/net v0.56.0 = Critical 1 / High 6
 #   (fix v0.60.0)、golang.org/x/text v0.39.0 = High 1 (fix v0.41.0)。v1.35.10 / v1.34.13 /
 #   v1.36.6 の go.mod も同じ版で、1.34 系や 1.36 系へ動かしても解消しない。このため
@@ -45,8 +46,8 @@ RUN ARCH="$(uname -m)" \
  && chmod 0755 /kubectl
 
 # --- Stage 2: runtime ----------------------------------------------------------
-# runtime に入る package は ttyd / tini (+ libssl3 / libcrypto3 / zlib の
-# 明示 upgrade) だけ (ca-certificates も入れない: app#517、下のコメント)。
+# runtime に入る package は ttyd / tini (+ libssl3 / libcrypto3 / zlib / busybox・busybox-binsh・
+# ssl_client の明示 upgrade) だけ (ca-certificates も入れない: app#517、下のコメント)。
 # bash と curl / libcurl は **無い** (app#504): bash は
 # `kubectl exec -c challenge ... /bin/bash -l` の引数で challenge container 側で動き、
 # curl は readinessProbe だったが busybox wget に替えた (charts/ctf-user/templates/pod.yaml)。
@@ -91,16 +92,17 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 #   base の digest を f59abe65 (alpine 3.24.4) に上げると base が 1.2.6-r3 を持つので、D3 の規則どおり外した (app#670 の併せての項)。
 #   同じ digest の base が持つ版 (実測): libssl3 / libcrypto3 3.5.9-r0 (index 3.5.10-r0)・zlib 1.3.2-r1 (index 1.4-r0) は
 #   まだ index より古い = 上の pin は要る。base の版が pin 以上になったら (digest を上げて) 外す。
-# busybox / busybox-binsh / ssl_client 1.37.0-r35 (2026-12-20): base (digest f59abe65、tag 3.24 は動いていない) の
-#   1.37.0-r31 が scan で High (各 1 件、fix 1.37.0-r32)。pin は linux/amd64 の index (v3.24.4-361、`apk policy`、
-#   `apk update` 後) が提供する版で、platform CI が build して出荷する arch。docs image (PR #814) と同じ値・同じ理由:
-#   amd64 の index は r35 のみを持ち、aarch64 の index (遅れて更新される builder) は r32 を持つ日があり、
-#   その間は local の arm64 build だけがこの pin で落ちる (index が追い付くまで。pin は緩めない)。3 つは busybox の
-#   1 つの source package から出るので揃えて pin する (busybox-binsh は同じ版の busybox を要求する)。
-#   外す条件: base の digest が r35 以上を持ったら (ADR-0036 D3)。
-# kubectl (Go toolchain High) は本 alpine bump のスコープ外 — バージョン選定の
+# busybox / busybox-binsh / ssl_client は **版を書かず名前だけ** で upgrade する (2026-12-20、暫定): base (digest
+#   f59abe65、tag 3.24 は動いていない) の 1.37.0-r31 が scan で High (各 1 件、fix は 1.37.0-r32 以上)。出荷する
+#   arch は linux/arm64 (prod は Graviton)。2026-12-20 の `apk update` 後の実測で、amd64 の index (v3.24.4-361) は
+#   r35 だけ、aarch64 の index は r32 だけを提供する (index は arch ごとに更新が遅れる)。exact pin はどちらかの arch の
+#   build を `breaks: world[busybox=...]` で落とす (r35 の pin は arm64 の release build を落とした)。名前だけなら各 arch が
+#   自分の index の版 (amd64 = r35、arm64 = r32) に上がり、どちらも fix 以上になる。3 つは busybox の 1 つの
+#   source package から出るので揃えて書く (busybox-binsh は同じ版の busybox を要求する)。ADR-0036 の追補
+#   (下限の形の pin) が決まるまでの暫定。外す条件: base の digest が r32 以上を持ったら (ADR-0036 D3)。
+# kubectl (Go toolchain High) の版は alpine の pin とは別に選ぶ — バージョン選定の
 # 経緯は上の ARG KUBECTL_VERSION 直下のコメント (workspace#33) を参照。
-RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 busybox=1.37.0-r35 busybox-binsh=1.37.0-r35 ssl_client=1.37.0-r35 \
+RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 busybox busybox-binsh ssl_client \
  && apk add --no-cache \
         "ttyd=1.7.7-r0" \
         "tini=0.19.0-r3" \

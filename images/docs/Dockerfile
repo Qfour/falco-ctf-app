@@ -2,7 +2,8 @@
 #
 # Build context: **repo root** (so the canonical `challenges/` tree is reachable;
 # gen-pages.py renders one page per challenge from it — no committed duplication).
-#   docker build --platform linux/amd64 -t <reg>/docs:<tag> -f images/docs/Dockerfile .
+#   docker build --platform linux/arm64 -t <reg>/docs:<tag> -f images/docs/Dockerfile .
+# (linux/arm64 is the arch that ships: prod runs on Graviton; linux/amd64 builds too.)
 #
 # Supply chain (P12/#227): the serve stage's base was replaced by alpine-slim in app#442
 # (see the comment above its FROM); the build stage's digest below was bumped 2026-08-28 (index
@@ -62,13 +63,16 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine-slim@sha256:5d8bb9437d74a600ec5dbf9
 # re-pin 2026-12-14: v3.24/main dropped 1.30.8-r2 (`apk add` failed with `breaks: world[nginx=1.30.8-r2]`
 # in the PR CI build); it now serves 1.30.9-r0, the version scripts/check-apk-pins.sh lists. Pin only.
 # Measured 2026-12-19 against the same base digest (the tag did not move; `apk policy`, after `apk update`):
-#   busybox / busybox-binsh / ssl_client 1.37.0-r35: the base has 1.37.0-r31, which the docs scan flags High
-#     (one each, fix 1.37.0-r32); the pin is the version v3.24/main serves for linux/amd64, the platform
-#     CI builds and ships. The index moved within hours of the first measurement: r32 was pinned and the
-#     amd64 build failed with `breaks: world[busybox=1.37.0-r32]`; the amd64 index (v3.24.4-354) served
-#     only r35, while the aarch64 index (v3.24.4-334, a lagging builder) still served r32, so a local
-#     arm64 build fails on this pin until that index catches up. All three come from the one busybox
-#     source package, so they are pinned together (busybox-binsh requires busybox of its own version).
+#   busybox / busybox-binsh / ssl_client (no version, 2026-12-20, a stopgap): the base has 1.37.0-r31, which the
+#     docs scan flags High (one each; the fix is 1.37.0-r32 or newer). They are named WITHOUT a version so each arch
+#     upgrades to what its own index serves. The shipping arch is linux/arm64 (prod runs on Graviton). Measured
+#     2026-12-20 (`apk update`, then `apk policy`): the amd64 index (v3.24.4-361) serves only r35, the aarch64
+#     index only r32 (the indexes of the two arches are updated at different times). The earlier exact pin
+#     (r35, PR #814, chosen from the amd64 index alone) broke the arm64 build with `breaks: world[busybox=...]`,
+#     and r32 broke amd64, so no single exact version builds on both. All three come from the one busybox
+#     source package, so they are listed together (busybox-binsh requires busybox of its own version).
+#     Stopgap until an ADR-0036 addendum defines a lower-bound pin; drop the names from this line when the
+#     base digest carries 1.37.0-r32 or newer (ADR-0036 D3).
 # Measured 2026-12-07 against the base above (`apk policy`, after `apk update`):
 #   nginx 1.30.8-r2 (2026-12-07): the base has 1.30.6-r1 (High, fix 1.30.7-r0, app#670). The base's nginx is the
 #     nginx.org build, but v3.24/main (a repository the base already lists, signed with the keys it
@@ -90,7 +94,7 @@ USER root
 # own beside it as nginx.conf.apk-new): `rm` without -f fails the build if that file is absent,
 # and the two greps fail it if the base's unprivileged settings (pid under /tmp, conf.d include)
 # are not the file that is there.
-RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 busybox=1.37.0-r35 busybox-binsh=1.37.0-r35 ssl_client=1.37.0-r35 nginx=1.30.9-r0 \
+RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 busybox busybox-binsh ssl_client nginx=1.30.9-r0 \
  && rm /etc/nginx/nginx.conf.apk-new \
  && grep -Eq '^pid +/tmp/nginx\.pid;' /etc/nginx/nginx.conf \
  && grep -Eq '^ +include /etc/nginx/conf\.d/\*\.conf;' /etc/nginx/nginx.conf
