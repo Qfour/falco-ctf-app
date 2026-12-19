@@ -9,25 +9,31 @@
 # 持つコンテナなので、使わない package は置かない)。
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS kubectl
 
-ARG KUBECTL_VERSION=v1.35.10
-# **現在の決定 (2026-11-01、v1.35.9 -> v1.35.10、追跡: app#338。経緯は app#291 と git log)**:
-# - 版: v1.35.10 (stable-1.35.txt。.go-version = 1.26.10、取得した binary の buildinfo も
-#   amd64 / arm64 とも go1.26.10)。skew policy (https://kubernetes.io/releases/version-skew-policy/,
+ARG KUBECTL_VERSION=v1.35.12
+# **現在の決定 (2026-12-20、v1.35.10 -> v1.35.12、追跡: app#338。経緯は app#291 と git log)**:
+# - 版: v1.35.12 (stable-1.35.txt。取得した binary の buildinfo は amd64 / arm64 とも go1.26.11。
+#   v1.35.10 は go1.26.10)。skew policy (https://kubernetes.io/releases/version-skew-policy/,
 #   apiserver ±1 minor) 上、cluster 1.34 に対する in-policy kubectl は 1.33-1.35。v1.36 系は
 #   skew+2 で対象外。
-# - 解消: Go toolchain / stdlib 由来の指摘 (GO-2026-6809 crypto/x509 など) は PR CI の
-#   scan で消えたことを確認した。
-# - **残存 (実測、PR CI run 41298574014)**: golang.org/x/net v0.56.0 = Critical 1 / High 6
+# - 解消: v1.35.10 では Go toolchain / stdlib 由来の指摘 (GO-2026-6809 crypto/x509 など) が
+#   PR CI の scan で消えたことを確認した。v1.35.12 (go1.26.11) の stdlib 指摘 (fix 1.26.11) の
+#   解消は **期待であり未確認**: この bump の PR CI の scan で確認する (下の再測定も同じ)。
+# - **残存 (v1.35.10 の実測、PR CI run 41298574014。v1.35.12 も x/net / x/text は同じ版 = 下の再測定)**: golang.org/x/net v0.56.0 = Critical 1 / High 6
 #   (fix v0.60.0)、golang.org/x/text v0.39.0 = High 1 (fix v0.41.0)。v1.35.10 / v1.34.13 /
 #   v1.36.6 の go.mod も同じ版で、1.34 系や 1.36 系へ動かしても解消しない。このため
 #   build (ttyd)/scan は赤のまま (required check ではない)。
+# - **再測定 2026-12-20 (`go version -m`、linux/amd64。v1.35.12 は arm64 も測り同値)**:
+#   v1.35.12 (Go 1.26.11 / x/net v0.56.0 / x/text v0.39.0) に上げた。Go stdlib の High は消える見込み (期待であり未確認、
+#   PR CI の scan で確認する)。x/net と x/text の指摘は **残る**。in-policy の他の最新も同じ: v1.34.13 (Go 1.26.10 / v0.56.0 / v0.39.0)、v1.33.13 (Go 1.25.11 /
+#   v0.38.0 / v0.23.0)。in-policy で解除条件を満たす release はまだ無い。
+#   参考: skew 対象外の v1.36.8 は Go 1.26.11 / x/net v0.62.0 / x/text v0.43.0 で条件を満たす (採用は skew policy の判断)。
 # - **解除条件**: kubectl の x/net >= v0.60.0 **かつ** x/text >= v0.41.0 になった時点で bump
 #   する。**再点検の期限は次の stand-up の前**。
 # KUBECTL_VERSION を上げたら、下の sha256 を両 arch とも更新すること。
 # 取得元: https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/<arch>/kubectl.sha256 の実値
-# (v1.35.10 は取得した binary の shasum とも一致を確認した)。
-ARG KUBECTL_SHA256_AMD64=c49a28f1f4efc4d475ed05f47f2ce8e563bf7bef69ed77fe1b924ea6d83b6327
-ARG KUBECTL_SHA256_ARM64=283f1be6a46b3695b625e25030106b8ffe18bd0d3a900f5b65c259ca407f04f5
+# (v1.35.12 は取得した binary の shasum とも一致を確認した)。
+ARG KUBECTL_SHA256_AMD64=8f92535a14b567adbda5b48f8192105ad42f53027d9b5f9edb869451809917e6
+ARG KUBECTL_SHA256_ARM64=5b00a68918f73c03b370264504ba5d378b39493d3267130b69f29cab0e019569
 RUN ARCH="$(uname -m)" \
  && case "${ARCH}" in \
         aarch64) ARCH=arm64; SHA256="${KUBECTL_SHA256_ARM64}" ;; \
@@ -40,8 +46,8 @@ RUN ARCH="$(uname -m)" \
  && chmod 0755 /kubectl
 
 # --- Stage 2: runtime ----------------------------------------------------------
-# runtime に入る package は ttyd / tini (+ libssl3 / libcrypto3 / zlib の
-# 明示 upgrade) だけ (ca-certificates も入れない: app#517、下のコメント)。
+# runtime に入る package は ttyd / tini (+ libssl3 / libcrypto3 / zlib / busybox・busybox-binsh・
+# ssl_client の明示 upgrade) だけ (ca-certificates も入れない: app#517、下のコメント)。
 # bash と curl / libcurl は **無い** (app#504): bash は
 # `kubectl exec -c challenge ... /bin/bash -l` の引数で challenge container 側で動き、
 # curl は readinessProbe だったが busybox wget に替えた (charts/ctf-user/templates/pod.yaml)。
@@ -86,9 +92,27 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 #   base の digest を f59abe65 (alpine 3.24.4) に上げると base が 1.2.6-r3 を持つので、D3 の規則どおり外した (app#670 の併せての項)。
 #   同じ digest の base が持つ版 (実測): libssl3 / libcrypto3 3.5.9-r0 (index 3.5.10-r0)・zlib 1.3.2-r1 (index 1.4-r0) は
 #   まだ index より古い = 上の pin は要る。base の版が pin 以上になったら (digest を上げて) 外す。
-# kubectl (Go toolchain High) は本 alpine bump のスコープ外 — バージョン選定の
+# busybox / busybox-binsh / ssl_client は **版を書かず名前だけ** で upgrade する (2026-12-20、暫定): base (digest
+#   f59abe65、tag 3.24 は動いていない) の 1.37.0-r31 が scan で High (各 1 件、fix は 1.37.0-r32 以上)。出荷する
+#   arch は linux/arm64 (prod は Graviton)。2026-12-20 の `apk update` 後の実測で、amd64 の index (v3.24.4-361) は
+#   r35 だけ、aarch64 の index は r32 だけを提供する (index は arch ごとに更新が遅れる)。exact pin はどちらかの arch の
+#   build を `breaks: world[busybox=...]` で落とす (r35 の pin は arm64 の release build を落とした)。名前だけなら各 arch が
+#   自分の index の版 (amd64 = r35、arm64 = r32) に上がり、どちらも fix 以上になる。3 つは busybox の 1 つの
+#   source package から出るので揃えて書く (busybox-binsh は同じ版の busybox を要求する)。
+#   **期限付きの例外** (ADR-0036 は範囲 pin を認めていない): 追跡 = issue #832、期限 = 次の release tag の前、
+#   外す条件 = base の digest が r32 以上を持つ (ADR-0036 D3)、または ADR-0036 の追補が決める規則に移す。
+#   この 3 つの名前は check-apk-pins.sh からは pin に見えない (D3 の "can be dropped" の note は出ない): base の
+#   `apk info -v` を digest を上げるたびに人が見る。名前だけでは版の下限が保証されないので、下の RUN の中で
+#   3 つとも >= 1.37.0-r32 を build 時に検査する (満たさなければ build が落ちる)。
+# kubectl (Go toolchain High) の版は alpine の pin とは別に選ぶ — バージョン選定の
 # 経緯は上の ARG KUBECTL_VERSION 直下のコメント (workspace#33) を参照。
-RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 \
+RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 busybox busybox-binsh ssl_client \
+ && floor=1.37.0-r32 \
+ && for p in busybox busybox-binsh ssl_client; do \
+        v="$(apk info -v | sed -n "s/^${p}-\([0-9].*\)$/\1/p")"; \
+        [ -n "${v}" ] && [ "$(apk version -t "${v}" "${floor}")" != "<" ] \
+          || { echo "busybox floor: ${p} is ${v:-not installed}, need >= ${floor}" >&2; exit 1; }; \
+    done \
  && apk add --no-cache \
         "ttyd=1.7.7-r0" \
         "tini=0.19.0-r3" \
@@ -97,7 +121,7 @@ RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4
  && ! command -v curl >/dev/null \
  && ! command -v bash >/dev/null \
  && ! apk info -e ca-certificates >/dev/null
-# 上の 4 行は build 時の assert (失敗なら build が落ちる)。chart の ttyd readinessProbe
+# busybox の floor の検査 (for の block) も build 時の assert。上の 4 行は build 時の assert (失敗なら build が落ちる)。chart の ttyd readinessProbe
 # (charts/ctf-user/templates/pod.yaml) が busybox wget に依存し (wget あり)、curl / bash は
 # runtime に置かない (#504)、ca-certificates package も置かない (#517。base の
 # ca-certificates-bundle は残る)。誰かが apk add に curl / bash / ca-certificates を戻す
