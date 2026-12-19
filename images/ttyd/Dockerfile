@@ -17,14 +17,14 @@ ARG KUBECTL_VERSION=v1.35.12
 #   skew+2 で対象外。
 # - 解消: v1.35.10 では Go toolchain / stdlib 由来の指摘 (GO-2026-6809 crypto/x509 など) が
 #   PR CI の scan で消えたことを確認した。v1.35.12 (go1.26.11) の stdlib 指摘 (fix 1.26.11) の
-#   解消は **期待であり未確認**: この bump の PR CI の scan で確認する。
+#   解消は **期待であり未確認**: この bump の PR CI の scan で確認する (下の再測定も同じ)。
 # - **残存 (v1.35.10 の実測、PR CI run 41298574014。v1.35.12 も x/net / x/text は同じ版 = 下の再測定)**: golang.org/x/net v0.56.0 = Critical 1 / High 6
 #   (fix v0.60.0)、golang.org/x/text v0.39.0 = High 1 (fix v0.41.0)。v1.35.10 / v1.34.13 /
 #   v1.36.6 の go.mod も同じ版で、1.34 系や 1.36 系へ動かしても解消しない。このため
 #   build (ttyd)/scan は赤のまま (required check ではない)。
 # - **再測定 2026-12-20 (`go version -m`、linux/amd64。v1.35.12 は arm64 も測り同値)**:
-#   v1.35.12 (Go 1.26.11 / x/net v0.56.0 / x/text v0.39.0) に上げた。Go stdlib の High は消え、x/net と x/text の
-#   指摘は **残る**。in-policy の他の最新も同じ: v1.34.13 (Go 1.26.10 / v0.56.0 / v0.39.0)、v1.33.13 (Go 1.25.11 /
+#   v1.35.12 (Go 1.26.11 / x/net v0.56.0 / x/text v0.39.0) に上げた。Go stdlib の High は消える見込み (期待であり未確認、
+#   PR CI の scan で確認する)。x/net と x/text の指摘は **残る**。in-policy の他の最新も同じ: v1.34.13 (Go 1.26.10 / v0.56.0 / v0.39.0)、v1.33.13 (Go 1.25.11 /
 #   v0.38.0 / v0.23.0)。in-policy で解除条件を満たす release はまだ無い。
 #   参考: skew 対象外の v1.36.8 は Go 1.26.11 / x/net v0.62.0 / x/text v0.43.0 で条件を満たす (採用は skew policy の判断)。
 # - **解除条件**: kubectl の x/net >= v0.60.0 **かつ** x/text >= v0.41.0 になった時点で bump
@@ -98,11 +98,21 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 #   r35 だけ、aarch64 の index は r32 だけを提供する (index は arch ごとに更新が遅れる)。exact pin はどちらかの arch の
 #   build を `breaks: world[busybox=...]` で落とす (r35 の pin は arm64 の release build を落とした)。名前だけなら各 arch が
 #   自分の index の版 (amd64 = r35、arm64 = r32) に上がり、どちらも fix 以上になる。3 つは busybox の 1 つの
-#   source package から出るので揃えて書く (busybox-binsh は同じ版の busybox を要求する)。ADR-0036 の追補
-#   (下限の形の pin) が決まるまでの暫定。外す条件: base の digest が r32 以上を持ったら (ADR-0036 D3)。
+#   source package から出るので揃えて書く (busybox-binsh は同じ版の busybox を要求する)。
+#   **期限付きの例外** (ADR-0036 は範囲 pin を認めていない): 追跡 = issue #832、期限 = 次の release tag の前、
+#   外す条件 = base の digest が r32 以上を持つ (ADR-0036 D3)、または ADR-0036 の追補が決める規則に移す。
+#   この 3 つの名前は check-apk-pins.sh からは pin に見えない (D3 の "can be dropped" の note は出ない): base の
+#   `apk info -v` を digest を上げるたびに人が見る。名前だけでは版の下限が保証されないので、下の RUN の中で
+#   3 つとも >= 1.37.0-r32 を build 時に検査する (満たさなければ build が落ちる)。
 # kubectl (Go toolchain High) の版は alpine の pin とは別に選ぶ — バージョン選定の
 # 経緯は上の ARG KUBECTL_VERSION 直下のコメント (workspace#33) を参照。
 RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 busybox busybox-binsh ssl_client \
+ && floor=1.37.0-r32 \
+ && for p in busybox busybox-binsh ssl_client; do \
+        v="$(apk info -v | sed -n "s/^${p}-\([0-9].*\)$/\1/p")"; \
+        [ -n "${v}" ] && [ "$(apk version -t "${v}" "${floor}")" != "<" ] \
+          || { echo "busybox floor: ${p} is ${v:-not installed}, need >= ${floor}" >&2; exit 1; }; \
+    done \
  && apk add --no-cache \
         "ttyd=1.7.7-r0" \
         "tini=0.19.0-r3" \
@@ -111,7 +121,7 @@ RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4
  && ! command -v curl >/dev/null \
  && ! command -v bash >/dev/null \
  && ! apk info -e ca-certificates >/dev/null
-# 上の 4 行は build 時の assert (失敗なら build が落ちる)。chart の ttyd readinessProbe
+# busybox の floor の検査 (for の block) も build 時の assert。上の 4 行は build 時の assert (失敗なら build が落ちる)。chart の ttyd readinessProbe
 # (charts/ctf-user/templates/pod.yaml) が busybox wget に依存し (wget あり)、curl / bash は
 # runtime に置かない (#504)、ca-certificates package も置かない (#517。base の
 # ca-certificates-bundle は残る)。誰かが apk add に curl / bash / ca-certificates を戻す

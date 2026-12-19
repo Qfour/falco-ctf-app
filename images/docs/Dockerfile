@@ -71,8 +71,12 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine-slim@sha256:5d8bb9437d74a600ec5dbf9
 #     (r35, PR #814, chosen from the amd64 index alone) broke the arm64 build with `breaks: world[busybox=...]`,
 #     and r32 broke amd64, so no single exact version builds on both. All three come from the one busybox
 #     source package, so they are listed together (busybox-binsh requires busybox of its own version).
-#     Stopgap until an ADR-0036 addendum defines a lower-bound pin; drop the names from this line when the
-#     base digest carries 1.37.0-r32 or newer (ADR-0036 D3).
+#     This is a time-limited exception (ADR-0036 does not allow range pins; the addendum will decide): tracked in
+#     issue #832, deadline = before the next release tag. Removal condition: the base digest carries
+#     1.37.0-r32 or newer (ADR-0036 D3), or the rule the ADR-0036 addendum decides. check-apk-pins.sh does not
+#     see these three names as pins, so its D3 "could be dropped" note will not appear: a human reads the
+#     base's `apk info -v` at each digest bump. A bare name does not guarantee the fixed version, so the RUN
+#     below asserts that all three are >= 1.37.0-r32 at build time and fails the build otherwise.
 # Measured 2026-12-07 against the base above (`apk policy`, after `apk update`):
 #   nginx 1.30.8-r2 (2026-12-07): the base has 1.30.6-r1 (High, fix 1.30.7-r0, app#670). The base's nginx is the
 #     nginx.org build, but v3.24/main (a repository the base already lists, signed with the keys it
@@ -95,6 +99,12 @@ USER root
 # and the two greps fail it if the base's unprivileged settings (pid under /tmp, conf.d include)
 # are not the file that is there.
 RUN apk add --no-cache --upgrade libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0 musl-utils=1.2.6-r3 busybox busybox-binsh ssl_client nginx=1.30.9-r0 \
+ && floor=1.37.0-r32 \
+ && for p in busybox busybox-binsh ssl_client; do \
+        v="$(apk info -v | sed -n "s/^${p}-\([0-9].*\)$/\1/p")"; \
+        [ -n "${v}" ] && [ "$(apk version -t "${v}" "${floor}")" != "<" ] \
+          || { echo "busybox floor: ${p} is ${v:-not installed}, need >= ${floor}" >&2; exit 1; }; \
+    done \
  && rm /etc/nginx/nginx.conf.apk-new \
  && grep -Eq '^pid +/tmp/nginx\.pid;' /etc/nginx/nginx.conf \
  && grep -Eq '^ +include /etc/nginx/conf\.d/\*\.conf;' /etc/nginx/nginx.conf
