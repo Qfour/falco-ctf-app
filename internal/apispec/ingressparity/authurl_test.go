@@ -397,8 +397,29 @@ spec:
     matchLabels:
       app.kubernetes.io/name: scoreboard
   policyTypes: [Ingress, Egress]
-  ingress:` + allowIngress + extra)
+  ingress:` + allowIngress + npPublicAllow + extra)
 }
+
+// npPublicAllow is ADR-0059 D7's policy of the public face (its own checks are in
+// selectors_test.go, on the real render).
+const npPublicAllow = `---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scoreboard-public-allow
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: scoreboard-public
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 8000
+`
 
 // V12 / I8 premise: the scoreboard accepts connections only from ingress-nginx
 // (after auth-policy), the collector, and falco. The whole chart is rendered

@@ -1,0 +1,25 @@
+# ADR-0059 D7: the public face takes connections from ingress-nginx on its http
+# port and nothing else. It has no egress rule: with Egress in policyTypes (and
+# scoreboard-default-deny) the public Pod sends nothing, DNS included (V9).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scoreboard-public-allow
+  namespace: scoreboard
+  labels:
+    {{- include "falco-ctf-common.labels" (dict "name" "scoreboard-public" "managedBy" .Release.Service) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: scoreboard-public
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8000
