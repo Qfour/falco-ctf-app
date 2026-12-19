@@ -64,7 +64,7 @@ func TestAvatarAssets_AllEightPassTheSanitizer(t *testing.T) {
 func TestStaticAssets_SVGResponseHeaders(t *testing.T) {
 	mux := staticTestMux(t)
 	var svgs int
-	for _, name := range staticAssets.Names() {
+	for _, name := range registeredNames(t) {
 		url := assets.URLPrefix + servedName(t, staticAssets, name)
 		w := doGET(mux, url, nil)
 		if w.Code != http.StatusOK {
@@ -276,7 +276,5 @@ func TestAvatarURLs(t *testing.T) {
 			t.Errorf("%s: GET %s = %d %q", g, u, w.Code, w.Header().Get("Content-Type"))
 		}
 	}
-	if _, err := (*assets.Registry)(nil).AvatarURLs(); err == nil {
-		t.Error("a nil registry produced urls")
-	}
+	// A nil registry is an error: TestRegistry_NilIsAnError (assets).
 }

@@ -46,7 +46,7 @@ import (
 )
 
 // staticAssets is the shared static-asset registry (ADR-0059 D1).
-var staticAssets = assets.Static
+var staticAssets = assets.Static()
 
 //go:embed templates/index.html
 var indexHTML string

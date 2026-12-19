@@ -3,6 +3,7 @@ package assets_test
 import (
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"regexp"
 	"strings"
@@ -11,10 +12,30 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
 )
 
+// The registry's own properties (ADR-0028 V3 and V6): the logical-name pin,
+// the build's refusals and the hash. What a request through the real mux gets
+// is the view's tests (internal/scoreboard/view/static_assets_test.go).
+
+// servedName is the last path segment of a registered asset's URL.
+func servedName(t *testing.T, reg *assets.Registry, name string) string {
+	t.Helper()
+	u, err := reg.URL(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimPrefix(u, assets.URLPrefix)
+}
+
+func doGET(h http.Handler, target string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
+	return w
+}
+
 // wantLogicalNames is the registry pin (ADR-0028 D5). Adding, renaming or
 // removing an asset changes this list, and a PR that changes it needs
 // security-engineer review (the registry is what 'script-src self' and the
-// public cache trust). Extensions are pinned separately in the assets package.
+// public cache trust). Extensions are pinned by TestStaticAssets_TypesAndDirsPin.
 var wantLogicalNames = []string{
 	// ADR-0034 D9 (limited supersede of ADR-0028 D5): the 8 avatar glyphs.
 	"avatars/bug.svg",
@@ -38,7 +59,10 @@ var wantLogicalNames = []string{
 // TestStaticAssets_RegistryPin is V6's pin: the logical-name set is fixed,
 // and every served name has the <stem>.<hash><ext> shape and is distinct.
 func TestStaticAssets_RegistryPin(t *testing.T) {
-	got := staticAssets.Names()
+	got, err := assets.Static().Names()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !reflect.DeepEqual(got, wantLogicalNames) {
 		t.Fatalf("static asset registry names changed (D5 pin — needs security-engineer review):\n got  %v\n want %v", got, wantLogicalNames)
 	}
@@ -46,7 +70,7 @@ func TestStaticAssets_RegistryPin(t *testing.T) {
 	servedRe := regexp.MustCompile(`^[a-z0-9]+(?:[.-][a-z0-9]+)*\.[0-9a-f]{16}\.(css|woff2|svg)$`)
 	served := map[string]bool{}
 	for _, name := range got {
-		s := servedName(t, staticAssets, name)
+		s := servedName(t, assets.Static(), name)
 		if !servedRe.MatchString(s) {
 			t.Errorf("%s: served name %q does not match <stem>.<16 hex>.<ext>", name, s)
 		}
@@ -91,10 +115,11 @@ func TestBuildAssetRegistry_Rejects(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			reg, err := assets.Build(tc.in)
 			if err == nil {
-				t.Fatalf("buildAssetRegistry accepted %q, want an error (got %d assets)", tc.name, len(reg.Names()))
+				names, _ := reg.Names()
+				t.Fatalf("Build accepted %q, want an error (got %d assets)", tc.name, len(names))
 			}
 			if !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("buildAssetRegistry(%q) failed for a different reason:\n got  %v\n want it to contain %q", tc.name, err, tc.wantErr)
+				t.Fatalf("Build(%q) failed for a different reason:\n got  %v\n want it to contain %q", tc.name, err, tc.wantErr)
 			}
 		})
 	}
@@ -136,11 +161,42 @@ func TestStaticAssets_HashProperties(t *testing.T) {
 	}
 	m := http.NewServeMux() // a's own route, as view's table wires the shared one
 	m.Handle("GET "+assets.RoutePattern, a.Handler())
-	fontsBody := doGET(m, "/static/"+servedName(t, a, "fonts.css"), nil).Body.Bytes()
+	fontsBody := doGET(m, "/static/"+servedName(t, a, "fonts.css")).Body.Bytes()
 	if want := "url(/static/" + servedName(t, a, "f.woff2") + ")"; !bytes.Contains(fontsBody, []byte(want)) {
 		t.Errorf("fonts.css body does not contain the resolved reference %q: %s", want, fontsBody)
 	}
 	if bytes.Contains(fontsBody, []byte("asset:")) {
 		t.Error("fonts.css still carries an unresolved asset: placeholder")
+	}
+}
+
+// TestBuild_CopiesTheSourceBytes: a caller that changes its slice after Build
+// does not change what is served under the name hashed from the old bytes.
+func TestBuild_CopiesTheSourceBytes(t *testing.T) {
+	data := []byte("w1")
+	reg, err := assets.Build([]assets.Source{assets.NewSource("f.woff2", data)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data[1] = '2'
+	m := http.NewServeMux()
+	m.Handle("GET "+assets.RoutePattern, reg.Handler())
+	if body := doGET(m, assets.URLPrefix+servedName(t, reg, "f.woff2")).Body.String(); body != "w1" {
+		t.Fatalf("served %q after the caller changed its bytes, want the bytes Build was given (w1)", body)
+	}
+}
+
+// TestRegistry_NilIsAnError: every lookup on a nil registry is an error, not a
+// panic and not an empty answer that reads as "no assets".
+func TestRegistry_NilIsAnError(t *testing.T) {
+	var reg *assets.Registry
+	if _, err := reg.Names(); err == nil {
+		t.Error("Names on a nil registry returned no error")
+	}
+	if _, err := reg.URL("tokens.css"); err == nil {
+		t.Error("URL on a nil registry returned no error")
+	}
+	if _, err := reg.AvatarURLs(); err == nil {
+		t.Error("AvatarURLs on a nil registry returned no error")
 	}
 }

@@ -143,13 +143,16 @@ type Registry struct {
 
 // Build resolves references and hashes every source. Any
 // problem (bad name, disallowed extension, duplicate, unresolved reference)
-// is an error: a registry that is wrong must not start.
+// is an error: a registry that is wrong must not start. Build copies each
+// source's bytes, so a caller that changes its slice afterwards cannot change
+// what is served under a name that was hashed from the old bytes.
 func Build(sources []Source) (*Registry, error) {
 	reg := &Registry{
 		byName:   make(map[string]*staticAsset, len(sources)),
 		byServed: make(map[string]*staticAsset, len(sources)),
 	}
 	for _, src := range sources {
+		src.data = bytes.Clone(src.data)
 		ext := path.Ext(src.name)
 		ctype, ok := staticAssetTypes[ext]
 		if !ok {
@@ -257,14 +260,18 @@ func (g *Registry) URL(name string) (string, error) {
 	return URLPrefix + a.servedName, nil
 }
 
-// Names returns every registered logical name, sorted.
-func (g *Registry) Names() []string {
+// Names returns every registered logical name, sorted. A nil registry is an
+// error, as it is for URL and AvatarURLs.
+func (g *Registry) Names() ([]string, error) {
+	if g == nil {
+		return nil, fmt.Errorf("static asset names requested but no registry is attached")
+	}
 	out := make([]string, 0, len(g.byName))
 	for name := range g.byName {
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	return out
+	return out, nil
 }
 
 // Handler is GET /static/{asset}: a registered served name answers 200/304;
@@ -350,10 +357,11 @@ func avatarAssetSources() []Source {
 	return out
 }
 
-// EmbeddedSources lists every first-party asset. woff2 files come first
+// embeddedSources lists every first-party asset. woff2 files come first
 // because fonts.css references them. This list IS the registry's logical-name
-// set; TestStaticAssets_RegistryPin pins it.
-func EmbeddedSources() []Source {
+// set; TestStaticAssets_RegistryPin pins it. It is not exported: the only
+// registry built from it is the one Static returns.
+func embeddedSources() []Source {
 	srcs := []Source{
 		{"chakrapetch-500.woff2", fontChakraPetch500Bytes},
 		{"chakrapetch-600.woff2", fontChakraPetch600Bytes},
@@ -383,13 +391,17 @@ func (g *Registry) AvatarURLs() (map[string]string, error) {
 	return out, nil
 }
 
-// Static is the process-wide registry, built once at init from the
+// static is the process-wide registry, built once at init from the
 // embedded bytes. A build failure panics at start-up (same stance as
 // template.Must): serving with a wrong registry is worse than not starting.
-var Static = func() *Registry {
-	reg, err := Build(EmbeddedSources())
+var static = func() *Registry {
+	reg, err := Build(embeddedSources())
 	if err != nil {
 		panic("assets: static asset registry: " + err.Error())
 	}
 	return reg
 }()
+
+// Static returns the process-wide registry. It is a function, not an exported
+// variable, so no importer can replace the registry the others serve from.
+func Static() *Registry { return static }

@@ -7,7 +7,7 @@ import (
 
 // TestStaticAssets_TypesAndDirsPin is the half of ADR-0028 V6's pin that
 // reads this package's own tables; the logical-name pin and the served-name
-// shape are the view's TestStaticAssets_RegistryPin.
+// shape are TestStaticAssets_RegistryPin (registry_test.go).
 func TestStaticAssets_TypesAndDirsPin(t *testing.T) {
 	gotExts := map[string]bool{}
 	for ext := range staticAssetTypes {

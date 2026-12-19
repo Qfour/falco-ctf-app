@@ -1,11 +1,21 @@
 package assets_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
 )
+
+// The sanitizer's bounds are a review decision (ADR-0034 D9). The cases below
+// are built from the constants (export_test.go), so the values are pinned
+// here: raising one is a named change, not a side effect of a case.
+func TestSanitizeSVG_BoundsPin(t *testing.T) {
+	if assets.MaxSVGBytes != 4096 || assets.MaxSVGElements != 32 {
+		t.Fatalf("svg bounds = %d bytes / %d elements, want 4096 / 32 (ADR-0034 D9: needs security-engineer review)", assets.MaxSVGBytes, assets.MaxSVGElements)
+	}
+}
 
 // okSVG is a minimal glyph that passes the sanitizer; the reject cases below
 // each add exactly one defect to it.
@@ -61,7 +71,7 @@ func TestSanitizeSVG_Rejects(t *testing.T) {
 		{"not XML", `<svg`, `not well-formed XML`},
 		{"empty of elements", ` `, `no root element`},
 		{"too large", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="` + strings.Repeat("M0 0 ", 1000) + `"/></svg>`, `more than the 4096 a glyph may take`},
-		{"too many elements", wrap(strings.Repeat(p, 32)), `more than 32 elements`},
+		{"too many elements", wrap(strings.Repeat(p, assets.MaxSVGElements)), fmt.Sprintf("more than %d elements", assets.MaxSVGElements)},
 	}
 	if len(cases) < 10 {
 		t.Fatalf("only %d fixtures; V6 wants a spread of 10 or more", len(cases))
@@ -70,7 +80,7 @@ func TestSanitizeSVG_Rejects(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := assets.Build(avatarSVGSource(tc.svg))
 			if err == nil {
-				t.Fatalf("buildAssetRegistry accepted %q, want a start-up error", tc.name)
+				t.Fatalf("Build accepted %q, want a start-up error", tc.name)
 			}
 			if !strings.Contains(err.Error(), `static asset "avatars/x.svg": svg: `) {
 				t.Fatalf("error does not name the asset and the sanitizer: %v", err)

@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -51,13 +50,24 @@ func servedName(t *testing.T, reg *assets.Registry, name string) string {
 	return strings.TrimPrefix(u, assets.URLPrefix)
 }
 
+// registeredNames is every logical name the process-wide registry serves (the
+// set itself is pinned by the assets package's TestStaticAssets_RegistryPin).
+func registeredNames(t *testing.T) []string {
+	t.Helper()
+	names, err := staticAssets.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
 // TestStaticAssets_ServeAndCacheHeaders is V4's positive half: every
 // registered served name answers 200 with the immutable header, an ETag and
 // the right Content-Type; a matching If-None-Match gets an empty 304.
 func TestStaticAssets_ServeAndCacheHeaders(t *testing.T) {
 	mux := staticTestMux(t)
 	wantCTs := map[string]string{".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
-	for _, name := range staticAssets.Names() {
+	for _, name := range registeredNames(t) {
 		url := assets.URLPrefix + servedName(t, staticAssets, name)
 		w := doGET(mux, url, nil)
 		if w.Code != http.StatusOK {
@@ -362,10 +372,16 @@ func TestCheckAssetRefs_MutationsGoRed(t *testing.T) {
 		}
 	})
 	t.Run("a registry missing tokens.css fails the render", func(t *testing.T) {
+		// Every name the real registry has but tokens.css, with stand-in bytes:
+		// the render reads the names, not the bytes.
 		var srcs []assets.Source
-		for _, s := range assets.EmbeddedSources() {
-			if s.Name() != "tokens.css" {
-				srcs = append(srcs, s)
+		for _, name := range registeredNames(t) {
+			body := "a{}"
+			if strings.HasSuffix(name, ".svg") {
+				body = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>`
+			}
+			if name != "tokens.css" {
+				srcs = append(srcs, assets.NewSource(name, []byte(body)))
 			}
 		}
 		reg, err := assets.Build(srcs)
