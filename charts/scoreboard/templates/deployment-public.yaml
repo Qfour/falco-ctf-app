@@ -6,7 +6,10 @@
   Its labels say app.kubernetes.io/name: scoreboard-public and never scoreboard,
   so no selector of the scoring process picks this Pod and its own selectors pick
   nothing else (D7's table, V9 in netpol.go). Stateless, so out of I1:
-  RollingUpdate with no gap. No Ingress reaches it until S5 (ADR-0059 D12).
+  RollingUpdate with no gap. From ADR-0059 S5 the public Ingress
+  (ingress-public.yaml) reaches it, and it serves /static/. Its image is the
+  main Deployment's (publicpod.go's CheckPublicImageParity): the main Pod writes
+  the hashed asset names and SRI values, this Pod serves the bytes.
 */}}
 apiVersion: apps/v1
 kind: Deployment

@@ -110,3 +110,48 @@ func TestV3e_PublicDeploymentViolationsAreCaught(t *testing.T) {
 		})
 	}
 }
+
+// The public Pod runs the main Pod's image (S5a writes the names and SRI from it,
+// S5 serves the bytes from the other): on the V12 recipe (journeyHost) and with
+// everything on, then with one side changed.
+func TestS5_PublicImageIsTheMainImage(t *testing.T) {
+	v12MustHelm(t)
+	for _, args := range [][]string{Recipes()[0].Args, scoreboardEverythingOn, {"--set", "image.tag=0123abc", "--set", "image.pullPolicy=Always"}} {
+		out, err := helmTemplate("scoreboard", args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := CheckPublicImageParity(out); len(v) != 0 {
+			t.Errorf("%v: %v", args, v)
+		}
+	}
+	render := func(tmpl string) string {
+		out, err := helmTemplate("scoreboard", "--show-only", "templates/"+tmpl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	mainDoc, pubDoc := render("deployment.yaml"), render("deployment-public.yaml")
+	if v := CheckPublicImageParity([]byte(mainDoc + pubDoc)); len(v) != 0 {
+		t.Fatalf("control already violates: %v", v)
+	}
+	for _, m := range []struct{ name, doc, old, new string }{
+		{"another image on the public Pod", pubDoc, `image: "`, `image: "registry.example.invalid/other/`},
+		{"another image on the main Pod", mainDoc, `image: "`, `image: "registry.example.invalid/other/`},
+		{"another pull policy on the public Pod", pubDoc, "imagePullPolicy: ", "imagePullPolicy: X"},
+		{"the public Deployment gone", pubDoc, "kind: Deployment", "kind: StatefulSet"},
+	} {
+		if strings.Count(m.doc, m.old) != 1 {
+			t.Fatalf("%s: anchor %q occurs %d times, want 1", m.name, m.old, strings.Count(m.doc, m.old))
+		}
+		mutated := strings.Replace(m.doc, m.old, m.new, 1)
+		doc := mainDoc + mutated
+		if m.doc == mainDoc {
+			doc = mutated + pubDoc
+		}
+		if len(CheckPublicImageParity([]byte(doc))) == 0 {
+			t.Errorf("planted %q went undetected", m.name)
+		}
+	}
+}

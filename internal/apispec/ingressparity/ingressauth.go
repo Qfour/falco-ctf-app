@@ -100,6 +100,12 @@ type AuthIngress struct {
 	Annotations map[string]string
 	Paths       []IngressEntry // every rule's paths (ADR-0059 V7, apphost.go)
 	Backends    []string       // the backend Service of each path, in order (ADR-0059 V8)
+
+	// DefaultBackend is spec.defaultBackend's Service ("" = none; "?" = one that
+	// names no Service). EmptyRules counts the rules with no http path: such a
+	// rule hands its whole host to a default backend. Neither is allowed (V8).
+	DefaultBackend string
+	EmptyRules     int
 }
 
 // ADR-0059 D6 / D7 / V8 (V12 extended): the scoreboard chart's public Ingress
@@ -121,6 +127,11 @@ type renderedAuthIngress struct {
 		Annotations map[string]string `yaml:"annotations"`
 	} `yaml:"metadata"`
 	Spec struct {
+		DefaultBackend *struct {
+			Service *struct {
+				Name string `yaml:"name"`
+			} `yaml:"service"`
+		} `yaml:"defaultBackend"`
 		Rules []struct {
 			Host string `yaml:"host"`
 			HTTP struct {
@@ -187,8 +198,17 @@ func parseAuthIngresses(doc []byte) ([]AuthIngress, error) {
 			continue
 		}
 		ai := AuthIngress{Name: ri.Metadata.Name, Annotations: ri.Metadata.Annotations}
+		if db := ri.Spec.DefaultBackend; db != nil {
+			ai.DefaultBackend = "?"
+			if db.Service != nil && db.Service.Name != "" {
+				ai.DefaultBackend = db.Service.Name
+			}
+		}
 		for _, rule := range ri.Spec.Rules {
 			ai.Hosts = append(ai.Hosts, rule.Host)
+			if len(rule.HTTP.Paths) == 0 {
+				ai.EmptyRules++
+			}
 			for _, p := range rule.HTTP.Paths {
 				ai.Paths = append(ai.Paths, p.IngressEntry)
 				ai.Backends = append(ai.Backends, p.Backend.Service.Name)
@@ -217,6 +237,15 @@ func CheckAuthIngresses(chart, username string, got []AuthIngress) []string {
 	}
 	for _, ing := range got {
 		id := chart + "/" + ing.Name
+		// Every app chart's Ingress (V8, extended to all): a defaultBackend or a
+		// rule with no path takes every path its host's allow-lists do not list,
+		// which on the app host is a catch-all (unauthenticated on the public one).
+		if ing.DefaultBackend != "" {
+			v = append(v, fmt.Sprintf("%s: spec.defaultBackend (Service %q) takes every unlisted path (ADR-0059 D6, V8)", id, ing.DefaultBackend))
+		}
+		if ing.EmptyRules > 0 {
+			v = append(v, fmt.Sprintf("%s: %d rule(s) with no http path hand the host to a default backend (ADR-0059 D6, V8)", id, ing.EmptyRules))
+		}
 		if chart == "scoreboard" && ing.Name == PublicIngressName {
 			v = append(v, publicIngressViolations(ing)...)
 			continue
