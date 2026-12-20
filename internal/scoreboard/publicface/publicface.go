@@ -25,11 +25,15 @@ import (
 type Server struct {
 	mux    *http.ServeMux
 	routes []apispec.Route
+	// schedule is D3's line, read once at start-up; S6b's GET / draws it.
+	schedule Schedule
 }
 
-// New builds the public mode's mux from its route table.
-func New() *Server {
-	p := &Server{}
+// New builds the public mode's mux from its route table, with no schedule.
+func New() *Server { return newServer(Schedule{}) }
+
+func newServer(schedule Schedule) *Server {
+	p := &Server{schedule: schedule}
 	p.mux, p.routes = apispec.NewMux(routeTable())
 	return p
 }
@@ -75,12 +79,14 @@ func (w noStoreUnlessServed) WriteHeader(code int) {
 }
 
 // Run is the whole public mode: it serves on LISTEN_ADDR until SIGINT/SIGTERM
-// and returns the process exit status. LISTEN_ADDR is the only env key it reads
-// until S6a adds D3's two.
+// and returns the process exit status. It reads three env keys and no other
+// (V3 (b)): LISTEN_ADDR and D3's two. A schedule that is not valid does not stop
+// it (D3's fail-soft, loadSchedule).
 func Run(logOut io.Writer) int {
 	logger := slog.New(slog.NewJSONHandler(logOut, nil))
 	addr := serverutil.Env("LISTEN_ADDR", ":8000")
-	err := serverutil.Serve(addr, New(), logger, func() { logger.Info("public face listening", "addr", addr) })
+	schedule := loadSchedule(logger, serverutil.Env("PUBLIC_EVENT_STARTS_AT", ""), serverutil.Env("PUBLIC_EVENT_ENDS_AT", ""))
+	err := serverutil.Serve(addr, newServer(schedule), logger, func() { logger.Info("public face listening", "addr", addr) })
 	if err != nil {
 		logger.Error("public face stopped", "err", err)
 		return 1

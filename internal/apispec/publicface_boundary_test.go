@@ -269,8 +269,8 @@ func pfScanFile(t *testing.T, path, rel string, inServerutil bool, res *pfResult
 	return modImports
 }
 
-// pfEnvViolations (5): the keys are a subset of publicFaceEnvKeys that holds the
-// required ones.
+// pfEnvViolations (5): from S6a the keys equal publicFaceEnvKeys (until S6a
+// they were a subset that held LISTEN_ADDR).
 func pfEnvViolations(keys map[string]bool) []string {
 	var out []string
 	for k := range keys {
@@ -278,7 +278,7 @@ func pfEnvViolations(keys map[string]bool) []string {
 			out = append(out, "env key "+strconv.Quote(k)+" is outside the allowed set (5)")
 		}
 	}
-	for _, k := range publicFaceRequiredEnvKeys {
+	for _, k := range publicFaceEnvKeys {
 		if !keys[k] {
 			out = append(out, "env key "+strconv.Quote(k)+" is never read (5)")
 		}
@@ -372,10 +372,9 @@ func TestPublicFaceBoundary_TablesHoldNoForbiddenRow(t *testing.T) {
 			t.Errorf("net allowlist row %q dials, listens or opens a file (b-2)", id)
 		}
 	}
-	for _, k := range publicFaceRequiredEnvKeys {
-		if !slices.Contains(publicFaceEnvKeys, k) {
-			t.Errorf("required env key %q is not an allowed one", k)
-		}
+	// D10 / V3 (b): the env set is exactly LISTEN_ADDR and D3's two.
+	if got := strings.Join(slices.Sorted(slices.Values(publicFaceEnvKeys)), ","); got != "LISTEN_ADDR,PUBLIC_EVENT_ENDS_AT,PUBLIC_EVENT_STARTS_AT" {
+		t.Errorf("env key table = %s, want LISTEN_ADDR and D3's two", got)
 	}
 }
 
@@ -400,10 +399,19 @@ func pfPlant(t *testing.T, files map[string]string) []string {
 	return append(res.violations, pfEnvViolations(res.envKeys)...)
 }
 
-// pfSrc is a publicface file that reads LISTEN_ADDR, with extra imports and body.
+// pfSrc is a publicface file that reads the three env keys, with extra imports and body.
 func pfSrc(imports, body string) map[string]string {
+	return pfSrcReading([]string{"LISTEN_ADDR", "PUBLIC_EVENT_STARTS_AT", "PUBLIC_EVENT_ENDS_AT"}, imports, body)
+}
+
+// pfSrcReading is pfSrc reading only the given env keys.
+func pfSrcReading(keys []string, imports, body string) map[string]string {
+	reads := ""
+	for _, k := range keys {
+		reads += "var _ = serverutil.Env(" + strconv.Quote(k) + ", \"\")\n"
+	}
 	return map[string]string{"internal/scoreboard/publicface/p.go": "package publicface\n\nimport (\n" + imports +
-		"\n\t\"" + pfServerutil + "\"\n)\n\nvar _ = serverutil.Env(\"LISTEN_ADDR\", \"\")\n\n" + body + "\n"}
+		"\n\t\"" + pfServerutil + "\"\n)\n\n" + reads + "\n" + body + "\n"}
 }
 
 // pfServerutilSrc is pfSrc's publicface file plus a planted serverutil file
@@ -446,8 +454,14 @@ func TestPublicFaceBoundary_CatchesPlantedViolations(t *testing.T) {
 		{"io/fs dot import", pfSrc("\t. \"io/fs\"", "func f(x FS) { ReadFile(x, \"a\") }"), `dot import of "io/fs"`},
 		{"apispec dot import", pfSrc("\t. \""+pfModule+"internal/apispec\"", "var _ = NewMux"), "dot import of"},
 		{"an assembly file", map[string]string{"internal/scoreboard/publicface/p.go": pfSrc("", "")["internal/scoreboard/publicface/p.go"], "internal/scoreboard/publicface/sys_amd64.s": "TEXT ·f(SB),0,$0\n"}, "a non-Go source"},
-		// (5): (i) LISTEN_ADDR missing, (ii) a key that is not a literal, a key outside the set, a value reference.
+		// (5): (i) LISTEN_ADDR missing, (ii) a key that is not a literal, (iii) {LISTEN_ADDR} only
+		// (green until S6a, red from S6a), one of D3's two missing, a key outside the set, a value reference.
 		{"(i) no LISTEN_ADDR", map[string]string{"internal/scoreboard/publicface/p.go": "package publicface\n"}, `"LISTEN_ADDR" is never read`},
+		{"(i) no LISTEN_ADDR, D3's two read", pfSrcReading([]string{"PUBLIC_EVENT_STARTS_AT", "PUBLIC_EVENT_ENDS_AT"}, "", ""), `"LISTEN_ADDR" is never read`},
+		{"(iii) LISTEN_ADDR only", pfSrcReading([]string{"LISTEN_ADDR"}, "", ""), `"PUBLIC_EVENT_STARTS_AT" is never read`},
+		{"(iii) LISTEN_ADDR only, the end too", pfSrcReading([]string{"LISTEN_ADDR"}, "", ""), `"PUBLIC_EVENT_ENDS_AT" is never read`},
+		{"no PUBLIC_EVENT_ENDS_AT", pfSrcReading([]string{"LISTEN_ADDR", "PUBLIC_EVENT_STARTS_AT"}, "", ""), `"PUBLIC_EVENT_ENDS_AT" is never read`},
+		{"no PUBLIC_EVENT_STARTS_AT", pfSrcReading([]string{"LISTEN_ADDR", "PUBLIC_EVENT_ENDS_AT"}, "", ""), `"PUBLIC_EVENT_STARTS_AT" is never read`},
 		{"(ii) a key that is not a literal", pfSrc("", "var k = \"X\"\n\nvar _ = serverutil.Env(k, \"\")"), "with a key that is not a string literal"},
 		{"a key outside the set", pfSrc("", "var _ = serverutil.EnvInt(\"FLAGS_FILE\", 0)"), `"FLAGS_FILE" is outside the allowed set`},
 		{"Env as a value", pfSrc("", "var get = serverutil.Env"), "is used as a value"},
@@ -468,8 +482,8 @@ func TestPublicFaceBoundary_CatchesPlantedViolations(t *testing.T) {
 			"internal/scoreboard/publicface/p.go": pfSrc(sv, "")["internal/scoreboard/publicface/p.go"],
 			"internal/scoreboard/assets/a.go":     "package assets\n\nimport \"os\"\n\nvar _ = os.Environ()\n",
 		}, "os.Environ is outside the os allowlist"},
-		// green: a method of an embed.FS value, os.Stdout, and (iii) {LISTEN_ADDR} only.
-		{"green: embed.FS ReadFile, os.Stdout, (iii) LISTEN_ADDR only", pfSrc("\t\"embed\"\n\t\"os\"", "var static embed.FS\n\nvar _, _ = static.ReadFile(\"a\")\n\nvar _ = os.Stdout"), ""},
+		// green: a method of an embed.FS value, os.Stdout, and the three keys read.
+		{"green: embed.FS ReadFile, os.Stdout, the three keys", pfSrc("\t\"embed\"\n\t\"os\"", "var static embed.FS\n\nvar _, _ = static.ReadFile(\"a\")\n\nvar _ = os.Stdout"), ""},
 	}
 	for _, n := range publicFaceNeverImport {
 		cases = append(cases, struct {

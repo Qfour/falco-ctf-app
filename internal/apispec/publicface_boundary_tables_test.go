@@ -91,12 +91,9 @@ var publicFaceBannedHTTP = []string{
 // (embed.FS.ReadFile) are not judged.
 var publicFaceBannedFS = []string{"ReadFile", "ReadDir", "Stat", "Sub", "Glob", "WalkDir"}
 
-// publicFaceEnvKeys (5): the literal keys of serverutil.Env / EnvInt. Until S6a
-// the closure's keys are a subset that holds publicFaceRequiredEnvKeys; S6a
-// makes it equality.
+// publicFaceEnvKeys (5): the literal keys of serverutil.Env / EnvInt. From S6a
+// the closure's keys equal this set: no key outside it, and each of it read.
 var publicFaceEnvKeys = []string{"LISTEN_ADDR", "PUBLIC_EVENT_STARTS_AT", "PUBLIC_EVENT_ENDS_AT"}
-
-var publicFaceRequiredEnvKeys = []string{"LISTEN_ADDR"}
 
 // publicFaceNonGoSources (b-5): files go build compiles or links that the AST
 // check cannot read (cgo, assembly, SWIG, .syso), compared in lower case.
