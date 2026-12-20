@@ -5,9 +5,9 @@
 // allowlist and checked, with the files and env keys it may touch, by
 // internal/apispec/publicface_boundary_test.go (V3 (a)(b)).
 //
-// It serves no route yet; GET /static/{asset} arrives in S5 and GET / in S6b
-// (D12). `scoreboard serve-public` reaches Run, from cmd/scoreboard's mode switch
-// and from nowhere else (S4b-1c, V3 (d)).
+// It serves GET /static/{asset} from S5 (the public Ingress's /static/ Prefix);
+// GET / arrives in S6b (D12). `scoreboard serve-public` reaches Run, from
+// cmd/scoreboard's mode switch and from nowhere else (S4b-1c, V3 (d)).
 package publicface
 
 import (
@@ -16,6 +16,7 @@ import (
 	"net/http"
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
 	"github.com/Qfour/falco-ctf-app/internal/serverutil"
 )
 
@@ -34,8 +35,24 @@ func New() *Server {
 }
 
 // routeTable is the public mode's routes: every one is x-ctf-audience public
-// (ADR-0059 D8). Empty until S5.
-func routeTable() []apispec.Route { return nil }
+// (ADR-0059 D8), authz none, not origin-guarded, not forwarded.
+func routeTable() []apispec.Route {
+	return []apispec.Route{
+		{
+			// ADR-0028 D1's one static-asset route, moved here from the main mux
+			// in ADR-0059 S5. The registry is built from the embedded bytes at
+			// start-up (it panics there on a bad asset), before Run listens.
+			Method:           "GET",
+			Pattern:          assets.RoutePattern,
+			Audience:         apispec.AudiencePublic,
+			Authz:            apispec.AuthzNone,
+			OriginGuarded:    false,
+			CollectorForward: false,
+			RateLimit:        "none",
+			Handler:          assets.Static().Handler(),
+		},
+	}
+}
 
 // Routes returns a copy of the routes the mux serves.
 func (p *Server) Routes() []apispec.Route { return append([]apispec.Route(nil), p.routes...) }

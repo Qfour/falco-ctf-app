@@ -226,14 +226,15 @@ func TestAPISpec_V1_RouteSetMatchesSpec(t *testing.T) {
 	// /api/users/{user}/challenges/{cid}/questions/{qid}/answer): 31 + 1 = 32.
 	// ADR-0057 D7 (S7b) then adds GET /api/story: 32 + 1 = 33.
 	// ADR-0059 S3 then adds GET /admin and GET /login: 33 + 2 = 35 (D12).
-	if len(routes) != 35 {
-		t.Errorf("expected 35 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route + the ADR-0059 /admin and /login), got %d: %v", len(routes), routes)
+	// ADR-0059 S5 then moves GET /static/{asset} to the public mode: 35 - 1 = 34.
+	if len(routes) != 34 {
+		t.Errorf("expected 34 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route + the ADR-0059 /admin and /login - the static route the ADR-0059 public mode took), got %d: %v", len(routes), routes)
 	}
 }
 
-// wantMainRoutes is the main mux's route count (D12: 35 from S3 until S5 moves
-// GET /static/{asset} to the public mode).
-const wantMainRoutes = 35
+// wantMainRoutes is the main mux's route count (D12: 34 from S5, which moved
+// GET /static/{asset} to the public mode, until S6b removes GET /).
+const wantMainRoutes = 34
 
 // opsByAudience splits the spec's operations into x-ctf-audience public (the
 // public mode's mux) and the rest (the main mux), ADR-0059 D8.
@@ -278,14 +279,17 @@ func modeSplitViolations(ops map[string]map[string]any, mainRoutes, publicRoutes
 	return out
 }
 
-// TestAPISpec_ModeSplit_UnionIsTheSpec is ADR-0059 V3 (g)'s third item on the
-// real spec and the real muxes: main 35, public 0, spec 35 (D12) with an empty
-// intersection. The public mux is empty until S5, so the rule is also run on a
-// planted public route: on the public mux only it passes, and registered on the
-// main mux too it is red.
+// TestAPISpec_ModeSplit_UnionIsTheSpec is ADR-0059 V3 (g)'s third item and V3
+// (f) on the real spec and the real muxes: main 34, public 1, spec 35 (D12)
+// with an empty intersection, and the public mux not empty (from S5). The rule
+// is also run on a planted public route: on the public mux only it passes, and
+// registered on the main mux too it is red.
 func TestAPISpec_ModeSplit_UnionIsTheSpec(t *testing.T) {
 	ops := loadScoreboardSpec(t).Operations()
 	mainRoutes, publicRoutes := newSpecFixture(t).srv.Routes(), publicface.New().Routes()
+	if len(publicRoutes) == 0 || len(mainRoutes) == 0 {
+		t.Fatalf("main %d, public %d routes: from ADR-0059 S5 neither mux is empty (V3 (f))", len(mainRoutes), len(publicRoutes))
+	}
 	if len(ops) != wantMainRoutes+wantPublicSpecOperations || len(mainRoutes) != wantMainRoutes || len(publicRoutes) != wantPublicSpecOperations {
 		t.Errorf("spec %d, main %d, public %d; want %d, %d, %d (ADR-0059 D12)", len(ops), len(mainRoutes), len(publicRoutes), wantMainRoutes+wantPublicSpecOperations, wantMainRoutes, wantPublicSpecOperations)
 	}
@@ -482,9 +486,9 @@ func TestAPISpec_IdentitySourceProperty(t *testing.T) {
 }
 
 // wantPublicSpecOperations is how many operations docs/openapi-scoreboard.yaml
-// declares `x-ctf-audience: public` (ADR-0059 D12): 0 until S5 moves GET
-// /static/{asset} to the public mode (1), and S6b adds the public GET / (2).
-const wantPublicSpecOperations = 0
+// declares `x-ctf-audience: public` (ADR-0059 D12): 1 from S5, which moved GET
+// /static/{asset} to the public mode, and 2 when S6b adds the public GET /.
+const wantPublicSpecOperations = 1
 
 // TestAPISpec_PublicAudienceProperty is ADR-0059 D8 / V3 (c) on the real spec
 // and the real main mux: every audience is in the closed set, and every public
@@ -1443,8 +1447,10 @@ func TestAPISpec_V8_MutationsFailAgainstRealData(t *testing.T) {
 	specOps := spec.Operations()
 
 	t.Run("route_removed", func(t *testing.T) {
-		mutated := make([]apispec.Route, 0, len(routes)-1)
-		for _, rt := range routes {
+		// The spec is the binary's two muxes together (ADR-0059 D8).
+		both := append(append([]apispec.Route(nil), routes...), publicface.New().Routes()...)
+		mutated := make([]apispec.Route, 0, len(both)-1)
+		for _, rt := range both {
 			if rt.MuxPattern() == "GET /api/state" {
 				continue // drop it, simulating a Register that forgot this route
 			}

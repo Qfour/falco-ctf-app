@@ -216,18 +216,12 @@ func New(isAdmin func(*http.Request) bool, deriveUser func(*http.Request) string
 
 // Routes returns the view package's declarative route table (ADR-0005 V2).
 // GET /admin (admin dashboard; GET / is its alias until ADR-0059 S6b), GET
-// /login (ADR-0059 D4), GET /portal (P23-1 unified shell), POST
-// /csp-report (Issue #95) and the single static-asset route GET
-// /static/{asset} (ADR-0028: cybercore-css, design tokens, self-hosted fonts,
-// all under content-hash names) make up the route table left after the
-// P19-2b cutover removed GET /me and GET /journey (see the package doc above).
-//
-// The static route's Pattern is the named constant assets.RoutePattern
-// (staticassets.go), not a string built by concatenating "GET "+path at a
-// mux.HandleFunc call site the way the pre-ADR-0005 code did — that
-// concatenation is exactly what defeated a literal-grep route extraction
-// (ADR-0005 V2's motivating example). Reading Pattern back through this
-// method gives the parity test the actual runtime string.
+// /login (ADR-0059 D4), GET /portal (P23-1 unified shell) and POST
+// /csp-report (Issue #95) make up the route table left after the P19-2b
+// cutover removed GET /me and GET /journey (see the package doc above). The
+// static-asset route GET /static/{asset} (ADR-0028) is the public mode's since
+// ADR-0059 S5 (internal/scoreboard/publicface); the templates here still take
+// its URLs and SRI values from the same registry (staticAssets).
 func (h *Handler) Routes() []apispec.Route {
 	return []apispec.Route{
 		{
@@ -271,20 +265,6 @@ func (h *Handler) Routes() []apispec.Route {
 			CollectorForward: false,
 			RateLimit:        "none",
 			Handler:          http.HandlerFunc(h.portal),
-		},
-		{
-			// ADR-0028 D1: the ONE static-asset route. Every first-party asset
-			// (css, woff2 and, under avatars/, svg) is served here under a content-hash name from the
-			// registry in staticassets.go; adding an asset adds no route, no spec
-			// operation and no ingress entry.
-			Method:           "GET",
-			Pattern:          assets.RoutePattern,
-			Audience:         apispec.AudienceParticipant,
-			Authz:            apispec.AuthzNone,
-			OriginGuarded:    false,
-			CollectorForward: false,
-			RateLimit:        "none",
-			Handler:          staticAssets.Handler(),
 		},
 		{
 			// POST /csp-report (Issue #95 / P23-6 follow-up) — the sink
@@ -336,15 +316,13 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 	// `GET /` in Go 1.22+ mux matches everything under /, so we reject
 	// non-root paths explicitly to surface 404 for unknown routes.
 	//
-	// This one check is also a security boundary, not only tidiness: the
-	// participant ingress carries a `/static/` Prefix entry (ADR-0028 D4,
-	// charts/scoreboard/templates/ingress-journey.yaml), and the shapes
-	// GET /static/{asset} does NOT match — /static, /static/, /static/a/b,
-	// /static/x/ — fall through the mux to THIS handler. Deleting the line
-	// below would let a participant reach the admin shell's handler through
-	// that Prefix (the app-layer admin gate below would still 403 a
-	// non-admin, but it would then be the only thing left). Pinned by
-	// TestStaticAssets_ShapesOutsideTheAssetRoute.
+	// This one check is also a security boundary, not only tidiness: every
+	// path no route matches falls through the mux to THIS handler, so
+	// deleting the line below would serve the admin shell's handler on any
+	// path an Ingress forwards (the app-layer admin gate below would still 403
+	// a non-admin, but it would then be the only thing left). Pinned by
+	// TestStaticAssets_ShapesOutsideTheAssetRoute (the percent-encoded /static/
+	// shapes that clean to a path outside the public Ingress's /static/).
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return

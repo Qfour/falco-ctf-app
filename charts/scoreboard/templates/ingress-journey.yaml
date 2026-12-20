@@ -23,7 +23,8 @@ metadata:
     # `.Values.ingress.journeyHost` (this Ingress) are now expected to be the
     # SAME value in a single-origin deploy (e.g. both = app.<suffix>) — this
     # object and ingress.yaml become two path-scoped Ingress objects on ONE
-    # host rather than two separate hosts. Their path allow-lists are disjoint
+    # host rather than two separate hosts (three with ingress-public.yaml,
+    # ADR-0059 D6). Their path allow-lists are disjoint
     # and neither has a catch-all (ADR-0059 D6): a path on no list is the
     # ingress-nginx default backend's 404, so neither Ingress widens the other
     # (internal/apispec/ingressparity/apphost.go checks it). The value NAMES
@@ -138,29 +139,8 @@ spec:
         #                      cannot reach this route through ingress at
         #                      all, regardless of what the Go handler itself
         #                      would do with the request.
-        #   /static/ — every first-party static asset (ADR-0028 D4): cybercore-css,
-        #              the design tokens and the self-hosted fonts. Prefix, not
-        #              Exact: the served names are content-hash names
-        #              (tokens.<hash>.css) that change with every build, so the
-        #              chart cannot list them. ONE entry stays correct when an
-        #              asset is added; the 8 Exact entries (/vendor/..., /static/
-        #              tokens.css) this replaces had to be edited per asset, and
-        #              forgetting one reached production twice (#95, #235).
-        #              Prefix opens ingress for paths the mux does not serve, and
-        #              they split in two by shape: ONE segment that is not a
-        #              registered name (/static/nope, /static/..%2Fx) is answered
-        #              by staticassets.go with a JSON 404 + no-store; every other
-        #              shape (/static, /static/, /static/a/b) does not match
-        #              GET /static/{asset} and FALLS THROUGH to GET / (h.index),
-        #              which answers 404 only because of its `r.URL.Path != "/"`
-        #              check (view.go). That one line is what keeps these paths
-        #              off the admin dashboard handler; it is pinned by
-        #              TestStaticAssets_ShapesOutsideTheAssetRoute, not by this
-        #              chart. No other allow-list overlaps it (ADR-0059 D6). Anything
-        #              NON-participant registered under /static/ fails the I15
-        #              reverse check in ingress_journey_parity_test.go; what may
-        #              be registered (public display assets only, .css/.woff2) is
-        #              pinned by TestStaticAssets_RegistryPin.
+        # /static/ (the static assets) is not here: since ADR-0059 S5 it is on
+        # the public Ingress (ingress-public.yaml), served by the public face.
         # NOTE: /falco/events (Falco ingest, no app-layer auth) is deliberately
         # absent — routing it here would let any login forge trigger solves.
         paths:
@@ -208,13 +188,6 @@ spec:
                   number: 80
           - path: /csp-report
             pathType: Exact
-            backend:
-              service:
-                name: scoreboard
-                port:
-                  number: 80
-          - path: /static/
-            pathType: Prefix
             backend:
               service:
                 name: scoreboard

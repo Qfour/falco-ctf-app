@@ -3,9 +3,9 @@ package publicface_test
 // The four parity entry points internal/apispec/parity_coverage_test.go
 // requires of every package that builds a mux (requiredParityTestFuncs; ADR-0059
 // 追補 1 (3) holds publicface to them from S4b-1c). The public mode's mux holds
-// the spec's x-ctf-audience public operations and nothing else (D8). It serves
-// no route until S5, so each test pins the count, guards against an empty spec,
-// and also runs its property on a planted public route: a property never seen to
+// the spec's x-ctf-audience public operations and nothing else (D8). Each test
+// pins the count (not empty from S5, V3 (f)), guards against an empty spec, and
+// also runs its property on a planted public route: a property never seen to
 // fail on this package's input proves nothing.
 
 import (
@@ -18,11 +18,12 @@ import (
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
 	"github.com/Qfour/falco-ctf-app/internal/apispec/specparity"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface"
 )
 
-// wantPublicRoutes is ADR-0059 D12's count: 0 until S5 (/static/{asset}), 2 from S6b.
-const wantPublicRoutes = 0
+// wantPublicRoutes is ADR-0059 D12's count: 1 from S5 (/static/{asset}), 2 from S6b.
+const wantPublicRoutes = 1
 
 // publicOps is the spec's public operations; the spec itself must not be empty.
 func publicOps(t *testing.T) map[string]map[string]any {
@@ -47,6 +48,10 @@ func publicOps(t *testing.T) map[string]map[string]any {
 func liveRoutes(t *testing.T) []apispec.Route {
 	t.Helper()
 	routes := publicface.New().Routes()
+	// ADR-0059 V3 (f), from S5: the public mode's mux is not empty.
+	if len(routes) == 0 {
+		t.Fatal("the public mode serves no route: from ADR-0059 S5 it serves GET /static/{asset} (V3 (f))")
+	}
 	if len(routes) != wantPublicRoutes {
 		t.Fatalf("the public mode serves %d routes, want %d (ADR-0059 D12): %v", len(routes), wantPublicRoutes, routes)
 	}
@@ -139,5 +144,34 @@ func TestV6_PublicModeAnswers404NoStoreOutsideItsRoutes(t *testing.T) {
 		if w.Code != http.StatusNotFound || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("GET %s = %d, Cache-Control %q; want 404 and no-store", path, w.Code, w.Header().Get("Cache-Control"))
 		}
+	}
+}
+
+// The route it serves (S5): a registered asset is a 200 that keeps its
+// immutable cache header (the wrapper adds no-store to nothing it serves), a
+// single segment that is not a registered name (a percent-encoded dot-dot too)
+// is the asset route's JSON 404 + no-store, and a method the route does not
+// declare is the mux's 405 + no-store.
+func TestServeHTTP_TheAssetRoute(t *testing.T) {
+	srv := publicface.New()
+	tokens, err := assets.Static().URL("tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(method, path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		return w
+	}
+	if w := get(http.MethodGet, tokens); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || !strings.Contains(w.Body.String(), ":root") {
+		t.Errorf("GET %s = %d, Cache-Control %q; want the tokens with the immutable header", tokens, w.Code, w.Header().Get("Cache-Control"))
+	}
+	for _, path := range []string{"/static/tokens.css", "/static/..%2Fx", "/static/%2e%2e"} {
+		if w := get(http.MethodGet, path); w.Code != http.StatusNotFound || w.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+			t.Errorf("GET %s = %d, Cache-Control %q, Content-Type %q; want the asset route's JSON 404 + no-store", path, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("Content-Type"))
+		}
+	}
+	if w := get(http.MethodPost, tokens); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("POST %s = %d, Cache-Control %q; want 405 + no-store", tokens, w.Code, w.Header().Get("Cache-Control"))
 	}
 }

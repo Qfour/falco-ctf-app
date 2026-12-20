@@ -4,8 +4,8 @@ package ingressparity
 // internal/scoreboard/publicface/ingresspaths, the e2e harness's only source of
 // the public Ingress's paths and of the split.
 //   - (d-1) its table equals the (path, pathType) set of the rendered public
-//     Ingress scoreboard/scoreboard-public (journeyHost render). Until S5 both are
-//     empty; S5 adds the two together.
+//     Ingress scoreboard/scoreboard-public (journeyHost render). S5 added the two
+//     together ({/static/ Prefix}); from S5 neither may be empty.
 //   - (d-2) its function answers like this package's Ingress matcher (Overlaps:
 //     prefixMatches and Exact equality, on the cleaned path) on the render, and on
 //     the S6b-shaped fixture {/ Exact, /static/ Prefix}.
@@ -132,6 +132,11 @@ var (
 
 func TestV7d1_PublicTableIsTheRendersCopy(t *testing.T) {
 	rendered := renderedPublic(t)
+	// From S5 the public Ingress exists (journeyHost render) and so does the
+	// table: "both empty" no longer passes (V7 (d), like V3 (f)).
+	if len(rendered) == 0 || len(ingresspaths.Paths) == 0 {
+		t.Fatalf("the rendered %s has %d paths and ingresspaths.Paths %d: from ADR-0059 S5 neither is empty", publicIngressID, len(rendered), len(ingresspaths.Paths))
+	}
 	if v := publicPathsDiff(ingresspaths.Paths, rendered); len(v) > 0 {
 		t.Error(v)
 	}

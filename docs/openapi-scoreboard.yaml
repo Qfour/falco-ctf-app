@@ -7,7 +7,7 @@ info:
 
     Subject of this document
     ------------------------
-    **Every route `cmd/scoreboard`'s mux registers — not "the JSON API".**
+    **Every route `cmd/scoreboard`'s muxes register — not "the JSON API".**
     That includes the HTML shells (`GET /`, `GET /portal`), the static
     assets (`GET /static/{asset}`), `/healthz` and `/metrics`. Non-JSON routes get a thin entry
     (summary + statuses + audience, no schema); they are here so the
@@ -19,11 +19,17 @@ info:
     One spec per service, audience per operation
     --------------------------------------------
     Participant and operator routes live in ONE document because they are
-    served by ONE binary off ONE mux, and OpenAPI expresses authorization
+    served by ONE binary, and OpenAPI expresses authorization
     per-operation. Splitting by audience would spread one route set over two
     files, where a route can go missing from both. Read the audience off
     `x-ctf-audience` / `x-ctf-authz` on each operation, never off the URL
     prefix.
+
+    The binary has two modes, one mux each (ADR-0059 D8): the operations
+    whose audience is `public` are the public mode's (`scoreboard
+    serve-public`, a separate Deployment behind the public Ingress), every
+    other one is the main mode's. The two muxes together are exactly this
+    document's operations, and no operation is on both.
 
     Per-operation extensions (ALL are mandatory on every operation)
     --------------------------------------------------------------
@@ -396,7 +402,7 @@ paths:
       summary: First-party static asset under a content-hash name (ADR-0028)
       operationId: staticAsset
       tags: [infra]
-      x-ctf-audience: participant
+      x-ctf-audience: public
       x-ctf-authz: none
       x-ctf-origin-guard: false
       x-ctf-collector-forward: false
@@ -407,6 +413,11 @@ paths:
         (app#116) and the self-hosted fonts stylesheet with its woff2 files
         (app#96). Adding an asset adds no route, no operation here and no
         ingress entry.
+
+        Served by the public mode (`scoreboard serve-public`) behind the
+        public Ingress's `/static/` Prefix, with no auth (ADR-0059 S5, D6,
+        D7); the main mode does not serve it. A response other than 200 or
+        304 from the public mode carries `Cache-Control: no-store` (D9).
 
         `{asset}` is a content-hash name `<stem>.<hash><ext>`
         (`tokens.<hash>.css`), built at start-up from the embedded bytes
