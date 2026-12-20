@@ -9,12 +9,17 @@ package ingressparity
 
 import (
 	"fmt"
-	"path"
+	"regexp"
 	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 )
+
+// publicSource is the review floor's rule (^charts/scoreboard/templates/[^/]*-public\.yaml$)
+// in the form helm writes a `# Source:` line: the chart's name, then the path
+// under it. A -public.yaml in a directory below templates/ is not public.
+var publicSource = regexp.MustCompile(`^scoreboard/templates/[^/]*-public\.yaml$`)
 
 // publicNameViolations reads helm's output document by document (a line `---`
 // starts one) and returns the violations, the number of objects and the number of
@@ -47,7 +52,7 @@ func publicNameViolations(out string) (viol []string, objects, public int) {
 			continue
 		}
 		byName := strings.HasPrefix(obj.Metadata.Name, PublicDeploymentName)
-		byFile := strings.HasSuffix(path.Base(sources[0]), "-public.yaml")
+		byFile := publicSource.MatchString(sources[0])
 		if byName {
 			public++
 		}
@@ -60,7 +65,16 @@ func publicNameViolations(out string) (viol []string, objects, public int) {
 
 func TestPublicObjectsComeFromPublicFiles(t *testing.T) {
 	v12MustHelm(t)
-	for name, args := range map[string][]string{"defaults": nil, "V12 recipe": Recipes()[0].Args, "everything on": scoreboardEverythingOn} {
+	var recipe []string
+	for _, r := range Recipes() {
+		if r.Chart == "scoreboard" {
+			recipe = r.Args
+		}
+	}
+	if recipe == nil {
+		t.Fatal("Recipes() has no scoreboard recipe")
+	}
+	for name, args := range map[string][]string{"defaults": nil, "V12 recipe": recipe, "everything on": scoreboardEverythingOn} {
 		out, err := helmTemplate("scoreboard", args...)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -88,6 +102,7 @@ func TestPublicObjectsComeFromPublicFiles_PlantedCases(t *testing.T) {
 	}
 	for _, m := range []struct{ name, old, new string }{
 		{"a public object in a file not named -public", "# Source: scoreboard/templates/service-public.yaml\n", "# Source: scoreboard/templates/service-extra.yaml\n"},
+		{"a public object in a -public file below templates/", "# Source: scoreboard/templates/service-public.yaml\n", "# Source: scoreboard/templates/sub/service-public.yaml\n"},
 		{"another object in a -public file", "  name: scoreboard-public-allow\n", "  name: scoreboard-allow-2\n"},
 		{"an object without a Source line", "# Source: scoreboard/templates/deployment-public.yaml\n", ""},
 	} {
