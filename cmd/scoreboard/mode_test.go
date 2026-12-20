@@ -248,18 +248,7 @@ func exitCode(err error) int {
 // outside its routes (all of those below), opens no store, and exits 0 on SIGTERM. (No argument is the server, which
 // internal/e2e/harness's TestRealBinary_BehindTheProxy starts.)
 func TestBinary_TheModesAtTheProcessBoundary(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "scoreboard")
-	build := exec.Command("go", "build", "-o", bin, ".")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if b, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, b)
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	ln.Close()
+	bin, addr := buildScoreboard(t)
 	data := t.TempDir()
 	env := []string{"LISTEN_ADDR=" + addr, "SCOREBOARD_DB=" + filepath.Join(data, "scoreboard.db")}
 
@@ -272,6 +261,77 @@ func TestBinary_TheModesAtTheProcessBoundary(t *testing.T) {
 		}
 	}
 
+	stdout, stop := startServePublic(t, bin, addr, env)
+	for _, path := range []string{"/", "/nope", "/api/state", "/static/x", "/healthz", "/metrics", "/admin", "/login", "/portal"} {
+		resp, err := http.Get("http://" + addr + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("serve-public GET %s = %d, Cache-Control %q; want 404 and no-store", path, resp.StatusCode, resp.Header.Get("Cache-Control"))
+		}
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("serve-public exited %d after SIGTERM, want 0\n%s", code, stdout.String())
+	}
+	if log := stdout.String(); !strings.Contains(log, `"msg":"public face listening"`) || strings.Contains(log, "catalog") || strings.Contains(log, "store") || strings.Contains(log, "ERROR") {
+		t.Errorf("serve-public's log is not the public mode's alone, or it logged an error with no schedule set:\n%s", log)
+	}
+	if entries, err := os.ReadDir(data); err != nil || len(entries) != 0 {
+		t.Errorf("a mode other than the server's wrote under SCOREBOARD_DB's dir: %v %v", entries, err)
+	}
+}
+
+// ADR-0059 D3 / V11 at the process boundary: a schedule that is not valid does not stop the
+// public mode. It listens and answers, logs one ERROR `public event schedule invalid` holding
+// neither value, and exits 0 on SIGTERM.
+func TestBinary_AnInvalidScheduleIsFailSoft(t *testing.T) {
+	bin, addr := buildScoreboard(t)
+	const starts, ends = "2031-07-04T18:00:00+05:30", "2031-07-04T10:00:00+05:30" // the end before the start
+	stdout, stop := startServePublic(t, bin, addr, []string{"LISTEN_ADDR=" + addr, "PUBLIC_EVENT_STARTS_AT=" + starts, "PUBLIC_EVENT_ENDS_AT=" + ends})
+	resp, err := http.Get("http://" + addr + "/nope")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("serve-public GET /nope = %d with an invalid schedule, want 404", resp.StatusCode)
+	}
+	if code := stop(); code != 0 {
+		t.Errorf("serve-public exited %d after SIGTERM, want 0\n%s", code, stdout.String())
+	}
+	log := stdout.String()
+	if strings.Count(log, `"level":"ERROR"`) != 1 || strings.Count(log, `"msg":"public event schedule invalid"`) != 1 || !strings.Contains(log, `"msg":"public face listening"`) {
+		t.Errorf("want one ERROR `public event schedule invalid` and the public face listening:\n%s", log)
+	}
+	if strings.Contains(log, "2031-07-04") || strings.Contains(log, ":00+05:30") {
+		t.Errorf("the log holds a schedule value:\n%s", log)
+	}
+}
+
+// buildScoreboard builds this binary and returns it with a free local address.
+func buildScoreboard(t *testing.T) (bin, addr string) {
+	t.Helper()
+	bin = filepath.Join(t.TempDir(), "scoreboard")
+	build := exec.Command("go", "build", "-o", bin, ".")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if b, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, b)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr = ln.Addr().String()
+	ln.Close()
+	return bin, addr
+}
+
+// startServePublic starts `bin serve-public` with env alone, waits until it listens on addr,
+// and returns its combined output and a stop that sends SIGTERM and returns the exit code.
+func startServePublic(t *testing.T, bin, addr string, env []string) (*bytes.Buffer, func() int) {
+	t.Helper()
 	var stdout bytes.Buffer
 	cmd := exec.Command(bin, "serve-public")
 	cmd.Env, cmd.Stdout, cmd.Stderr = env, &stdout, &stdout
@@ -288,36 +348,26 @@ func TestBinary_TheModesAtTheProcessBoundary(t *testing.T) {
 			c.Close()
 			break
 		}
+		select {
+		case code := <-done:
+			t.Fatalf("serve-public exited %d before it listened on %s\n%s", code, addr, stdout.String())
+		default:
+		}
 		if time.Now().After(deadline) {
 			t.Fatalf("serve-public did not listen on %s: %v", addr, err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	for _, path := range []string{"/", "/nope", "/api/state", "/static/x", "/healthz", "/metrics", "/admin", "/login", "/portal"} {
-		resp, err := http.Get("http://" + addr + path)
-		if err != nil {
+	return &stdout, func() int {
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Cache-Control") != "no-store" {
-			t.Errorf("serve-public GET %s = %d, Cache-Control %q; want 404 and no-store", path, resp.StatusCode, resp.Header.Get("Cache-Control"))
+		select {
+		case code := <-done:
+			return code
+		case <-time.After(15 * time.Second):
+			t.Fatal("serve-public did not stop on SIGTERM")
+			return -1
 		}
-	}
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case code := <-done:
-		if code != 0 {
-			t.Errorf("serve-public exited %d after SIGTERM, want 0\n%s", code, stdout.String())
-		}
-	case <-time.After(15 * time.Second):
-		t.Fatal("serve-public did not stop on SIGTERM")
-	}
-	if log := stdout.String(); !strings.Contains(log, `"msg":"public face listening"`) || strings.Contains(log, "catalog") || strings.Contains(log, "store") {
-		t.Errorf("serve-public's log is not the public mode's alone:\n%s", log)
-	}
-	if entries, err := os.ReadDir(data); err != nil || len(entries) != 0 {
-		t.Errorf("a mode other than the server's wrote under SCOREBOARD_DB's dir: %v %v", entries, err)
 	}
 }
