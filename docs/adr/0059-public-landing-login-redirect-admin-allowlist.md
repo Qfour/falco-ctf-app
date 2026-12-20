@@ -820,7 +820,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 
 ## 追補 3 (2026-12-21。architect の文案、承認 = CTO (記録は private)): S5・S6a の実績、V2 の判定の定義、公開の page が読む資産、文面の置き場と決め手、V15・D9・追補 2 (6) の訂正、V16 の記録、review の下限の追認と順序の逸脱、S6b の段、conventions の直しの時期
 
-本文と追補 1・2 は書き換えない。以下は D2・D3・D7・D9・D12・V2・V15 と追補 2 (6)(7)(9)(10) を補う。食い違えば以下が優先する。行番号の版は app の `58e0653bd18cd2b37dd6d97c97ea2e142524fc2d` (main `2cb00ce872a082b31b06896e5a6c2ee69e3b7279` = S5-3 #837 の squash の merge + S6a の 2 commit = #838。#838 は起草の時点で未 merge)。
+本文と追補 1・2 は書き換えない。以下は D2・D3・D7・D9・D12・V2・V15 と追補 2 (6)(7)(9)(10) を補う。食い違えば以下が優先する。行番号の版は app の main `9499f2f951c99a2611bb06cbadfe2a89208c5c5c` (S6a = #838 の squash の merge、2026-12-21 04:53 JST。起草の時の `58e0653bd18cd2b37dd6d97c97ea2e142524fc2d` (main `2cb00ce872a082b31b06896e5a6c2ee69e3b7279` = S5-3 #837 の squash の merge + S6a の 2 commit) と同じ tree)。行番号は目安で、正典は code。
 
 **(1) S5 の実績 (事実の記録)**
 - S5a #834 (379 行 / 8 file、merge 2026-12-20 05:31 JST): V15。
@@ -845,7 +845,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - 本体と公開の Deployment の image が一致すること (`ingressparity/publicpod.go:188`)。D12 の「chart と image の SHA のずれ」を、2 つの Deployment の間でも閉じる。
 
 **(2) S6a の実績と D3 の読み**
-- #838: 443 行 (+383 / −60) / 7 file、2 commit。見込み (追補 2 (9): ~120 / 4) と、1 PR 400 行の上限を超えた。
+- #838 (merge 2026-12-21 04:53 JST): 443 行 (+383 / −60) / 7 file、2 commit。見込み (追補 2 (9): ~120 / 4) と、1 PR 400 行の上限を超えた。
   - 行の過半は test。V11 の表 (`schedule_test.go`。描画 9・不正 26) と、実際の binary に不正な日程を渡す test (`cmd/scoreboard/mode_test.go`)。
   - 2 本目の commit は review の直し。offset `+09:60` を受け入れ、`UTC+10:00` と描いていた。分けると、不具合のある commit だけが main に入る。理由は PR の本文にある。
 - 受け入れる文法 (`internal/scoreboard/publicface/schedule.go:68-104`):
@@ -904,7 +904,8 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - 別の node に載ると計上されうる。合わせて ~34MiB で、limits の 52%。
 - 追補 2 の Signpost (limits の 75%) との関係:
   - 52% は 75% の内。ただし、負荷を掛ける前に半分を使う形がありうる。
-  - 判定に使う量を決める。75% は cgroup の `memory.peak` に当てる (`kubectl top` の working set ではない)。`memory.stat` の anon と file の内訳も記録する。
+  - 赤の条件は 1 つ。cgroup の `memory.peak` が limits の 75% を超えたら、Signpost に当たる (`kubectl top` の working set ではない)。
+  - `memory.stat` の anon と file の内訳は、原因の切り分けのための記録で、判定には使わない。
   - clean な file の page は回収されうる。OOM の直接の原因は anon (仮説。kernel の文書に基づく読みで、確かめていない)。
   - V14 (b) は、公開の Pod を本体と別の node に置いた形でも測る。node が 1 つで置けなければ「判定不能」と書く。
 - 本番の CNI での (d) は、次の stand-up の V13 で確かめ直す (追補 2 (7) のまま)。
@@ -985,6 +986,18 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
     - (xiii) Story の値の 9 rune の部分を置く。
     - (xiv) 実際の page を、日程 4 通り (なし・同じ日・日をまたぐ・offset が違う) で描いたもの。
   - (xii)(xiii) は、狭める読みを test として固定する。下限を変えると差分に出る。
+- 植えた case の網羅 (上の最小の集合に足す。S6b-1 の受け入れの条件):
+  - 判定の純関数が返しうる違反の規則の名前の全集合を、test の中に列挙する。
+  - 植えた case の全体がその全部を 1 回以上出すことを assert する。規則を足して case を足し忘れると赤になる。
+  - 規則ごとの case の下限:
+    - (r-1): Story の top-level の `title` の case を含む。
+    - (r-2): story.yaml 由来の値と narrative.yaml 由来の値を、別々の case にする。
+    - (r-3): 4 つの path の literal (`/admin`・`/api/`・`/docs-admin`・`/portal`) を全部置く。
+    - 構造の規則: 規則ごとに 1 つ。禁止の element・`style` 属性・`on*` 属性・`src` 属性・集合の外の `href`。
+- S6b-1 の PR で決めること (設計の持ち越し。決めた内容を PR の本文に書き、R1 が確かめる):
+  - corpus の範囲: card.yaml の `summary` と journey.yaml の `tagline`・`briefing`・`steps[].detail` を (r-2) の窓の照合に足すか、範囲の外と明記して文面の review ((9)) に委ねるか。
+  - 構造の規則の形: element と属性の allowlist にするか。少なくとも、URL を持つ属性の全部と `meta http-equiv=refresh` を、link の集合の判定に含めるか。
+  - (r-2) の窓のうち、散文でない値 (id・file 名など) による誤検知: 実際の corpus と文面の下書きに対する赤の一覧を、S6b-1・S6b-2 の PR の本文に貼る。
 
 **(8) 公開の page が読む資産**
 - CoS の仮の決定を、次の条件で追認する。
@@ -1034,8 +1047,9 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
     - S6b の template は `.go` でないので、ws#209 の形では T2 に落ちる。
     - template の path は、S6b-2 の前に `pending` で足す。
 - `*-public.yaml` の族 (review の LOW): 採る。
-  - `^charts/scoreboard/templates/[^/]*-public\.yaml$` を T3 の 1 規則にし、完全一致の 4 規則をまとめる。
-  - file 名の規約に頼る弱さを閉じるため、app 側に ingressparity の test を足す (S6b-3 か、次の Class-2 の PR)。中身は、「描画した object の name が `scoreboard-public` で始まる ⇔ `# Source:` の file 名が `-public.yaml` で終わる」こと。
+  - `^charts/scoreboard/templates/[^/]*-public\.yaml$` を T3 の 1 規則にし、完全一致の 4 規則 (`deployment-public.yaml`・`service-public.yaml`・`networkpolicy-public.yaml`・`ingress-public.yaml`) をまとめる。
+  - `cmd/scoreboard/mode_test.go` の規則は、完全一致のまま残す (族に入れない)。
+  - file 名の規約に頼る弱さを閉じるため、app 側に ingressparity の test を足す。段は S6b-1 (test だけの PR)。中身は、「描画した object の name が `scoreboard-public` で始まる ⇔ `# Source:` の file 名が `-public.yaml` で終わる」こと。
   - test が入る前でも、族の規則は完全一致の上位集合なので、下限は下がらない。
 - 順序の逸脱 (記録):
   - 追補 2 (9) は、S5 の前提に「(6) の下限の表の対の PR」を置いた。
@@ -1043,7 +1057,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - #836 (12-21 03:52)・#837 (12-21 04:02) は、ws#208 の後で、ws#209 の前に merge した。
   - review は 3 本とも、CoS が Tier を手で T3 に指定し、R1 を含む 5 観点で行った (記録は private)。Tier が下がった review は無い。
   - ws#209 の本文の「前提は ws#208」という記述は、#835 には当たらない。本項で訂正する。
-  - 以後の規則:
+  - 以後の規則 (適用範囲は、本 ADR の段 (S6b 以後)):
     - 下限の規則を前提に持つ段では、規則の PR (`pending` でよい) を、段の最初の PR より前に merge する。
     - 段の PR の本文に、規則の PR の番号と merge の時刻を書く。
 
@@ -1054,7 +1068,7 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 | S5a (#834) | 本文のまま | 実績 379 / 8 | Class-2 / 必須 | S4a-2 | V15 |
 | S5 (#835・#836・#837) | 本文・追補 2 (9) と (1) の検査 2 つ | 実績 334 / 13 + 350 / 15 + 220 / 7 | Class-2 / 必須 | S4c-2・S5a・V16・ws#208 (順序は (10)) | 本文のまま。本体 34・公開 1・spec 35。Ingress 3 |
 | S6a (#838) | 追補 2 (9) のまま | 実績 443 / 7 | Class-2 / 不要 (#838 は R1 を受けた) | S5 | V11、V3 (b) の一致 |
-| S6b-1 | V2 の判定 ((7))。test だけ | ~300 / 2 | Class-2 / 必須 | S6a・(10) の規則 | V2 の植えた case |
+| S6b-1 | V2 の判定 ((7))と、ingressparity の file 名の test ((10))。test だけ | ~300 / 2 | Class-2 / 必須 | S6a・(10) の規則 | V2 の植えた case |
 | S6b-2 | page の描画 (template・起動時に 1 回・handler・CSP と header・ETag と 304・limiter `public_page`)、`html/template` の行、実際の page で V1・V2。route は足さない | ~350 / 6 | Class-2 / 必須 | S6b-1・CEO の文面の承認・(10) の template の規則 | V1・V2 (handler を直接呼ぶ)。本体 34・公開 1・spec 35 |
 | S6b-3 | 到達 (下の項) | ~350 / 15 | Class-2 / 必須 | S6b-2 | V1・V2・V5・V6・V7・V10、e2e。本体 33・公開 2・spec 35 |
 
@@ -1091,10 +1105,12 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - 理由:
   - S5 が直す行 (Participant path・I14・I15・Identity 表) は、S6b がもう一度直す。各段の直後に直すと、同じ行の CEO の merge が 2 回になり、間の文はすぐに古くなる。
   - 食い違っている間の正しさは、S5 で新しい文に切り替えた検査 (V3 (f)・V7・V8) が保つ。
-- それまでの正典: conventions の該当の行 (追補 2 (10) が挙げた行) よりも、本 ADR の D6〜D10 と追補 1〜3 が優先する。S6b の委譲文にこの 1 行を書く。
+- それまでの正典: conventions の該当の行 (追補 2 (10) が挙げた行) よりも、本 ADR の D6〜D10 と追補 1〜3 が優先する。
+  - conventions の PR が入るまで、`internal/scoreboard/**`・`internal/apispec/**`・`charts/scoreboard/**` に触れる全部の委譲文と review の依頼に、次の 1 行を入れる。S6b の委譲文だけではない。
+  - 「conventions の I14・I15・Participant path・Identity 表の行より、ADR-0059 の D6〜D10 と追補 1〜3 が優先する」
 - 期限:
   - S6b を含む release の tag を切る前。
-  - S6b-3 が S6a の merge から 7 日以内に merge されなければ、S5・S6a の分だけを先に出す。
+  - S6b-3 が 2026-12-28 04:53 JST (S6a の merge から 7 日) までに merge されなければ、S5・S6a の分だけを先に出す。
 
 **(13) 承認・review・Verification**
 - 承認:
