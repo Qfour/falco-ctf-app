@@ -817,3 +817,312 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - 葉の表と chart を同時に直す PR が 1 回の event の準備の中で 3 本を超える → 片方からもう片方を生成する。
 - V16 (e)・V14 (b) で公開の Pod の peak の memory が limits の 75% を超える、または event 中に OOMKilled・restart が出る → limits を上げる (values の変更)。
 - 同じ path を harness と ingress-nginx が違う Ingress に振り分けた事例が V14 (a)・V13 で見つかる → (d-2) の対象の path を足し、葉の関数を直す。
+
+## 追補 3 (2026-12-21。architect の文案、承認 = CTO (記録は private)): S5・S6a の実績、V2 の判定の定義、公開の page が読む資産、文面の置き場と決め手、V15・D9・追補 2 (6) の訂正、V16 の記録、review の下限の追認と順序の逸脱、S6b の段、conventions の直しの時期
+
+本文と追補 1・2 は書き換えない。以下は D2・D3・D7・D9・D12・V2・V15 と追補 2 (6)(7)(9)(10) を補う。食い違えば以下が優先する。行番号の版は app の main `9499f2f951c99a2611bb06cbadfe2a89208c5c5c` (S6a = #838 の squash の merge、2026-12-21 04:53 JST。起草の時の `58e0653bd18cd2b37dd6d97c97ea2e142524fc2d` (main `2cb00ce872a082b31b06896e5a6c2ee69e3b7279` = S5-3 #837 の squash の merge + S6a の 2 commit) と同じ tree)。行番号は目安で、正典は code。
+
+**(1) S5 の実績 (事実の記録)**
+- S5a #834 (379 行 / 8 file、merge 2026-12-20 05:31 JST): V15。
+- S5 は 3 本に分かれた。
+  - S5-1 #835 (334 / 13、12-20 06:22): 検査を先に入れ、振り分けは変えない。
+    - V8 の backend の検査。
+    - 公開の mode の no-store の wrapper (V6 の公開の行)。
+    - view の test と harness を葉の表で振り分ける。
+    - ADR-0028 の I15 の test を、移動の前後のどちらでも成り立つ形にする。
+  - S5-2 #836 (350 / 15、12-21 03:52): 到達。
+    - `/static/` を公開の mode と公開の Ingress (`ingress-public.yaml`) へ移し、参加者の Ingress から外す。
+    - spec の audience を変える。
+    - I14・I15 の検査を D8・D10 の形にする。
+    - 1 本にした理由: portal の CSS が 404 になる版の main を作らないため。
+  - S5-3 #837 (220 / 7、12-21 04:02): review の直し。
+- 3 本になった理由: 「検査を先に、到達を後に」(追補 1 (8)) を S5 にも当て、stack の review で採用した直しを到達の後に置いた。本文の見込み (~380 / 13) に対し、合計 904 行。
+- 件数:
+  - `ExpectedCount["scoreboard"]` 2 → 3 (#836。`internal/apispec/ingressparity/ingressauth.go:74-75`)。
+  - 本体 34 (`internal/scoreboard/apispec_parity_test.go:230,237`)、公開 1 (`internal/scoreboard/publicface/apispec_parity_test.go:26`)、spec 35。
+- #837 が足した、本文に無い検査 2 つを追認する。
+  - app のどの Ingress にも `spec.defaultBackend` と path の無い rule を許さない (`ingressauth.go:240-244`)。D6 の「catch-all を置かない」を Ingress の全部の形に広げる。
+  - 本体と公開の Deployment の image が一致すること (`ingressparity/publicpod.go:188`)。D12 の「chart と image の SHA のずれ」を、2 つの Deployment の間でも閉じる。
+
+**(2) S6a の実績と D3 の読み**
+- #838 (merge 2026-12-21 04:53 JST): 443 行 (+383 / −60) / 7 file、2 commit。見込み (追補 2 (9): ~120 / 4) と、1 PR 400 行の上限を超えた。
+  - 行の過半は test。V11 の表 (`schedule_test.go`。描画 9・不正 26) と、実際の binary に不正な日程を渡す test (`cmd/scoreboard/mode_test.go`)。
+  - 2 本目の commit は review の直し。offset `+09:60` を受け入れ、`UTC+10:00` と描いていた。分けると、不具合のある commit だけが main に入る。理由は PR の本文にある。
+- 受け入れる文法 (`internal/scoreboard/publicface/schedule.go:68-104`):
+  - `YYYY-MM-DDTHH:MM:00` の後に `Z` か `±hh:mm`。形は byte ごとに照合し、その後 `time.Parse` が暦と時刻を確かめる。
+  - offset は時 00-23・分 00-59。`-00:00` は拒む。小数の秒は拒む。`T` と `Z` は大文字だけ。
+  - 開始 < 終了を瞬間で比べる (`:55`)。
+- D3 より狭い点 (追認する):
+  - RFC 3339 5.6 の NOTE が許す小文字の `t`・`z` を拒む。RFC 3339 が許す小数の秒も拒む。
+  - `-00:00` を拒むのは、D3 の「offset 付き」の読み (RFC 3339 4.3 では「offset 不明」)。
+  - 時 00-23・分 00-59 は RFC 3339 の文法そのもので、狭めていない。
+- 文法の正典は code (`instantShape`・`parseInstant` と V11 の表の test)。
+  - `charts/scoreboard/values.yaml:282-293` の comment は写しで、機械の検査は無い。
+  - 文法を変える PR は、同じ PR で comment も直す。
+  - platform の日程の値の口 (P1a) の文書は、この comment を指す。
+- `Schedule` は描画済みの 2 つの文字列 (`schedule.go:15`)。
+  - 同じ offset で同じ日のときは、End が `HH:MM` だけになる (`:62-63`)。
+  - 2 つをつなぐ区切りとラベルは S6b の template が持つ ((9))。
+  - `Z` は `(UTC+00:00)` と描く (`:125-131`)。
+- 不正のときの ERROR の log は、D3 の文言に、固定の理由の文字列 1 つ (`reason`) を足す。値は含まない (`:22-26,34`)。
+- V3 (b) の env の判定は一致に切り替わった (`publicFaceRequiredEnvKeys` を外した)。追補 1 (5) の (iii) が赤に変わったことの記録は #838 の本文。
+
+**(3) 訂正: D7 と V15 の SRI の bytes**
+- 本文は「registry が埋め込みの bytes から計算する sha384」と書いた。正しくは「配る bytes の sha384」。
+  - 配る bytes = `url(asset:…)` を解決した後の body。served name と ETag の元と同じ slice (`internal/scoreboard/assets/staticassets.go:205-217`、`Integrity` は `:284-296`)。
+- `fonts.css` は、埋め込みの source と配る bytes が違う。source の hash では、browser が stylesheet を拒む。
+- V15 の test は、配った body の sha384 と比べている (`internal/scoreboard/view/sri_test.go:19-20,59`)。実装が正しく、本文の語が誤りだった。
+
+**(4) 訂正: D9 の no-store の範囲**
+- 本文は「404 と 429 に wrapper が `no-store`」と書いた。
+- 実装 (`publicface.go:64-79`) は、`WriteHeader` に渡る status が 200・304 以外のときに全部付ける。
+  - 対象: mux の 404・405・redirect、route の 404、429、500。
+  - 200 と 304 には付けず、handler の `Cache-Control` が残る (#837 が 304 の test を足した)。
+- 本文より広いので、この形を正とする。V1 の 429 と V6 は、この wrapper の上で確かめる。
+- `WriteHeader` を呼ばずに `Write` した応答は暗黙の 200 で、wrapper を通らない。200 には付けないので、結果は同じ。
+
+**(5) 訂正: 追補 2 (6) の env の残余**
+- 追補 2 は残余を「kubelet の `KUBERNETES_SERVICE_*` と image の `PATH`」と書いた。
+- V16 の実測では次のとおり。
+  - chart の 3 つ。
+  - kubelet の `KUBERNETES_*` 8 つ。
+  - image の `PATH` と `SSL_CERT_FILE`。
+  - Service の env (`SCOREBOARD_*`) は無い (`enableServiceLinks: false`)。
+- `SSL_CERT_FILE` は base image の設定から来る (仮説。`scoreboard/Dockerfile:21` より後に `ENV` が無い。image の config は見ていない)。
+- module の code はどれも読まない (V3 (b))。
+- 追補 1 (4) の残余の列に、次の 1 行を足す。
+  - 標準 library の `crypto/x509` (net/http の閉包) は、system の root を読むときにこの env を読む。公開の mode は TLS の client を作らない (仮説。Go の文書に基づく)。
+
+**(6) V16 の記録と memory の Signpost**
+- 記録は #836 の本文にある。
+  - 2026-12-20 23:43〜23:55 JST、colima (k3s)。NetworkPolicy を実施するのは k3s の kube-router で、本番の CNI とは別の実装。
+  - image は #835 の main から build (route 0 本)。
+  - (a)〜(e)・env・CPU を全部確かめた。判定不能の項目は無い。
+- 所見 (memory):
+  - idle の cgroup: `memory.current` 7.5MiB、`memory.peak` 8.2MiB (limits 64Mi の 13%)。
+  - process の RSS 33MiB のうち 26MiB は binary の file の page。同じ node の本体の Pod と共有され、この Pod の cgroup には計上されていない。
+  - 別の node に載ると計上されうる。合わせて ~34MiB で、limits の 52%。
+- 追補 2 の Signpost (limits の 75%) との関係:
+  - 52% は 75% の内。ただし、負荷を掛ける前に半分を使う形がありうる。
+  - 赤の条件は 1 つ。cgroup の `memory.peak` が limits の 75% を超えたら、Signpost に当たる (`kubectl top` の working set ではない)。
+  - `memory.stat` の anon と file の内訳は、原因の切り分けのための記録で、判定には使わない。
+  - clean な file の page は回収されうる。OOM の直接の原因は anon (仮説。kernel の文書に基づく読みで、確かめていない)。
+  - V14 (b) は、公開の Pod を本体と別の node に置いた形でも測る。node が 1 つで置けなければ「判定不能」と書く。
+- 本番の CNI での (d) は、次の stand-up の V13 で確かめ直す (追補 2 (7) のまま)。
+
+**(7) V2 の判定の定義**
+- 守るもの (D2): 公開の page は、課題と Story の内容を載せない。
+  - page は起動時の設定の純関数 (D1)。閉包は catalog も stories も読めない (V3 (a)(b))。
+  - したがって V2 が捕まえるのは実行時の流入ではない。template と publicface の source に、人が書き写した文を捕まえる。
+  - 課題の数・順位・参加者は、V3 (a) の構造で出せない。
+- 2 つの見方 (view) で照合する。どちらも `hintleak.Normalize` (空白の rune を除く) の後で照合する。
+  - (v-b) bytes: 応答の body の全体。tag・属性名・comment・class を含む。
+  - (v-t) text: `golang.org/x/net/html` の tokenizer で読む。entity を解いた text token を文書の順に連結した 1 つの列と、entity を解いた属性の値 1 つずつ。
+- 照合の規則 (どれも両方の view に当てる):
+  - (r-1) 値の全体の部分文字列 (長さの下限なし): 全課題の card の `title`、課題 id、全 Story の story.yaml の top-level の `title`。
+  - (r-2) 10 rune の窓 (`hintleak.GramSet`、n = `hintleak.GramRunes`): 全 `hints[]` の text と、全 Story の story.yaml・narrative.yaml の文字列の scalar の値。
+    - mapping の key は除く。yaml の node を走査し、schema の key の表を持たない。
+    - 値の窓が 1 つでも page の列に在れば赤。
+  - (r-3) literal: `falco{` を大小を区別せずに照合する。`/admin`・`/api/`・`/docs-admin`・`/portal` を照合する。
+- 構造の規則 (tokenizer で判定する):
+  - element の名前 (大小を区別しない) に script・style・form・iframe・object・embed・base・frame が無い。
+  - 属性 `style` と、`on` で始まる属性が無い。comment の token が無い。
+  - entity を解いた `href` の値の集合 = {`/login`} ∪ (8) の 3 つの URL。`src` 属性は無い。
+  - body と entity を解いた列に `sourcehygiene.Hidden` の rune が無い。zero-width の文字で語を割る形を止める。
+  - 本文 V2 の bytes の literal (`<script` など) は残す。
+- 短い値の扱い:
+  - (r-2) は、空白を除いて 10 rune 未満の値を照合しない。
+  - 下限は ADR-0026 D5 の n とする (`internal/hintleak/hintleak.go:48-51`)。2 つ目の下限は作らない。
+  - 実測の短い値は、どれも窓を持たない。
+    - act の kind の enum: `main`・`extra`・`prologue` (`internal/catalog/storydef.go:54-58`)。
+    - act の id: `tutorial`・`examples`・`triage`・`egress`・`reenact`・`killchain`。
+    - narrative の値: `inherit` (`:61`)。
+    - 短い act の title: 「調査」「調査 A」「事案の再現」など。
+  - (r-1) の 3 つは例外で、長さに依らず照合する。名前そのものが内容を指す値だから。
+- 採らない案:
+  - A-1 (見える文字列で値全体を照合):
+    - 属性の値の `theme-color` (`the` を含む) と `class="main"` が赤のまま残る。
+    - 属性名・comment・値の一部の写しを見ない。
+  - A-2 (id・enum の key を除く):
+    - key を分類する表が要り、key が足されると表が drift する。実例: `scope.StoryTextItems` (`internal/hintleak/scope/scope.go:331-353`) は `outcomes` を持たない。
+    - 短い文の値 (「調査」) による誤検知は残る。
+- 本文 V2 より狭める点 (R1 が確かめる):
+  - (a) Story の値のうち、空白を除いて 10 rune 未満のものは照合しない。例外は top-level の `title`。本文は「全部の値」と書いた。
+  - (b) mapping の key は照合しない。narrative.yaml の key と weights の key は課題 id なので (r-1) が見る。formats の key は照合しない。
+  - (c) NFKC の正規化をしない。全角・半角の置き換えと言い換えは、(9) の文面の review が見る (ADR-0026 V8 と同じ分担)。
+- 本文より広げる点:
+  - 値の全体の一致を、10 rune の窓の照合にした。
+  - entity と tag で割った形を捕まえる。
+  - 属性名・comment・class を見る。
+  - Hidden の rune を拒む。tag の名前の大小を区別しない。
+- 置き場:
+  - 判定の関数は、`internal/scoreboard/publicface/` の test file (package publicface) の純関数にする。
+    - 入力 = page の bytes と corpus。出力 = 規則の名前と出所を持つ違反の列。
+    - corpus を読む関数は別に置く。名前は実装の時に決める。
+  - test の file の import (catalog・hintleak・sourcehygiene・x/net/html・yaml) は、V3 (a)・V3 (b) の判定の外にある。
+  - x/net はすでに直接の依存 (`go.mod:11`、`internal/homefragments/render.go`)。
+  - corpus:
+    - `challenges/*/card.yaml` の全部の `title` と課題 id。
+    - 全課題の journey の hints。catalog の既存の loader で読み、2 つ目の parser は作らない。
+    - `stories/*/story.yaml` と、在る `narrative.yaml` の全部。`story.gen.yaml` は生成物なので含めない。
+  - 空でないことを assert する。
+    - story.yaml の数が glob の数と同じで、1 以上。
+    - title・id・hint・Story の窓が、それぞれ 1 以上。
+- 植えた case の最小の集合 (組み立てた bytes を純関数に渡す):
+  - 赤:
+    - (i) card の title を本文に置く。
+    - (ii) 同じ title を `<span>` で 2 つに割る。
+    - (iii) title の 1 字を数値の文字参照にする。
+    - (iv) Story の summary の途中の 10 rune を置く。
+    - (v) 10 rune 以上の Story の値を属性名にする。
+    - (vi) 課題 id を `class` の値に置く。
+    - (vii) hint の 10 rune を `content=` の値に置く。
+    - (viii) comment を置く (中身を問わない)。
+    - (ix) title に U+200B を挟む。
+    - (x) `href="&#47;admin"` と `falco{` を置く。
+    - (xi) `<SCRIPT>` を置く。
+  - 緑:
+    - (xii) 短い Story の値を tag・属性・本文に置いた page (`<main>`・`theme-color`・`class="main"`・英語の文)。
+    - (xiii) Story の値の 9 rune の部分を置く。
+    - (xiv) 実際の page を、日程 4 通り (なし・同じ日・日をまたぐ・offset が違う) で描いたもの。
+  - (xii)(xiii) は、狭める読みを test として固定する。下限を変えると差分に出る。
+- 植えた case の網羅 (上の最小の集合に足す。S6b-1 の受け入れの条件):
+  - 判定の純関数が返しうる違反の規則の名前の全集合を、test の中に列挙する。
+  - 植えた case の全体がその全部を 1 回以上出すことを assert する。規則を足して case を足し忘れると赤になる。
+  - 規則ごとの case の下限:
+    - (r-1): Story の top-level の `title` の case を含む。
+    - (r-2): story.yaml 由来の値と narrative.yaml 由来の値を、別々の case にする。
+    - (r-3): 4 つの path の literal (`/admin`・`/api/`・`/docs-admin`・`/portal`) を全部置く。
+    - 構造の規則: 規則ごとに 1 つ。禁止の element・`style` 属性・`on*` 属性・`src` 属性・集合の外の `href`。
+- S6b-1 の PR で決めること (設計の持ち越し。決めた内容を PR の本文に書き、R1 が確かめる):
+  - corpus の範囲: card.yaml の `summary` と journey.yaml の `tagline`・`briefing`・`steps[].detail` を (r-2) の窓の照合に足すか、範囲の外と明記して文面の review ((9)) に委ねるか。
+  - 構造の規則の形: element と属性の allowlist にするか。少なくとも、URL を持つ属性の全部と `meta http-equiv=refresh` を、link の集合の判定に含めるか。
+  - (r-2) の窓のうち、散文でない値 (id・file 名など) による誤検知: 実際の corpus と文面の下書きに対する赤の一覧を、S6b-1・S6b-2 の PR の本文に貼る。
+
+**(8) 公開の page が読む資産**
+- CoS の仮の決定を、次の条件で追認する。
+  - link は registry の既存の stylesheet 3 つだけ。順は portal と同じ (`fonts.css`・`cybercore.min.css`・`tokens.css`。`internal/scoreboard/view/templates/portal/portal.tmpl:19,40,54`)。
+  - 新しい資産、CSS の class の定義、資産の bytes の変更は、S6b に入れない。registry の pin は変わらない。
+  - 各 link に `integrity` ((3) の値) を付ける。V15 は「binary が描く全部の HTML の stylesheet の link」と読む。
+    - 公開の Pod は `/static/` も自分で配るので、この Pod の乗っ取りに対しては効かない。
+    - 付ける理由は 2 つ。HTML ごとの例外の無い 1 つの規則にすること。URL を key にする中継の cache (H3) が別の bytes を返したときに、browser が読み込まないこと。
+  - template に渡すのは、起動時に作った (href, integrity) の文字列の組だけ。registry の値も FuncMap も渡さない。D1 の「入力は起動時の設定だけ」を、template の data の形でも保つ。
+  - D9 の CSP は変えない (`img-src 'self'`、`data:` なし)。
+    - cybercore は `data:` の画像を、`.cyber-select` と `.cyber-noise::before` の rule でだけ使う (`assets/vendor/cybercore/cybercore.min.css`)。
+    - portal は `img-src 'self' data:` でそれを許している (`view/csp.go:94-97,188`)。
+    - 公開の page は、この 2 つの class と select の要素を使わない。
+    - 破った場合は、e2e の共有の判定が CSP の違反として赤にする (`internal/e2e/browser.go:106-117,287-293`。scenario は (11) の S6b-3)。
+- 採らない案:
+  - 公開の page 専用の CSS の資産: registry は 2 つの mode に共通。公開の page だけの class が portal と同じ名前空間に入り、registry の pin・SRI・資産の review が増える。後から足すのは additive で戻せる。足す場合は本 ADR の追補にする。
+  - CSP に `data:` を足す案: 装飾のために方針を広げる理由が無い。
+
+**(9) 文面の置き場・決め手・検査**
+- 置き場: `internal/scoreboard/publicface/` の go:embed の html/template 1 file の、固定の文。
+  - 対象: title・見出し・概要・リンクの文言・日程の行のラベルと区切り・`lang`。
+  - Go の文字列の定数・env・chart の値・ConfigMap に文を置かない。
+  - template の action が読むのは、(8) の link の組と `Schedule` (`Shown`・`Start`・`End`) だけ。
+- Q2 (自由文の欄を作らない) との関係:
+  - 文面は release ごとに固定で、event ごとには変えられない。変える経路は、app の PR → release → pin。
+  - event ごとの文の欄を作るのは、本 ADR の変更とする (D2・D3・V3 (b) の env の集合に触れる)。
+- 決め手: 文面の中身は CEO が決める (公開・案内)。
+  - engineer は下書きしてよい。
+  - 文面を入れる PR と変える PR は、CEO が承認した日付を本文に書く。承認の前には merge しない。
+- Class と review:
+  - Class-2。review-5x は T3 ((10))。security-engineer の R1 は必須。
+  - R1 は、D2 の境界 (言い換えによる漏れ) を文面で読む。V2 は逐語しか捕まえない。
+- 検査:
+  - V2 ((7))・V1・e2e の CSP ((8))。
+  - 文の良し悪しは検査しない。文面の案は本追補に書かない。
+
+**(10) review の下限 (追補 2 (6) の追認と順序の逸脱)**
+- 事実:
+  - 追補 2 (6) の 4 file は、ws#208 が T3 にした (merge 2026-12-20 23:41 JST)。
+  - `ingress-public.yaml` と、`publicface/` の直下の `.go` (`ingresspaths/` を除く) を T3 にする ws#209 は、起草の時点で open。
+- 追認する:
+  - `ingress-public.yaml` を T3 にする (CoS の判断)。
+    - app の Ingress のうち、auth-url を持たない唯一のもの。path を 1 つ足すと、匿名で届く route が増える。
+    - ほかの Ingress (T2、`^charts/[^/]+/templates/ingress[^/]*\.yaml$`) は、auth-url が残りを守る。
+  - `publicface/` を T3 にする (追補 2 (6) の勧めを拘束にする)。
+    - ただし対象は、`.go` に限らず `ingresspaths/` を除く全部の file とする。
+    - S6b の template は `.go` でないので、ws#209 の形では T2 に落ちる。
+    - template の path は、S6b-2 の前に `pending` で足す。
+- `*-public.yaml` の族 (review の LOW): 採る。
+  - `^charts/scoreboard/templates/[^/]*-public\.yaml$` を T3 の 1 規則にし、完全一致の 4 規則 (`deployment-public.yaml`・`service-public.yaml`・`networkpolicy-public.yaml`・`ingress-public.yaml`) をまとめる。
+  - `cmd/scoreboard/mode_test.go` の規則は、完全一致のまま残す (族に入れない)。
+  - file 名の規約に頼る弱さを閉じるため、app 側に ingressparity の test を足す。段は S6b-1 (test だけの PR)。中身は、「描画した object の name が `scoreboard-public` で始まる ⇔ `# Source:` の file 名が `-public.yaml` で終わる」こと。
+  - test が入る前でも、族の規則は完全一致の上位集合なので、下限は下がらない。
+- 順序の逸脱 (記録):
+  - 追補 2 (9) は、S5 の前提に「(6) の下限の表の対の PR」を置いた。
+  - #835 (merge 12-20 06:22 JST) は ws#208 より前に merge した。#835 は、ws#208 の対象の `cmd/scoreboard/mode_test.go` と、ws#209 の対象の `publicface.go` を変えた。
+  - #836 (12-21 03:52)・#837 (12-21 04:02) は、ws#208 の後で、ws#209 の前に merge した。
+  - review は 3 本とも、CoS が Tier を手で T3 に指定し、R1 を含む 5 観点で行った (記録は private)。Tier が下がった review は無い。
+  - ws#209 の本文の「前提は ws#208」という記述は、#835 には当たらない。本項で訂正する。
+  - 以後の規則 (適用範囲は、本 ADR の段 (S6b 以後)):
+    - 下限の規則を前提に持つ段では、規則の PR (`pending` でよい) を、段の最初の PR より前に merge する。
+    - 段の PR の本文に、規則の PR の番号と merge の時刻を書く。
+
+**(11) S6b の段 (追補 2 (9) の S6b の行の置き換え)**
+
+| 段 | 範囲 | 規模 | Class / R1 | 前提 | merge の時点で緑の V (と件数) |
+|---|---|---|---|---|---|
+| S5a (#834) | 本文のまま | 実績 379 / 8 | Class-2 / 必須 | S4a-2 | V15 |
+| S5 (#835・#836・#837) | 本文・追補 2 (9) と (1) の検査 2 つ | 実績 334 / 13 + 350 / 15 + 220 / 7 | Class-2 / 必須 | S4c-2・S5a・V16・ws#208 (順序は (10)) | 本文のまま。本体 34・公開 1・spec 35。Ingress 3 |
+| S6a (#838) | 追補 2 (9) のまま | 実績 443 / 7 | Class-2 / 不要 (#838 は R1 を受けた) | S5 | V11、V3 (b) の一致 |
+| S6b-1 | V2 の判定 ((7))と、ingressparity の file 名の test ((10))。test だけ | ~300 / 2 | Class-2 / 必須 | S6a・(10) の規則 | V2 の植えた case |
+| S6b-2 | page の描画 (template・起動時に 1 回・handler・CSP と header・ETag と 304・limiter `public_page`)、`html/template` の行、実際の page で V1・V2。route は足さない | ~350 / 6 | Class-2 / 必須 | S6b-1・CEO の文面の承認・(10) の template の規則 | V1・V2 (handler を直接呼ぶ)。本体 34・公開 1・spec 35 |
+| S6b-3 | 到達 (下の項) | ~350 / 15 | Class-2 / 必須 | S6b-2 | V1・V2・V5・V6・V7・V10、e2e。本体 33・公開 2・spec 35 |
+
+- 前の 2 本は、合わせて 400 行以内なら 1 本にしてよい。
+- S6b-3 は 1 本にする。範囲は次のとおり。
+  - 公開の route に `GET /` を足し、spec の `/` を public にし、本体の `GET /` を消す。
+  - 運営の Ingress から `/` Exact (`charts/scoreboard/templates/ingress.yaml:55-56`) を消し、公開の Ingress に足す。
+  - 葉の表と件数。
+  - 1 本にする理由: 2 つの Ingress に同時に `/` が在ると、V7 (a) の互いに素が赤になる。spec の `/` が片方の mux にだけ在ると、V3 (f) が赤になる。
+  - 15 file を超えるなら、理由を PR の本文に書く。
+- `html/template` の行 (追補 1 (4) (b-1)、R1 の対象):
+  - 使う関数は `ParseFS` だけ。
+  - S4b-1a の後に表へ足した行は、S5a の 2 行 (`internal/apispec/publicface_boundary_tables_test.go:30-32`) と合わせて 3 件になる。追補 1 の Signpost (3 件を超える) の閾値ちょうど。次の追加の要求で、go/types の検査に移る。
+  - `html/template` の閉包が D1 の閉包全体の禁止に触れないことは、未確認。S6b-2 の PR が `go list -deps` の差分を本文に貼る。
+- 本体の `GET /` を外すときに動く test (grep の見込みで、網羅ではない。実際の一覧は S6b-3 の PR が示す):
+  - `internal/scoreboard/apispec_parity_test.go:230,237` (34 → 33)。
+  - `internal/scoreboard/publicface/apispec_parity_test.go:26` (1 → 2)。
+  - `internal/scoreboard/view/sri_test.go:138`、`view/static_assets_test.go:217,337`、`internal/scoreboard/login_admin_test.go:114`。
+  - `view/csp_test.go:193,202` (handler を直接呼ぶ)。
+  - `internal/scoreboard/ingress_apphost_test.go`、`internal/apispec/ingressparity/publicpaths_test.go`。
+  - `view.go:218,229,326` の分岐と comment。
+- ブラウザ確認 (ADR-0031 D4。追補 1 (6) で発動条件に入れた):
+  - 要る。S6b-3 で行う。
+  - 経路は `make e2e`。未認証の `/` の scenario を足し、共有の判定 (CSP・console・例外) が 0 件であることを確かめる。
+  - ADR-0031 D1 (5) の段階 P が揃うまで、Claude は `e2e-serve` の browser を操作しない。
+  - 記録は、S6b-3 の PR の本文の「ブラウザ確認」の節。
+
+**(12) conventions の直しの時期 (追補 2 (10) の時期を置き換える)**
+- 事実:
+  - S5 の対の PR (CEO の手) はまだ無い。
+  - `.claude/rules/falco-ctf-app-conventions.md:428` は、`/static/` を参加者の Ingress に置く文のままで、#836 の後の main と食い違っている。
+  - 追補 2 (10) の「直す前は、今の文が main の実装を正しく記述している」は、S5 の後は成り立たない。
+- 決定: S5・S6a・S6b の分を 1 本の CEO の PR にまとめ、S6b-3 の merge の直後に merge する。
+- 理由:
+  - S5 が直す行 (Participant path・I14・I15・Identity 表) は、S6b がもう一度直す。各段の直後に直すと、同じ行の CEO の merge が 2 回になり、間の文はすぐに古くなる。
+  - 食い違っている間の正しさは、S5 で新しい文に切り替えた検査 (V3 (f)・V7・V8) が保つ。
+- それまでの正典: conventions の該当の行 (追補 2 (10) が挙げた行) よりも、本 ADR の D6〜D10 と追補 1〜3 が優先する。
+  - conventions の PR が入るまで、`internal/scoreboard/**`・`internal/apispec/**`・`charts/scoreboard/**` に触れる全部の委譲文と review の依頼に、次の 1 行を入れる。S6b の委譲文だけではない。
+  - 「conventions の I14・I15・Participant path・Identity 表の行より、ADR-0059 の D6〜D10 と追補 1〜3 が優先する」
+- 期限:
+  - S6b を含む release の tag を切る前。
+  - S6b-3 が 2026-12-28 04:53 JST (S6a の merge から 7 日) までに merge されなければ、S5・S6a の分だけを先に出す。
+
+**(13) 承認・review・Verification**
+- 承認:
+  - (7)〜(12) は、本文の V2・D9・V15 と追補 2 (6)(10) の読みを変える。architect の合意 (yes, if: (7) が S6b-2 の前に main に在り、(10) の template の規則が S6b-2 の前に merge されている) と、CTO の承認が要る。
+  - (7) は V2 を一部狭める。security-engineer の R1 が S6b-1 で確かめる。
+  - (9) の文面の承認は CEO。(10) の規則の PR の merge は CEO の手。
+- Verification:
+  - 新しい V の番号は作らない。(7) は V2 として、(8) は V2・V15 として読む。
+  - 記録だけで確かめる項 (V16、(9) の承認) は、Hard Invariant に昇格させない。
+
+**Signposts (本追補)**
+- V2 の赤の原因が、文面ではなく markup または資産の URL (bytes の view) だった事例が 1 件出る → bytes の view を、tag 名・属性名・comment に限る。
+- 公開の page の文面で、言い換えによる漏れが R1 か公開の後に 1 件見つかる → NFKC の正規化を足すか、短い title の照合を足す。
+- 10 rune 未満で内容を名指す Story の値を、R1 が漏れと判定する → (r-1) に act の `title` を足す (誤検知の代償を払う)。
+- 3 つの stylesheet で描けない layout が要る、または e2e の `/` で CSP の違反が出る → 公開の page 専用の資産を足す追補を書く (D9 は変えない)。
