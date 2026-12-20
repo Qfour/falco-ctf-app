@@ -282,8 +282,15 @@ resources:
 # ADR-0059 D3 / D7: the public face, Deployment scoreboard-public (the same image
 # in its `serve-public` mode, templates/deployment-public.yaml). Always rendered.
 # eventStartsAt / eventEndsAt reach the public Deployment only, as
-# PUBLIC_EVENT_STARTS_AT / PUBLIC_EVENT_ENDS_AT (RFC 3339 with an offset, seconds
-# 0, e.g. 2026-12-01T10:00:00+09:00). Empty (default, I7) = no schedule line.
+# PUBLIC_EVENT_STARTS_AT / PUBLIC_EVENT_ENDS_AT. The binary accepts exactly
+# YYYY-MM-DDTHH:MM:00 followed by Z or +hh:mm / -hh:mm, e.g.
+# 2026-12-01T10:00:00+09:00: minute precision with the seconds `:00`, no
+# fractional seconds, an upper-case T (and Z), an offset hour 00-23 and minute
+# 00-59, and not -00:00. Each end is shown in its own offset. The start must be
+# before the end, compared as instants. Both empty (default, I7) = no schedule
+# line. Any other pair (one empty, a value outside the form, start >= end) does
+# not stop the Pod: it logs one ERROR `public event schedule invalid` (without
+# the values) and serves with no schedule line.
 # Its resources are small: it serves bytes rendered at start-up.
 publicFace:
   eventStartsAt: ""

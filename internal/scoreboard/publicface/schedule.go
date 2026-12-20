@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 )
 
@@ -67,11 +66,13 @@ func parseSchedule(starts, ends string) (Schedule, error) {
 }
 
 // parseInstant reads YYYY-MM-DDTHH:MM:00 followed by Z or ±hh:mm, and nothing
-// else: no fractional seconds, no non-zero seconds, and not -00:00 (RFC 3339
-// 4.3: an unknown local offset, which is no offset). The time keeps the
+// else: an upper-case T and Z, no fractional seconds, no non-zero seconds, an
+// offset hour 00-23 and minute 00-59, and not -00:00 (RFC 3339 4.3: an unknown
+// local offset, which is no offset). The shape is matched byte by byte; then
+// time.Parse checks the calendar and the time of day. The time keeps the
 // value's own offset, so it is drawn in that offset's local time.
 func parseInstant(v string) (time.Time, bool) {
-	if (len(v) != len("2006-01-02T15:04:05Z") && len(v) != len("2006-01-02T15:04:05+09:00")) || strings.HasSuffix(v, "-00:00") {
+	if !instantShape(v) {
 		return time.Time{}, false
 	}
 	t, err := time.Parse(time.RFC3339, v)
@@ -79,6 +80,45 @@ func parseInstant(v string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return t, true
+}
+
+// instantShape matches v against `dddd-dd-ddTdd:dd:00` + (`Z` | `±dd:dd`), where
+// d is an ASCII digit, with the offset's hour at most 23 and minute at most 59.
+func instantShape(v string) bool {
+	const base = "dddd-dd-ddTdd:dd:00"
+	switch {
+	case len(v) == len(base)+1:
+		if v[len(base)] != 'Z' {
+			return false
+		}
+	case len(v) == len(base)+6:
+		off := v[len(base):]
+		if (off[0] != '+' && off[0] != '-') || !matchShape(off[1:], "dd:dd") ||
+			off[1:3] > "23" || off[4:6] > "59" || off == "-00:00" {
+			return false
+		}
+	default:
+		return false
+	}
+	return matchShape(v[:len(base)], base)
+}
+
+// matchShape reports whether s has the length of shape and, at each position,
+// an ASCII digit where shape has 'd' and the same byte elsewhere.
+func matchShape(s, shape string) bool {
+	if len(s) != len(shape) {
+		return false
+	}
+	for i := 0; i < len(shape); i++ {
+		if shape[i] == 'd' {
+			if s[i] < '0' || s[i] > '9' {
+				return false
+			}
+		} else if s[i] != shape[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // drawFull draws t in its own offset as `YYYY年M月D日 HH:MM (UTC±hh:mm)`.

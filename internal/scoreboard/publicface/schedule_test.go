@@ -38,6 +38,8 @@ func TestSchedule_V11_Drawing(t *testing.T) {
 			Schedule{"2027年3月5日 09:05 (UTC-05:00)", "17:45"}},
 		{"an offset with minutes", "2027-10-09T09:00:00+05:30", "2027-10-10T09:00:00+05:30",
 			Schedule{"2027年10月9日 09:00 (UTC+05:30)", "2027年10月10日 09:00 (UTC+05:30)"}},
+		{"the widest offsets, +23:59 and -23:59", "2027-01-01T00:00:00+23:59", "2027-01-01T00:00:00-23:59",
+			Schedule{"2027年1月1日 00:00 (UTC+23:59)", "2027年1月1日 00:00 (UTC-23:59)"}},
 		{"Z is the offset +00:00", "2027-01-01T00:00:00Z", "2027-01-01T08:00:00+00:00",
 			Schedule{"2027年1月1日 00:00 (UTC+00:00)", "08:00"}},
 		{"different offsets on the same local day: both in full", "2026-12-01T10:00:00+09:00", "2026-12-01T18:00:00+05:30",
@@ -81,6 +83,16 @@ func TestSchedule_V11_InvalidIsFailSoft(t *testing.T) {
 		{"a leading space", " " + s, e},
 		{"month 13", "2026-13-01T10:00:00+09:00", e},
 		{"hour 24", s, "2026-12-01T24:00:00+09:00"},
+		// The grammar is checked by byte position, not only by length and time.Parse.
+		{"zero fractional seconds of the offset's length", "2026-12-01T10:00:00.0000Z", e},
+		{"an offset hour of 24", s, "2026-12-01T18:00:00+24:00"},
+		{"an offset minute of 60", s, "2026-12-01T18:00:00+09:60"},
+		{"a lower-case z", "2026-12-01T10:00:00z", "2026-12-01T18:00:00z"},
+		{"a lower-case t with Z", "2026-12-01t10:00:00Z", "2026-12-01T18:00:00Z"},
+		{"a sign other than + or -", s, "2026-12-01T18:00:00*09:00"},
+		{"a non-digit in the offset", s, "2026-12-01T18:00:00+0a:00"},
+		{"a comma for the offset's colon", s, "2026-12-01T18:00:00+09,00"},
+		{"a slash for a date dash", "2026/12-01T10:00:00+09:00", e},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
