@@ -1,0 +1,231 @@
+package publicface
+
+// ADR-0059 V2, as addendum 3 (7) defines it: the judge of the public page. It is
+// a pure function of the page's bytes, the corpus (v2corpus_test.go reads it from
+// the tree) and the link set of (8). It catches text a person copied into the
+// template or this package's source: the page is a function of the start-up
+// settings (D1), so nothing reaches it at run time. It catches verbatim text only;
+// a rewording is for the review of the wording (addendum 3 (9)).
+
+import (
+	"bytes"
+	"io"
+	"maps"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/html"
+
+	"github.com/Qfour/falco-ctf-app/internal/hintleak"
+	"github.com/Qfour/falco-ctf-app/internal/sourcehygiene"
+)
+
+// The names of the rules v2Check can return. v2RuleNames lists every one, and
+// the planted cases must produce each at least once (v2corpus_test.go).
+// r1-whole is (r-1): a card title, a challenge id or a Story's top-level title,
+// whole. r2-window is (r-2): a GramRunes window of a corpus value. r3-literal is
+// (r-3): falco{ or one of the four paths, in any case. bytes-markup is V2's byte
+// literals (<script <style style= <form <iframe, any case). element-denied,
+// attr-style, attr-on and attr-src are the addendum's named bans; the two
+// -outside-allowlist rules are S6b-1's decision (b). link-outside-set is a value
+// of any URL attribute, or a meta refresh's URL, outside the set; link-missing is
+// a URL of the set the page does not carry (the set is equal, not a subset).
+// hidden-rune is sourcehygiene.Hidden in the bytes or in a decoded string;
+// page-unreadable is a page that is not UTF-8 or that the tokenizer cannot finish.
+const (
+	v2Whole       = "r1-whole"
+	v2Window      = "r2-window"
+	v2Literal     = "r3-literal"
+	v2Markup      = "bytes-markup"
+	v2ElemDenied  = "element-denied"
+	v2ElemOutside = "element-outside-allowlist"
+	v2AttrStyle   = "attr-style"
+	v2AttrOn      = "attr-on"
+	v2AttrSrc     = "attr-src"
+	v2AttrOutside = "attr-outside-allowlist"
+	v2Comment     = "comment"
+	v2LinkOutside = "link-outside-set"
+	v2LinkMissing = "link-missing"
+	v2Hidden      = "hidden-rune"
+	v2Unreadable  = "page-unreadable"
+)
+
+var v2RuleNames = []string{v2Whole, v2Window, v2Literal, v2Markup, v2ElemDenied, v2ElemOutside, v2AttrStyle,
+	v2AttrOn, v2AttrSrc, v2AttrOutside, v2Comment, v2LinkOutside, v2LinkMissing, v2Hidden, v2Unreadable}
+
+var v2Literals = []string{"falco{", "/admin", "/api/", "/docs-admin", "/portal"}
+
+var v2MarkupLiterals = []string{"<script", "<style", "style=", "<form", "<iframe"}
+
+var v2DeniedElements = []string{"script", "style", "form", "iframe", "object", "embed", "base", "frame"}
+
+// The closed allowlists (S6b-1 decision (b)): a static page of text and links.
+// Adding a row is a reviewed change of this file (T3).
+var v2Elements = []string{"html", "head", "meta", "title", "link", "body", "header", "main", "footer", "nav",
+	"section", "h1", "h2", "h3", "p", "a", "ul", "ol", "li", "dl", "dt", "dd", "time", "span", "strong", "em", "small", "br", "div"}
+
+var v2Attrs = []string{"lang", "charset", "name", "content", "rel", "href", "integrity", "class", "datetime"}
+
+// Every attribute whose value a browser reads as a URL: each value joins the
+// link set, whatever the element.
+var v2URLAttrs = []string{"href", "src", "srcset", "imagesrcset", "action", "formaction", "poster", "background", "cite",
+	"data", "codebase", "longdesc", "manifest", "ping", "icon", "profile", "usemap", "archive", "classid", "lowsrc", "dynsrc", "xlink:href"}
+
+// v2Item is one corpus value; Source names where it was read.
+type v2Item struct{ Source, Text string }
+
+// v2Corpus is what the page is held to: Whole is (r-1), Window is (r-2).
+type v2Corpus struct{ Whole, Window []v2Item }
+
+// v2Violation is one finding: the rule, the view it was found in and the corpus
+// item, literal or token it names.
+type v2Violation struct{ Rule, View, Source, Detail string }
+
+type v2View struct{ name, text string }
+
+// v2Check is the judge. links is the exact link set: {/login} and the three
+// stylesheet URLs of (8). The result is sorted; empty means clean.
+func v2Check(page []byte, c v2Corpus, links []string) []v2Violation {
+	var out []v2Violation
+	seen := map[v2Violation]bool{}
+	add := func(rule, view, source, detail string) {
+		v := v2Violation{rule, view, source, detail}
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	if !utf8.Valid(page) {
+		add(v2Unreadable, "bytes", "", "not UTF-8")
+	}
+	for _, f := range sourcehygiene.Hidden(page) {
+		add(v2Hidden, "bytes", "", f.String())
+	}
+	views := []v2View{{"bytes", string(page)}}
+	var text strings.Builder
+	var found []string
+	z := html.NewTokenizer(bytes.NewReader(page))
+	for {
+		tt := z.Next()
+		if tt == html.ErrorToken {
+			if z.Err() != io.EOF {
+				add(v2Unreadable, "tokens", "", z.Err().Error())
+			}
+			break
+		}
+		tok := z.Token()
+		switch tt {
+		case html.TextToken:
+			text.WriteString(tok.Data)
+		case html.CommentToken:
+			add(v2Comment, "tokens", "", "<!--"+tok.Data+"-->")
+		case html.StartTagToken, html.SelfClosingTagToken, html.EndTagToken:
+			name := strings.ToLower(tok.Data)
+			if slices.Contains(v2DeniedElements, name) {
+				add(v2ElemDenied, "tokens", "", name)
+			}
+			if !slices.Contains(v2Elements, name) {
+				add(v2ElemOutside, "tokens", "", name)
+			}
+			for i, a := range tok.Attr {
+				key := strings.ToLower(a.Key)
+				views = append(views, v2View{"attr " + name + "." + key + "#" + strconv.Itoa(i), a.Val})
+				switch {
+				case key == "style":
+					add(v2AttrStyle, "tokens", "", name)
+				case strings.HasPrefix(key, "on"):
+					add(v2AttrOn, "tokens", "", name+"."+key)
+				case key == "src":
+					add(v2AttrSrc, "tokens", "", name)
+				}
+				if !slices.Contains(v2Attrs, key) {
+					add(v2AttrOutside, "tokens", "", name+"."+key)
+				}
+				if slices.Contains(v2URLAttrs, key) {
+					found = append(found, a.Val)
+				}
+				if name == "meta" && key == "http-equiv" && strings.EqualFold(strings.TrimSpace(a.Val), "refresh") {
+					found = append(found, v2RefreshURL(tok.Attr))
+				}
+			}
+		}
+	}
+	views = append(views, v2View{"text", text.String()})
+	for _, u := range found {
+		if !slices.Contains(links, u) {
+			add(v2LinkOutside, "tokens", "", u)
+		}
+	}
+	for _, l := range links {
+		if !slices.Contains(found, l) {
+			add(v2LinkMissing, "tokens", "", l)
+		}
+	}
+
+	// (r-2)'s index: every window of every Window item.
+	index := map[string][]string{}
+	for _, it := range c.Window {
+		for g := range hintleak.GramSet(it.Text) {
+			index[g] = append(index[g], it.Source)
+		}
+	}
+	for _, v := range views {
+		if v.name != "bytes" {
+			for _, f := range sourcehygiene.Hidden([]byte(v.text)) {
+				add(v2Hidden, v.name, "", f.String())
+			}
+		}
+		norm := string(hintleak.Normalize(v.text))
+		lower := strings.ToLower(norm)
+		for _, it := range c.Whole {
+			if w := string(hintleak.Normalize(it.Text)); w != "" && strings.Contains(norm, w) {
+				add(v2Whole, v.name, it.Source, w)
+			}
+		}
+		for _, g := range slices.Sorted(maps.Keys(hintleak.GramSet(v.text))) {
+			for _, src := range index[g] {
+				add(v2Window, v.name, src, g)
+			}
+		}
+		for _, lit := range v2Literals {
+			if strings.Contains(lower, lit) {
+				add(v2Literal, v.name, lit, lit)
+			}
+		}
+		if v.name == "bytes" {
+			for _, lit := range v2MarkupLiterals {
+				if strings.Contains(lower, lit) {
+					add(v2Markup, v.name, lit, lit)
+				}
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return a.Rule+"\x00"+a.View+"\x00"+a.Source+"\x00"+a.Detail < b.Rule+"\x00"+b.View+"\x00"+b.Source+"\x00"+b.Detail
+	})
+	return out
+}
+
+// v2RefreshURL is the URL of a meta refresh's content ("5; url=/x"), or the
+// whole content when it names none, so a refresh is never left out of the set.
+func v2RefreshURL(attrs []html.Attribute) string {
+	for _, a := range attrs {
+		if strings.ToLower(a.Key) != "content" {
+			continue
+		}
+		_, after, ok := strings.Cut(a.Val, ";")
+		if !ok {
+			return a.Val
+		}
+		after = strings.TrimSpace(after)
+		if len(after) >= 4 && strings.EqualFold(after[:4], "url=") {
+			return strings.Trim(strings.TrimSpace(after[4:]), `"'`)
+		}
+		return a.Val
+	}
+	return ""
+}
