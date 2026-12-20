@@ -1126,3 +1126,23 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - 公開の page の文面で、言い換えによる漏れが R1 か公開の後に 1 件見つかる → NFKC の正規化を足すか、短い title の照合を足す。
 - 10 rune 未満で内容を名指す Story の値を、R1 が漏れと判定する → (r-1) に act の `title` を足す (誤検知の代償を払う)。
 - 3 つの stylesheet で描けない layout が要る、または e2e の `/` で CSP の違反が出る → 公開の page 専用の資産を足す追補を書く (D9 は変えない)。
+
+## 追補 4 (2026-12-21。architect の文案、承認 = CTO (記録は private)): 公開の page の icon
+
+本文と追補 1〜3 は書き換えない。以下は追補 3 の (7)(8) を補う。食い違えば以下が優先する。
+
+- 公開の page は `<link rel="icon">` を 1 つ持ち、href は registry の `avatars/falcon.svg` の URL にする。
+  - 理由: icon の宣言が無いと、browser は `/favicon.ico` を要求して 404 になり、e2e の共有の判定がそれを console の error として赤にする (`portal.tmpl:7-11`、`internal/e2e/browser.go:287-288`)。
+  - portal の `href="data:,"` は、D9 の `img-src 'self'` の下では使えない。
+- 追補 3 (7) の href の規則を次のように読む。
+  - `href` の集合 = {`/login`} ∪ (8) の stylesheet 3 つの URL ∪ {icon の URL}。
+  - `<link>` の `rel` は `stylesheet` と `icon` だけで、`icon` は 1 つ。
+- 追補 3 (8) の資産の列に、上の icon を足す。
+  - icon には integrity を付けない (SRI は icon に効かない)。D7 の「SRI が覆わないもの」に icon を足す。
+  - 新しい資産・D9 の CSP・route・Ingress の path は変えない。
+- icon に使う glyph は、(9) の文面と同じく CEO の承認に含める。既定は `falcon`。
+- 採らない案:
+  - `/favicon.ico` の route: D6・D8 と platform の V12 (a) の契約が変わる。
+  - e2e の判定に例外を置く: 全部の scenario の検出力が下がる。
+  - CSP に `data:` を足す: (8) のとおり。
+- Signpost: SVG の icon を読まない browser の利用者から、表示の問題の報告が出る → 公開の資産に raster の icon を足す追補を書く。
