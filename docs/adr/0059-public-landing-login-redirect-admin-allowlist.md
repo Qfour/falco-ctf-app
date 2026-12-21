@@ -1137,10 +1137,12 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - 追補 3 (7) の href の規則を次のように読む。
   - `href` の集合 = {`/login`} ∪ (8) の stylesheet 3 つの URL ∪ {icon の URL}。
   - `<link>` の `rel` は `stylesheet` と `icon` だけで、`icon` は 1 つ。
+  - `rel` と `href` は組で照合する: `stylesheet` は stylesheet 3 つの URL だけ、`icon` は icon の URL だけ。
 - 追補 3 (8) の資産の列に、上の icon を足す。
   - icon には integrity を付けない (SRI は icon に効かない)。D7 の「SRI が覆わないもの」に icon を足す。
   - 新しい資産・D9 の CSP・route・Ingress の path は変えない。
 - icon に使う glyph は、(9) の文面と同じく CEO の承認に含める。既定は `falcon`。
+  - この glyph は avatar 用の白一色 (背景は透明) で、明るい配色の tab では見えにくい。この追補が保証するのは「`/favicon.ico` の要求が出ない」ことで、「icon が見える」ことではない。見え方は S6b-3 の「ブラウザ確認」で明るい配色と暗い配色の両方を目で確かめ、CEO に見せる。
 - 実装と検査の段:
   - `rel` の規則と icon の link は S6b-2 で入れる (V2 の判定の `v2check_test.go`・`v2corpus_test.go` を変える)。S6b-3 (到達) より前に main に在ること。
   - 植える case の下限: icon が 2 つ、icon が無い、`rel` が `stylesheet`・`icon` 以外、icon の href が上の URL でない (`/favicon.ico`・外の origin・`data:`)。どれも判定が赤になること。
@@ -1150,3 +1152,4 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - e2e の判定に例外を置く: 全部の scenario の検出力が下がる。
   - CSP に `data:` を足す: (8) のとおり。
 - Signpost: SVG の icon を読まない browser の利用者から、表示の問題の報告が出る → 公開の資産に raster の icon を足す追補を書く。
+- Signpost: S6b-3 の確認で、明るい配色の tab の icon が見えないことを CEO が不可とする → 色つきの専用の icon を公開の資産に足す追補を書く。
