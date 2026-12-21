@@ -1126,3 +1126,30 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
 - 公開の page の文面で、言い換えによる漏れが R1 か公開の後に 1 件見つかる → NFKC の正規化を足すか、短い title の照合を足す。
 - 10 rune 未満で内容を名指す Story の値を、R1 が漏れと判定する → (r-1) に act の `title` を足す (誤検知の代償を払う)。
 - 3 つの stylesheet で描けない layout が要る、または e2e の `/` で CSP の違反が出る → 公開の page 専用の資産を足す追補を書く (D9 は変えない)。
+
+## 追補 4 (2026-12-21。architect の文案、承認 = CTO (記録は private)): 公開の page の icon
+
+本文と追補 1〜3 は書き換えない。以下は D7 と追補 3 の (7)(8) を補う。食い違えば以下が優先する。
+
+- 公開の page は `<link rel="icon">` を 1 つ持ち、href は registry の `avatars/falcon.svg` の URL にする。
+  - 理由: icon の宣言が無いと、browser は `/favicon.ico` を要求して 404 になり、e2e の共有の判定がそれを console の error として赤にする (`internal/scoreboard/view/templates/portal/portal.tmpl:7-11`、`internal/e2e/browser.go:287-288`)。
+  - portal の `href="data:,"` は、D9 の `img-src 'self'` の下では使えない。
+- 追補 3 (7) の href の規則を次のように読む。
+  - `href` の集合 = {`/login`} ∪ (8) の stylesheet 3 つの URL ∪ {icon の URL}。
+  - `<link>` の `rel` は `stylesheet` と `icon` だけで、`icon` は 1 つ。
+  - `rel` と `href` は組で照合する: `stylesheet` は stylesheet 3 つの URL だけ、`icon` は icon の URL だけ。
+- 追補 3 (8) の資産の列に、上の icon を足す。
+  - icon には integrity を付けない (SRI は icon に効かない)。D7 の「SRI が覆わないもの」に icon を足す。
+  - 新しい資産・D9 の CSP・route・Ingress の path は変えない。
+- icon に使う glyph は、(9) の文面と同じく CEO の承認に含める。既定は `falcon`。
+  - この glyph は avatar 用の白一色 (背景は透明) で、明るい配色の tab では見えにくい。この追補が保証するのは「`/favicon.ico` の要求が出ない」ことで、「icon が見える」ことではない。見え方は S6b-3 の「ブラウザ確認」で明るい配色と暗い配色の両方を目で確かめ、CEO に見せる。
+- 実装と検査の段:
+  - `rel` の規則と icon の link は S6b-2 で入れる (V2 の判定の `v2check_test.go`・`v2corpus_test.go` を変える)。S6b-3 (到達) より前に main に在ること。
+  - 植える case の下限: icon が 2 つ、icon が無い、`rel` が `stylesheet`・`icon` 以外、icon の href が上の URL でない (`/favicon.ico`・外の origin・`data:`)。どれも判定が赤になること。
+  - browser での確認 (`/favicon.ico` の要求が無い、CSP の違反が無い) は S6b-3 の e2e で行う。
+- 採らない案:
+  - `/favicon.ico` の route: D6・D8 と platform の V12 (a) の契約が変わる。
+  - e2e の判定に例外を置く: 全部の scenario の検出力が下がる。
+  - CSP に `data:` を足す: (8) のとおり。
+- Signpost: SVG の icon を読まない browser の利用者から、表示の問題の報告が出る → 公開の資産に raster の icon を足す追補を書く。
+- Signpost: S6b-3 の確認で、明るい配色の tab の icon が見えないことを CEO が不可とする → 色つきの専用の icon を公開の資産に足す追補を書く。
