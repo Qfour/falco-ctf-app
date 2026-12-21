@@ -246,3 +246,44 @@ func TestV1_ThePageHandler(t *testing.T) {
 		t.Errorf("%d requests to the server's page met no 429: it is not behind the limiter", 2*pageBurst)
 	}
 }
+
+// newServer draws the page with the schedule it is given (D3): each shown
+// schedule of pageSchedules is exactly one line in what the server's page
+// serves, and no schedule is no line.
+func TestNewServer_DrawsTheScheduleItIsGiven(t *testing.T) {
+	served := func(s Schedule) string {
+		t.Helper()
+		srv, err := newServer(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		srv.page.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET / = %d, want 200", w.Code)
+		}
+		text, _ := pageTokens(w.Body.Bytes())
+		return text
+	}
+	shown := 0
+	for _, tc := range pageSchedules {
+		s, err := parseSchedule(tc.start, tc.end)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if !s.Shown() {
+			continue
+		}
+		shown++
+		line := pageWantLabel + s.Start + " 〜 " + s.End
+		if text := served(s); strings.Count(text, line) != 1 || strings.Count(text, pageWantLabel) != 1 {
+			t.Errorf("%s: the served page does not hold the line %q exactly once:\n%s", tc.name, line, text)
+		}
+	}
+	if shown == 0 {
+		t.Fatal("pageSchedules holds no shown schedule: the check ran on nothing")
+	}
+	if text := served(Schedule{}); strings.Contains(text, pageWantLabel) {
+		t.Errorf("no schedule, but the served page has a schedule line:\n%s", text)
+	}
+}
