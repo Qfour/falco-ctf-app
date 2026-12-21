@@ -30,6 +30,10 @@ var publicFaceStdlibImports = []string{
 	// Pure in-memory computation: the asset registry's SRI value for a
 	// stylesheet (sha384, base64). ADR-0059 D7 / V15, S5a.
 	"crypto/sha512", "encoding/base64",
+	// The public page's go:embed template (ADR-0059 D1, 追補 3 (11), S6b-2). Its
+	// one function is ParseFS on an embed.FS; ParseFiles and ParseGlob open
+	// files and are red as publicFaceBannedSelectors.
+	"html/template",
 }
 
 // publicFaceThirdPartyImports (b-1): the third-party packages a module package

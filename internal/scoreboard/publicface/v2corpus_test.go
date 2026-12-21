@@ -3,7 +3,7 @@ package publicface
 // ADR-0059 V2's corpus and its planted cases (addendum 3 (7)). The corpus is read
 // from this tree with the catalog's own loaders (cards, journeys) and a walk of
 // the Stories' yaml nodes; every planted value below is taken from it, so a case
-// follows the content as it changes. The real page's cases ((xiv)) are S6b-2's.
+// follows the content as it changes. The real page's cases ((xiv)) are page_test.go.
 
 import (
 	"fmt"
@@ -143,9 +143,15 @@ func v2Walk(t *testing.T, n *yaml.Node, path string, depth int, emit func(src, t
 	}
 }
 
-// v2Links is the link set of (8) and the head that carries its stylesheets.
-func v2Links(t *testing.T) (links []string, head string) {
+// v2Links is the stylesheet URLs of (8), the head that carries them and
+// addendum 4's icon, and the icon URL. It reads the registry itself, not
+// page.go's tables, so the real page is held to an independent set.
+func v2Links(t *testing.T) (sheets []string, head, icon string) {
 	t.Helper()
+	icon, err := assets.Static().URL("avatars/falcon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"fonts.css", "cybercore.min.css", "tokens.css"} {
 		u, err := assets.Static().URL(name)
 		if err != nil {
@@ -155,9 +161,9 @@ func v2Links(t *testing.T) (links []string, head string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		links, head = append(links, u), head+`<link rel="stylesheet" href="`+u+`" integrity="`+sri+`">`+"\n"
+		sheets, head = append(sheets, u), head+`<link rel="stylesheet" href="`+u+`" integrity="`+sri+`">`+"\n"
 	}
-	return append(links, "/login"), head
+	return sheets, head + `<link rel="icon" href="` + icon + `">` + "\n", icon
 }
 
 const v2Login = "<p><a href=\"/login\">Log in</a></p>\n"
@@ -189,7 +195,12 @@ func v2Plain(r []rune) bool { return !strings.ContainsAny(string(r), "\"'<>&=/`[
 
 func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 	c := v2LoadCorpus(t, filepath.Join("..", "..", ".."))
-	links, head := v2Links(t)
+	sheets, head, icon := v2Links(t)
+	iconLink := `<link rel="icon" href="` + icon + `">`
+	// iconAs replaces the icon link by link.
+	iconAs := func(link string) func(string) string {
+		return func(p string) string { return strings.Replace(p, iconLink, link, 1) }
+	}
 	esc := func(r []rune) string { return html.EscapeString(string(r)) }
 	mid := func(r []rune) string { return esc(r[len(r)/2-5 : len(r)/2+5]) }
 	title := v2Pick(t, c.Whole, "card.yaml title", v2Min(2))
@@ -255,6 +266,25 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 		{"a meta refresh", `<meta http-equiv="refresh" content="0; url=/elsewhere">`, nil, []string{v2LinkOutside, v2AttrOutside}},
 		{"/login missing", "", func(p string) string { return strings.Replace(p, v2Login, "", 1) }, []string{v2LinkMissing}},
 		{"not UTF-8", "<p>\xff</p>", nil, []string{v2Unreadable}},
+		// Addendum 4's floor: two icons, no icon, a rel outside the set, an icon
+		// href that is not the icon URL; and an icon link with more than rel and href.
+		{"(add4) two icons", iconLink, nil, []string{v2IconCount}},
+		{"(add4) no icon", "", iconAs(""), []string{v2IconCount, v2LinkMissing}},
+		{"(add4) rel preload", `<link rel="preload" href="/login">`, nil, []string{v2RelOutside}},
+		{"(add4) rel shortcut icon", "", iconAs(`<link rel="shortcut icon" href="` + icon + `">`), []string{v2RelOutside, v2IconCount}},
+		{"(add4) a link without rel", `<link href="/login">`, nil, []string{v2RelOutside}},
+		{"(add4) icon /favicon.ico", "", iconAs(`<link rel="icon" href="/favicon.ico">`), []string{v2RelHref, v2LinkOutside, v2LinkMissing}},
+		{"(add4) icon on another origin", "", iconAs(`<link rel="icon" href="https://example.com` + icon + `">`), []string{v2RelHref, v2LinkOutside, v2LinkMissing}},
+		{"(add4) icon data:", "", iconAs(`<link rel="icon" href="data:,">`), []string{v2RelHref, v2LinkOutside, v2LinkMissing}},
+		// rel and href pair: each URL of the set, but under the other rel.
+		{"(add4) icon href is a stylesheet URL", "", iconAs(`<link rel="icon" href="` + sheets[0] + `">`), []string{v2RelHref, v2LinkMissing}},
+		{"(add4) a stylesheet link to the icon URL", `<link rel="stylesheet" href="` + icon + `">`, nil, []string{v2RelHref}},
+		{"(add4) the icon and a stylesheet swap their URLs", "", func(p string) string {
+			p = strings.Replace(p, `<link rel="stylesheet" href="`+sheets[0]+`"`, `<link rel="stylesheet" href="`+icon+`"`, 1)
+			return iconAs(`<link rel="icon" href="` + sheets[0] + `">`)(p)
+		}, []string{v2RelHref}},
+		{"(add4) icon with integrity", "", iconAs(`<link rel="icon" href="` + icon + `" integrity="sha384-x">`), []string{v2IconShape}},
+		{"(add4) icon with type", "", iconAs(`<link rel="icon" href="` + icon + `" type="image/svg+xml">`), []string{v2IconShape, v2AttrOutside}},
 	}
 	// got: the rules seen; from: rule + " " + source.
 	got, from := map[string]bool{}, map[string]bool{}
@@ -265,7 +295,7 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 				t.Fatalf("%s: the change did not apply", tc.name)
 			}
 		}
-		vs := v2Check([]byte(page), c, links)
+		vs := v2Check([]byte(page), c, sheets, icon)
 		rules := map[string]bool{}
 		for _, v := range vs {
 			rules[v.Rule], got[v.Rule], from[v.Rule+" "+v.Source] = true, true, true

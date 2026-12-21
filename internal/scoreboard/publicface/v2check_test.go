@@ -35,6 +35,11 @@ import (
 // a URL of the set the page does not carry (the set is equal, not a subset).
 // hidden-rune is sourcehygiene.Hidden in the bytes or in a decoded string;
 // page-unreadable is a page that is not UTF-8 or that the tokenizer cannot finish.
+// Addendum 4: rel-outside-set is a <link> whose rel is not exactly stylesheet or
+// icon (no rel too); rel-href-pair is a <link> whose rel and href do not pair
+// (a stylesheet's href is one of the stylesheet URLs, an icon's is the icon URL);
+// icon-count is a page without exactly one icon link; icon-shape is an icon link
+// whose attributes are not exactly rel and href.
 const (
 	v2Whole       = "r1-whole"
 	v2Window      = "r2-window"
@@ -51,10 +56,18 @@ const (
 	v2LinkMissing = "link-missing"
 	v2Hidden      = "hidden-rune"
 	v2Unreadable  = "page-unreadable"
+	v2RelOutside  = "rel-outside-set"
+	v2RelHref     = "rel-href-pair"
+	v2IconCount   = "icon-count"
+	v2IconShape   = "icon-shape"
 )
 
 var v2RuleNames = []string{v2Whole, v2Window, v2Literal, v2Markup, v2ElemDenied, v2ElemOutside, v2AttrStyle,
-	v2AttrOn, v2AttrSrc, v2AttrOutside, v2Comment, v2LinkOutside, v2LinkMissing, v2Hidden, v2Unreadable}
+	v2AttrOn, v2AttrSrc, v2AttrOutside, v2Comment, v2LinkOutside, v2LinkMissing, v2Hidden, v2Unreadable,
+	v2RelOutside, v2RelHref, v2IconCount, v2IconShape}
+
+// v2LinkRels is addendum 4's closed set of a <link>'s rel.
+var v2LinkRels = []string{"stylesheet", "icon"}
 
 var v2Literals = []string{"falco{", "/admin", "/api/", "/docs-admin", "/portal"}
 
@@ -86,9 +99,11 @@ type v2Violation struct{ Rule, View, Source, Detail string }
 
 type v2View struct{ name, text string }
 
-// v2Check is the judge. links is the exact link set: {/login} and the three
-// stylesheet URLs of (8). The result is sorted; empty means clean.
-func v2Check(page []byte, c v2Corpus, links []string) []v2Violation {
+// v2Check is the judge. sheets are the three stylesheet URLs of (8) and icon is
+// addendum 4's icon URL; the exact link set is {/login} ∪ sheets ∪ {icon}. The
+// result is sorted; empty means clean.
+func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violation {
+	links := append(append([]string{"/login"}, sheets...), icon)
 	var out []v2Violation
 	seen := map[v2Violation]bool{}
 	add := func(rule, view, source, detail string) {
@@ -107,6 +122,7 @@ func v2Check(page []byte, c v2Corpus, links []string) []v2Violation {
 	views := []v2View{{"bytes", string(page)}}
 	var text strings.Builder
 	var found []string
+	icons := 0
 	z := html.NewTokenizer(bytes.NewReader(page))
 	for {
 		tt := z.Next()
@@ -151,7 +167,36 @@ func v2Check(page []byte, c v2Corpus, links []string) []v2Violation {
 					found = append(found, v2RefreshURL(tok.Attr))
 				}
 			}
+			if name == "link" && tt != html.EndTagToken {
+				rel, keys, href := "", []string{}, ""
+				for _, a := range tok.Attr {
+					key := strings.ToLower(a.Key)
+					switch key {
+					case "rel":
+						rel = strings.ToLower(strings.TrimSpace(a.Val))
+					case "href":
+						href = a.Val
+					}
+					keys = append(keys, key)
+				}
+				slices.Sort(keys)
+				switch {
+				case !slices.Contains(v2LinkRels, rel):
+					add(v2RelOutside, "tokens", "", "link rel="+strconv.Quote(rel))
+				case rel == "stylesheet" && !slices.Contains(sheets, href), rel == "icon" && href != icon:
+					add(v2RelHref, "tokens", "", rel+" href="+strconv.Quote(href))
+				}
+				if rel == "icon" {
+					icons++
+					if !slices.Equal(keys, []string{"href", "rel"}) {
+						add(v2IconShape, "tokens", "", strings.Join(keys, ","))
+					}
+				}
+			}
 		}
+	}
+	if icons != 1 {
+		add(v2IconCount, "tokens", "", strconv.Itoa(icons)+" icon links")
 	}
 	views = append(views, v2View{"text", text.String()})
 	for _, u := range found {

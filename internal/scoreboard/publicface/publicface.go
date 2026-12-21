@@ -5,8 +5,9 @@
 // allowlist and checked, with the files and env keys it may touch, by
 // internal/apispec/publicface_boundary_test.go (V3 (a)(b)).
 //
-// It serves GET /static/{asset} from S5 (the public Ingress's /static/ Prefix);
-// GET / arrives in S6b (D12). `scoreboard serve-public` reaches Run, from
+// It serves GET /static/{asset} from S5 (the public Ingress's /static/ Prefix).
+// GET /'s page is drawn from S6b-2a (page.go), served from S6b-2b and routed
+// in S6b-3 (D12). `scoreboard serve-public` reaches Run, from
 // cmd/scoreboard's mode switch and from nowhere else (S4b-1c, V3 (d)).
 package publicface
 
@@ -25,17 +26,30 @@ import (
 type Server struct {
 	mux    *http.ServeMux
 	routes []apispec.Route
-	// schedule is D3's line, read once at start-up; S6b's GET / draws it.
-	schedule Schedule
+	// page is GET /'s page (page.go), drawn once at start-up with D3's
+	// schedule. S6b-2b serves it and S6b-3 routes it; until then nothing reads it.
+	page page
 }
 
-// New builds the public mode's mux from its route table, with no schedule.
-func New() *Server { return newServer(Schedule{}) }
-
-func newServer(schedule Schedule) *Server {
-	p := &Server{schedule: schedule}
-	p.mux, p.routes = apispec.NewMux(routeTable())
+// New builds the public mode's mux from its route table, with no schedule. The
+// page is a function of embedded inputs only, so a failure to draw it is a
+// build bug: it panics, as the asset registry does.
+func New() *Server {
+	p, err := newServer(Schedule{})
+	if err != nil {
+		panic("publicface: " + err.Error())
+	}
 	return p
+}
+
+func newServer(schedule Schedule) (*Server, error) {
+	pg, err := renderPage(assets.Static(), schedule)
+	if err != nil {
+		return nil, err
+	}
+	p := &Server{page: pg}
+	p.mux, p.routes = apispec.NewMux(routeTable())
+	return p, nil
 }
 
 // routeTable is the public mode's routes: every one is x-ctf-audience public
@@ -86,7 +100,12 @@ func Run(logOut io.Writer) int {
 	logger := slog.New(slog.NewJSONHandler(logOut, nil))
 	addr := serverutil.Env("LISTEN_ADDR", ":8000")
 	schedule := loadSchedule(logger, serverutil.Env("PUBLIC_EVENT_STARTS_AT", ""), serverutil.Env("PUBLIC_EVENT_ENDS_AT", ""))
-	err := serverutil.Serve(addr, newServer(schedule), logger, func() { logger.Info("public face listening", "addr", addr) })
+	srv, err := newServer(schedule)
+	if err != nil {
+		logger.Error("public page not drawn", "err", err)
+		return 1
+	}
+	err = serverutil.Serve(addr, srv, logger, func() { logger.Info("public face listening", "addr", addr) })
 	if err != nil {
 		logger.Error("public face stopped", "err", err)
 		return 1
