@@ -1,8 +1,8 @@
 package publicface
 
-// ADR-0059 V2 on the real page (S6b-2a: the drawn bytes; no route reaches them
-// yet), V15 read as 追補 3 (8) (every stylesheet link of every HTML the binary
-// draws), and 追補 3 (7)'s (xiv).
+// ADR-0059 V1 and V2 on the real page (S6b-2: the handler is called directly,
+// as no route reaches it yet), V15 read as 追補 3 (8) (every stylesheet link of
+// every HTML the binary draws), and 追補 3 (7)'s (xiv).
 
 import (
 	"bytes"
@@ -13,10 +13,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/net/html"
 
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/ratelimit"
 )
 
 // The wording the CEO approved on 2026-12-22, as the reader sees it.
@@ -168,5 +170,120 @@ func TestPage_TheIconResolvesAtStartUp(t *testing.T) {
 	}
 	if _, err := renderPage(reg, Schedule{}); err == nil || !strings.Contains(err.Error(), pageIcon) {
 		t.Errorf("a registry without %s drew a page (err %v)", pageIcon, err)
+	}
+}
+
+func TestV1_ThePageHandler(t *testing.T) {
+	srv := New()
+	pg, _ := pageFor(t, "", "")
+	get := func(h http.Handler, set func(*http.Request)) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		if set != nil {
+			set(r)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(noStoreUnlessServed{w}, r)
+		return w
+	}
+	w := get(srv.page, nil)
+	want := map[string]string{
+		// D9's constant, written out again so that a change of pageCSP is red here.
+		"Content-Security-Policy": "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+		"X-Frame-Options":         "DENY",
+		"X-Content-Type-Options":  "nosniff",
+		"X-Robots-Tag":            "noindex",
+		"Cache-Control":           "no-cache",
+		"Content-Type":            "text/html; charset=utf-8",
+		"ETag":                    pg.etag,
+	}
+	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), pg.body) || pg.etag == "" {
+		t.Fatalf("GET / = %d, %d bytes; want 200 and the drawn page", w.Code, w.Body.Len())
+	}
+	for k, v := range want {
+		if got := w.Header().Get(k); got != v {
+			t.Errorf("%s = %q, want %q", k, got, v)
+		}
+	}
+	// The same If-None-Match is an empty 304; another is the page.
+	if w := get(srv.page, func(r *http.Request) { r.Header.Set("If-None-Match", pg.etag) }); w.Code != http.StatusNotModified || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("If-None-Match %s = %d, %d bytes, Cache-Control %q; want an empty 304 with no-cache", pg.etag, w.Code, w.Body.Len(), w.Header().Get("Cache-Control"))
+	}
+	if w := get(srv.page, func(r *http.Request) { r.Header.Set("If-None-Match", `"other"`) }); w.Code != http.StatusOK {
+		t.Errorf("another If-None-Match = %d, want 200", w.Code)
+	}
+	// Forged identity, a cookie and a host: the same bytes.
+	forged := get(srv.page, func(r *http.Request) {
+		r.Header.Set("X-Auth-Request-Email", "admin@ctf.local")
+		r.Header.Set("X-Auth-Request-User", "user1")
+		r.Header.Set("X-Forwarded-Host", "evil.example")
+		r.Header.Set("Cookie", "_oauth2_proxy=x")
+		r.Host = "evil.example"
+	})
+	if forged.Code != http.StatusOK || !bytes.Equal(forged.Body.Bytes(), pg.body) || forged.Header().Get("ETag") != pg.etag {
+		t.Errorf("forged headers changed the answer: %d, %d bytes", forged.Code, forged.Body.Len())
+	}
+	// D9's limiter: the burst is 100 per client IP; the 101st is a 429 with
+	// no-store (the wrapper's). A frozen clock keeps it exact.
+	frozen := time.Unix(1_800_000_000, 0)
+	limited := limitedPage(pg, ratelimit.New(pageRate, pageBurst).WithNow(func() time.Time { return frozen }))
+	for i := 1; i <= pageBurst; i++ {
+		if w := get(limited, nil); w.Code != http.StatusOK {
+			t.Fatalf("request %d = %d, want 200 inside the burst", i, w.Code)
+		}
+	}
+	if w := get(limited, nil); w.Code != http.StatusTooManyRequests || w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("request %d = %d, Cache-Control %q; want 429 and no-store", pageBurst+1, w.Code, w.Header().Get("Cache-Control"))
+	}
+	if pageRate != 10 || pageBurst != 100 || pageRateLabel != "public_page" {
+		t.Errorf("limiter %v req/s, burst %v, label %q; want D9's 10, 100 and public_page", pageRate, pageBurst, pageRateLabel)
+	}
+	// The server's own page is behind a limiter: 2×burst requests meet a 429.
+	limitedSeen := false
+	for i := 0; i < 2*pageBurst && !limitedSeen; i++ {
+		limitedSeen = get(srv.page, nil).Code == http.StatusTooManyRequests
+	}
+	if !limitedSeen {
+		t.Errorf("%d requests to the server's page met no 429: it is not behind the limiter", 2*pageBurst)
+	}
+}
+
+// newServer draws the page with the schedule it is given (D3): each shown
+// schedule of pageSchedules is exactly one line in what the server's page
+// serves, and no schedule is no line.
+func TestNewServer_DrawsTheScheduleItIsGiven(t *testing.T) {
+	served := func(s Schedule) string {
+		t.Helper()
+		srv, err := newServer(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		srv.page.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET / = %d, want 200", w.Code)
+		}
+		text, _ := pageTokens(w.Body.Bytes())
+		return text
+	}
+	shown := 0
+	for _, tc := range pageSchedules {
+		s, err := parseSchedule(tc.start, tc.end)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if !s.Shown() {
+			continue
+		}
+		shown++
+		line := pageWantLabel + s.Start + " 〜 " + s.End
+		if text := served(s); strings.Count(text, line) != 1 || strings.Count(text, pageWantLabel) != 1 {
+			t.Errorf("%s: the served page does not hold the line %q exactly once:\n%s", tc.name, line, text)
+		}
+	}
+	if shown == 0 {
+		t.Fatal("pageSchedules holds no shown schedule: the check ran on nothing")
+	}
+	if text := served(Schedule{}); strings.Contains(text, pageWantLabel) {
+		t.Errorf("no schedule, but the served page has a schedule line:\n%s", text)
 	}
 }

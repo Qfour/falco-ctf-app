@@ -6,8 +6,7 @@
 // internal/apispec/publicface_boundary_test.go (V3 (a)(b)).
 //
 // It serves GET /static/{asset} from S5 (the public Ingress's /static/ Prefix).
-// GET /'s page is drawn from S6b-2a (page.go), served from S6b-2b and routed
-// in S6b-3 (D12). `scoreboard serve-public` reaches Run, from
+// GET /'s page is drawn from S6b-2 (page.go) and routed in S6b-3 (D12). `scoreboard serve-public` reaches Run, from
 // cmd/scoreboard's mode switch and from nowhere else (S4b-1c, V3 (d)).
 package publicface
 
@@ -18,6 +17,7 @@ import (
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
+	"github.com/Qfour/falco-ctf-app/internal/scoreboard/ratelimit"
 	"github.com/Qfour/falco-ctf-app/internal/serverutil"
 )
 
@@ -26,9 +26,9 @@ import (
 type Server struct {
 	mux    *http.ServeMux
 	routes []apispec.Route
-	// page is GET /'s page (page.go), drawn once at start-up with D3's
-	// schedule. S6b-2b serves it and S6b-3 routes it; until then nothing reads it.
-	page page
+	// page is GET /'s handler (page.go), drawn once at start-up with D3's
+	// schedule. S6b-3 routes it; until then nothing reaches it.
+	page http.Handler
 }
 
 // New builds the public mode's mux from its route table, with no schedule. The
@@ -47,7 +47,7 @@ func newServer(schedule Schedule) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Server{page: pg}
+	p := &Server{page: limitedPage(pg, ratelimit.New(pageRate, pageBurst))}
 	p.mux, p.routes = apispec.NewMux(routeTable())
 	return p, nil
 }
