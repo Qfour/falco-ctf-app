@@ -164,14 +164,13 @@ func TestStaticAssets_NotFoundIsNoStoreJSON(t *testing.T) {
 // unchecked would be its HTML 200 and turn this red.
 //
 //   - Several segments (/static, /static/a/b, ...) do not match
-//     GET /static/{asset}. Until ADR-0059 S5 they FALL THROUGH to GET / (the
-//     dashboard's handler), 404 only because of its `r.URL.Path != "/"` check
-//     in view.go; from S5 the public Ingress's /static/ sends them to the
-//     public mode, whose mux has no GET / (ADR-0059 V6; publicface's own test
-//     pins its no-store). Either way the stdlib's plain 404.
+//     GET /static/{asset}. From ADR-0059 S5 the public Ingress's /static/
+//     sends them to the public mode, where they are its 404 (V6; publicface's
+//     own test pins its no-store): the stdlib's plain 404.
 //   - A percent-encoded dot-dot cleans to a path outside /static/, so it stays
-//     on the view mux: the asset route's JSON 404 until S5, and from S5 (no
-//     asset route there) the same fall-through to GET / and its check.
+//     on the view mux, which has no asset route: a 404 that is not the
+//     dashboard (the GET / alias's path check until ADR-0059 S6b removes the
+//     alias, the mux's own 404 after).
 func TestStaticAssets_ShapesOutsideTheAssetRoute(t *testing.T) {
 	mux := staticTestMux(t) // isAdmin always true
 	tokens := servedName(t, staticAssets, "tokens.css")
@@ -193,7 +192,7 @@ func TestStaticAssets_ShapesOutsideTheAssetRoute(t *testing.T) {
 			// text/html, the asset route application/json.
 			if w.Code != http.StatusNotFound || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") ||
 				w.Body.String() != "404 page not found\n" {
-				t.Fatalf("GET %s = %d, Content-Type %q, body %q; want the plain 404 (index()'s path check, or the public mode's mux)",
+				t.Fatalf("GET %s = %d, Content-Type %q, body %q; want the public mode's plain 404",
 					path, w.Code, w.Header().Get("Content-Type"), w.Body.String())
 			}
 		})
@@ -209,12 +208,12 @@ func TestStaticAssets_ShapesOutsideTheAssetRoute(t *testing.T) {
 	})
 }
 
-// TestHTMLShells_AreNoStore is D3: both shells (and the 403 of GET /) carry
+// TestHTMLShells_AreNoStore is D3: both shells (and the dashboard's 403) carry
 // no-store — they embed a per-response nonce and, for /portal, the viewer's
 // own identifier.
 func TestHTMLShells_AreNoStore(t *testing.T) {
 	mux := staticTestMux(t)
-	for _, path := range []string{"/", "/admin", "/portal"} {
+	for _, path := range []string{"/admin", "/portal"} {
 		w := doGET(mux, path, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d, want 200", path, w.Code)
@@ -225,9 +224,9 @@ func TestHTMLShells_AreNoStore(t *testing.T) {
 	}
 	h := New(func(*http.Request) bool { return false }, nil, "", slog.New(slog.DiscardHandler))
 	w := httptest.NewRecorder()
-	h.index(w, httptest.NewRequest("GET", "/", nil))
+	h.dashboard(w, httptest.NewRequest("GET", "/admin", nil))
 	if w.Code != http.StatusForbidden || w.Header().Get("Cache-Control") != "no-store" {
-		t.Errorf("GET / as non-admin = %d, Cache-Control %q; want 403 + no-store", w.Code, w.Header().Get("Cache-Control"))
+		t.Errorf("GET /admin as non-admin = %d, Cache-Control %q; want 403 + no-store", w.Code, w.Header().Get("Cache-Control"))
 	}
 
 	// The 500 that writeSecurityHeaders' own failure produces (a control
@@ -326,15 +325,15 @@ func checkAssetRefs(mux http.Handler, doc string) (found int, problems []string)
 }
 
 // TestRenderedDocuments_AssetReferencesResolve is V2 against the real
-// GET / and GET /portal output.
+// GET /admin and GET /portal output.
 func TestRenderedDocuments_AssetReferencesResolve(t *testing.T) {
 	mux := staticTestMux(t)
-	// want = minimum number of distinct refs: / links fonts.css + tokens.css
+	// want = minimum number of distinct refs: /admin links fonts.css + tokens.css
 	// (+ 5 woff2 via fonts.css); /portal adds cybercore.min.css.
 	for _, tc := range []struct {
 		path string
 		want int
-	}{{"/", 7}, {"/portal", 8}} {
+	}{{"/admin", 7}, {"/portal", 8}} {
 		w := doGET(mux, tc.path, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d", tc.path, w.Code)

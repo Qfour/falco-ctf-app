@@ -106,15 +106,13 @@ func TestADR0059_V5_Admin(t *testing.T) {
 	}
 }
 
-// The planted case of V5: with no isAdmin wired, /admin (and its alias /) is
-// a 403 even for the admin identity, and /login sends the admin to /portal.
+// The planted case of V5: with no isAdmin wired, /admin is a 403 even for the
+// admin identity, and /login sends the admin to /portal.
 func TestADR0059_V5_UnwiredGateIsForbidden(t *testing.T) {
 	mux, _ := apispec.NewMux(view.New(nil, nil, "", slog.New(slog.DiscardHandler)).Routes())
 	for _, email := range []string{fixtureAdminEmail, participantEmail, ""} {
-		for _, path := range []string{"/admin", "/"} {
-			if w := get(mux, path, email, nil); w.Code != http.StatusForbidden {
-				t.Errorf("unwired gate: GET %s as %q = %d, want 403", path, email, w.Code)
-			}
+		if w := get(mux, "/admin", email, nil); w.Code != http.StatusForbidden {
+			t.Errorf("unwired gate: GET /admin as %q = %d, want 403", email, w.Code)
 		}
 	}
 	if w := get(mux, "/login", fixtureAdminEmail, nil); w.Code != http.StatusFound || w.Header().Get("Location") != "/portal" {

@@ -1755,10 +1755,11 @@ func TestLegacyMeJourneyRoutes_Removed(t *testing.T) {
 	}
 }
 
-func TestIndexHTML_ServedAtRoot(t *testing.T) {
+func TestIndexHTML_ServedAtAdmin(t *testing.T) {
 	f := newFixture(t, nil)
-	// P18-1: GET / is admin-gated at the app layer; authenticate as operator.
-	w := f.doAdmin("GET", "/", nil)
+	// P18-1: the dashboard (GET /admin, ADR-0059 D5) is admin-gated at the app
+	// layer; authenticate as operator.
+	w := f.doAdmin("GET", "/admin", nil)
 	if w.Code != 200 {
 		t.Fatalf("status: %d", w.Code)
 	}
@@ -2025,20 +2026,20 @@ func TestReadGate_StateAdminOnly(t *testing.T) {
 	}
 }
 
-// TestReadGate_IndexAdminOnly proves the operator dashboard index (GET /)
+// TestReadGate_IndexAdminOnly proves the operator dashboard (GET /admin)
 // defense-in-depth gate (P18-1): non-admin / anonymous get 403; admin gets the
 // HTML.
 func TestReadGate_IndexAdminOnly(t *testing.T) {
 	f := newFixture(t, nil)
-	if w := f.doUser("GET", "/", "alice", nil); w.Code != http.StatusForbidden {
-		t.Errorf("participant GET / must 403, got %d", w.Code)
+	if w := f.doUser("GET", "/admin", "alice", nil); w.Code != http.StatusForbidden {
+		t.Errorf("participant GET /admin must 403, got %d", w.Code)
 	}
-	if w := f.do("GET", "/", nil); w.Code != http.StatusForbidden {
-		t.Errorf("anonymous GET / must 403 (fail-closed), got %d", w.Code)
+	if w := f.do("GET", "/admin", nil); w.Code != http.StatusForbidden {
+		t.Errorf("anonymous GET /admin must 403 (fail-closed), got %d", w.Code)
 	}
-	w := f.doAdmin("GET", "/", nil)
+	w := f.doAdmin("GET", "/admin", nil)
 	if w.Code != http.StatusOK {
-		t.Fatalf("admin GET / must 200, got %d", w.Code)
+		t.Fatalf("admin GET /admin must 200, got %d", w.Code)
 	}
 	if !bytes.Contains(w.Body.Bytes(), []byte("<title>Falco CTF")) {
 		t.Fatalf("admin index missing expected title")
