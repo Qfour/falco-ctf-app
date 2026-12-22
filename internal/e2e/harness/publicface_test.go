@@ -162,8 +162,8 @@ func TestCheckPublicFaceEnv_RejectsPlantedViolations(t *testing.T) {
 }
 
 // The real binary in its public mode, as the harness starts it: it listens,
-// answers 404 to every path outside its routes (all of those below), and exits
-// 0 on SIGTERM.
+// serves its page at / (ADR-0059 S6b-3), answers 404 to every path outside its
+// routes (all of the others below), and exits 0 on SIGTERM.
 func TestRealBinary_PublicFace(t *testing.T) {
 	root, err := RepoRoot(".")
 	if err != nil {
@@ -176,7 +176,10 @@ func TestRealBinary_PublicFace(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pub.Close)
-	for _, path := range []string{"/", "/static/x", "/portal", "/api/state", "/healthz", "/metrics"} {
+	if err := pub.expectStatus(ctx, "/", http.StatusOK); err != nil {
+		t.Errorf("public face GET /: %v", err)
+	}
+	for _, path := range []string{"/static/x", "/portal", "/api/state", "/healthz", "/metrics"} {
 		if err := pub.expectStatus(ctx, path, http.StatusNotFound); err != nil {
 			t.Errorf("public face GET %s: %v", path, err)
 		}

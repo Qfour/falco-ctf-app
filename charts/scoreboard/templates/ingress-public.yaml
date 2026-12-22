@@ -8,7 +8,8 @@
      the canonical list of the public paths; the Go copy is
      internal/scoreboard/publicface/ingresspaths (V7 (d) checks they are equal).
      /static/ (ADR-0028's one asset route): Prefix, the served names are
-     content-hash names. S6b adds `/` Exact. */ -}}
+     content-hash names. `/`: Exact, the public page (S6b); a Prefix here
+     would make the public face the receiver of every path. */ -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -24,6 +25,13 @@ spec:
         paths:
           - path: /static/
             pathType: Prefix
+            backend:
+              service:
+                name: scoreboard-public
+                port:
+                  number: 80
+          - path: /
+            pathType: Exact
             backend:
               service:
                 name: scoreboard-public

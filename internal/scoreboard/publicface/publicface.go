@@ -5,8 +5,9 @@
 // allowlist and checked, with the files and env keys it may touch, by
 // internal/apispec/publicface_boundary_test.go (V3 (a)(b)).
 //
-// It serves GET /static/{asset} from S5 (the public Ingress's /static/ Prefix).
-// GET /'s page is drawn from S6b-2 (page.go) and routed in S6b-3 (D12). `scoreboard serve-public` reaches Run, from
+// It serves GET /static/{asset} from S5 (the public Ingress's /static/ Prefix)
+// and GET /, the page drawn at start-up (page.go), from S6b-3 (the public
+// Ingress's / Exact; D12). `scoreboard serve-public` reaches Run, from
 // cmd/scoreboard's mode switch and from nowhere else (S4b-1c, V3 (d)).
 package publicface
 
@@ -14,6 +15,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
@@ -26,8 +28,8 @@ import (
 type Server struct {
 	mux    *http.ServeMux
 	routes []apispec.Route
-	// page is GET /'s handler (page.go), drawn once at start-up with D3's
-	// schedule. S6b-3 routes it; until then nothing reaches it.
+	// page is GET /'s handler (page.go) behind D9's limiter, drawn once at
+	// start-up with D3's schedule. The route reaches it through rootOnly.
 	page http.Handler
 }
 
@@ -48,14 +50,39 @@ func newServer(schedule Schedule) (*Server, error) {
 		return nil, err
 	}
 	p := &Server{page: limitedPage(pg, ratelimit.New(pageRate, pageBurst))}
-	p.mux, p.routes = apispec.NewMux(routeTable())
+	p.mux, p.routes = apispec.NewMux(routeTable(rootOnly(p.page)))
 	return p, nil
+}
+
+// rootOnly is D5's "the public mode's GET / is a 404 but at the root": GET / in
+// Go 1.22+ matches every path no other route matches (the /static/ shapes
+// {asset} does not match too). ServeHTTP's wrapper adds no-store (D9).
+func rootOnly(page http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		page.ServeHTTP(w, r)
+	})
 }
 
 // routeTable is the public mode's routes: every one is x-ctf-audience public
 // (ADR-0059 D8), authz none, not origin-guarded, not forwarded.
-func routeTable() []apispec.Route {
+func routeTable(page http.Handler) []apispec.Route {
 	return []apispec.Route{
+		{
+			// ADR-0059 D2/D9: the public page, behind the public Ingress's /
+			// Exact. Its bytes are drawn before Run listens (newServer).
+			Method:           "GET",
+			Pattern:          "/",
+			Audience:         apispec.AudiencePublic,
+			Authz:            apispec.AuthzNone,
+			OriginGuarded:    false,
+			CollectorForward: false,
+			RateLimit:        "per-IP " + strconv.Itoa(pageRate) + " req/s burst " + strconv.Itoa(pageBurst) + " (" + pageRateLabel + ")",
+			Handler:          page,
+		},
 		{
 			// ADR-0028 D1's one static-asset route, moved here from the main mux
 			// in ADR-0059 S5. The registry is built from the embedded bytes at

@@ -244,8 +244,9 @@ func exitCode(err error) int {
 }
 
 // The built binary: arguments that name no mode exit 2 with a reason and start nothing; the
-// public mode listens on LISTEN_ADDR with no other env, answers 404 with no-store to every path
-// outside its routes (all of those below), opens no store, and exits 0 on SIGTERM. (No argument is the server, which
+// public mode listens on LISTEN_ADDR with no other env, serves its page at /, answers 404 with
+// no-store to every path outside its routes (all of the others below), opens no store, and exits
+// 0 on SIGTERM. (No argument is the server, which
 // internal/e2e/harness's TestRealBinary_BehindTheProxy starts.)
 func TestBinary_TheModesAtTheProcessBoundary(t *testing.T) {
 	bin, addr := buildScoreboard(t)
@@ -262,7 +263,16 @@ func TestBinary_TheModesAtTheProcessBoundary(t *testing.T) {
 	}
 
 	stdout, stop := startServePublic(t, bin, addr, env)
-	for _, path := range []string{"/", "/nope", "/api/state", "/static/x", "/healthz", "/metrics", "/admin", "/login", "/portal"} {
+	// GET / is the public page (ADR-0059 S6b-3), with D9's no-cache.
+	root, err := http.Get("http://" + addr + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root.Body.Close()
+	if root.StatusCode != http.StatusOK || root.Header.Get("Cache-Control") != "no-cache" || root.Header.Get("Content-Security-Policy") == "" {
+		t.Errorf("serve-public GET / = %d, Cache-Control %q; want the page (200, no-cache, a CSP)", root.StatusCode, root.Header.Get("Cache-Control"))
+	}
+	for _, path := range []string{"/nope", "/api/state", "/static/x", "/healthz", "/metrics", "/admin", "/login", "/portal"} {
 		resp, err := http.Get("http://" + addr + path)
 		if err != nil {
 			t.Fatal(err)

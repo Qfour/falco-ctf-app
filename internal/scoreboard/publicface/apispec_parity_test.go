@@ -22,8 +22,9 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface"
 )
 
-// wantPublicRoutes is ADR-0059 D12's count: 1 from S5 (/static/{asset}), 2 from S6b.
-const wantPublicRoutes = 1
+// wantPublicRoutes is ADR-0059 D12's count: 1 from S5 (/static/{asset}), 2 from
+// S6b-3 (GET /, the public page).
+const wantPublicRoutes = 2
 
 // publicOps is the spec's public operations; the spec itself must not be empty.
 func publicOps(t *testing.T) map[string]map[string]any {
@@ -58,7 +59,7 @@ func liveRoutes(t *testing.T) []apispec.Route {
 	return routes
 }
 
-var planted = apispec.Route{Method: "GET", Pattern: "/", Audience: apispec.AudiencePublic, Authz: apispec.AuthzNone, RateLimit: "per-IP", Handler: http.NotFoundHandler()}
+var planted = apispec.Route{Method: "GET", Pattern: "/planted", Audience: apispec.AudiencePublic, Authz: apispec.AuthzNone, RateLimit: "per-IP", Handler: http.NotFoundHandler()}
 
 func TestAPISpec_V1_RouteSetMatchesSpec(t *testing.T) {
 	ops, routes := publicOps(t), liveRoutes(t)
@@ -136,9 +137,10 @@ func TestRun_ReportsAListenFailure(t *testing.T) {
 // ADR-0059 V6, the public mode's rows: a path outside its routes is a 404 with
 // `Cache-Control: no-store` (D9's wrapper; the mux's own 404 sets no cache
 // header), whatever its shape under /static/ and wherever else it points.
+// From S6b-3 GET / matches all of them, so its root check (D5) is what answers.
 func TestV6_PublicModeAnswers404NoStoreOutsideItsRoutes(t *testing.T) {
 	srv := publicface.New()
-	for _, path := range []string{"/nope", "/static", "/static/", "/static/a/b", "/static/x/", "/", "/api/state", "/healthz", "/portal"} {
+	for _, path := range []string{"/nope", "/static", "/static/", "/static/a/b", "/static/x/", "/index.html", "/login", "/api/state", "/healthz", "/portal"} {
 		w := httptest.NewRecorder()
 		srv.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		if w.Code != http.StatusNotFound || w.Header().Get("Cache-Control") != "no-store" {
@@ -185,4 +187,37 @@ func TestServeHTTP_TheAssetRoute(t *testing.T) {
 	if w := get(http.MethodPost, tokens); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("POST %s = %d, Cache-Control %q; want 405 + no-store", tokens, w.Code, w.Header().Get("Cache-Control"))
 	}
+}
+
+// ADR-0059 V1 through the route (S6b-3; page_test.go pins the handler's headers):
+// GET / with no header is the page, a forged identity and a cookie change no
+// byte, and past the burst it is a 429 with no-store (the route is limited).
+func TestServeHTTP_ThePageRoute(t *testing.T) {
+	srv := publicface.New()
+	get := func(email string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		if email != "" {
+			r.Header.Set("X-Auth-Request-Email", email)
+			r.Header.Set("Cookie", "_oauth2_proxy=x")
+		}
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, r)
+		return w
+	}
+	w := get("")
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-cache" || !strings.Contains(w.Body.String(), `<a href="/login">`) {
+		t.Fatalf("GET / = %d, Cache-Control %q; want the page (no-cache, the /login link):\n%s", w.Code, w.Header().Get("Cache-Control"), w.Body)
+	}
+	if f := get("admin@ctf.local"); f.Code != http.StatusOK || !bytes.Equal(f.Body.Bytes(), w.Body.Bytes()) {
+		t.Errorf("GET / with a forged identity and a cookie = %d, %d bytes; want the same page", f.Code, f.Body.Len())
+	}
+	for i := 0; i < 300; i++ {
+		if w := get(""); w.Code == http.StatusTooManyRequests {
+			if w.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("the 429 has Cache-Control %q, want no-store", w.Header().Get("Cache-Control"))
+			}
+			return
+		}
+	}
+	t.Error("300 requests to GET / met no 429: the route is not behind D9's limiter")
 }
