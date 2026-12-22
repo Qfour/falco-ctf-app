@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falco CTF</title>
+{{range .Stylesheets}}<link rel="stylesheet" href="{{.Href}}" integrity="{{.Integrity}}">
+{{end}}<link rel="icon" href="{{.Icon}}">
+</head>
+<body>
+<main>
+<h1>Falco CTF</h1>
+<p>Falco CTF は、オープンソースのランタイムセキュリティツール Falco を使って、コンテナへの攻撃とその検知を手を動かして学ぶイベントです。</p>
+{{if .Schedule.Shown}}<p>開催日時: {{.Schedule.Start}} 〜 {{.Schedule.End}}</p>
+{{end}}<p><a href="/login">ログイン</a></p>
+</main>
+</body>
+</html>
