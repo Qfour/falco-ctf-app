@@ -187,19 +187,19 @@ func TestFrameProtection_OnPortalDashboardAndForbidden(t *testing.T) {
 		}
 		check(t, "/portal (ttyd configured)", w.Header())
 	})
-	t.Run("GET / admin 200", func(t *testing.T) {
+	t.Run("GET /admin admin 200", func(t *testing.T) {
 		h := New(func(*http.Request) bool { return true }, nil, "", slog.New(slog.DiscardHandler))
 		w := httptest.NewRecorder()
-		h.index(w, httptest.NewRequest("GET", "/", nil))
+		h.dashboard(w, httptest.NewRequest("GET", "/admin", nil))
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body: %s", w.Code, w.Body.String())
 		}
 		check(t, "/ (200)", w.Header())
 	})
-	t.Run("GET / non-admin 403", func(t *testing.T) {
+	t.Run("GET /admin non-admin 403", func(t *testing.T) {
 		h := New(func(*http.Request) bool { return false }, nil, "", slog.New(slog.DiscardHandler))
 		w := httptest.NewRecorder()
-		h.index(w, httptest.NewRequest("GET", "/", nil))
+		h.dashboard(w, httptest.NewRequest("GET", "/admin", nil))
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", w.Code)
 		}
@@ -577,17 +577,17 @@ func TestRenderPortal_TtydIframeAllowedByCSP(t *testing.T) {
 // this service) used to write templates/index.html verbatim via w.Write
 // with NO Content-Security-Policy header at all and NO nonce on its inline
 // <script> (line ~284) — writeSecurityHeaders was wired into GET /portal
-// only (portal.go's renderPortal), never into Handler.index. This mirrors
+// only (portal.go's renderPortal), never into Handler.dashboard. This mirrors
 // TestRenderPortal_CSPHeaderAndNonceInBody above almost line for line, but
-// drives it through Handler.index (the actual production handler) since
+// drives it through Handler.dashboard (the actual production handler) since
 // index has no bare renderIndex-style function to call directly the way
 // renderPortal is for /portal.
 func TestIndexHandler_CSPHeaderAndNonceInBody(t *testing.T) {
 	render := func() (int, string, string) {
 		h := New(func(*http.Request) bool { return true }, nil, "", slog.New(slog.DiscardHandler))
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequest("GET", "/admin", nil)
 		w := httptest.NewRecorder()
-		h.index(w, r)
+		h.dashboard(w, r)
 		return w.Code, w.Header().Get("Content-Security-Policy"), w.Body.String()
 	}
 
@@ -643,7 +643,7 @@ func TestIndexHandler_CSPHeaderAndNonceInBody(t *testing.T) {
 // TestIndexHandler_FrameSrcIsAlwaysNone proves GET /'s CSP hardcodes an
 // empty ttydSuffix into portalCSP (frame-src 'none') REGARDLESS of what
 // PORTAL_TTYD_SUFFIX the Handler was constructed with — unlike /portal, the
-// admin dashboard embeds no ttyd iframe (see view.go's Handler.index doc),
+// admin dashboard embeds no ttyd iframe (see view.go's Handler.dashboard doc),
 // so there is nothing legitimate for frame-src to allow. If a future edit
 // accidentally threaded h.ttydSuffix into the index handler's
 // writeSecurityHeaders call the way portal() does, this page would gain an
@@ -651,9 +651,9 @@ func TestIndexHandler_CSPHeaderAndNonceInBody(t *testing.T) {
 // pins the deliberately narrower behavior.
 func TestIndexHandler_FrameSrcIsAlwaysNone(t *testing.T) {
 	h := New(nil, nil, "ctf-event.dev", slog.New(slog.DiscardHandler))
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest("GET", "/admin", nil)
 	w := httptest.NewRecorder()
-	h.index(w, r)
+	h.dashboard(w, r)
 
 	csp := w.Header().Get("Content-Security-Policy")
 	if !strings.Contains(csp, "frame-src 'none'") {
@@ -662,7 +662,7 @@ func TestIndexHandler_FrameSrcIsAlwaysNone(t *testing.T) {
 }
 
 // TestIndexHandler_ForbiddenResponseStillCarriesCSP proves the admin-gate
-// 403 branch (Handler.index, when isAdmin(r) is false) still gets the CSP
+// 403 branch (Handler.dashboard, when isAdmin(r) is false) still gets the CSP
 // header — writeSecurityHeaders now runs before the isAdmin check, so a
 // non-admin's 403 page is exactly as hardened as the 200 page. This guards
 // against a future refactor that moves the isAdmin check back above
@@ -670,9 +670,9 @@ func TestIndexHandler_FrameSrcIsAlwaysNone(t *testing.T) {
 // header-less again — a small page, but no reason for it to regress).
 func TestIndexHandler_ForbiddenResponseStillCarriesCSP(t *testing.T) {
 	h := New(func(*http.Request) bool { return false }, nil, "", slog.New(slog.DiscardHandler))
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest("GET", "/admin", nil)
 	w := httptest.NewRecorder()
-	h.index(w, r)
+	h.dashboard(w, r)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusForbidden)

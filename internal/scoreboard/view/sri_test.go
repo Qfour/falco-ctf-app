@@ -135,7 +135,7 @@ func TestV15_StylesheetLinksCarryTheSRIOfTheServedBytes(t *testing.T) {
 	for _, tc := range []struct {
 		path string
 		want int
-	}{{"/admin", index}, {"/", index}, {"/portal", portal}} {
+	}{{"/admin", index}, {"/portal", portal}} {
 		w := doGET(mux, tc.path, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d", tc.path, w.Code)
