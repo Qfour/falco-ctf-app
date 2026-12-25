@@ -227,14 +227,51 @@ func TestAPISpec_V1_RouteSetMatchesSpec(t *testing.T) {
 	// ADR-0057 D7 (S7b) then adds GET /api/story: 32 + 1 = 33.
 	// ADR-0059 S3 then adds GET /admin and GET /login: 33 + 2 = 35 (D12).
 	// ADR-0059 S5 then moves GET /static/{asset} to the public mode: 35 - 1 = 34.
-	if len(routes) != 34 {
-		t.Errorf("expected 34 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route + the ADR-0059 /admin and /login - the static route the ADR-0059 public mode took), got %d: %v", len(routes), routes)
+	// ADR-0059 S6b-3 then removes GET / (the dashboard's alias; / is the public
+	// mode's page): 34 - 1 = 33.
+	if len(routes) != 33 {
+		t.Errorf("expected 33 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route + the ADR-0059 /admin and /login - the static route and GET / the ADR-0059 public mode took), got %d: %v", len(routes), routes)
 	}
 }
 
-// wantMainRoutes is the main mux's route count (D12: 34 from S5, which moved
-// GET /static/{asset} to the public mode, until S6b removes GET /).
-const wantMainRoutes = 34
+// wantMainRoutes is the main mux's route count (D12: 33 from S6b-3, which
+// removed GET /; S5 had moved GET /static/{asset} to the public mode).
+const wantMainRoutes = 33
+
+// mainV6Violations is ADR-0059 V5's last item and V6's main-mode rows (S6b-3,
+// D5): / and the near-misses of /admin and /login are a 404 for every identity,
+// and a GET to a POST-only path is a 405 naming POST.
+func mainV6Violations(h http.Handler) []string {
+	var v []string
+	for _, email := range []string{fixtureAdminEmail, participantEmail, ""} {
+		for _, path := range []string{"/", "/admin/", "/adminx", "/login/"} {
+			if w := get(h, path, email, nil); w.Code != http.StatusNotFound {
+				v = append(v, fmt.Sprintf("GET %s as %q: %d, want 404", path, email, w.Code))
+			}
+		}
+	}
+	if w := get(h, "/api/admin/reset", fixtureAdminEmail, nil); w.Code != http.StatusMethodNotAllowed || !strings.Contains(w.Header().Get("Allow"), http.MethodPost) {
+		v = append(v, fmt.Sprintf("GET /api/admin/reset: %d Allow %q, want 405 naming POST", w.Code, w.Header().Get("Allow")))
+	}
+	return v
+}
+
+func TestADR0059_V6_MainModeHasNoRoot(t *testing.T) {
+	srv := newFixture(t, nil).srv
+	for _, v := range mainV6Violations(srv) {
+		t.Error(v)
+	}
+	// Planted: the dashboard's alias GET / (its 403) back in front of the mux.
+	if len(mainV6Violations(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		srv.ServeHTTP(w, r)
+	}))) == 0 {
+		t.Error("a planted GET / on the main mux went undetected")
+	}
+}
 
 // opsByAudience splits the spec's operations into x-ctf-audience public (the
 // public mode's mux) and the rest (the main mux), ADR-0059 D8.
@@ -487,8 +524,8 @@ func TestAPISpec_IdentitySourceProperty(t *testing.T) {
 
 // wantPublicSpecOperations is how many operations docs/openapi-scoreboard.yaml
 // declares `x-ctf-audience: public` (ADR-0059 D12): 1 from S5, which moved GET
-// /static/{asset} to the public mode, and 2 when S6b adds the public GET /.
-const wantPublicSpecOperations = 1
+// /static/{asset} to the public mode, and 2 from S6b-3's public GET /.
+const wantPublicSpecOperations = 2
 
 // TestAPISpec_PublicAudienceProperty is ADR-0059 D8 / V3 (c) on the real spec
 // and the real main mux: every audience is in the closed set, and every public

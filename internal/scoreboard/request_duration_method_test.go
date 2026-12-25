@@ -69,15 +69,16 @@ func manyMethods(tag string) []string {
 	return append(ms, "LONG"+tag+strings.Repeat("X", 4096), "メソッド"+tag, "\xff\xfe"+tag)
 }
 
-// Fifty-odd distinct methods, on a path no route declares, on a known path with
-// the wrong method (405) and on a known route with a method the route does not
-// declare, add at most one series each: all of them fold into "other".
+// Fifty-odd distinct methods, on a path no route declares (404 since ADR-0059
+// S6b-3 took GET / off the mux), on a known path with the wrong method (405)
+// and on a known route with a method the route does not declare, add at most
+// one series each: all of them fold into "other".
 func TestRequestDurationMethodIsFoldedIntoOneLabelValue(t *testing.T) {
 	surfaces := []struct {
 		name, path string
 		lo, hi     int // the status must be in [lo, hi)
 	}{
-		{"path no route declares (405)", "/api/no-such-route", 405, 406},
+		{"path no route declares (404)", "/api/no-such-route", 404, 405},
 		{"known GET path, other method (405)", "/healthz", 405, 406},
 		{"known POST route, other method (405)", "/api/challenges/02-evade/submit", 405, 406},
 		// net/http's redirect for a cleaned path: which 3xx it is depends on the

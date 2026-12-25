@@ -50,15 +50,8 @@ spec:
       http:
         paths:
           # The operator routes (x-ctf-audience: operator): the dashboard
-          # (/admin, ADR-0059 D5; / stays its alias until stage S6b), the
-          # state read and the /api/admin/ family.
-          - path: /
-            pathType: Exact
-            backend:
-              service:
-                name: scoreboard
-                port:
-                  number: 80
+          # (/admin, ADR-0059 D5), the state read and the /api/admin/ family.
+          # `/` is the public page's, on ingress-public.yaml (ADR-0059 S6b).
           - path: /admin
             pathType: Exact
             backend:

@@ -263,46 +263,37 @@ paths:
 
   /:
     get:
-      summary: Operator dashboard HTML shell (polls /api/state); alias of /admin
-      operationId: dashboard
-      tags: [infra, operator]
-      x-ctf-audience: operator
-      x-ctf-authz: admin
+      summary: Public overview page with a link to /login (ADR-0059 D2, D9)
+      operationId: publicPage
+      tags: [infra]
+      x-ctf-audience: public
+      x-ctf-authz: none
       x-ctf-origin-guard: false
       x-ctf-collector-forward: false
-      x-ctf-rate-limit: none
+      x-ctf-rate-limit: per-IP 10 req/s burst 100 (public_page)
       description: |
-        The same handler as `GET /admin` (ADR-0059 D5), kept as its alias
-        until ADR-0059 stage S6b makes `/` the public page.
-
-        Admin-gated at the app layer as well as at ingress (P18-1
-        defense-in-depth): a non-admin identity — including a blank
-        `X-Auth-Request-Email`, or any identity when `ADMIN_EMAILS` is empty —
-        gets a 403 HTML stub instead of the shell.
-
-        Never embeddable (app#326): every response from the shell (200, 403,
-        500) carries `X-Frame-Options: DENY`, and the 200/403 CSP carries
-        `frame-ancestors 'none'`.
-
-        `GET /` in Go 1.22+ matches every unrouted path, so this operation is
-        also the 404 for unknown paths.
-
-        The 200 and the 403 carry `Cache-Control: no-store` (ADR-0028 D3): the
-        shell embeds a per-response CSP nonce, so a cacheable copy would hand
-        one response's nonce to another viewer.
+        Served by the public mode (`scoreboard serve-public`) behind the
+        public Ingress's `/` Exact, with no auth (ADR-0059 S6b, D6, D7); the
+        main mode has no `GET /`. The page is drawn once at start-up; no
+        cookie or identity header changes its bytes. The 200 carries D9's
+        constant CSP, `X-Frame-Options: DENY`, `X-Robots-Tag: noindex`,
+        `Cache-Control: no-cache` and an `ETag`. `GET /` in Go 1.22+ matches
+        every path no other route matches, so this operation is also the
+        public mode's 404; a response other than 200 or 304 carries
+        `Cache-Control: no-store`.
       responses:
         "200":
-          description: dashboard HTML (admin)
+          description: the public page
           content:
             text/html: {}
-        "403":
-          description: caller is not an admin (HTML stub, not JSON)
-          content:
-            text/html: {}
+        "304":
+          description: the If-None-Match is the page's ETag
         "404":
           description: served for any path other than "/" (catch-all)
           content:
             text/plain: {}
+        "429":
+          description: over the per-IP limit (JSON Error schema)
 
   /admin:
     get:
@@ -319,8 +310,8 @@ paths:
         Ingress (`/check-admin`) as an Exact entry. Admin-gated at the app
         layer too (P18-1): a blank or non-admin `X-Auth-Request-Email`, an
         empty `ADMIN_EMAILS`, or no admin predicate wired at all gets the
-        403 HTML stub (fail-closed). Headers as `GET /`: `X-Frame-Options:
-        DENY`, `frame-ancestors 'none'`, `Cache-Control: no-store`.
+        403 HTML stub (fail-closed). Headers: `X-Frame-Options: DENY`,
+        `frame-ancestors 'none'`, `Cache-Control: no-store` (ADR-0028 D3).
       responses:
         "200":
           description: dashboard HTML (admin)

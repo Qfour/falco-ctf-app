@@ -1,4 +1,4 @@
-// Package view serves the embedded HTML dashboards at GET / and GET
+// Package view serves the embedded HTML dashboards at GET /admin and GET
 // /portal, PLUS the CSP violation-report intake (POST /csp-report, Issue
 // #95 / P23-6 follow-up) those two pages' own Content-Security-Policy
 // headers point browsers at — see csp.go's portalCSP doc for why the
@@ -6,7 +6,7 @@
 // (P12 egress-zero rules out an external collector, so this binary is
 // its own collector) and csp_report.go for the intake handler itself.
 //
-// GET / (the legacy operator dashboard) is static — it fetches live state via
+// GET /admin (the operator dashboard) is static — it fetches live state via
 // /api/state. The HTML / CSS / JS is shipped via go:embed so the binary needs
 // no filesystem assets at runtime.
 //
@@ -14,7 +14,7 @@
 // client-side hash-tab router, and a small amount of SERVER-INJECTED
 // DISPLAY STATE (role + derived username — see portal.go). It is still not
 // server-rendering any admin/participant DATA: every pane fetches its own
-// data from the same already-gated APIs GET / uses. See portal.go for the
+// data from the same already-gated APIs GET /admin uses. See portal.go for the
 // security rationale in full.
 //
 // P19-2b cutover: the legacy GET /me and GET /journey routes (and their
@@ -22,8 +22,8 @@
 // and Me (#me) tabs already fetched the exact same /api/users/{user}/{journey,me}
 // endpoints these pages used, so no participant-facing capability is lost —
 // see the portal.html pane-journey / pane-me sections for the equivalent
-// client-side logic. GET / (the admin-gated operator dashboard) is
-// DELIBERATELY KEPT (P19-1 design: "/" stays admin dashboard-only to avoid
+// client-side logic. The admin-gated operator dashboard is DELIBERATELY KEPT
+// on a path of its own (P19-1 design, at /admin since ADR-0059 D5, to avoid
 // colliding authorization profiles with /portal, which is open to any
 // authenticated login). Do not resurrect /me or /journey as aliases for
 // /portal#me / /portal#journey — redirect via a link (see index.html's
@@ -65,7 +65,7 @@ var indexHTML string
 // predates P23-6.
 var indexTmpl = template.Must(template.New("index").Parse(indexHTML))
 
-// indexData is GET /'s template payload — deliberately just the nonce.
+// indexData is GET /admin's template payload — deliberately just the nonce.
 // Unlike portalData, the admin dashboard embeds no per-viewer display hints
 // (role/user/ttyd) at all; it is a static shell that fetches everything via
 // /api/state client-side (see the package doc above), so there is nothing
@@ -159,7 +159,7 @@ const (
 var portalTmpl = template.Must(template.New(portalRootTmpl).ParseFS(portalFS, portalTmplGlob))
 
 type Handler struct {
-	// isAdmin gates the operator dashboard (GET /admin and its alias GET /) and
+	// isAdmin gates the operator dashboard (GET /admin) and
 	// picks GET /login's Location. It mirrors the api handler's identity check
 	// (X-Auth-Request-Email ∈ ADMIN_EMAILS). Nil = nobody is an admin: the
 	// dashboard 403s and /login sends everyone to /portal (fail-closed,
@@ -194,7 +194,7 @@ type Handler struct {
 	cspReportLimiter *ratelimit.Limiter
 }
 
-// New builds the view handler. isAdmin gates GET /admin and GET / (the
+// New builds the view handler. isAdmin gates GET /admin (the
 // full-event operator dashboard) to admins only — defense-in-depth (P18-1)
 // behind the already-admin-gated ingress host — and also drives the GET
 // /portal role injection (P23-1: which tab/pane the shell shows by default)
@@ -215,25 +215,16 @@ func New(isAdmin func(*http.Request) bool, deriveUser func(*http.Request) string
 }
 
 // Routes returns the view package's declarative route table (ADR-0005 V2).
-// GET /admin (admin dashboard; GET / is its alias until ADR-0059 S6b), GET
-// /login (ADR-0059 D4), GET /portal (P23-1 unified shell) and POST
-// /csp-report (Issue #95) make up the route table left after the P19-2b
-// cutover removed GET /me and GET /journey (see the package doc above). The
-// static-asset route GET /static/{asset} (ADR-0028) is the public mode's since
-// ADR-0059 S5 (internal/scoreboard/publicface); the templates here still take
-// its URLs and SRI values from the same registry (staticAssets).
+// GET /admin (admin dashboard), GET /login (ADR-0059 D4), GET /portal (P23-1
+// unified shell) and POST /csp-report (Issue #95) make up the route table left
+// after the P19-2b cutover removed GET /me and GET /journey (see the package
+// doc above). The static-asset route GET /static/{asset} (ADR-0028) and GET /
+// (the public page) are the public mode's since ADR-0059 S5 and S6b
+// (internal/scoreboard/publicface): this mux has no GET /, so a path no route
+// matches is the mux's own 404 (D5). The templates here still take the asset
+// URLs and SRI values from the same registry (staticAssets).
 func (h *Handler) Routes() []apispec.Route {
 	return []apispec.Route{
-		{
-			Method:           "GET",
-			Pattern:          "/",
-			Audience:         apispec.AudienceOperator,
-			Authz:            apispec.AuthzAdmin,
-			OriginGuarded:    false,
-			CollectorForward: false,
-			RateLimit:        "none",
-			Handler:          http.HandlerFunc(h.index),
-		},
 		{
 			// ADR-0059 D5: the dashboard's own path (operator Ingress, Exact).
 			Method:           "GET",
@@ -312,24 +303,6 @@ func (h *Handler) Routes() []apispec.Route {
 // "single registration path" claim on its face; removed rather than
 // documented as test-only, since it had no test either.
 
-func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
-	// `GET /` in Go 1.22+ mux matches everything under /, so we reject
-	// non-root paths explicitly to surface 404 for unknown routes.
-	//
-	// This one check is also a security boundary, not only tidiness: every
-	// path no route matches falls through the mux to THIS handler, so
-	// deleting the line below would serve the admin shell's handler on any
-	// path an Ingress forwards (the app-layer admin gate below would still 403
-	// a non-admin, but it would then be the only thing left). Pinned by
-	// TestStaticAssets_ShapesOutsideTheAssetRoute (the percent-encoded /static/
-	// shapes that clean to a path outside the public Ingress's /static/).
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
-	h.dashboard(w, r)
-}
-
 // login is ADR-0059 D4: a 302 to one of two constant relative paths by role.
 // It reads no query, Host or forwarded header, so it cannot be an open
 // redirect; the role is the same isAdmin gate the dashboard uses (nil = not
@@ -344,8 +317,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusFound)
 }
 
-// dashboard serves the operator dashboard: GET /admin (ADR-0059 D5) and, until
-// stage S6b deletes it, GET / through index.
+// dashboard serves the operator dashboard: GET /admin (ADR-0059 D5).
 func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 	// writeSecurityHeaders (Issue #114 — previously wired only into
 	// GET /portal, see csp.go's doc) MUST run before any Content-Type /

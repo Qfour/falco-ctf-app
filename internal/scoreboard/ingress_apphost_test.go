@@ -61,6 +61,19 @@ func TestADR0059_V7_MutationsAreCaught(t *testing.T) {
 		{name: "public adds /portal", id: pb, op: "add", path: "/portal", pathType: "Exact"},
 		{name: "public adds the catch-all Prefix /", id: pb, op: "add", path: "/", pathType: "Prefix"},
 		{name: "public adds /healthz (infra)", id: pb, op: "add", path: "/healthz", pathType: "Exact"},
+		// S6b-3: `/` Exact is the public row's alone.
+		{name: "public drops /", id: pb, op: "drop", path: "/"},
+		{name: "/ on the operator row too", id: op, op: "add", path: "/", pathType: "Exact"},
+		{name: "/ on the participant row too", id: pt, op: "add", path: "/", pathType: "Exact"},
+		{name: "public's / is a Prefix", id: pb, op: "edit", edit: func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress {
+			for i := range g.Paths {
+				if g.Paths[i].Path == "/" && g.Paths[i].PathType == "Exact" {
+					g.Paths[i].PathType = "Prefix"
+					return in
+				}
+			}
+			panic("the public Ingress has no / Exact: the mutation is vacuous")
+		}},
 		{name: "public rule without a host", id: pb, op: "edit", edit: func(in []ip.HostIngress, g *ip.HostIngress) []ip.HostIngress {
 			g.Hosts[0] = ""
 			return in
