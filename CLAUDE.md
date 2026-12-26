@@ -96,8 +96,10 @@ falco-ctf-app/
   `internal/scoreboard/api` の `GET /api/users/{user}/journey` (projection)・
   `POST .../steps/{idx}/check` (self-check)・`POST .../hints/{idx}` (progressive
   hint reveal)・`GET /api/users/{user}/me` をクライアントがポーリング/呼び出す。
-  portal は admin-gate の対象外 (per-user API が self-scoped なため無害、`GET /` の
-  admin dashboard のみ admin-gate 対象)。
+  portal は admin-gate の対象外 (per-user API が self-scoped なため無害、`GET /admin` の
+  admin dashboard のみ admin-gate 対象。ADR-0059 D5)。`GET /` は本体の mux に無く、
+  公開の mode (`scoreboard serve-public`、Deployment `scoreboard-public`) が配る
+  認証なしの公開の page (ADR-0059 D2・D9)。
 
 - **docker-compose に mock-oauth2 を含める** — auth-policy 単体テストのため。
   本物の Dex を立てるコストを払わずに `/check-workspace` / `/check-participant` /
@@ -122,7 +124,8 @@ falco-ctf-app/
 | Challenges path | platform の `deploy-user.sh --challenges-dir <path>` が当 repo の `challenges/` を指す。CI では sparse checkout |
 | Webhook payload | `POST /falco/events` の JSON は falcosidekick 標準形。フィールドキー変更は両 repo 同時 PR。Debug / Informational は採点にも表示にも使わない。観測 rule の非表示は、この ingest 側の priority 下限と platform の falcosidekick `minimumpriority` の **2 層**に依存する (ADR-0032 D12) |
 | Cookie domain | `.<ctf-domain>` は platform が決定。app 側は前提とする |
-| Participant path | 参加者に開く path 集合の正典は `charts/scoreboard/templates/ingress-journey.yaml` (I15 が mux と機械照合する)。platform は文書で参照するだけ。path / pathType の変更は両 repo 同時 PR。chart と image は同じ SHA で同時に入れる (ADR-0028) |
+| Participant path | 参加者に開く path 集合の正典は `charts/scoreboard/templates/ingress-journey.yaml` (I15 が mux と機械照合する)。platform は文書で参照するだけ。path / pathType の変更は両 repo 同時 PR。chart と image は同じ SHA で同時に入れる (ADR-0028・ADR-0059 D12) |
+| Public path | 認証なしで開く path 集合 (`/` Exact・`/static/` Prefix) の正典は `charts/scoreboard/templates/ingress-public.yaml` (ADR-0059 D6。backend は公開の Deployment `scoreboard-public` だけ。Go の写し `internal/scoreboard/publicface/ingresspaths` との一致は V7 (d)、公開の mode の mux との一致は I15)。platform の rego (ADR-0059 V12 (a)) が同じ集合を pin する。path / pathType の変更は両 repo 同時 PR + 相互リンク |
 
 ## ブランチ戦略 (GitHub Flow + release タグ)
 
