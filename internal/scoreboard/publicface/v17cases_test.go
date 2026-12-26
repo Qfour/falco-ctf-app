@@ -165,6 +165,9 @@ func TestV17_PlantedCasesCoverEveryRule(t *testing.T) {
 		{"outline and outline-offset for :focus-visible", focus("outline: 2px solid var(--ui-focus); outline-offset: 2px"), nil, nil},
 		{"border-color: transparent", rule("border-color: transparent"), nil, nil},
 		// Addendum 7 (4): an outline* ident outside {solid}, and whitespace after var(.
+		// Here outline-width, outline-style and outline-color are also css-property
+		// (the fixture's table lacks them), and var( ) is also the whole value's
+		// css-var; TestV17_TheOutlineRules holds the outline rules alone.
 		{"outline: thick", focus("outline: thick solid var(--ui-focus)"), nil, []string{v17Value}},
 		{"outline: thin", focus("outline: thin solid var(--ui-focus)"), nil, []string{v17Value}},
 		{"outline-width: medium", focus("outline-width: medium"), nil, []string{v17Value}},
@@ -207,6 +210,53 @@ func TestV17_PlantedCasesCoverEveryRule(t *testing.T) {
 	}
 }
 
+// Addendum 6 (4) and addendum 7 (2)(3): the outline rules alone. Each case
+// wants exactly the violations it lists (rule and detail), so another rule
+// cannot stand in for the one under test. wide adds outline-width,
+// outline-style and outline-color to the fixture's property table, so that
+// css-property does not fire (the fixture itself is not changed). noSolid
+// lacks solid, which addendum 7 (2) still requires of the keyword table;
+// noSolidBase is v17Base without its border's solid, so that the base's
+// outline is its only solid.
+func TestV17_TheOutlineRules(t *testing.T) {
+	c := v2LoadCorpus(t, filepath.Join("..", "..", ".."))
+	fx := v17Fixture
+	wide := v17Tables{append(slices.Clone(fx.props), "outline-width", "outline-style", "outline-color"), fx.keywords, fx.units}
+	noSolid := v17Tables{fx.props, slices.DeleteFunc(slices.Clone(fx.keywords), func(k string) bool { return k == "solid" }), fx.units}
+	noSolidBase := strings.Replace(v17Base, "border: 1px solid;", "border: 1px;", 1)
+	if len(noSolid.keywords) != len(fx.keywords)-1 || strings.Count(noSolidBase, "solid") != 1 {
+		t.Fatal("the fixture's keyword table or v17Base changed: rebuild noSolid and noSolidBase")
+	}
+	focus := func(decl string) string { return v17Base + ".pf-act a:focus-visible { " + decl + "; }\n" }
+	for _, tc := range []struct {
+		name, css string
+		tb        v17Tables
+		want      []string // rule + " " + detail, sorted; nil: clean
+	}{
+		{"control: v17Base with wide", v17Base, wide, nil},
+		{"control: noSolidBase with the fixture", noSolidBase, fx, nil},
+		{"outline: 2px solid var(--ui-focus) without solid in the keyword table", noSolidBase, noSolid, []string{"css-value outline: solid"}},
+		{"outline: thick", focus("outline: thick solid var(--ui-focus)"), wide, []string{"css-value outline: thick"}},
+		{"outline-width: medium", focus("outline-width: medium"), wide, []string{"css-value outline-width: medium"}},
+		{"outline-style: auto", focus("outline-style: auto"), wide, []string{"css-value outline-style: auto"}},
+		{"outline-width: inherit", focus("outline-width: inherit"), wide, []string{"css-value outline-width: inherit"}},
+		{"outline-color: currentcolor", focus("outline-color: currentcolor"), wide, []string{"css-value outline-color: currentcolor"}},
+		{"outline of var( --ui-bg)", focus("outline: 2px solid var( --ui-bg)"), wide, []string{"css-var outline: var(--ui-bg"}},
+		{"outline of var( ): the outline rule and the whole value's", focus("outline: 2px solid var( )"), wide,
+			[]string{"css-var outline: var()", "css-var var()"}},
+		{"outline-color: var(--ui-focus)", focus("outline-color: var(--ui-focus)"), wide, nil},
+	} {
+		var got []string
+		for _, v := range v17Check([]byte(tc.css), v17Pages(""), c, tc.tb, v17FixtureNames) {
+			got = append(got, v.Rule+" "+v.Detail)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // The tables keep (3)'s bounds and addendum 6 (2)'s four more: v17TableFloor
 // is the one place of the floor on the three tables (no banned property, no
 // counter-*, no name starting with -, color-scheme present; no transparent and
@@ -225,8 +275,10 @@ func TestV17_TheTables(t *testing.T) {
 			t.Errorf("%s is past addendum 6 (2)'s floor: %v", name, bad)
 		}
 	}
-	for _, rows := range [][]string{v17MediaFeatures, v17MediaWords, v17Funcs, v17PseudoClasses, v17DisplayValues,
-		v17Banned, v17TransparentProps, v17TextTokens, v17FaceTokens, v17OutlineNumbers, v17Colours} {
+	// A row twice: the sets the ADR lists are held to it by v17SetDiff
+	// (TestV17_TheClosedSets, addendum 6 (6)), the three tables by the floor;
+	// this loop keeps the sets that (6) does not compare.
+	for _, rows := range [][]string{v17Colours, v17FixtureNames, v17RuleNames} {
 		if len(slices.Compact(slices.Sorted(slices.Values(rows)))) != len(rows) {
 			t.Errorf("a table holds a row twice: %v", rows)
 		}
@@ -252,6 +304,10 @@ func TestV17_TheTables(t *testing.T) {
 		{"a keyword twice", v17Tables{fx.props, add(fx.keywords, "auto"), fx.units}},
 		{"a unit twice", v17Tables{fx.props, fx.keywords, add(fx.units, "px")}},
 		{"a property twice", v17Tables{add(fx.props, "margin"), fx.keywords, fx.units}},
+		{"unit in capitals", v17Tables{fx.props, fx.keywords, add(fx.units, "PX")}},
+		{"property in capitals", v17Tables{add(fx.props, "Margin"), fx.keywords, fx.units}},
+		{"property counter-reset", v17Tables{add(fx.props, "counter-reset"), fx.keywords, fx.units}},
+		{"unit transparent", v17Tables{fx.props, fx.keywords, add(fx.units, "transparent")}},
 	} {
 		if len(v17TableFloor(tc.tb)) == 0 {
 			t.Errorf("planted table %q keeps the floor: want red", tc.name)
@@ -261,7 +317,8 @@ func TestV17_TheTables(t *testing.T) {
 
 // Addendum 6 (5)'s use rule on planted tables and bytes: a row the bytes do not
 // use where the judge reads it is red; a comment, part of a token, a media
-// condition or display's value is not a use.
+// condition's words or display's value is not a use. A violation does not
+// change a use: v17Check makes the bytes red.
 func TestV17_TheUseRule(t *testing.T) {
 	used := v17Tables{
 		props: []string{"color-scheme", "margin", "background-color", "color", "max-width", "padding", "font-size",
@@ -270,6 +327,7 @@ func TestV17_TheUseRule(t *testing.T) {
 		units:    []string{"rem", "vw", "px"},
 	}
 	add := func(rows []string, row string) []string { return append(slices.Clone(rows), row) }
+	gapEm := v17Tables{add(used.props, "gap"), used.keywords, add(used.units, "em")}
 	for _, tc := range []struct {
 		name, css string
 		tb        v17Tables
@@ -285,8 +343,27 @@ func TestV17_TheUseRule(t *testing.T) {
 		{"a keyword in a media condition only", v17Base, v17Tables{used.props, add(used.keywords, "reduce"), used.units}, []string{"keyword: reduce"}},
 		{"a keyword as display's value only", v17Base, v17Tables{used.props, add(used.keywords, "inline-flex"), used.units}, []string{"keyword: inline-flex"}},
 		{"a keyword as a property's name only", v17Base, v17Tables{used.props, add(used.keywords, "color"), used.units}, []string{"keyword: color"}},
+		// S7-3a3: the use comes from the judge's reading (v17Read), so these
+		// follow the judge. A declaration in a comment inside a rule is not read.
+		{"a declaration in a comment inside a rule", v17Base + ".pf-frame { margin: 0; /* gap: 1em; */ }\n", gapEm, []string{"property: gap", "unit: em"}},
+		// A unit in a clean @media condition is read there (the judge reads units in it).
+		{"a unit in a @media condition only", v17Base + "@media (min-width: 1em) { .pf-frame { margin: 0; } }\n",
+			v17Tables{used.props, used.keywords, add(used.units, "em")}, nil},
+		// A use is decided by a lookup that found its row, and only by that. A
+		// violation does not change a use (v17Check makes the bytes red), so
+		// each case below uses gap and em, whatever its violation: its own
+		// check, the token pass (rgb( is red there only), the @media
+		// condition, the selector, or the colour pair at the rule's }.
+		{"a declaration red by a signed number", v17Base + ".pf-frame { gap: 1em -1px; }\n", gapEm, nil},
+		{"a declaration red by the token pass", v17Base + ".pf-frame { gap: 1em rgb(0 0 0); }\n", gapEm, nil},
+		{"a red @media condition", v17Base + "@media (min-width: 1em) and (orientation: x) { .pf-frame { gap: 0; } }\n", gapEm, nil},
+		{"a rule with a red selector", v17Base + "#pf-x { gap: 1em; }\n", gapEm, nil},
+		{"a clean declaration in a rule red by the pair", v17Base + ".pf-frame { gap: 1em; color: var(--ui-text); }\n", gapEm, nil},
+		// A number with a sign is red before the unit table is read: its unit
+		// is not a use.
+		{"a unit only after a sign", v17Base + ".pf-frame { gap: -1em; }\n", gapEm, []string{"unit: em"}},
 	} {
-		if got := v17Unused(tc.tb, []byte(tc.css)); !slices.Equal(got, tc.want) {
+		if got := v17Unused([]byte(tc.css), tc.tb, v17FixtureNames); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: unused rows %v, want %v", tc.name, got, tc.want)
 		}
 	}

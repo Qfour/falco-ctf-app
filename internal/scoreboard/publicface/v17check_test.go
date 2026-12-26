@@ -12,8 +12,9 @@ package publicface
 // implementation decides (property, keyword, unit) and the set of declared
 // --ui- names as arguments ((5)(4)); the sets the ADR lists stay package values.
 // A signed number is red everywhere ((3)), and color and background-color form
-// one pair per rule out of a closed table ((4)). v17Unused is (5)'s use rule;
-// v17sets_test.go holds the sets the ADR lists as literals ((6)). Addendum 7
+// one pair per rule out of a closed table ((4)). v17Unused is (5)'s use rule,
+// taken from the judge's own reading (v17Read, v17Reader), not from a second
+// one; v17sets_test.go holds the sets the ADR lists as literals ((6)). Addendum 7
 // closes the idents of an outline* value and skips whitespace after var(.
 
 import (
@@ -174,45 +175,20 @@ func v17TableFloor(tb v17Tables) []string {
 	return out
 }
 
-// v17Unused is addendum 6 (5)'s use rule, a pure function of the tables and
-// the bytes: the rows of the three tables that the bytes never use where the
-// judge reads that table. A property is used as the name of a declaration, a
-// keyword as an ident of a value (not of display's, which v17DisplayValues
-// decides), a unit as the unit of a number. Comments do not count, and a row
-// is a whole token (em is not used by rem). Sorted; empty means every row is
-// used. Only the real file is held to it, and only once the registry has it.
-func v17Unused(tb v17Tables, css []byte) []string {
-	stripped, _ := v17Strip(string(css))
+// v17Unused is addendum 6 (5)'s use rule, a pure function of the bytes, the
+// tables and the declared --ui- names: the rows of the three tables that the
+// judge never matches. It takes the judge's own reading (v17Read's use), so
+// "where the judge reads a table" is defined once: a property as the name of
+// a declaration, a keyword as an ident of a value, a unit as the unit of a
+// number in a value or a @media condition. So a comment is not read, a row is
+// a whole token (em is not used by rem), and display's value reads no table
+// (v17DisplayValues decides it). A use is a lookup of the judge that found its
+// row; a violation does not change it. Sorted; empty means every row is used.
+// Only the real file is held to it, only once the registry has it, and only
+// after v17Check has returned no violation for the same bytes.
+func v17Unused(css []byte, tb v17Tables, names []string) []string {
 	used := map[string]bool{}
-	var stack []string // "media" or "rule"
-	var seg []v17Tok
-	for _, t := range v17Lexer(stripped) {
-		if t.kind == 'n' && t.unit != "" {
-			used["unit: "+t.unit] = true
-		}
-		if t.kind != 'd' || !strings.Contains("{};", t.text) {
-			seg = append(seg, t)
-			continue
-		}
-		p := v17Trim(seg)
-		seg = nil
-		switch {
-		case t.text == "{" && len(p) > 0 && p[0].kind == '@':
-			stack = append(stack, "media")
-		case t.text == "{":
-			stack = append(stack, "rule")
-		case len(stack) > 0 && stack[len(stack)-1] == "rule" && len(p) > 0 && p[0].kind == 'i':
-			used["property: "+p[0].text] = true
-			for _, v := range p[1:] {
-				if v.kind == 'i' && p[0].text != "display" {
-					used["keyword: "+v.text] = true
-				}
-			}
-		}
-		if t.text == "}" && len(stack) > 0 {
-			stack = stack[:len(stack)-1]
-		}
-	}
+	v17Read(css, tb, names, func(string, string) {}, func(row string) { used[row] = true })
 	var out []string
 	for name, rows := range map[string][]string{"property": tb.props, "keyword": tb.keywords, "unit": tb.units} {
 		for _, r := range rows {
@@ -224,6 +200,26 @@ func v17Unused(tb v17Tables, css []byte) []string {
 	slices.Sort(out)
 	return out
 }
+
+// v17Reader is the judge's only way to read the three tables of tb: a lookup
+// that finds its row also hands it to use ("property: margin"), the use rule's
+// record. The judge's checks take a reader, never tb.
+type v17Reader struct {
+	tb  v17Tables
+	use func(row string)
+}
+
+func (r *v17Reader) has(table string, rows []string, row string) bool {
+	if !slices.Contains(rows, row) {
+		return false
+	}
+	r.use(table + ": " + row)
+	return true
+}
+
+func (r *v17Reader) prop(p string) bool    { return r.has("property", r.tb.props, p) }
+func (r *v17Reader) keyword(k string) bool { return r.has("keyword", r.tb.keywords, k) }
+func (r *v17Reader) unit(u string) bool    { return r.has("unit", r.tb.units, u) }
 
 // v17Tok is one lexical token: i ident, f function (the name; "(" is eaten),
 // @ at-keyword (the name), n number (unit: its unit), w whitespace, d one byte.
@@ -354,6 +350,36 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus, tb v17Tables, names []stri
 		bad(v17Lex, "not UTF-8")
 	}
 	v2TextRules(c, []v2View{{"css", string(css)}}, add) // (m-9), comments included
+	classes := v17Read(css, tb, names, bad, func(string) {})
+	// (m-8): C is the union of the drawn pages' classes, exactly.
+	onPage := v17PageClasses(pages)
+	if len(pages) == 0 || len(classes) == 0 {
+		bad(v17NoClass, strconv.Itoa(len(pages))+" pages, "+strconv.Itoa(len(classes))+" classes in the CSS")
+	}
+	for cl := range onPage {
+		if !classes[cl] {
+			add(v17PageOnly, "pages", "", cl)
+		}
+		if !strings.HasPrefix(cl, "pf-") {
+			add(v17PageOutside, "pages", "", cl)
+		}
+	}
+	for cl := range classes {
+		if !onPage[cl] {
+			bad(v17CSSOnly, cl)
+		}
+	}
+	v2Sort(out)
+	return out
+}
+
+// v17Read is the judge's reading of the bytes, (m-0) and (m-2) to (m-7): it
+// reports each violation to bad and returns C, the classes of the CSS. It
+// reads tb only through a v17Reader, so the rows it matches are those the use
+// rule counts (addendum 6 (5)): use gets each row of tb that a lookup of the
+// judge found in the bytes. Whether a violation fell near it does not change a
+// use; a violation makes v17Check red.
+func v17Read(css []byte, tb v17Tables, names []string, bad func(rule, detail string), use func(row string)) map[string]bool {
 	stripped, closed := v17Strip(string(css))
 	if !closed {
 		bad(v17Comment, "a comment does not close")
@@ -383,6 +409,7 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus, tb v17Tables, names []stri
 		}
 	}
 	classes := map[string]bool{} // C
+	r := &v17Reader{tb: tb, use: use}
 	var stack []v17Frame
 	var prelude []v17Tok
 	paren := 0
@@ -417,7 +444,7 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus, tb v17Tables, names []stri
 			kind := "rule" // an at-rule other than @media is red above; read its body as declarations
 			if p[0].text == "media" {
 				kind = "media"
-				v17MediaCheck(p[1:], tb.units, bad)
+				v17MediaCheck(p[1:], r, bad)
 			}
 			stack = append(stack, v17Frame{kind: kind})
 		case t.text == "{":
@@ -427,7 +454,7 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus, tb v17Tables, names []stri
 			v17SelectorCheck(p, classes, bad)
 			stack = append(stack, v17Frame{kind: "rule", selector: true, focus: v17EveryFocus(p)})
 		case top == "rule":
-			v17DeclCheck(p, &stack[len(stack)-1], tb, bad)
+			v17DeclCheck(p, &stack[len(stack)-1], r, bad)
 		case len(p) > 0:
 			bad(v17Structure, "a "+t.text+" outside a rule")
 		}
@@ -448,26 +475,7 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus, tb v17Tables, names []stri
 	if len(stack) != 0 || len(v17Trim(prelude)) != 0 {
 		bad(v17Structure, "the bytes end inside a block or a rule")
 	}
-	// (m-8): C is the union of the drawn pages' classes, exactly.
-	onPage := v17PageClasses(pages)
-	if len(pages) == 0 || len(classes) == 0 {
-		bad(v17NoClass, strconv.Itoa(len(pages))+" pages, "+strconv.Itoa(len(classes))+" classes in the CSS")
-	}
-	for cl := range onPage {
-		if !classes[cl] {
-			add(v17PageOnly, "pages", "", cl)
-		}
-		if !strings.HasPrefix(cl, "pf-") {
-			add(v17PageOutside, "pages", "", cl)
-		}
-	}
-	for cl := range classes {
-		if !onPage[cl] {
-			bad(v17CSSOnly, cl)
-		}
-	}
-	v2Sort(out)
-	return out
+	return classes
 }
 
 func v17Trim(p []v17Tok) []v17Tok {
@@ -503,7 +511,7 @@ func v17PageClasses(pages [][]byte) map[string]bool {
 func v17Signed(t v17Tok) bool { return t.kind == 'n' && (t.text[0] == '-' || t.text[0] == '+') }
 
 // v17MediaCheck is (m-3)'s condition: ( feature : value ) joined by and.
-func v17MediaCheck(p []v17Tok, units []string, bad func(rule, detail string)) {
+func v17MediaCheck(p []v17Tok, r *v17Reader, bad func(rule, detail string)) {
 	prev := v17Tok{}
 	for _, t := range p {
 		feature := prev.kind == 'd' && prev.text == "("
@@ -514,7 +522,7 @@ func v17MediaCheck(p []v17Tok, units []string, bad func(rule, detail string)) {
 		case t.kind == 'w', t.kind == 'd' && strings.Contains("():", t.text):
 		case t.kind == 'i' && feature && slices.Contains(v17MediaFeatures, t.text):
 		case t.kind == 'i' && !feature && slices.Contains(v17MediaWords, t.text):
-		case t.kind == 'n' && !v17Signed(t) && (t.unit == "" || slices.Contains(units, t.unit)):
+		case t.kind == 'n' && !v17Signed(t) && (t.unit == "" || r.unit(t.unit)):
 		default:
 			bad(v17Media, t.text)
 		}
@@ -595,7 +603,7 @@ func v17SelectorCheck(p []v17Tok, classes map[string]bool, bad func(rule, detail
 // v17DeclCheck is (m-5) and (m-6) on one declaration of the rule f, the value's
 // keywords, units and signs (addendum 6 (2)(3)), and the colour and outline
 // rules (addendum 6 (4), addendum 7 (2)(3)).
-func v17DeclCheck(p []v17Tok, f *v17Frame, tb v17Tables, bad func(rule, detail string)) {
+func v17DeclCheck(p []v17Tok, f *v17Frame, r *v17Reader, bad func(rule, detail string)) {
 	if len(p) == 0 {
 		return // an empty declaration (;;) sets nothing
 	}
@@ -609,7 +617,7 @@ func v17DeclCheck(p []v17Tok, f *v17Frame, tb v17Tables, bad func(rule, detail s
 	switch {
 	case strings.HasPrefix(prop, "--"):
 		bad(v17Custom, prop)
-	case !slices.Contains(tb.props, prop):
+	case !r.prop(prop):
 		bad(v17Property, prop)
 	}
 	if prop == "display" {
@@ -659,8 +667,8 @@ func v17DeclCheck(p []v17Tok, f *v17Frame, tb v17Tables, bad func(rule, detail s
 		case t.kind == 'i' && afterVar && strings.HasPrefix(t.text, "--ui-"):
 		case outline && t.kind == 'i' && !slices.Contains(v17OutlineKeywords, t.text): // addendum 7 (2)
 			bad(v17Value, prop+": "+t.text)
-		case t.kind == 'i' && slices.Contains(tb.keywords, t.text):
-		case t.kind == 'n' && !v17Signed(t) && (t.unit == "" || slices.Contains(tb.units, t.unit)):
+		case t.kind == 'i' && r.keyword(t.text):
+		case t.kind == 'n' && !v17Signed(t) && (t.unit == "" || r.unit(t.unit)):
 		default:
 			bad(v17Value, prop+": "+t.text)
 		}
