@@ -182,9 +182,10 @@ func v17TableFloor(tb v17Tables) []string {
 // a declaration, a keyword as an ident of a value, a unit as the unit of a
 // number in a value or a @media condition. So a comment is not read, a row is
 // a whole token (em is not used by rem), and display's value reads no table
-// (v17DisplayValues decides it). A statement with a violation uses nothing
-// (v17Read). Sorted; empty means every row is used. Only the real file is held
-// to it, and only once the registry has it.
+// (v17DisplayValues decides it). A use is a lookup of the judge that found its
+// row; a violation does not change it. Sorted; empty means every row is used.
+// Only the real file is held to it, only once the registry has it, and only
+// after v17Check has returned no violation for the same bytes.
 func v17Unused(css []byte, tb v17Tables, names []string) []string {
 	used := map[string]bool{}
 	v17Read(css, tb, names, func(string, string) {}, func(row string) { used[row] = true })
@@ -201,18 +202,18 @@ func v17Unused(css []byte, tb v17Tables, names []string) []string {
 }
 
 // v17Reader is the judge's only way to read the three tables of tb: a lookup
-// that finds its row also records it in matched ("property: margin"), which
-// v17Read hands to the use rule. The judge's checks take a reader, never tb.
+// that finds its row also hands it to use ("property: margin"), the use rule's
+// record. The judge's checks take a reader, never tb.
 type v17Reader struct {
-	tb      v17Tables
-	matched []string
+	tb  v17Tables
+	use func(row string)
 }
 
 func (r *v17Reader) has(table string, rows []string, row string) bool {
 	if !slices.Contains(rows, row) {
 		return false
 	}
-	r.matched = append(r.matched, table+": "+row)
+	r.use(table + ": " + row)
 	return true
 }
 
@@ -322,12 +323,11 @@ func v17DeclaredNames(css []byte) []string {
 // v17Frame is one open block: a media block or a rule. For a selector's rule it
 // holds what addendum 6 (4) needs: whether every selector of the list has
 // :focus-visible, and the token of each color and background-color ("" when the
-// value is not one var() of its table, which is red already). red is whether a
-// violation fell on the block's opening or on an enclosing one's (v17Read).
+// value is not one var() of its table, which is red already).
 type v17Frame struct {
-	kind                 string // "media" or "rule"
-	selector, focus, red bool
-	colors, faces        []string
+	kind            string // "media" or "rule"
+	selector, focus bool
+	colors, faces   []string
 }
 
 // v17Check is the judge: css is the served bytes, pages the page drawn for each
@@ -376,11 +376,9 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus, tb v17Tables, names []stri
 // v17Read is the judge's reading of the bytes, (m-0) and (m-2) to (m-7): it
 // reports each violation to bad and returns C, the classes of the CSS. It
 // reads tb only through a v17Reader, so the rows it matches are those the use
-// rule counts (addendum 6 (5)). use gets each row matched in a statement (a
-// declaration, or a @media condition) on which no violation fell, inside
-// blocks whose openings had none; a red statement uses nothing. A violation
-// of a whole rule found at its } (the colour pair) or of the whole file (size,
-// UTF-8, (m-8), (m-9)) does not take back a use.
+// rule counts (addendum 6 (5)): use gets each row of tb that a lookup of the
+// judge found in the bytes. Whether a violation fell near it does not change a
+// use; a violation makes v17Check red.
 func v17Read(css []byte, tb v17Tables, names []string, bad func(rule, detail string), use func(row string)) map[string]bool {
 	stripped, closed := v17Strip(string(css))
 	if !closed {
@@ -395,35 +393,32 @@ func v17Read(css []byte, tb v17Tables, names []string, bad func(rule, detail str
 		}
 		return v17Tok{}
 	}
-	redAt := make([]bool, len(toks)) // a token a violation of this pass fell on
-	flag := func(i int, rule, detail string) { redAt[i] = true; bad(rule, detail) }
 	for i, t := range toks {
 		switch {
 		case t.kind == '@' && t.text != "media":
-			flag(i, v17AtRule, "@"+t.text)
+			bad(v17AtRule, "@"+t.text)
 		case t.kind == 'f' && !slices.Contains(v17Funcs, t.text):
-			flag(i, v17Func, t.text+"(")
+			bad(v17Func, t.text+"(")
 		case t.kind == 'f' && t.text == "var" && (next(i).kind != 'i' || !strings.HasPrefix(next(i).text, "--ui-") ||
 			!slices.Contains(names, next(i).text)):
-			flag(i, v17Var, "var("+next(i).text)
+			bad(v17Var, "var("+next(i).text)
 		case t.kind == 'd' && strings.Contains(`\"'#[!`, t.text):
-			flag(i, v17Char, t.text)
+			bad(v17Char, t.text)
 		case t.kind == 'd' && (t.text[0] < 0x20 || t.text[0] > 0x7e):
-			flag(i, v17Lex, strconv.Quote(t.text))
+			bad(v17Lex, strconv.Quote(t.text))
 		}
 	}
 	classes := map[string]bool{} // C
-	r := &v17Reader{tb: tb}
+	r := &v17Reader{tb: tb, use: use}
 	var stack []v17Frame
 	var prelude []v17Tok
-	paren, start, red := 0, 0, false // start: the statement's first token; red: a violation fell on it
-	here := func(rule, detail string) { red = true; bad(rule, detail) }
-	for i, t := range toks {
+	paren := 0
+	for _, t := range toks {
 		if t.kind == 'f' || t.text == "(" && t.kind == 'd' {
 			paren++
 		} else if t.kind == 'd' && t.text == ")" {
 			if paren--; paren < 0 {
-				here(v17Structure, "a ) without (")
+				bad(v17Structure, "a ) without (")
 				paren = 0
 			}
 		}
@@ -432,48 +427,39 @@ func v17Read(css []byte, tb v17Tables, names []string, bad func(rule, detail str
 			continue
 		}
 		if paren != 0 {
-			here(v17Structure, "a ( that does not close")
+			bad(v17Structure, "a ( that does not close")
 			paren = 0
 		}
-		red = red || slices.Contains(redAt[start:i], true)
-		top, inRed := "", false
+		top := ""
 		if len(stack) > 0 {
-			top, inRed = stack[len(stack)-1].kind, stack[len(stack)-1].red
+			top = stack[len(stack)-1].kind
 		}
 		p := v17Trim(prelude)
-		prelude, r.matched = nil, nil
+		prelude = nil
 		switch {
 		case t.text == "{" && len(p) > 0 && p[0].kind == '@':
 			if top != "" {
-				here(v17Structure, "@"+p[0].text+" inside a block")
+				bad(v17Structure, "@"+p[0].text+" inside a block")
 			}
 			kind := "rule" // an at-rule other than @media is red above; read its body as declarations
 			if p[0].text == "media" {
 				kind = "media"
-				v17MediaCheck(p[1:], r, here)
+				v17MediaCheck(p[1:], r, bad)
 			}
 			stack = append(stack, v17Frame{kind: kind})
 		case t.text == "{":
 			if top == "rule" {
-				here(v17Structure, "a block inside a rule")
+				bad(v17Structure, "a block inside a rule")
 			}
-			v17SelectorCheck(p, classes, here)
+			v17SelectorCheck(p, classes, bad)
 			stack = append(stack, v17Frame{kind: "rule", selector: true, focus: v17EveryFocus(p)})
 		case top == "rule":
-			v17DeclCheck(p, &stack[len(stack)-1], r, here)
+			v17DeclCheck(p, &stack[len(stack)-1], r, bad)
 		case len(p) > 0:
-			here(v17Structure, "a "+t.text+" outside a rule")
+			bad(v17Structure, "a "+t.text+" outside a rule")
 		}
 		if len(stack) > 2 {
-			here(v17Structure, "blocks deeper than 2")
-		}
-		if t.text == "{" {
-			stack[len(stack)-1].red = red || inRed
-		}
-		if !red && !inRed {
-			for _, row := range r.matched {
-				use(row)
-			}
+			bad(v17Structure, "blocks deeper than 2")
 		}
 		if t.text == "}" {
 			if len(stack) == 0 {
@@ -485,7 +471,6 @@ func v17Read(css []byte, tb v17Tables, names []string, bad func(rule, detail str
 				stack = stack[:len(stack)-1]
 			}
 		}
-		start, red = i+1, false
 	}
 	if len(stack) != 0 || len(v17Trim(prelude)) != 0 {
 		bad(v17Structure, "the bytes end inside a block or a rule")

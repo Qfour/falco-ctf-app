@@ -317,8 +317,8 @@ func TestV17_TheTables(t *testing.T) {
 
 // Addendum 6 (5)'s use rule on planted tables and bytes: a row the bytes do not
 // use where the judge reads it is red; a comment, part of a token, a media
-// condition's words or display's value is not a use, and neither is a row the
-// judge read in a statement with a violation.
+// condition's words or display's value is not a use. A violation does not
+// change a use: v17Check makes the bytes red.
 func TestV17_TheUseRule(t *testing.T) {
 	used := v17Tables{
 		props: []string{"color-scheme", "margin", "background-color", "color", "max-width", "padding", "font-size",
@@ -349,17 +349,19 @@ func TestV17_TheUseRule(t *testing.T) {
 		// A unit in a clean @media condition is read there (the judge reads units in it).
 		{"a unit in a @media condition only", v17Base + "@media (min-width: 1em) { .pf-frame { margin: 0; } }\n",
 			v17Tables{used.props, used.keywords, add(used.units, "em")}, nil},
-		// A statement with a violation uses nothing: the declaration's own check,
-		// the token pass (rgb( is red there only), a red @media condition, and a
-		// red selector (the block's opening) each take its rows back.
-		{"a declaration red by a signed number", v17Base + ".pf-frame { gap: 1em -1px; }\n", gapEm, []string{"property: gap", "unit: em"}},
-		{"a declaration red by the token pass", v17Base + ".pf-frame { gap: 1em rgb(0 0 0); }\n", gapEm, []string{"property: gap", "unit: em"}},
-		{"a red @media condition", v17Base + "@media (min-width: 1em) and (orientation: x) { .pf-frame { gap: 0; } }\n", gapEm,
-			[]string{"property: gap", "unit: em"}},
-		{"a rule with a red selector", v17Base + "#pf-x { gap: 1em; }\n", gapEm, []string{"property: gap", "unit: em"}},
-		// The colour pair is a violation of the whole rule at its }: a clean
-		// declaration of that rule still uses its rows.
+		// A use is decided by a lookup that found its row, and only by that. A
+		// violation does not change a use (v17Check makes the bytes red), so
+		// each case below uses gap and em, whatever its violation: its own
+		// check, the token pass (rgb( is red there only), the @media
+		// condition, the selector, or the colour pair at the rule's }.
+		{"a declaration red by a signed number", v17Base + ".pf-frame { gap: 1em -1px; }\n", gapEm, nil},
+		{"a declaration red by the token pass", v17Base + ".pf-frame { gap: 1em rgb(0 0 0); }\n", gapEm, nil},
+		{"a red @media condition", v17Base + "@media (min-width: 1em) and (orientation: x) { .pf-frame { gap: 0; } }\n", gapEm, nil},
+		{"a rule with a red selector", v17Base + "#pf-x { gap: 1em; }\n", gapEm, nil},
 		{"a clean declaration in a rule red by the pair", v17Base + ".pf-frame { gap: 1em; color: var(--ui-text); }\n", gapEm, nil},
+		// A number with a sign is red before the unit table is read: its unit
+		// is not a use.
+		{"a unit only after a sign", v17Base + ".pf-frame { gap: -1em; }\n", gapEm, []string{"unit: em"}},
 	} {
 		if got := v17Unused([]byte(tc.css), tc.tb, v17FixtureNames); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: unused rows %v, want %v", tc.name, got, tc.want)
