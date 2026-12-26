@@ -25,9 +25,10 @@ var pageFS embed.FS
 // pageCSP is D9's constant.
 const pageCSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
-// pageStylesheets are 追補 3 (8)'s three, in the portal's order; pageIcon is
-// 追補 4's icon (no integrity: SRI does not cover an icon).
-var pageStylesheets = []string{"fonts.css", "cybercore.min.css", "tokens.css"}
+// pageStylesheets are 追補 5 (2)'s three, in its order (fonts, tokens, the
+// page's own rules; cybercore is not one of them); pageIcon is 追補 4's icon
+// (no integrity: SRI does not cover an icon).
+var pageStylesheets = []string{"fonts.css", "tokens.css", "publicface.css"}
 
 const pageIcon = "avatars/falcon.svg"
 

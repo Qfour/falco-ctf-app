@@ -89,23 +89,23 @@ var (
 	// Addendum 6 (3)(5): the one-byte symbols of a value, and of a selector.
 	v17ValueSymbols    = []string{",", "/", "*", "+", "(", ")"}
 	v17SelectorSymbols = []string{"*", ">", ","}
-	// (m-6)'s table. S7-2's set is provisional: S7-3 sets it to the properties
-	// its publicface.css uses. v17Banned may never join it (TestV17_TheTables).
-	// This and the keyword and unit tables are the implementation's (v17Impl):
-	// only the real file is judged with them, the planted cases with fixtures.
-	v17Properties = []string{"color-scheme", "color", "background-color", "border", "border-color", "border-style",
-		"border-width", "border-radius", "box-sizing", "margin", "margin-block", "margin-inline", "padding",
-		"padding-block", "padding-inline", "width", "max-width", "min-height", "display", "flex-direction",
-		"flex-wrap", "align-items", "justify-content", "gap", "font-family", "font-size", "font-weight",
-		"line-height", "text-align", "text-decoration-line", "outline", "outline-offset"}
+	// (m-6)'s table: the properties publicface.css uses (addendum 6 (5), S7-3b),
+	// each one at least once (the use rule, TestV17_TheRealStylesheet).
+	// v17Banned may never join it (TestV17_TheTables). This and the keyword and
+	// unit tables are the implementation's (v17Impl): only the real file is
+	// judged with them, the planted cases with fixtures.
+	v17Properties = []string{"color-scheme", "color", "background-color", "border", "border-radius", "box-sizing",
+		"margin", "padding", "width", "max-width", "min-height", "display", "flex-direction", "align-items", "gap",
+		"font-family", "font-size", "font-weight", "line-height", "text-decoration-line", "outline", "outline-offset"}
 	v17Banned = []string{"content", "quotes", "position", "overflow", "overflow-x", "overflow-y", "backdrop-filter",
 		"filter", "visibility", "opacity", "clip", "clip-path", "transform", "z-index", "background-image",
 		"list-style-image", "pointer-events", "text-indent", "mix-blend-mode", "-webkit-text-fill-color"}
-	// The keywords and units a value may hold (m-0). transparent is not here:
-	// (m-6) allows it by property. A colour's name is not here either.
-	v17Keywords = []string{"auto", "none", "normal", "inherit", "currentcolor", "solid", "border-box", "center",
-		"start", "end", "flex-start", "flex-end", "space-between", "stretch", "row", "column", "wrap", "bold"}
-	v17Units = []string{"px", "rem", "em", "ch", "vw", "vh", "dvh", "svh", "%", "fr"}
+	// The keywords and units a value may hold (m-0), as publicface.css uses
+	// them. transparent is not here: (m-6) allows it by property. A colour's
+	// name is not here either.
+	v17Keywords = []string{"auto", "none", "solid", "border-box", "center", "column",
+		"underline"}
+	v17Units = []string{"px", "rem", "vw", "vh", "%"}
 	v17Impl  = v17Tables{props: v17Properties, keywords: v17Keywords, units: v17Units}
 )
 
