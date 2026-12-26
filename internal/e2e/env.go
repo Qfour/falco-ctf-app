@@ -43,6 +43,14 @@ type Env struct {
 // without it the run fails — it never builds a substitute or skips.
 func NewEnv(t *testing.T, seed string) *Env {
 	t.Helper()
+	return NewEnvScheduled(t, seed, "", "")
+}
+
+// NewEnvScheduled is NewEnv whose public face is given D3's event schedule (the
+// two values the chart sets as PUBLIC_EVENT_STARTS_AT / _ENDS_AT; both empty =
+// none). harness.LongestScheduleStart / End draw the longest schedule line.
+func NewEnvScheduled(t *testing.T, seed, startsAt, endsAt string) *Env {
+	t.Helper()
 	bin := os.Getenv("E2E_SCOREBOARD_BIN")
 	if bin == "" {
 		t.Fatal(errNoBinary)
@@ -103,7 +111,7 @@ func NewEnv(t *testing.T, seed string) *Env {
 
 	// The public face (`scoreboard serve-public`, ADR-0059 D11): the proxy sends
 	// it the public Ingress's paths, as the app host does.
-	pub, err := harness.StartPublicFace(ctx, bin)
+	pub, err := harness.StartPublicFaceScheduled(ctx, bin, startsAt, endsAt)
 	if err != nil {
 		_ = ln.Close()
 		t.Fatal(err)
