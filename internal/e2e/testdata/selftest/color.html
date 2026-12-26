@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>self-test: text colour and its background</title>
+<style>
+  body { margin: 0; }
+  #wrap { background: #222; }
+  #ok { color: #eee; }
+  #same { color: #222; }
+  #clear { color: transparent; }
+  #nested { color: #eee; }
+  #nestedsame { color: #222; }
+  #nobg { color: #222; }
+</style>
+<!-- No background on html, body or this paragraph. Planted: red. -->
+<p id="nobg">Text on nothing.</p>
+<div id="wrap">
+  <p id="ok">Light text on a dark background: fine.</p>
+  <!-- Planted: the text colour is the background colour. -->
+  <p id="same">Hidden.</p>
+  <!-- Planted: the text has alpha 0. -->
+  <p id="clear">Hidden.</p>
+  <!-- The background is the nearest ancestor that has one, here two levels up. -->
+  <div><div>
+    <p id="nested">Light text, background two levels up: fine.</p>
+    <p id="nestedsame">Hidden.</p>
+  </div></div>
+</div>

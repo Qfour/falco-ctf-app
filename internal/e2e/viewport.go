@@ -4,6 +4,10 @@ package e2e
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
@@ -103,10 +107,121 @@ func (b *Browser) LineTops(selector string) []int {
 })(`+jsString(selector)+`)`)
 }
 
+// InnerScrollers describes every element whose computed overflow-y or overflow-x
+// is auto or scroll: an area that scrolls inside the page. The document's own
+// scroll is not an element's and is allowed; but html and body are looked at
+// too, because a body with `overflow-x: hidden` computes `overflow-y: auto`
+// (the reason the public page drops cybercore: 追補 5 (2)). An empty result
+// means no inner scroll.
+func (b *Browser) InnerScrollers() []string {
+	b.t.Helper()
+	return Eval[[]string](b, `(function () {
+  var out = [];
+  Array.prototype.forEach.call(document.querySelectorAll('*'), function (el) {
+    if (el.closest('head')) return;
+    var cs = getComputedStyle(el), s = /^(auto|scroll)$/;
+    if (s.test(cs.overflowY) || s.test(cs.overflowX)) out.push(el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + ' overflow-x:' + cs.overflowX + ' overflow-y:' + cs.overflowY);
+  });
+  return out;
+})()`)
+}
+
+// RectProblems says what is wrong with the first element matching selector as
+// something to read: its rect must have a width and a height, and lie inside the
+// viewport sideways (a page may scroll down, not sideways). Empty = fine.
+func (b *Browser) RectProblems(selector string) []string {
+	b.t.Helper()
+	return Eval[[]string](b, `(function (sel) {
+  var el = document.querySelector(sel);
+  if (!el) return ['no element matches ' + sel];
+  var r = el.getBoundingClientRect(), out = [];
+  if (!(r.width > 0 && r.height > 0)) out.push(sel + ': rect ' + r.width + 'x' + r.height);
+  if (r.left < -0.01 || r.right > window.innerWidth + 0.01) out.push(sel + ': rect x ' + r.left + '..' + r.right + ' is outside 0..' + window.innerWidth);
+  return out;
+})(`+jsString(selector)+`)`)
+}
+
+// ColorProblems says why the first element matching selector may not be legible:
+// its computed color has alpha 0, or equals the effective background (the first
+// computed background-color with a non-zero alpha, from the element up through
+// its ancestors), or no ancestor has a background at all, or a colour is in a
+// form this reader does not know (it refuses rather than guesses). Empty = fine.
+// It is not a contrast check: a near-equal pair passes (追補 5 (3): review's).
+func (b *Browser) ColorProblems(selector string) []string {
+	b.t.Helper()
+	return Eval[[]string](b, `(function (sel) {
+  var el = document.querySelector(sel);
+  if (!el) return ['no element matches ' + sel];
+  var parse = function (c) {
+    var m = /^(rgba?|color)\((.*)\)$/.exec(c);
+    if (!m) return null;
+    var p = m[2].split(/[\s,\/]+/).filter(Boolean), scale = 1;
+    if (m[1] === 'color') { if (p.shift() !== 'srgb') return null; scale = 255; }
+    var n = p.map(Number);
+    if ((n.length !== 3 && n.length !== 4) || n.some(isNaN)) return null;
+    return [n[0] * scale, n[1] * scale, n[2] * scale, n.length === 4 ? n[3] : 1].map(function (x) { return Math.round(x * 1000) / 1000; });
+  };
+  var out = [], fg = parse(getComputedStyle(el).color);
+  if (!fg) return [sel + ': unreadable color ' + getComputedStyle(el).color];
+  if (fg[3] === 0) out.push(sel + ': color has alpha 0');
+  var bg = null;
+  for (var a = el; a; a = a.parentElement) {
+    var raw = getComputedStyle(a).backgroundColor, c = parse(raw);
+    if (!c) return out.concat([sel + ': unreadable background-color ' + raw]);
+    if (c[3] !== 0) { bg = c; break; }
+  }
+  if (!bg) out.push(sel + ': no ancestor has a background-color');
+  else if (fg.join() === bg.join()) out.push(sel + ': color rgba(' + fg.join(',') + ') equals its effective background');
+  return out;
+})(`+jsString(selector)+`)`)
+}
+
 // ColorScheme is the computed color-scheme of the document element ("dark",
 // "light", "light dark"): what the browser draws its own parts (scrollbars,
 // form controls) in. A case compares it with View.Scheme.
 func (b *Browser) ColorScheme() string {
 	b.t.Helper()
 	return Eval[string](b, `getComputedStyle(document.documentElement).colorScheme`)
+}
+
+var screenshotName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+
+// screenshotPath is where a screenshot called name of test goes: dir/<test>/
+// <name>.png, the directory dumpDiagnostics uses. A name that could leave the
+// directory is refused.
+func screenshotPath(dir, test, name string) (string, error) {
+	if !screenshotName.MatchString(name) || strings.Contains(name, "..") {
+		return "", fmt.Errorf("screenshot name %q is not [a-z0-9._-]{1,64} starting with a letter or digit", name)
+	}
+	return filepath.Join(dir, strings.ReplaceAll(test, "/", "_"), name+".png"), nil
+}
+
+// Screenshot saves the page as it is now (the whole document, not only what the
+// window shows, so a page that scrolls is seen to the end) as <name>.png under
+// $E2E_DIAG_DIR/<test name>/, where `make e2e` exports it, and returns the path.
+// Without E2E_DIAG_DIR (a bare `go test`) it saves nothing and returns "".
+func (b *Browser) Screenshot(name string) string {
+	b.t.Helper()
+	dir := os.Getenv("E2E_DIAG_DIR")
+	if dir == "" {
+		b.t.Logf("screenshot %s: E2E_DIAG_DIR is not set, nothing saved", name)
+		return ""
+	}
+	path, err := screenshotPath(dir, b.t.Name(), name)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	ctx, cancel := b.limited()
+	defer cancel()
+	png, err := chromedp.Run(ctx, chromedp.FullScreenshot(100))
+	if err != nil {
+		b.t.Fatalf("screenshot %s: %v\n%s", name, err, b.diagnostics())
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		b.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, png, 0o644); err != nil {
+		b.t.Fatal(err)
+	}
+	return path
 }

@@ -3,6 +3,9 @@
 package e2e
 
 import (
+	"bytes"
+	"image/png"
+	"os"
 	"strings"
 	"testing"
 
@@ -116,4 +119,106 @@ func TestSelfTest_Viewport_HeadingLineCount(t *testing.T) {
 	})
 	b.SetViewport(360, 800)
 	t.Logf("MEASURED: the planted heading at 360 wide: line tops %v", b.LineTops("#long"))
+}
+
+// An element's own scroll is found; the document's is not; and a body that only
+// says overflow-x: hidden is found, because its computed overflow-y is then auto
+// (the CSS Overflow rule 追補 5 (2) states as a hypothesis: measured here).
+func TestSelfTest_Viewport_InnerScrollIsFound(t *testing.T) {
+	b := selfTestBrowser(t, nil)
+	b.Open("/h1.html") // 3000px tall: the document scrolls
+	if got := b.InnerScrollers(); len(got) != 0 {
+		t.Errorf("a page whose document scrolls has inner scrollers %v", got)
+	}
+	b.Open("/clean.html")
+	if got := b.InnerScrollers(); len(got) != 0 {
+		t.Errorf("a clean page has inner scrollers %v", got)
+	}
+	b.Open("/inner-scroll.html")
+	if got := b.InnerScrollers(); len(got) != 1 || !strings.HasPrefix(got[0], "div#inner ") {
+		t.Errorf("the planted div that scrolls: found %v", got)
+	}
+	b.Open("/body-overflow-x.html")
+	got := b.InnerScrollers()
+	t.Logf("MEASURED: body{overflow-x:hidden} -> %v", got)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "body ") || !strings.Contains(got[0], "overflow-y:auto") {
+		t.Errorf("body{overflow-x:hidden}: found %v, want the body with overflow-y:auto", got)
+	}
+}
+
+func TestSelfTest_Viewport_TextColourAndItsBackground(t *testing.T) {
+	b := selfTestBrowser(t, nil)
+	b.Open("/color.html")
+	for _, c := range []struct{ sel, want string }{
+		{"#ok", ""},
+		{"#nested", ""},
+		{"#same", "equals its effective background"},
+		{"#nestedsame", "equals its effective background"},
+		{"#clear", "alpha 0"},
+		{"#nobg", "no ancestor has a background-color"},
+		{"#absent", "no element matches"},
+	} {
+		got := strings.Join(b.ColorProblems(c.sel), "; ")
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: problems %q, want one containing %q (empty = fine)", c.sel, got, c.want)
+		}
+	}
+}
+
+func TestSelfTest_Viewport_RectInsideTheViewport(t *testing.T) {
+	b := selfTestBrowser(t, nil)
+	b.Open("/rect.html")
+	b.EachView(func(v View) {
+		for _, c := range []struct{ sel, want string }{
+			{"#ok", ""},
+			{"#gone", "rect 0x0"},
+			{"#left", "is outside"},
+			{"#wide", "is outside"},
+			{"#absent", "no element matches"},
+		} {
+			got := strings.Join(b.RectProblems(c.sel), "; ")
+			if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+				t.Errorf("%s %s: problems %q, want one containing %q (empty = fine)", v, c.sel, got, c.want)
+			}
+		}
+	})
+}
+
+// A screenshot is a whole-document PNG at the view's size, written where
+// `make e2e` exports it; a name that could leave the directory is refused; no
+// directory saves nothing; and taking one leaves the window as it was.
+func TestSelfTest_Viewport_ScreenshotIsWrittenAndItsNameIsChecked(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("E2E_DIAG_DIR", dir)
+	b := selfTestBrowser(t, nil)
+	b.Open("/h1.html")
+	b.SetViewport(360, 568)
+	path := b.Screenshot("360x568-dark-nosched")
+	want := dir + "/" + t.Name() + "/360x568-dark-nosched.png"
+	if path != want {
+		t.Fatalf("saved at %q, want %q", path, want)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("not a PNG: %v", err)
+	}
+	if cfg.Width != 360 || cfg.Height < 3000 {
+		t.Errorf("the screenshot is %dx%d, want 360 wide and the whole 3000px+ document", cfg.Width, cfg.Height)
+	}
+	if size := Eval[[]int](b, `[innerWidth, innerHeight]`); size[0] != 360 || size[1] != 568 {
+		t.Errorf("after the screenshot the window is %v, want [360 568]", size)
+	}
+	for _, bad := range []string{"", "../x", "a/b", "A", ".x", "a..b", strings.Repeat("a", 65)} {
+		if p, err := screenshotPath(dir, t.Name(), bad); err == nil {
+			t.Errorf("screenshot name %q was accepted: %s", bad, p)
+		}
+	}
+	t.Setenv("E2E_DIAG_DIR", "")
+	if got := b.Screenshot("nowhere"); got != "" {
+		t.Errorf("without E2E_DIAG_DIR a screenshot was saved at %q", got)
+	}
 }

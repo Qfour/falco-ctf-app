@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>self-test: where an element is</title>
+<style>body { margin: 0; }</style>
+<p id="ok">Fine.</p>
+<!-- Planted: no box at all. -->
+<p id="gone" style="display: none">Gone.</p>
+<!-- Planted: left of the window. -->
+<p id="left" style="margin-left: -1000px">Left.</p>
+<!-- Planted: wider than any viewport, so its right edge is outside. -->
+<p id="wide" style="width: 3000px">Wide.</p>
