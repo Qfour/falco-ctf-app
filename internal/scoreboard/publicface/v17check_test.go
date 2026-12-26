@@ -12,7 +12,9 @@ package publicface
 // implementation decides (property, keyword, unit) and the set of declared
 // --ui- names as arguments ((5)(4)); the sets the ADR lists stay package values.
 // A signed number is red everywhere ((3)), and color and background-color form
-// one pair per rule out of a closed table ((4)).
+// one pair per rule out of a closed table ((4)). v17Unused is (5)'s use rule;
+// v17sets_test.go holds the sets the ADR lists as literals ((6)). Addendum 7
+// closes the idents of an outline* value and skips whitespace after var(.
 
 import (
 	"bytes"
@@ -80,6 +82,12 @@ var (
 		{"--ui-on-accent", "--ui-accent"}}
 	v17OutlineNumbers = []string{"0", "1px", "2px", "3px", "4px"}
 	v17OutlineVar     = "--ui-focus"
+	// Addendum 7 (2): the idents an outline* value may hold besides the name
+	// after var(; each must be in the keyword table too.
+	v17OutlineKeywords = []string{"solid"}
+	// Addendum 6 (3)(5): the one-byte symbols of a value, and of a selector.
+	v17ValueSymbols    = []string{",", "/", "*", "+", "(", ")"}
+	v17SelectorSymbols = []string{"*", ">", ","}
 	// (m-6)'s table. S7-2's set is provisional: S7-3 sets it to the properties
 	// its publicface.css uses. v17Banned may never join it (TestV17_TheTables).
 	// This and the keyword and unit tables are the implementation's (v17Impl):
@@ -163,6 +171,57 @@ func v17TableFloor(tb v17Tables) []string {
 			bad("keyword or unit", k)
 		}
 	}
+	return out
+}
+
+// v17Unused is addendum 6 (5)'s use rule, a pure function of the tables and
+// the bytes: the rows of the three tables that the bytes never use where the
+// judge reads that table. A property is used as the name of a declaration, a
+// keyword as an ident of a value (not of display's, which v17DisplayValues
+// decides), a unit as the unit of a number. Comments do not count, and a row
+// is a whole token (em is not used by rem). Sorted; empty means every row is
+// used. Only the real file is held to it, and only once the registry has it.
+func v17Unused(tb v17Tables, css []byte) []string {
+	stripped, _ := v17Strip(string(css))
+	used := map[string]bool{}
+	var stack []string // "media" or "rule"
+	var seg []v17Tok
+	for _, t := range v17Lexer(stripped) {
+		if t.kind == 'n' && t.unit != "" {
+			used["unit: "+t.unit] = true
+		}
+		if t.kind != 'd' || !strings.Contains("{};", t.text) {
+			seg = append(seg, t)
+			continue
+		}
+		p := v17Trim(seg)
+		seg = nil
+		switch {
+		case t.text == "{" && len(p) > 0 && p[0].kind == '@':
+			stack = append(stack, "media")
+		case t.text == "{":
+			stack = append(stack, "rule")
+		case len(stack) > 0 && stack[len(stack)-1] == "rule" && len(p) > 0 && p[0].kind == 'i':
+			used["property: "+p[0].text] = true
+			for _, v := range p[1:] {
+				if v.kind == 'i' && p[0].text != "display" {
+					used["keyword: "+v.text] = true
+				}
+			}
+		}
+		if t.text == "}" && len(stack) > 0 {
+			stack = stack[:len(stack)-1]
+		}
+	}
+	var out []string
+	for name, rows := range map[string][]string{"property": tb.props, "keyword": tb.keywords, "unit": tb.units} {
+		for _, r := range rows {
+			if !used[name+": "+r] {
+				out = append(out, name+": "+r)
+			}
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 
@@ -518,7 +577,7 @@ func v17SelectorCheck(p []v17Tok, classes map[string]bool, bad func(rule, detail
 			prev = p[i-1]
 		}
 		switch {
-		case t.kind == 'w', t.kind == 'd' && strings.Contains("*>,", t.text):
+		case t.kind == 'w', t.kind == 'd' && slices.Contains(v17SelectorSymbols, t.text):
 		case t.kind == 'd' && t.text == "." && i+1 < len(p) && p[i+1].kind == 'i':
 			if classes[p[i+1].text] = true; !strings.HasPrefix(p[i+1].text, "pf-") {
 				bad(v17Selector, "."+p[i+1].text)
@@ -535,7 +594,7 @@ func v17SelectorCheck(p []v17Tok, classes map[string]bool, bad func(rule, detail
 
 // v17DeclCheck is (m-5) and (m-6) on one declaration of the rule f, the value's
 // keywords, units and signs (addendum 6 (2)(3)), and the colour and outline
-// rules (addendum 6 (4)).
+// rules (addendum 6 (4), addendum 7 (2)(3)).
 func v17DeclCheck(p []v17Tok, f *v17Frame, tb v17Tables, bad func(rule, detail string)) {
 	if len(p) == 0 {
 		return // an empty declaration (;;) sets nothing
@@ -590,14 +649,16 @@ func v17DeclCheck(p []v17Tok, f *v17Frame, tb v17Tables, bad func(rule, detail s
 			bad(v17Value, prop+": "+t.text)
 		case outline && t.kind == 'f' && t.text != "var":
 			bad(v17Value, prop+": "+t.text+"(")
-		case outline && afterVar && t.text != v17OutlineVar:
+		case outline && afterVar && t.kind != 'w' && t.text != v17OutlineVar: // addendum 7 (3): whitespace is skipped
 			bad(v17Var, prop+": var("+t.text)
-		case t.kind == 'w', t.kind == 'f', t.kind == 'd' && strings.Contains(",/*+()", t.text):
+		case t.kind == 'w', t.kind == 'f', t.kind == 'd' && slices.Contains(v17ValueSymbols, t.text):
 		case t.kind == 'i' && t.text == "transparent":
 			if !slices.Contains(v17TransparentProps, prop) {
 				bad(v17Transparent, prop)
 			}
 		case t.kind == 'i' && afterVar && strings.HasPrefix(t.text, "--ui-"):
+		case outline && t.kind == 'i' && !slices.Contains(v17OutlineKeywords, t.text): // addendum 7 (2)
+			bad(v17Value, prop+": "+t.text)
 		case t.kind == 'i' && slices.Contains(tb.keywords, t.text):
 		case t.kind == 'n' && !v17Signed(t) && (t.unit == "" || slices.Contains(tb.units, t.unit)):
 		default:
