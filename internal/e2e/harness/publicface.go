@@ -55,11 +55,29 @@ func (p *PublicFace) upstreamAddr() string { return p.addr }
 // /healthz 404: the scoring process answers 200 there, so a binary that ran the
 // server instead of the public mode is refused.
 func StartPublicFace(ctx context.Context, bin string) (*PublicFace, error) {
+	return StartPublicFaceScheduled(ctx, bin, "", "")
+}
+
+// The longest schedule line the public page draws (ADR-0059 追補 5 (8)): two
+// different offsets, so the end carries its date and offset too (schedule.go),
+// and two-digit months and days (drawFull does not pad them, so a one-digit date
+// is shorter). Pass them to StartPublicFaceScheduled.
+const (
+	LongestScheduleStart = "2027-12-28T10:00:00+09:00"
+	LongestScheduleEnd   = "2027-12-28T03:00:00Z"
+)
+
+// StartPublicFaceScheduled is StartPublicFace with D3's schedule: the two values
+// the chart's Deployment sets as PUBLIC_EVENT_STARTS_AT and PUBLIC_EVENT_ENDS_AT
+// (both empty = no schedule line). They are the child's only other input; a value
+// the child finds invalid is not an error here (it logs and shows no line, D3's
+// fail-soft), so a case that expects the line checks the page.
+func StartPublicFaceScheduled(ctx context.Context, bin, startsAt, endsAt string) (*PublicFace, error) {
 	addr, err := freeLoopbackAddr()
 	if err != nil {
 		return nil, err
 	}
-	env := []string{"LISTEN_ADDR=" + addr, "PUBLIC_EVENT_STARTS_AT=", "PUBLIC_EVENT_ENDS_AT="}
+	env := []string{"LISTEN_ADDR=" + addr, "PUBLIC_EVENT_STARTS_AT=" + startsAt, "PUBLIC_EVENT_ENDS_AT=" + endsAt}
 	if err := CheckPublicFaceEnv(env); err != nil {
 		return nil, err
 	}

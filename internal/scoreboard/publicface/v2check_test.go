@@ -39,7 +39,9 @@ import (
 // icon (no rel too); rel-href-pair is a <link> whose rel and href do not pair
 // (a stylesheet's href is one of the stylesheet URLs, an icon's is the icon URL);
 // icon-count is a page without exactly one icon link; icon-shape is an icon link
-// whose attributes are not exactly rel and href.
+// whose attributes are not exactly rel and href. Addendum 5 (6): stylesheet-order
+// is a page whose stylesheet links' hrefs, in document order, are not exactly
+// the stylesheet URLs in their order (a missing, extra or repeated link too).
 const (
 	v2Whole       = "r1-whole"
 	v2Window      = "r2-window"
@@ -60,11 +62,12 @@ const (
 	v2RelHref     = "rel-href-pair"
 	v2IconCount   = "icon-count"
 	v2IconShape   = "icon-shape"
+	v2SheetOrder  = "stylesheet-order"
 )
 
 var v2RuleNames = []string{v2Whole, v2Window, v2Literal, v2Markup, v2ElemDenied, v2ElemOutside, v2AttrStyle,
 	v2AttrOn, v2AttrSrc, v2AttrOutside, v2Comment, v2LinkOutside, v2LinkMissing, v2Hidden, v2Unreadable,
-	v2RelOutside, v2RelHref, v2IconCount, v2IconShape}
+	v2RelOutside, v2RelHref, v2IconCount, v2IconShape, v2SheetOrder}
 
 // v2LinkRels is addendum 4's closed set of a <link>'s rel.
 var v2LinkRels = []string{"stylesheet", "icon"}
@@ -116,12 +119,9 @@ func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violatio
 	if !utf8.Valid(page) {
 		add(v2Unreadable, "bytes", "", "not UTF-8")
 	}
-	for _, f := range sourcehygiene.Hidden(page) {
-		add(v2Hidden, "bytes", "", f.String())
-	}
 	views := []v2View{{"bytes", string(page)}}
 	var text strings.Builder
-	var found []string
+	var found, order []string
 	icons := 0
 	z := html.NewTokenizer(bytes.NewReader(page))
 	for {
@@ -180,6 +180,9 @@ func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violatio
 					keys = append(keys, key)
 				}
 				slices.Sort(keys)
+				if rel == "stylesheet" {
+					order = append(order, href)
+				}
 				switch {
 				case !slices.Contains(v2LinkRels, rel):
 					add(v2RelOutside, "tokens", "", "link rel="+strconv.Quote(rel))
@@ -198,6 +201,9 @@ func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violatio
 	if icons != 1 {
 		add(v2IconCount, "tokens", "", strconv.Itoa(icons)+" icon links")
 	}
+	if !slices.Equal(order, sheets) {
+		add(v2SheetOrder, "tokens", "", strings.Join(order, " "))
+	}
 	views = append(views, v2View{"text", text.String()})
 	for _, u := range found {
 		if !slices.Contains(links, u) {
@@ -209,7 +215,20 @@ func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violatio
 			add(v2LinkMissing, "tokens", "", l)
 		}
 	}
+	v2TextRules(c, views, add)
+	lower := strings.ToLower(string(hintleak.Normalize(string(page))))
+	for _, lit := range v2MarkupLiterals {
+		if strings.Contains(lower, lit) {
+			add(v2Markup, "bytes", lit, lit)
+		}
+	}
+	v2Sort(out)
+	return out
+}
 
+// v2TextRules is V2's rules on the text of views: hidden-rune, (r-1), (r-2) and
+// (r-3). Addendum 5 (m-9) applies the same function to publicface.css's bytes.
+func v2TextRules(c v2Corpus, views []v2View, add func(rule, view, source, detail string)) {
 	// (r-2)'s index: every window of every Window item.
 	index := map[string][]string{}
 	for _, it := range c.Window {
@@ -218,10 +237,8 @@ func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violatio
 		}
 	}
 	for _, v := range views {
-		if v.name != "bytes" {
-			for _, f := range sourcehygiene.Hidden([]byte(v.text)) {
-				add(v2Hidden, v.name, "", f.String())
-			}
+		for _, f := range sourcehygiene.Hidden([]byte(v.text)) {
+			add(v2Hidden, v.name, "", f.String())
 		}
 		norm := string(hintleak.Normalize(v.text))
 		lower := strings.ToLower(norm)
@@ -240,19 +257,14 @@ func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violatio
 				add(v2Literal, v.name, lit, lit)
 			}
 		}
-		if v.name == "bytes" {
-			for _, lit := range v2MarkupLiterals {
-				if strings.Contains(lower, lit) {
-					add(v2Markup, v.name, lit, lit)
-				}
-			}
-		}
 	}
+}
+
+func v2Sort(out []v2Violation) {
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		return a.Rule+"\x00"+a.View+"\x00"+a.Source+"\x00"+a.Detail < b.Rule+"\x00"+b.View+"\x00"+b.Source+"\x00"+b.Detail
 	})
-	return out
 }
 
 // v2RefreshURL is the URL of a meta refresh's content ("5; url=/x"), or the
