@@ -14,9 +14,13 @@ import (
 // what GET /admin and GET /portal draw names it nowhere while linking at least
 // one stylesheet. The portal's and the dashboard's own set is not pinned: a
 // change of it passes this check unchanged.
+//
+// Addendum 6 (8): the name is matched with a hash of any length, on the source
+// side and as (i) of the drawn side; the registry decides the length, and a
+// copy of it here would turn into a hole when the registry changes.
 
 var (
-	publicfaceNameRe = regexp.MustCompile(`(?i)publicface(\.[0-9a-f]{16})?\.css`)
+	publicfaceNameRe = regexp.MustCompile(`(?i)publicface(\.[0-9a-f]+)?\.css`)
 	pfTokenRe        = regexp.MustCompile(`(^|[^A-Za-z0-9_-])pf-[A-Za-z0-9_-]`)
 )
 
@@ -83,6 +87,8 @@ func TestV17_PublicfacePlantedCasesGoRed(t *testing.T) {
 		"a template carries class pf-x":   {`<div class="card pf-x"></div>`, true},
 		"a script adds pf-x":              {`el.classList.add('pf-x');`, true},
 		"a served name in capitals":       {`<link href="/static/PublicFace.0123456789abcdef.css">`, true},
+		"a served name, a shorter hash":   {`<link href="/static/publicface.0123abcd.css">`, true},
+		"a served name, a longer hash":    {`<link href="/static/publicface.0123456789abcdef0123456789abcdef.css">`, true},
 		"control: cyber-modal, cpf-x, pf": {`<div class="cyber-modal cpf-x pf"></div><!-- the public face -->`, false},
 	} {
 		if got := len(publicfaceSourceProblems(tc.src)) != 0; got != tc.red {
@@ -92,6 +98,8 @@ func TestV17_PublicfacePlantedCasesGoRed(t *testing.T) {
 	portal := doGET(staticTestMux(t), "/portal", nil).Body.String()
 	for name, doc := range map[string]string{
 		"a drawn page links publicface.css": portal + `<link rel="stylesheet" href="/static/publicface.0123456789abcdef.css" integrity="sha384-x">`,
+		"a drawn page, a shorter hash (i)":  portal + `<link rel="stylesheet" href="/static/publicface.0123abcd.css" integrity="sha384-x">`,
+		"a drawn page, a longer hash (i)":   portal + `<link rel="stylesheet" href="/static/publicface.0123456789abcdef0123.css" integrity="sha384-x">`,
 		"a drawn page links no stylesheet":  "<!doctype html><title>x</title><p>x</p>",
 	} {
 		if _, problems := publicfaceDrawnProblems(doc); len(problems) == 0 {

@@ -1603,3 +1603,38 @@ ADR-0031 の viewport の規則を、限定して広げる:
 - 公開の page に、負の値でしか書けない layout が要る → まず D2・Q2 (公開の page の内容が増えていないか) を確かめる。そのうえで、全面の禁止を property 単位の許可に変える追補を書く。
 - 組の表の中の組か、UA が与える `a` の色で、contrast の不足が R1 か CEO の目で 1 件見つかる → 追補 5 の Signpost のとおり、(8) の e2e を contrast の計算まで広げる (4 つの要素 × 6 通りで、文字と有効な背景色が 4.5:1 以上)。
 - 実装の表の行を増減する PR が、1 回の event の準備の中で 3 本を超える → 追補 5 の Signpost (字句の判定を CSS の parser に置き換える) と合わせて検討する。
+
+## 追補 7 (2026-12-26。architect の文案、承認 = CTO (記録は private)): outline* の値の ident を閉じた表にする、`var(` の後の空白を読み飛ばす
+
+本文と追補 1〜6 は書き換えない。以下は追補 6 の (2)(4)(5)(6) を補う。食い違えば以下が優先する。行番号の版は S7-3a1 の branch の commit `9de7d253331a468919231ec28b28e9e159c86eaa` (未 merge) の `v17check_test.go`。行番号は目安で、正典は code。
+
+**(1) 背景 (事実の記録)**
+- 追補 6 (4) の outline* の値の判定は、数の字句 (`:81,589`)・関数 (`:591`)・`var()` の名前 (`:593`) を閉じる。ident は keyword の表 (`:97,601`) を引くだけで、outline のための制限を持たない。
+- そのため、keyword の表に line-width の keyword (`thin`・`medium`・`thick`) が入ると、(4) の太さの上限が keyword の側で外れる。今の表に在る `auto` と `inherit` も、太さを数の字句の外で決める (CSS UI と CSS Cascade の読み。仮説)。
+- 判定のうち 3 箇所は `var(` の後の空白を読み飛ばす。`var()` の名前の検査 (`:317`)、`v17OneVar` (`:484-495`)、値の ident の規則 (`:584-586,600`) である。outline の名前の検査 (`:593`) だけが空白の字句を名前として読み、`css-var` を出す。`var(--ui-focus )` は通る。
+
+**(2) 決定: outline* の値の ident を閉じた表にする**
+- 名前が `outline` で始まる property の値の ident は、`var(` の後の名前を除き、outline の keyword の表の行だけを許す。表 = {`solid`}。keyword の表にも在ることを、今のとおり求める。外は `css-value`。`transparent` は追補 6 (4) のとおり `css-transparent`。
+- この表は追補 6 (5) の「ADR が列挙する集合」に入り、(6) の literal の file で完全一致を見る。行を足すには本 ADR の追補が要る。
+- 追補 6 (2) の keyword の表の下限は変えない。
+- 理由: 数の字句・関数・`var()` の名前はすでに閉じており、開いていたのは ident だけだった。否定の列挙では `auto`・`inherit` が残る。下限に足す案は、border と `font-size` の `medium` も止める。しかし border は layout の場所を取り、文に重ならない (追補 6 (4) の outline の理由の裏)。上限は、危険の在る outline の値の規則に置く。
+- 太さを書かない値 (`outline: solid var(--ui-focus)`) は initial の `medium` になる。`medium` は 3px と定められている (CSS Backgrounds の読み。browser では確かめていない)。
+
+**(3) 決定: `var(` の後の空白を読み飛ばす**
+- 追補 6 (2)(4) の「`var(` の直後」は、空白の字句を除いた次の字句と読む。outline の `var()` の名前の検査も、空白でない字句にだけ当てる。
+- 理由: (1) の 3 箇所と揃える。空白は名前を変えない。拒む規則にすると、空白を 1 字句に畳む字句の器 (`:215`) の中で、空白を見る唯一の規則になる。
+
+**(4) 植えた case (S7-3a2 で足す)**
+- fixture の keyword の表に `thin`・`medium`・`thick` を足す。追補 6 (2) の下限は守ったままにする。
+- 赤 (`css-value`、`:focus-visible` だけの rule): `outline: thick solid var(--ui-focus)`、`outline: thin solid var(--ui-focus)`、`outline-width: medium`、`outline-style: auto`、`outline-width: inherit`、`outline-color: currentcolor`。
+- 赤 (`css-var`、同): `outline: 2px solid var( --ui-bg)`、`outline: 2px solid var( )`。
+- 緑: `.pf-frame` の rule の中の `border-width: thick`。`:focus-visible` だけの rule の中の `outline: 2px solid var( --ui-focus)`。`color: var( --ui-text); background-color: var( --ui-bg)` を持つ rule。
+
+**(5) 段と承認**
+- (2)〜(4) は S7-3a2 に含める (見込み +~30 行、file は増えない)。S7-3a1 は今の範囲のまま merge してよい。
+- CTO の承認の対象: (2)。追補 6 (11) が承認の対象にした outline の太さの上限を変えるため。契約・Hard Invariant・route・CSP・image の数 (I5) は変えない。
+- Verification: `make test` (V17 (b) の植えた case と、追補 6 (6) の完全一致)。
+
+**Signposts (本追補)**
+- 公開の page の design が `solid` 以外の outline の style を要る → 表に行を足す追補を書き、その語が太さを数の字句の外で決めないことを示す。
+- `medium` が 4px を超える UA が見つかる → 太さを書かない outline* の値を拒む。

@@ -31,7 +31,8 @@ var (
 			"flex-wrap", "align-items", "justify-content", "gap", "font-family", "font-size", "font-weight",
 			"line-height", "text-align", "text-decoration-line", "outline", "outline-offset"},
 		keywords: []string{"auto", "none", "normal", "inherit", "currentcolor", "solid", "border-box", "center",
-			"start", "end", "flex-start", "flex-end", "space-between", "stretch", "row", "column", "wrap", "bold"},
+			"start", "end", "flex-start", "flex-end", "space-between", "stretch", "row", "column", "wrap", "bold",
+			"thin", "medium", "thick"}, // addendum 7 (4)
 		units: []string{"px", "rem", "em", "ch", "vw", "vh", "dvh", "svh", "%", "fr"},
 	}
 	v17FixtureNames = []string{"--ui-color-scheme", "--ui-bg", "--ui-bg-elev", "--ui-surface-1", "--ui-surface-2",
@@ -163,6 +164,18 @@ func TestV17_PlantedCasesCoverEveryRule(t *testing.T) {
 		{"text-2 on surface-1", rule("color: var(--ui-text-2); background-color: var(--ui-surface-1)"), nil, nil},
 		{"outline and outline-offset for :focus-visible", focus("outline: 2px solid var(--ui-focus); outline-offset: 2px"), nil, nil},
 		{"border-color: transparent", rule("border-color: transparent"), nil, nil},
+		// Addendum 7 (4): an outline* ident outside {solid}, and whitespace after var(.
+		{"outline: thick", focus("outline: thick solid var(--ui-focus)"), nil, []string{v17Value}},
+		{"outline: thin", focus("outline: thin solid var(--ui-focus)"), nil, []string{v17Value}},
+		{"outline-width: medium", focus("outline-width: medium"), nil, []string{v17Value}},
+		{"outline-style: auto", focus("outline-style: auto"), nil, []string{v17Value}},
+		{"outline-width: inherit", focus("outline-width: inherit"), nil, []string{v17Value}},
+		{"outline-color: currentcolor", focus("outline-color: currentcolor"), nil, []string{v17Value}},
+		{"outline of var( --ui-bg)", focus("outline: 2px solid var( --ui-bg)"), nil, []string{v17Var}},
+		{"outline of var( )", focus("outline: 2px solid var( )"), nil, []string{v17Var}},
+		{"border-width: thick", rule("border-width: thick"), nil, nil},
+		{"outline of var( --ui-focus)", focus("outline: 2px solid var( --ui-focus)"), nil, nil},
+		{"var( --ui-text) on var( --ui-bg)", rule("color: var( --ui-text); background-color: var( --ui-bg)"), nil, nil},
 	}
 	got := map[string]bool{}
 	for _, tc := range cases {
@@ -194,24 +207,15 @@ func TestV17_PlantedCasesCoverEveryRule(t *testing.T) {
 	}
 }
 
-// The tables keep (3)'s bounds: no banned property, no counter-*, no custom
-// property, color-scheme present; display without none; no transparent and
-// no upper case among the keywords. Addendum 6 (2) adds four bounds and holds
-// both the implementation's tables and the fixture to them; a planted table
-// past each bound is red.
+// The tables keep (3)'s bounds and addendum 6 (2)'s four more: v17TableFloor
+// is the one place of the floor on the three tables (no banned property, no
+// counter-*, no name starting with -, color-scheme present; no transparent and
+// no upper case among the keywords and units; ...), held both by the
+// implementation's tables and by the fixture, and a planted table past each
+// bound is red. display's values are a set of the ADR: none is not one of them.
 func TestV17_TheTables(t *testing.T) {
-	for _, p := range v17Properties {
-		if slices.Contains(v17Banned, p) || strings.HasPrefix(p, "counter-") || strings.HasPrefix(p, "--") || p != strings.ToLower(p) {
-			t.Errorf("(m-6) table holds %q", p)
-		}
-	}
-	if !slices.Contains(v17Properties, "color-scheme") || slices.Contains(v17DisplayValues, "none") {
-		t.Error("(m-6): color-scheme must be in the table, none must not be a display value")
-	}
-	for _, k := range append(slices.Clone(v17Keywords), v17Units...) {
-		if k == "transparent" || k != strings.ToLower(k) {
-			t.Errorf("the keyword and unit tables hold %q", k)
-		}
+	if slices.Contains(v17DisplayValues, "none") {
+		t.Error("(m-6): none must not be a display value")
 	}
 	if n := len(v17Colours); n != 148+19+23 {
 		t.Errorf("v17Colours holds %d names, want 148 named + 19 system + 23 deprecated system colours", n)
@@ -251,6 +255,39 @@ func TestV17_TheTables(t *testing.T) {
 	} {
 		if len(v17TableFloor(tc.tb)) == 0 {
 			t.Errorf("planted table %q keeps the floor: want red", tc.name)
+		}
+	}
+}
+
+// Addendum 6 (5)'s use rule on planted tables and bytes: a row the bytes do not
+// use where the judge reads it is red; a comment, part of a token, a media
+// condition or display's value is not a use.
+func TestV17_TheUseRule(t *testing.T) {
+	used := v17Tables{
+		props: []string{"color-scheme", "margin", "background-color", "color", "max-width", "padding", "font-size",
+			"display", "min-height", "text-decoration-line", "border", "border-color", "outline", "outline-offset"},
+		keywords: []string{"auto", "none", "solid"},
+		units:    []string{"rem", "vw", "px"},
+	}
+	add := func(rows []string, row string) []string { return append(slices.Clone(rows), row) }
+	for _, tc := range []struct {
+		name, css string
+		tb        v17Tables
+		want      []string // nil: every row is used
+	}{
+		{"control: the base uses every row", v17Base, used, nil},
+		{"a property not used", v17Base, v17Tables{add(used.props, "gap"), used.keywords, used.units}, []string{"property: gap"}},
+		{"a keyword not used", v17Base, v17Tables{used.props, add(used.keywords, "center"), used.units}, []string{"keyword: center"}},
+		{"bytes with rem only: the em row", ".pf-frame { margin: 1rem; }\n", v17Tables{[]string{"margin"}, nil, []string{"rem", "em"}}, []string{"unit: em"}},
+		{"words in a comment only", v17Base + "/* gap: 1em center */\n",
+			v17Tables{add(used.props, "gap"), add(used.keywords, "center"), add(used.units, "em")},
+			[]string{"keyword: center", "property: gap", "unit: em"}},
+		{"a keyword in a media condition only", v17Base, v17Tables{used.props, add(used.keywords, "reduce"), used.units}, []string{"keyword: reduce"}},
+		{"a keyword as display's value only", v17Base, v17Tables{used.props, add(used.keywords, "inline-flex"), used.units}, []string{"keyword: inline-flex"}},
+		{"a keyword as a property's name only", v17Base, v17Tables{used.props, add(used.keywords, "color"), used.units}, []string{"keyword: color"}},
+	} {
+		if got := v17Unused(tc.tb, []byte(tc.css)); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: unused rows %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
