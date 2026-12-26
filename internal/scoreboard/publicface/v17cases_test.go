@@ -5,6 +5,8 @@ package publicface
 // the registry holds no publicface.css the page links none and carries no
 // class ((m-8) with an empty C), and once S7-3 registers it the judge reads
 // the served bytes against the four drawn pages, with no change here.
+// Addendum 6 (5): the planted cases use the fixture tables and names below; the
+// real file uses v17Impl and the --ui- names the served tokens.css declares.
 
 import (
 	"net/http"
@@ -17,15 +19,37 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/assets"
 )
 
-// v17Base is a clean stylesheet for v17Pages; the cases add to it.
+// Addendum 6 (5): the planted cases are judged with these fixed tables and
+// names, never with the implementation's (v17Impl follows publicface.css and
+// loses rows). They keep (2)'s floor (TestV17_TheTables); the use rule is not
+// applied to them.
+var (
+	v17Fixture = v17Tables{
+		props: []string{"color-scheme", "color", "background-color", "border", "border-color", "border-style",
+			"border-width", "border-radius", "box-sizing", "margin", "margin-block", "margin-inline", "padding",
+			"padding-block", "padding-inline", "width", "max-width", "min-height", "display", "flex-direction",
+			"flex-wrap", "align-items", "justify-content", "gap", "font-family", "font-size", "font-weight",
+			"line-height", "text-align", "text-decoration-line", "outline", "outline-offset"},
+		keywords: []string{"auto", "none", "normal", "inherit", "currentcolor", "solid", "border-box", "center",
+			"start", "end", "flex-start", "flex-end", "space-between", "stretch", "row", "column", "wrap", "bold"},
+		units: []string{"px", "rem", "em", "ch", "vw", "vh", "dvh", "svh", "%", "fr"},
+	}
+	v17FixtureNames = []string{"--ui-color-scheme", "--ui-bg", "--ui-bg-elev", "--ui-surface-1", "--ui-surface-2",
+		"--ui-border", "--ui-text", "--ui-text-2", "--ui-text-3", "--ui-accent", "--ui-on-accent", "--ui-focus",
+		"--ui-scrim", "--ui-space-2", "--ui-space-4", "--ui-tap-min"}
+)
+
+// v17Base is a clean stylesheet for v17Pages; the cases add to it. It uses
+// only v17FixtureNames and keeps addendum 6 (4)'s pair in every rule.
 const v17Base = `/* the planted cases' stylesheet */
 html { color-scheme: var(--ui-color-scheme); }
-body { margin: 0; background-color: var(--ui-bg); color: var(--ui-fg); }
+body { margin: 0; background-color: var(--ui-bg); color: var(--ui-text); }
 .pf-frame { max-width: 40rem; margin: 0 auto; padding: var(--ui-space-4); }
 .pf-frame > h1 { font-size: clamp(1.5rem, 6vw, 2.5rem); }
-.pf-when { color: var(--ui-fg-muted); }
+.pf-when { color: var(--ui-text-2); background-color: var(--ui-bg); }
 .pf-act a { display: inline-flex; min-height: var(--ui-tap-min); background-color: var(--ui-accent); color: var(--ui-on-accent); text-decoration-line: none; border: 1px solid; border-color: transparent; }
-.pf-act a:hover, .pf-act a:focus-visible { background-color: var(--ui-accent); }
+.pf-act a:hover { background-color: var(--ui-accent); color: var(--ui-on-accent); }
+.pf-act a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 @media (max-width: 30rem) and (prefers-reduced-motion: reduce) { .pf-frame { padding: calc(var(--ui-space-2) * 2); } }
 `
 
@@ -40,9 +64,10 @@ func TestV17_PlantedCasesCoverEveryRule(t *testing.T) {
 	title := string(v2Pick(t, c.Whole, "card.yaml title", v2Min(2)))
 	summary := v2Pick(t, c.Window, "story.yaml.summary", v2Min(20))
 	rule := func(decl string) string { return v17Base + ".pf-frame { " + decl + "; }\n" }
-	sel := func(s string) string { return v17Base + s + " { color: currentcolor; }\n" }
+	sel := func(s string) string { return v17Base + s + " { margin: 0; }\n" }
+	focus := func(decl string) string { return v17Base + ".pf-act a:focus-visible { " + decl + "; }\n" }
 	pad := func(n int) string { return v17Base + "/*" + strings.Repeat("x", n-len(v17Base)-4) + "*/" }
-	noWhen := strings.Replace(v17Base, ".pf-when { color: var(--ui-fg-muted); }\n", "", 1)
+	noWhen := strings.Replace(v17Base, ".pf-when { color: var(--ui-text-2); background-color: var(--ui-bg); }\n", "", 1)
 	if noWhen == v17Base {
 		t.Fatal("the base has no .pf-when rule to remove")
 	}
@@ -99,6 +124,45 @@ func TestV17_PlantedCasesCoverEveryRule(t *testing.T) {
 		{"ten runes of a Story value in a comment", v17Base + "/* " + string(summary[len(summary)/2-5:len(summary)/2+5]) + " */\n", nil, []string{v2Window}},
 		{"/portal in a comment", v17Base + "/* see /portal */\n", nil, []string{v2Literal}},
 		{"U+200B in a comment", v17Base + "/* a" + string(rune(0x200B)) + "b */\n", nil, []string{v2Hidden}},
+		// Addendum 6 (9): bytes that are not UTF-8, in a comment and outside one.
+		{"not UTF-8 in a comment", v17Base + "/* a\xffb */\n", nil, []string{v17Lex}},
+		{"not UTF-8 outside a comment", rule("margin: 0\xff"), nil, []string{v17Lex}},
+		// Addendum 6 (3): a signed number is red in a value and in a condition.
+		{"margin-block: -100vh", rule("margin-block: -100vh"), nil, []string{v17Value}},
+		{"margin: -.5rem", rule("margin: -.5rem"), nil, []string{v17Value}},
+		{"margin: -0", rule("margin: -0"), nil, []string{v17Value}},
+		{"margin: +1px", rule("margin: +1px"), nil, []string{v17Value}},
+		{"margin: 0 - 1px", rule("margin: 0 - 1px"), nil, []string{v17Value}},
+		{"calc(0px - 100vh)", rule("margin: calc(0px - 100vh)"), nil, []string{v17Value}},
+		{"calc(var(--ui-space-4) * -20)", rule("margin: calc(var(--ui-space-4) * -20)"), nil, []string{v17Value}},
+		{"min(-100vh, 0px)", rule("margin: min(-100vh, 0px)"), nil, []string{v17Value}},
+		{"clamp(-100vh, 0px, 0px)", rule("margin: clamp(-100vh, 0px, 0px)"), nil, []string{v17Value}},
+		{"outline-offset: -2px", focus("outline-offset: -2px"), nil, []string{v17Value}},
+		{"@media (min-width: -1px)", v17Base + "@media (min-width: -1px) { .pf-frame { margin: 0; } }\n", nil, []string{v17Media}},
+		{"calc(1px * -infinity)", rule("margin: calc(1px * -infinity)"), nil, []string{v17Value}},
+		{"margin: 0 auto", rule("margin: 0 auto"), nil, nil},
+		{"calc(var(--ui-space-2) * 2)", rule("padding: calc(var(--ui-space-2) * 2)"), nil, nil},
+		{"calc(1rem + 2px)", rule("padding: calc(1rem + 2px)"), nil, nil},
+		// Addendum 6 (4): the pair, the text and face tables, the declared names, outline.
+		{"on-accent on bg", rule("color: var(--ui-on-accent); background-color: var(--ui-bg)"), nil, []string{v17ColorPair}},
+		{"text on accent", rule("background-color: var(--ui-accent); color: var(--ui-text)"), nil, []string{v17ColorPair}},
+		{"color without background-color", rule("color: var(--ui-text)"), nil, []string{v17ColorPair}},
+		{"background-color without color", rule("background-color: var(--ui-accent)"), nil, []string{v17ColorPair}},
+		{"a second background-color", rule("color: var(--ui-text); background-color: var(--ui-bg); background-color: var(--ui-surface-1)"), nil, []string{v17ColorPair}},
+		{"var(--ui-none)", rule("border-color: var(--ui-none)"), nil, []string{v17Var}},
+		{"color: var(--ui-scrim)", rule("color: var(--ui-scrim); background-color: var(--ui-bg)"), nil, []string{v17Var}},
+		{"color: currentcolor", rule("color: currentcolor; background-color: var(--ui-bg)"), nil, []string{v17Var}},
+		{"background-color: var(--ui-text)", rule("color: var(--ui-text); background-color: var(--ui-text)"), nil, []string{v17Var}},
+		{"background-color: currentcolor", rule("color: var(--ui-text); background-color: currentcolor"), nil, []string{v17Var}},
+		{"outline of --ui-bg", focus("outline: 2px solid var(--ui-bg)"), nil, []string{v17Var}},
+		{"background-color: transparent", rule("color: var(--ui-text); background-color: transparent"), nil, []string{v17Transparent}},
+		{"outline in .pf-frame", rule("outline: 2px solid var(--ui-focus)"), nil, []string{v17Property}},
+		{"outline for :hover, :focus-visible", v17Base + ".pf-act a:hover, .pf-act a:focus-visible { outline: 2px solid var(--ui-focus); }\n", nil, []string{v17Property}},
+		{"outline: 5px", focus("outline: 5px solid var(--ui-focus)"), nil, []string{v17Value}},
+		{"on-accent on accent", rule("color: var(--ui-on-accent); background-color: var(--ui-accent)"), nil, nil},
+		{"text-2 on surface-1", rule("color: var(--ui-text-2); background-color: var(--ui-surface-1)"), nil, nil},
+		{"outline and outline-offset for :focus-visible", focus("outline: 2px solid var(--ui-focus); outline-offset: 2px"), nil, nil},
+		{"border-color: transparent", rule("border-color: transparent"), nil, nil},
 	}
 	got := map[string]bool{}
 	for _, tc := range cases {
@@ -106,7 +170,7 @@ func TestV17_PlantedCasesCoverEveryRule(t *testing.T) {
 		if pg == nil {
 			pg = pages
 		}
-		vs := v17Check([]byte(tc.css), pg, c)
+		vs := v17Check([]byte(tc.css), pg, c, v17Fixture, v17FixtureNames)
 		rules := map[string]bool{}
 		for _, v := range vs {
 			rules[v.Rule], got[v.Rule] = true, true
@@ -132,7 +196,9 @@ func TestV17_PlantedCasesCoverEveryRule(t *testing.T) {
 
 // The tables keep (3)'s bounds: no banned property, no counter-*, no custom
 // property, color-scheme present; display without none; no transparent and
-// no upper case among the keywords.
+// no upper case among the keywords. Addendum 6 (2) adds four bounds and holds
+// both the implementation's tables and the fixture to them; a planted table
+// past each bound is red.
 func TestV17_TheTables(t *testing.T) {
 	for _, p := range v17Properties {
 		if slices.Contains(v17Banned, p) || strings.HasPrefix(p, "counter-") || strings.HasPrefix(p, "--") || p != strings.ToLower(p) {
@@ -147,6 +213,46 @@ func TestV17_TheTables(t *testing.T) {
 			t.Errorf("the keyword and unit tables hold %q", k)
 		}
 	}
+	if n := len(v17Colours); n != 148+19+23 {
+		t.Errorf("v17Colours holds %d names, want 148 named + 19 system + 23 deprecated system colours", n)
+	}
+	for name, tb := range map[string]v17Tables{"v17Impl": v17Impl, "v17Fixture": v17Fixture} {
+		if bad := v17TableFloor(tb); len(bad) != 0 {
+			t.Errorf("%s is past addendum 6 (2)'s floor: %v", name, bad)
+		}
+	}
+	for _, rows := range [][]string{v17MediaFeatures, v17MediaWords, v17Funcs, v17PseudoClasses, v17DisplayValues,
+		v17Banned, v17TransparentProps, v17TextTokens, v17FaceTokens, v17OutlineNumbers, v17Colours} {
+		if len(slices.Compact(slices.Sorted(slices.Values(rows)))) != len(rows) {
+			t.Errorf("a table holds a row twice: %v", rows)
+		}
+	}
+	add := func(rows []string, row string) []string { return append(slices.Clone(rows), row) }
+	fx := v17Fixture
+	for _, tc := range []struct {
+		name string
+		tb   v17Tables
+	}{
+		{"keyword -infinity", v17Tables{fx.props, add(fx.keywords, "-infinity"), fx.units}},
+		{"property background", v17Tables{add(fx.props, "background"), fx.keywords, fx.units}},
+		{"property all", v17Tables{add(fx.props, "all"), fx.keywords, fx.units}},
+		{"property box-shadow", v17Tables{add(fx.props, "box-shadow"), fx.keywords, fx.units}},
+		{"property -webkit-x", v17Tables{add(fx.props, "-webkit-x"), fx.keywords, fx.units}},
+		{"property of v17Banned", v17Tables{add(fx.props, "z-index"), fx.keywords, fx.units}},
+		{"no color-scheme", v17Tables{fx.props[1:], fx.keywords, fx.units}},
+		{"keyword red", v17Tables{fx.props, add(fx.keywords, "red"), fx.units}},
+		{"keyword canvastext", v17Tables{fx.props, add(fx.keywords, "canvastext"), fx.units}},
+		{"keyword pi", v17Tables{fx.props, add(fx.keywords, "pi"), fx.units}},
+		{"keyword transparent", v17Tables{fx.props, add(fx.keywords, "transparent"), fx.units}},
+		{"keyword in capitals", v17Tables{fx.props, add(fx.keywords, "Auto"), fx.units}},
+		{"a keyword twice", v17Tables{fx.props, add(fx.keywords, "auto"), fx.units}},
+		{"a unit twice", v17Tables{fx.props, fx.keywords, add(fx.units, "px")}},
+		{"a property twice", v17Tables{add(fx.props, "margin"), fx.keywords, fx.units}},
+	} {
+		if len(v17TableFloor(tc.tb)) == 0 {
+			t.Errorf("planted table %q keeps the floor: want red", tc.name)
+		}
+	}
 }
 
 func TestV17_TheRealStylesheet(t *testing.T) {
@@ -159,6 +265,14 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 		pg, _ := pageFor(t, s.start, s.end)
 		pages = append(pages, pg.body)
 	}
+	// Addendum 6 (4): the real file's var() names are those the served
+	// tokens.css declares. The extraction must find the tables' tokens.
+	declared := v17DeclaredNames(v17Serve(t, "tokens.css"))
+	for _, n := range append(append(slices.Clone(v17TextTokens), v17FaceTokens...), v17OutlineVar) {
+		if !slices.Contains(declared, n) {
+			t.Errorf("the served tokens.css does not declare %s (it declares %d --ui- names)", n, len(declared))
+		}
+	}
 	registered, linked := slices.Contains(names, v17Name), slices.Contains(pageStylesheets, v17Name)
 	switch {
 	case registered != linked:
@@ -170,7 +284,16 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 		}
 		return
 	}
-	u, err := assets.Static().URL(v17Name)
+	css := v17Serve(t, v17Name)
+	if vs := v17Check(css, pages, v2LoadCorpus(t, filepath.Join("..", "..", "..")), v17Impl, declared); len(vs) != 0 {
+		t.Errorf("V17 (b) flags the served %s: %v", v17Name, vs)
+	}
+}
+
+// v17Serve is the bytes the public mode serves for a logical name.
+func v17Serve(t *testing.T, name string) []byte {
+	t.Helper()
+	u, err := assets.Static().URL(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +302,5 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.Len() == 0 {
 		t.Fatalf("GET %s = %d, %d bytes", u, w.Code, w.Body.Len())
 	}
-	if vs := v17Check(w.Body.Bytes(), pages, v2LoadCorpus(t, filepath.Join("..", "..", ".."))); len(vs) != 0 {
-		t.Errorf("V17 (b) flags the served %s: %v", v17Name, vs)
-	}
+	return w.Body.Bytes()
 }

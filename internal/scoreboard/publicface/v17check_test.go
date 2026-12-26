@@ -7,6 +7,12 @@ package publicface
 // table byte for byte, so a spelling the table does not hold (@MEDIA, URL(,
 // Position) is outside it. Adding a row to a table is a reviewed change of this
 // file (T3).
+//
+// Addendum 6 tightens the values: the judge takes the three tables the
+// implementation decides (property, keyword, unit) and the set of declared
+// --ui- names as arguments ((5)(4)); the sets the ADR lists stay package values.
+// A signed number is red everywhere ((3)), and color and background-color form
+// one pair per rule out of a closed table ((4)).
 
 import (
 	"bytes"
@@ -31,12 +37,13 @@ const (
 	v17AtRule      = "css-at-rule"         // (m-3) an at-rule other than @media
 	v17Media       = "css-media"           // (m-3) a media condition outside the tables
 	v17Func        = "css-function"        // (m-4)
-	v17Var         = "css-var"             // (m-5) var() of a name that does not start with --ui-
+	v17Var         = "css-var"             // (m-5) var() of an undeclared or non --ui- name; add. 6 (4) a colour outside its table
 	v17Custom      = "css-custom-property" // (m-5) a declared --name
-	v17Property    = "css-property"        // (m-6)
+	v17Property    = "css-property"        // (m-6); add. 6 (4) outline* outside a :focus-visible rule
 	v17Display     = "css-display"         // (m-6) display other than one keyword of the table
-	v17Transparent = "css-transparent"     // (m-6) transparent outside a background or border colour
-	v17Value       = "css-value"           // a keyword, unit or sign in a value outside the tables
+	v17Transparent = "css-transparent"     // (m-6) transparent outside a border colour (add. 6 (4))
+	v17Value       = "css-value"           // a keyword, unit or sign in a value outside the tables (add. 6 (2)(3))
+	v17ColorPair   = "css-color-pair"      // add. 6 (4) color and background-color not one pair of the table in a rule
 	v17Selector    = "css-selector"        // (m-7)
 	v17PageOnly    = "class-page-only"     // (m-8) a class of a drawn page the CSS has not
 	v17CSSOnly     = "class-css-only"      // (m-8) a class of the CSS no drawn page has
@@ -45,7 +52,7 @@ const (
 )
 
 var v17RuleNames = []string{v17Size, v17Comment, v17Structure, v17Lex, v17Char, v17AtRule, v17Media, v17Func, v17Var,
-	v17Custom, v17Property, v17Display, v17Transparent, v17Value, v17Selector, v17PageOnly, v17CSSOnly, v17PageOutside,
+	v17Custom, v17Property, v17Display, v17Transparent, v17Value, v17ColorPair, v17Selector, v17PageOnly, v17CSSOnly, v17PageOutside,
 	v17NoClass, v2Whole, v2Window, v2Literal, v2Hidden}
 
 const v17MaxBytes = 8192
@@ -56,8 +63,27 @@ var (
 	v17Funcs         = []string{"var", "calc", "min", "max", "clamp"}
 	v17PseudoClasses = []string{"hover", "focus-visible", "active"}
 	v17DisplayValues = []string{"block", "flex", "inline-block", "inline-flex", "grid"}
+	// Addendum 6 (4): the properties that may hold transparent ((m-6) without
+	// background-color), the text and face tables, the pair table (16 pairs of
+	// tokens.css's contrast rule and the one of docs/portal-ui-design.md), and
+	// what an outline* value may hold.
+	v17TransparentProps = []string{"border-color", "border-top-color", "border-right-color", "border-bottom-color",
+		"border-left-color", "border-block-color", "border-inline-color", "border-block-start-color",
+		"border-block-end-color", "border-inline-start-color", "border-inline-end-color"}
+	v17TextTokens = []string{"--ui-text", "--ui-text-2", "--ui-text-3", "--ui-accent", "--ui-on-accent"}
+	v17FaceTokens = []string{"--ui-bg", "--ui-bg-elev", "--ui-surface-1", "--ui-surface-2", "--ui-accent"}
+	v17Pairs      = [][2]string{
+		{"--ui-text", "--ui-bg"}, {"--ui-text", "--ui-bg-elev"}, {"--ui-text", "--ui-surface-1"}, {"--ui-text", "--ui-surface-2"},
+		{"--ui-text-2", "--ui-bg"}, {"--ui-text-2", "--ui-bg-elev"}, {"--ui-text-2", "--ui-surface-1"}, {"--ui-text-2", "--ui-surface-2"},
+		{"--ui-text-3", "--ui-bg"}, {"--ui-text-3", "--ui-bg-elev"}, {"--ui-text-3", "--ui-surface-1"}, {"--ui-text-3", "--ui-surface-2"},
+		{"--ui-accent", "--ui-bg"}, {"--ui-accent", "--ui-bg-elev"}, {"--ui-accent", "--ui-surface-1"}, {"--ui-accent", "--ui-surface-2"},
+		{"--ui-on-accent", "--ui-accent"}}
+	v17OutlineNumbers = []string{"0", "1px", "2px", "3px", "4px"}
+	v17OutlineVar     = "--ui-focus"
 	// (m-6)'s table. S7-2's set is provisional: S7-3 sets it to the properties
 	// its publicface.css uses. v17Banned may never join it (TestV17_TheTables).
+	// This and the keyword and unit tables are the implementation's (v17Impl):
+	// only the real file is judged with them, the planted cases with fixtures.
 	v17Properties = []string{"color-scheme", "color", "background-color", "border", "border-color", "border-style",
 		"border-width", "border-radius", "box-sizing", "margin", "margin-block", "margin-inline", "padding",
 		"padding-block", "padding-inline", "width", "max-width", "min-height", "display", "flex-direction",
@@ -71,7 +97,74 @@ var (
 	v17Keywords = []string{"auto", "none", "normal", "inherit", "currentcolor", "solid", "border-box", "center",
 		"start", "end", "flex-start", "flex-end", "space-between", "stretch", "row", "column", "wrap", "bold"}
 	v17Units = []string{"px", "rem", "em", "ch", "vw", "vh", "dvh", "svh", "%", "fr"}
+	v17Impl  = v17Tables{props: v17Properties, keywords: v17Keywords, units: v17Units}
 )
+
+// v17Tables are the three tables the implementation decides (addendum 6 (5)).
+type v17Tables struct{ props, keywords, units []string }
+
+// v17Colours are CSS Color 4's named colours and system colours (with the
+// deprecated ones), lower case: the keyword table holds none of them but
+// currentcolor (addendum 6 (2)). Taken from the spec as known, not fetched.
+var v17Colours = strings.Fields(`aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond
+	blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan
+	darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange
+	darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet
+	deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite
+	gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender
+	lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen
+	lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue
+	lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple
+	mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream
+	mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
+	paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown
+	royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey
+	snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen
+	accentcolor accentcolortext activetext buttonborder buttonface buttontext canvas canvastext field fieldtext
+	graytext highlight highlighttext linktext mark marktext selecteditem selecteditemtext visitedtext
+	activeborder activecaption appworkspace background buttonhighlight buttonshadow captiontext inactiveborder
+	inactivecaption inactivecaptiontext infobackground infotext menu menutext scrollbar threeddarkshadow
+	threedface threedhighlight threedlightshadow threedshadow window windowframe windowtext`)
+
+// v17TableFloor is addendum 6 (2)'s floor on the three tables; empty means they
+// keep it. It is applied to v17Impl and to the planted cases' fixture tables.
+func v17TableFloor(tb v17Tables) []string {
+	var out []string
+	bad := func(table, row string) { out = append(out, table+": "+row) }
+	for name, rows := range map[string][]string{"property": tb.props, "keyword": tb.keywords, "unit": tb.units} {
+		seen := map[string]bool{}
+		for _, r := range rows {
+			if seen[r] {
+				bad(name, r+" twice")
+			}
+			seen[r] = true
+			if r != strings.ToLower(r) {
+				bad(name, r+" has upper case")
+			}
+		}
+	}
+	for _, p := range tb.props {
+		if slices.Contains(v17Banned, p) || strings.HasPrefix(p, "counter-") || strings.HasPrefix(p, "-") ||
+			slices.Contains([]string{"all", "background", "box-shadow"}, p) {
+			bad("property", p)
+		}
+	}
+	if !slices.Contains(tb.props, "color-scheme") {
+		bad("property", "no color-scheme")
+	}
+	for _, k := range tb.keywords {
+		if k != "currentcolor" && slices.Contains(v17Colours, strings.ToLower(k)) || strings.HasPrefix(k, "-") ||
+			slices.Contains([]string{"infinity", "nan", "e", "pi"}, k) {
+			bad("keyword", k)
+		}
+	}
+	for _, k := range append(slices.Clone(tb.keywords), tb.units...) {
+		if k == "transparent" {
+			bad("keyword or unit", k)
+		}
+	}
+	return out
+}
 
 // v17Tok is one lexical token: i ident, f function (the name; "(" is eaten),
 // @ at-keyword (the name), n number (unit: its unit), w whitespace, d one byte.
@@ -151,9 +244,41 @@ func v17Lexer(s string) []v17Tok {
 	return out
 }
 
+// v17DeclaredNames is the sorted set of --ui- names a stylesheet declares (a
+// --ui- ident followed by ":"), comments removed: tokens.css's for the real file
+// (addendum 6 (4)).
+func v17DeclaredNames(css []byte) []string {
+	stripped, _ := v17Strip(string(css))
+	toks := v17Lexer(stripped)
+	var out []string
+	for i, t := range toks {
+		j := i + 1
+		for j < len(toks) && toks[j].kind == 'w' {
+			j++
+		}
+		if t.kind == 'i' && strings.HasPrefix(t.text, "--ui-") && j < len(toks) && toks[j].kind == 'd' && toks[j].text == ":" &&
+			!slices.Contains(out, t.text) {
+			out = append(out, t.text)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// v17Frame is one open block: a media block or a rule. For a selector's rule it
+// holds what addendum 6 (4) needs: whether every selector of the list has
+// :focus-visible, and the token of each color and background-color ("" when the
+// value is not one var() of its table, which is red already).
+type v17Frame struct {
+	kind            string // "media" or "rule"
+	selector, focus bool
+	colors, faces   []string
+}
+
 // v17Check is the judge: css is the served bytes, pages the page drawn for each
-// schedule. The result is sorted; empty means clean.
-func v17Check(css []byte, pages [][]byte, c v2Corpus) []v2Violation {
+// schedule, tb the implementation's tables, names the declared --ui- names
+// (addendum 6 (5)(4)). The result is sorted; empty means clean.
+func v17Check(css []byte, pages [][]byte, c v2Corpus, tb v17Tables, names []string) []v2Violation {
 	var out []v2Violation
 	seen := map[v2Violation]bool{}
 	add := func(rule, view, source, detail string) {
@@ -189,7 +314,8 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus) []v2Violation {
 			bad(v17AtRule, "@"+t.text)
 		case t.kind == 'f' && !slices.Contains(v17Funcs, t.text):
 			bad(v17Func, t.text+"(")
-		case t.kind == 'f' && t.text == "var" && (next(i).kind != 'i' || !strings.HasPrefix(next(i).text, "--ui-")):
+		case t.kind == 'f' && t.text == "var" && (next(i).kind != 'i' || !strings.HasPrefix(next(i).text, "--ui-") ||
+			!slices.Contains(names, next(i).text)):
 			bad(v17Var, "var("+next(i).text)
 		case t.kind == 'd' && strings.Contains(`\"'#[!`, t.text):
 			bad(v17Char, t.text)
@@ -198,7 +324,7 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus) []v2Violation {
 		}
 	}
 	classes := map[string]bool{} // C
-	var stack []string           // "media" or "rule"
+	var stack []v17Frame
 	var prelude []v17Tok
 	paren := 0
 	for _, t := range toks {
@@ -220,7 +346,7 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus) []v2Violation {
 		}
 		top := ""
 		if len(stack) > 0 {
-			top = stack[len(stack)-1]
+			top = stack[len(stack)-1].kind
 		}
 		p := v17Trim(prelude)
 		prelude = nil
@@ -232,17 +358,17 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus) []v2Violation {
 			kind := "rule" // an at-rule other than @media is red above; read its body as declarations
 			if p[0].text == "media" {
 				kind = "media"
-				v17MediaCheck(p[1:], bad)
+				v17MediaCheck(p[1:], tb.units, bad)
 			}
-			stack = append(stack, kind)
+			stack = append(stack, v17Frame{kind: kind})
 		case t.text == "{":
 			if top == "rule" {
 				bad(v17Structure, "a block inside a rule")
 			}
 			v17SelectorCheck(p, classes, bad)
-			stack = append(stack, "rule")
+			stack = append(stack, v17Frame{kind: "rule", selector: true, focus: v17EveryFocus(p)})
 		case top == "rule":
-			v17DeclCheck(p, bad)
+			v17DeclCheck(p, &stack[len(stack)-1], tb, bad)
 		case len(p) > 0:
 			bad(v17Structure, "a "+t.text+" outside a rule")
 		}
@@ -253,6 +379,9 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus) []v2Violation {
 			if len(stack) == 0 {
 				bad(v17Structure, "a } without {")
 			} else {
+				if f := stack[len(stack)-1]; f.selector {
+					v17PairCheck(f, bad)
+				}
 				stack = stack[:len(stack)-1]
 			}
 		}
@@ -310,8 +439,12 @@ func v17PageClasses(pages [][]byte) map[string]bool {
 	return out
 }
 
+// v17Signed is a number token that starts with - or + (addendum 6 (3): -0 too;
+// the bytes decide, the value is not computed).
+func v17Signed(t v17Tok) bool { return t.kind == 'n' && (t.text[0] == '-' || t.text[0] == '+') }
+
 // v17MediaCheck is (m-3)'s condition: ( feature : value ) joined by and.
-func v17MediaCheck(p []v17Tok, bad func(rule, detail string)) {
+func v17MediaCheck(p []v17Tok, units []string, bad func(rule, detail string)) {
 	prev := v17Tok{}
 	for _, t := range p {
 		feature := prev.kind == 'd' && prev.text == "("
@@ -322,10 +455,55 @@ func v17MediaCheck(p []v17Tok, bad func(rule, detail string)) {
 		case t.kind == 'w', t.kind == 'd' && strings.Contains("():", t.text):
 		case t.kind == 'i' && feature && slices.Contains(v17MediaFeatures, t.text):
 		case t.kind == 'i' && !feature && slices.Contains(v17MediaWords, t.text):
-		case t.kind == 'n' && (t.unit == "" || slices.Contains(v17Units, t.unit)):
+		case t.kind == 'n' && !v17Signed(t) && (t.unit == "" || slices.Contains(units, t.unit)):
 		default:
 			bad(v17Media, t.text)
 		}
+	}
+}
+
+// v17EveryFocus is whether every selector of a rule's list has :focus-visible
+// (addendum 6 (4): outline* is only for such a rule).
+func v17EveryFocus(p []v17Tok) bool {
+	has := false
+	for i, t := range p {
+		switch {
+		case t.kind == 'd' && t.text == ",":
+			if !has {
+				return false
+			}
+			has = false
+		case t.kind == 'd' && t.text == ":" && i+1 < len(p) && p[i+1].kind == 'i' && p[i+1].text == "focus-visible":
+			has = true
+		}
+	}
+	return has
+}
+
+// v17OneVar is the name of a value that is exactly one var(--name).
+func v17OneVar(val []v17Tok) (string, bool) {
+	var v []v17Tok
+	for _, t := range val {
+		if t.kind != 'w' {
+			v = append(v, t)
+		}
+	}
+	if len(v) == 3 && v[0].kind == 'f' && v[0].text == "var" && v[1].kind == 'i' && v[2].kind == 'd' && v[2].text == ")" {
+		return v[1].text, true
+	}
+	return "", false
+}
+
+// v17PairCheck is addendum 6 (4)'s pair on one selector's rule: color and
+// background-color both or neither, once each, and one pair of v17Pairs.
+func v17PairCheck(f v17Frame, bad func(rule, detail string)) {
+	switch {
+	case len(f.colors) > 1 || len(f.faces) > 1:
+		bad(v17ColorPair, "color or background-color twice in one rule")
+	case len(f.colors) != len(f.faces):
+		bad(v17ColorPair, "color and background-color not both in one rule")
+	case len(f.colors) == 1 && f.colors[0] != "" && f.faces[0] != "" && !slices.Contains(v17Pairs, [2]string{f.colors[0], f.faces[0]}):
+		bad(v17ColorPair, f.colors[0]+" on "+f.faces[0])
 	}
 }
 
@@ -355,8 +533,10 @@ func v17SelectorCheck(p []v17Tok, classes map[string]bool, bad func(rule, detail
 	}
 }
 
-// v17DeclCheck is (m-5) and (m-6) on one declaration, and the value's keywords.
-func v17DeclCheck(p []v17Tok, bad func(rule, detail string)) {
+// v17DeclCheck is (m-5) and (m-6) on one declaration of the rule f, the value's
+// keywords, units and signs (addendum 6 (2)(3)), and the colour and outline
+// rules (addendum 6 (4)).
+func v17DeclCheck(p []v17Tok, f *v17Frame, tb v17Tables, bad func(rule, detail string)) {
 	if len(p) == 0 {
 		return // an empty declaration (;;) sets nothing
 	}
@@ -370,7 +550,7 @@ func v17DeclCheck(p []v17Tok, bad func(rule, detail string)) {
 	switch {
 	case strings.HasPrefix(prop, "--"):
 		bad(v17Custom, prop)
-	case !slices.Contains(v17Properties, prop):
+	case !slices.Contains(tb.props, prop):
 		bad(v17Property, prop)
 	}
 	if prop == "display" {
@@ -379,7 +559,26 @@ func v17DeclCheck(p []v17Tok, bad func(rule, detail string)) {
 		}
 		return
 	}
-	colourOfAFace := prop == "background-color" || strings.HasPrefix(prop, "border-") && strings.HasSuffix(prop, "-color")
+	switch name, one := v17OneVar(val); prop {
+	case "color": // one var() of the text table, nothing else
+		if !one || !slices.Contains(v17TextTokens, name) {
+			bad(v17Var, "color outside the text table")
+			name = ""
+		}
+		f.colors = append(f.colors, name)
+	case "background-color": // one var() of the face table; transparent is css-transparent below
+		if !one || !slices.Contains(v17FaceTokens, name) {
+			if len(val) != 1 || val[0].kind != 'i' || val[0].text != "transparent" {
+				bad(v17Var, "background-color outside the face table")
+			}
+			name = ""
+		}
+		f.faces = append(f.faces, name)
+	}
+	outline := strings.HasPrefix(prop, "outline")
+	if outline && !f.focus {
+		bad(v17Property, prop+" outside a rule whose every selector has :focus-visible")
+	}
 	prev := v17Tok{}
 	for _, t := range val {
 		afterVar := prev.kind == 'f' && prev.text == "var"
@@ -387,14 +586,20 @@ func v17DeclCheck(p []v17Tok, bad func(rule, detail string)) {
 			prev = t
 		}
 		switch {
-		case t.kind == 'w', t.kind == 'f', t.kind == 'd' && strings.Contains(",/*+-()", t.text):
+		case outline && t.kind == 'n' && !slices.Contains(v17OutlineNumbers, t.text):
+			bad(v17Value, prop+": "+t.text)
+		case outline && t.kind == 'f' && t.text != "var":
+			bad(v17Value, prop+": "+t.text+"(")
+		case outline && afterVar && t.text != v17OutlineVar:
+			bad(v17Var, prop+": var("+t.text)
+		case t.kind == 'w', t.kind == 'f', t.kind == 'd' && strings.Contains(",/*+()", t.text):
 		case t.kind == 'i' && t.text == "transparent":
-			if !colourOfAFace {
+			if !slices.Contains(v17TransparentProps, prop) {
 				bad(v17Transparent, prop)
 			}
 		case t.kind == 'i' && afterVar && strings.HasPrefix(t.text, "--ui-"):
-		case t.kind == 'i' && slices.Contains(v17Keywords, t.text):
-		case t.kind == 'n' && (t.unit == "" || slices.Contains(v17Units, t.unit)):
+		case t.kind == 'i' && slices.Contains(tb.keywords, t.text):
+		case t.kind == 'n' && !v17Signed(t) && (t.unit == "" || slices.Contains(tb.units, t.unit)):
 		default:
 			bad(v17Value, prop+": "+t.text)
 		}
