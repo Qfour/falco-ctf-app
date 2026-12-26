@@ -1426,3 +1426,136 @@ ADR-0031 の viewport の規則を、限定して広げる:
 - (m-6) の property の表への追加の要求が 1 回の event の準備の中で 3 件を超える、または `publicface.css` が 7 KiB を超える → まず公開の page の内容が増えていないか (D2・Q2) を確かめる。増えていなければ、字句の判定を CSS の parser に置き換える。
 - R1 か公開の後に、CSS で page の文を隠す・読めなくする事例が 1 件出る → e2e の可視の検査 ((8)) を、文字と背景の contrast の計算まで広げる。
 - 公開の page に 2 つ目の専用の資産 (追補 4 の Signpost の icon) が要る → `staticAssetDirs` に公開の page の dir を足し、FLOOR_RULES を dir の規則にする追補を書く。
+
+## 追補 6 (2026-12-26。architect の文案、承認 = CTO (記録は private)): V17 (b) の値の判定を正典にする、負の数を拒む、色と outline の範囲、表の初期値と閉じた集合の完全一致、S7-3 を 3 本に分ける
+
+本文と追補 1〜5 は書き換えない。以下は追補 5 の (3)(7)(10) を補う。食い違えば以下が優先する。行番号の版は S7-2b の branch の commit `78b7ec301532573c7c71e410a781281d7c08883b` (未 merge。S7-2a = `a371dd79475ddcb9ec87d01832c0b9a5f1f9b933` の上)。行番号は目安で、正典は code。追補 5 が引いた V2 の element と属性の allowlist (`v2check_test.go:80-83`) は、S7-2a の後は `:83-86` に在る。
+
+**(1) 背景 (事実の記録)**
+- S7-2b の判定 (`internal/scoreboard/publicface/v17check_test.go`) は、追補 5 (3) より厳しい点を 4 つ持つ。
+  - 値の keyword と単位を、閉じた表 `v17Keywords`・`v17Units` (`:71-73`) と byte で照合する。表の外は `css-value` (`:39,396-399`)。追補 5 (3) は、色の名前の keyword を「review で守る」に置いていた。
+  - comment の外に在る、印字できる ASCII でない byte と、UTF-8 でない bytes を `css-lex` で拒む (`:29,169-170,196-197`)。
+  - `@media` の条件に使える語を `and`・`reduce`・`no-preference` に閉じる (`:55`)。追補 5 (m-3) が列挙したのは特徴の名前だけ。
+  - `css-structure` は、入れ子に加えて、対にならない `{` `}` `(` `)` と rule の外の宣言も拒む (`:28,203-262`)。selector の list の `,` は許す (`:343`)。
+- 値の中の符号は常に通る。数の字句は先頭の `-`・`+` を含み (`:123`)、値の中の記号も `-` を許す (`:390`)。そのため負の margin が判定を通る。追補 5 (8) の e2e は、rect が横方向で viewport の中に在るかだけを見る (本 ADR 1336 行目)。上へ追い出した文は捕まえない。
+- `TestV17_TheTables` (`v17cases_test.go:136-150`) は表の下限を見る。禁止の表 `v17Banned` そのものと、ADR が列挙した集合は固定していない。そのため、禁止の表から 1 行を消して property の表へ移す変更が、この test を通る。
+- V17 (c) の view の側は、配る名前を `publicface(\.[0-9a-f]{16})?\.css` で探す (`internal/scoreboard/view/publicface_scope_test.go:19`)。16 は registry の `assetHashLen` (`internal/scoreboard/assets/staticassets.go:69,206`) の写し。
+- tokens.css の section 5 の長さの token は、どれも正の値 (`tokens.css:316-343`)。section 5 には、文字の contrast を定めない面の token も在る (`--ui-scrim`・`--ui-hover`・`--ui-*-subtle`、`:300-307`)。植えた case の土台 `v17Base` は、tokens.css が宣言しない `--ui-fg`・`--ui-fg-muted` を読んでいる (`v17cases_test.go:23,26`)。
+- 段の実績:
+  - S7-0 = #851。
+  - S7-1 = +619 行 (道具の selftest と fixture を含む。見込みは ~150)。
+  - S7-2 は 2 本に分けた。S7-2a = 3 file +144/−18、S7-2b = 2 file +587。見込みは合わせて ~330。
+
+**(2) 決定: 値の判定 (`css-value`) を機械の規則にする**
+- 追補 5 (3) の「review で守る規則」の 1 項目め (色の名前の keyword) を、機械の側へ移す。
+- 値の中の ident は、次の 3 つのどれかだけを許す。
+  - `var(` の直後の `--ui-` の名前。
+  - `transparent`。(m-6) の property だけで使える。
+  - keyword の表の行。
+- 数の単位は、単位の表の行か、単位なしだけを許す。ほかは `css-value`。
+- 表は `internal/scoreboard/publicface/` の下の test の file (T3) に置く。行を足すことは、T3 の review を受ける変更になる。
+- `TestV17_TheTables` が守る下限。S7-2b が守るものを追認し、2 つを足す。
+  - property の表: `v17Banned` の行、`counter-` で始まる名前、`--` で始まる名前、大文字を持たない。`color-scheme` を持つ。
+  - display の値: `none` を持たない。
+  - keyword と単位の表: `transparent` と大文字を持たない。
+  - (足す) keyword の表は、CSS Color 4 の named color と system color の名前を持たない (`currentcolor` は除く)。名前の一覧は test が持つ。
+  - (足す) どの表も、同じ行を 2 回持たない。
+
+**(3) 決定: 符号を持つ数を全面で拒む**
+- 値と `@media` の条件の中で、`-` か `+` で始まる数の字句は全部拒む。
+  - `-0` も拒む。値は評価せず、byte の規則にする。符号の無い `0` はよい。
+  - 値の中に使える 1 byte の記号から `-` を外す。残るのは `,` `/` `*` `+` `(` `)` だけで、`calc` の減算も使えない。
+- 帰結: 字句の数はどれも 0 以上になる。`calc`・`min`・`max`・`clamp` は、加算・乗算・除算・最小・最大・挟み込みしか持たないので、0 以上の数から負の値を作れない。`var()` の値の符号は (1) の事実に依る (Signpost の 1 つ目)。
+- 理由: 負の margin は、文を document の始まりより上や左へ追い出す。(m-6) が `text-indent` を禁じたのと同じ理由になる。上へ追い出した文は、scroll でも戻らない。property ごとに許すと、どの property が負を受けるかを判定が知る必要が生まれる。
+- centered の layout は負の値を要らない。`margin-inline: auto`、flex の `justify-content`・`align-items`、`max-width`、`box-sizing: border-box` と padding で書ける。`calc(100% - …)` の形も、padding と `box-sizing` で書き直す。
+- 規則の名前は、値の中なら `css-value`、条件の中なら `css-media`。規則の名前の集合は増やさない。
+- 植えた case:
+  - 赤: `margin-block: -100vh`、`margin: -.5rem`、`margin: -0`、`margin: +1px`、`margin: 0 - 1px`、`margin: calc(0px - 100vh)`、`margin: calc(var(--ui-space-4) * -20)`、`margin: min(-100vh, 0px)`、`margin: clamp(-100vh, 0px, 0px)`、`outline-offset: -2px`、`@media (min-width: -1px)`。
+  - 緑: `margin: 0 auto`、`calc(var(--ui-space-2) * 2)`、`calc(1rem + 2px)`。
+
+**(4) 決定: 色の token と outline の範囲**
+- `var()` の名前は、tokens.css の配る bytes が宣言する `--ui-` の名前の中だけ。外の名前は `css-var`。判定の入力に tokens.css の配る bytes を足す。判定は純関数のまま保つ。
+- `color` の宣言の値は、次の 2 つのどちらかだけ。外は `css-var`。
+  - `currentcolor`。
+  - 文字の表の `var()`。表は {`--ui-text`・`--ui-text-2`・`--ui-text-3`・`--ui-accent`・`--ui-on-accent`}。
+- `background-color` の `var()` は、面の表の中だけ。表は {`--ui-bg`・`--ui-bg-elev`・`--ui-surface-1`・`--ui-surface-2`・`--ui-accent`}。
+- 理由: tokens.css は、文字の token が 4 つの面の上で 4.5:1 以上になると定めている (`tokens.css:255-257`)。2 つの表があれば、contrast を定めない組の大半を機械で閉じられる。追補 5 (3) の review に残る組は、`--ui-accent` の面が関わる組だけになる。
+- `outline` と `outline-offset` は、`:focus-visible` を持つ rule の中だけで使える。selector の list の中のどの selector も `:focus-visible` を持つ必要がある。外は `css-property`。理由: outline は layout の場所を取らず、ほかの要素の上に描かれる。(8) の可視の検査は、上に重なった描画を見ない。
+- 植えた case:
+  - 赤: `var(--ui-none)`、`color: var(--ui-scrim)`、`background-color: var(--ui-text)`、`.pf-frame` の rule の中の outline、`:hover` と `:focus-visible` の list の中の outline。
+  - 緑: `:focus-visible` だけの rule の outline。
+- `v17Base` は、tokens.css が宣言する名前に書き直す。
+
+**(5) 決定: 表の種類と初期値**
+- ADR が列挙する集合。これは上限で、使わない行が在ってよい。
+  - 関数 (m-4)。
+  - `@media` の特徴 (m-3) と語 ((1) の 3 つを正典にする)。
+  - 擬似 class (m-7)。
+  - display の値 (m-6)。
+  - 禁止の property (m-6)。
+  - `transparent` を許す property (m-6)。
+  - 値の中の 1 byte の記号 ((3)) と、selector の中の `*` `>` `,`。
+  - (4) の文字と面の表。
+  - 大きさの上限 8192。
+- 実装が決める表: property (m-6)・keyword・単位の 3 つ。初期値は、S7-3b の `publicface.css` が使う集合にする。
+- 使わない行は赤にする。実装が決める表の各行は、実の配る bytes の字句の中で、決まった位置に 1 回以上現れなければならない。
+  - 位置は、宣言の property の名前、値の ident、数の単位の 3 つ。
+  - 部分文字列では数えない (`em` は `rem` の中に在る)。comment の中の語も数えない。
+- keyword と単位にも同じ規則を当てる。理由: 使わない行は、使う者の居ない許可になる。後の変更が、表を直さずにその行を使える。行の増減が CSS の変更と同じ diff に出れば、T3 の review が各行の理由を見られる。
+- 判定は純関数にする (表と bytes → 使わない行の列)。植えた case: 使わない行を持つ表は赤、`rem` だけを使う bytes では `em` の行が赤。
+- 実の file に当てるのは、registry が `publicface.css` を持つときだけ。
+
+**(6) 決定: 閉じた集合の完全一致**
+- (5) の「ADR が列挙する集合」を、判定とは別の test の file に literal で書き直す。各集合には本 ADR の節を書く。
+- 判定の表と集合として比べる。順は問わない。重複は赤。差がどちらの向きでも赤。
+- 理由: 下限の検査だけでは、上限が緩んでも捕まえない。禁止の表のように、行が減ることが緩みになる表もある ((1))。
+
+**(7) 追認: file が無い間と、空の集合**
+- registry の登録と `pageStylesheets` が食い違えば赤 (`v17cases_test.go:164-165`)。S7-3b は、この 2 つを同じ変更で行う。
+- 両方が無い間は、次の 2 つを確かめる (`:166-171`)。
+  - 日程の 4 通りの描画が、class を 1 つも持たない。
+  - 描画の数が `pageSchedules` の数に等しい。
+- class の集合 C が空か、描画が 0 枚なら `class-empty` (`v17check_test.go:265-267`)。0 件を一致と読まない。
+
+**(8) 追認と決定: V17 (c) の範囲**
+- 追認:
+  - template の source は、class 属性に限らず、`pf-` の token をどこに持っても赤 (`publicface_scope_test.go:20,27-29`)。
+  - 描画した document は、全体のどこにも publicface の名前を持たない。stylesheet の link が 0 なら赤 (`:35-43`)。
+- 決定: hash の長さの写し (`{16}`) をやめる。
+  - source の側は、hash の長さを問わない形で照合する。
+  - 描画の側は、registry が `publicface.css` を持つとき、`assets.Static().URL` の配る path を、大小を畳んで照合する。
+  - 理由: hash の長さは registry が決める (`staticassets.go:69`)。写しを持つと、registry の変更で黙って穴になる。
+- 植えた case: 長さの違う hash を持つ配る名前 (source の側で赤)、registry の配る path (描画の側で赤)。
+
+**(9) 不正な UTF-8**
+- `css-lex` を (m-0) の規則として正典にする。comment の中は ASCII の外の文字を許し、その文は (m-9) が見る。
+- 植えた case を足す: 不正な UTF-8 を comment の中に置いたものと外に置いたもの。どちらも `css-lex`。今の植えた case は、正しい UTF-8 の文字だけを持つ (`v17cases_test.go:85`)。
+
+**(10) 段の表の読み替え**
+
+| 段 | 範囲 | 規模 | Class / R1 | 前提 | merge の時点で緑の V |
+|---|---|---|---|---|---|
+| S7-1 | 追補 5 (10) のとおり | +619 / 実績 | Class-1 / 不要 | WS-a | ADR-0031 V8 |
+| S7-2a | V2 の `stylesheet-order` (今の順)、`v2TextRules` の切り出し、V17 (c) の view の側 | +144 −18 / 3 (実績) | Class-2 / 必須 | WS-a | V2、V17 (c) |
+| S7-2b | V17 (b) の判定と植えた case | +587 / 2 (実績) | Class-2 / 必須 | S7-2a | V17 (b) の植えた case |
+| S7-0b (docs) | 本追補 | ~150 / 1 | Class-2 / 推奨 | — | — |
+| S7-3a | 判定を締める: (2) の下限の 2 つ、(3)、(4)、(5) の純関数と植えた case、(6)、(8) の source の側、(9) | ~250 / 3 | Class-2 / 必須 | S7-2b・S7-0b | V17 (b) の植えた case、V17 (c) |
+| S7-3b | 到達: 追補 5 (10) の S7-3 から e2e の scenario を除いたもの。表を使う集合に揃える、(5) を実の file に当てる、(8) の描画の側 | ~300 / 11 | Class-2 / 必須 | S7-1・S7-3a・CEO の screenshot の承認 | V1・V2・V15・V17 |
+| S7-4 | 追補 5 (8) の e2e の scenario と screenshot。S7-3b の上に積む (深さ 1) | ~250 / 2 | Tier の表のとおり / 推奨 | S7-3b | `make e2e` |
+
+- S7-2b は 400 行を超えた。超えたことを追認する。理由: 判定と植えた case を分けると、判定だけの PR が「故意の違反で赤になる」を示せない。
+- S7-3 を初めから 3 本に分ける。追補 5 (10) は「400 行を超える見込みなら分ける」としていた。S7-1 と S7-2 の規模が見込みの 2〜4 倍だったので、分けることを既定にする。
+  - 判定を締める変更は、実の file が無くても main を赤にしない。そのため到達より先に置く (追補 1 (8) の「検査を先に」)。
+  - 到達の PR は分けられないので、小さく保つ。
+- CEO は、S7-4 の branch で作った screenshot を見て承認する。承認の後に、S7-3b → S7-4 の順で続けて merge する。
+
+**(11) 承認と Verification**
+- 本追補は V17 を締め、段の表を読み替える。契約・Hard Invariant・route・CSP・image の数 (I5) は変えない。
+- CTO の承認の対象: (3) の全面の禁止、(4) の色の範囲、(10) の段の分け方。
+- Verification: (2)〜(9) は `make test` (V17 (b)(c)) で確かめる。(10) は記録による確認で、Hard Invariant には昇格させない。
+
+**Signposts (本追補)**
+- tokens.css の section 5 に、負の値か、0 以上を保証しない長さの token が足される → (3) の帰結が崩れる。`var()` が指す token の値の符号を見る検査を足す。
+- 公開の page に、負の値でしか書けない layout が要る → まず D2・Q2 (公開の page の内容が増えていないか) を確かめる。そのうえで、全面の禁止を property 単位の許可に変える追補を書く。
+- `--ui-accent` の面の組で、contrast の不足が R1 か CEO の目で 1 件見つかる → (4) の 2 つの表を、面ごとの文字の組の表に変える。
+- 実装の表の行を増減する PR が、1 回の event の準備の中で 3 本を超える → 追補 5 の Signpost (字句の判定を CSS の parser に置き換える) と合わせて検討する。
