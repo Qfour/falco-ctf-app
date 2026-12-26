@@ -201,6 +201,15 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 	iconAs := func(link string) func(string) string {
 		return func(p string) string { return strings.Replace(p, iconLink, link, 1) }
 	}
+	// heads replaces the head's links by the lines of v2Links's head, by index.
+	hl := strings.SplitAfter(head, "\n")
+	heads := func(idx ...int) func(string) string {
+		var b strings.Builder
+		for _, i := range idx {
+			b.WriteString(hl[i])
+		}
+		return func(p string) string { return strings.Replace(p, head, b.String(), 1) }
+	}
 	esc := func(r []rune) string { return html.EscapeString(string(r)) }
 	mid := func(r []rune) string { return esc(r[len(r)/2-5 : len(r)/2+5]) }
 	title := v2Pick(t, c.Whole, "card.yaml title", v2Min(2))
@@ -285,6 +294,10 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 		}, []string{v2RelHref}},
 		{"(add4) icon with integrity", "", iconAs(`<link rel="icon" href="` + icon + `" integrity="sha384-x">`), []string{v2IconShape}},
 		{"(add4) icon with type", "", iconAs(`<link rel="icon" href="` + icon + `" type="image/svg+xml">`), []string{v2IconShape, v2AttrOutside}},
+		// Addendum 5 (6): the order of the stylesheets (today fonts, cybercore,
+		// tokens; S7-3 switches the set and adds (a), (b) and (d)).
+		{"(add5 c) fonts.css and tokens.css swap places", "", heads(2, 1, 0, 3), []string{v2SheetOrder}},
+		{"(add5) a stylesheet link twice", "", heads(0, 0, 1, 2, 3), []string{v2SheetOrder}},
 	}
 	// got: the rules seen; from: rule + " " + source.
 	got, from := map[string]bool{}, map[string]bool{}
