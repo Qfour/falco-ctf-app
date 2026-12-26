@@ -1153,3 +1153,257 @@ app の項はすべて `make test` (required の `test`) で確かめる。helm 
   - CSP に `data:` を足す: (8) のとおり。
 - Signpost: SVG の icon を読まない browser の利用者から、表示の問題の報告が出る → 公開の資産に raster の icon を足す追補を書く。
 - Signpost: S6b-3 の確認で、明るい配色の tab の icon が見えないことを CEO が不可とする → 色つきの専用の icon を公開の資産に足す追補を書く。
+
+## 追補 5 (2026-12-26。architect の文案、承認 = CTO (記録は private)): 公開の page 専用の stylesheet `publicface.css` を足し、公開の page から cybercore を外す
+
+本文と追補 1〜4 は書き換えない。以下は D2・D7・D9 と追補 3 (7)(8)(10)(12)・追補 4 を補う。食い違えば以下が優先する。行番号の版は app の `87a4640b280727203fdda0c7d6c146771740fa0e` (main `a93b9ce88c7c9255c6fc1f9c6228d066c22a7a01` に design-engineer の local の commit 1 つを足したもの。変えたのは `page.html` だけ)。main `68b50c29e73c4fa4301d8cd015d1164db12dbefc` との差は `go.mod`・`go.sum`・`images/detect-grader/Dockerfile` だけ (CoS の報告)。行番号は目安で、正典は code。
+
+**(1) 背景 (事実の記録)**
+- 追補 3 (8) は、公開の page が読む stylesheet を既存の 3 つに固定した。新しい資産・class の定義・資産の bytes の変更は S6b に入れなかった (本 ADR の 1004-1005 行目)。同じ追補の Signpost は「3 つの stylesheet で描けない layout が要る → 公開の page 専用の資産を足す追補を書く (D9 は変えない)」(1128 行目)。
+- design-engineer は、既存の class だけで余白と階層を付けた (local の commit `87a4640b`。`internal/scoreboard/publicface/page.html:11-22` の `cyber-modal`・`cyber-modal--open`・`cyber-modal__dialog`・`__header`・`__body`・`__footer`・`cyber-flex` ほか)。残った点は 3 つ。
+  - 「ログイン」の link が、browser の既定の色と下線のまま。cybercore に、class の無い `<a>` を飾る規則は無い (commit の本文)。`page_test.go:92` は `<h1>Falco CTF</h1>` と `<a href="/login">ログイン</a>` を byte で照合している。
+  - 幅 360px で h1 が 2 行に折れる。360×568 では、panel の body が中で scroll する (CoS の報告)。
+  - modal の class (`position: fixed` の overlay と `backdrop-filter`) を page の枠に流用している。
+- portal は cybercore の component の class を 1 つも使わない。`internal/scoreboard/view/templates/` の中で `cyber-` が現れるのは、`portal/portal.tmpl:26` の comment の 1 か所だけ。同じ comment (`:25-35`) は「cybercore の layer を外すのは残作業」と書いている。つまり今の公開の page が、cybercore の component の class の唯一の利用者になっている。
+- cybercore は element にも規則を持つ。たとえば `html{…color-scheme:dark…}` と `h1{font-size:var(--text-5xl)}` (`internal/scoreboard/assets/vendor/cybercore/cybercore.min.css`)。公開の page の配色が暗い 1 種類で、h1 が大きいのは、この 2 つから来る (仮説。browser の computed style では確かめていない)。
+- tokens.css の section 5 (`--ui-*`) は、役割で名付けた token で、portal の CSS はこれだけを読む (`internal/scoreboard/assets/static/tokens.css:48-51`)。
+  - 明るい配色の値は section 5 にだけ在る。それを定めるのは `prefers-color-scheme: light` の block と `data-theme="light"` の block の 2 つ (`:57-66,346-406`)。
+  - 文字と面の組の contrast の規則は `:252-264`。
+  - tokens.css は `:root` の custom property だけを定め、element の規則を持たない (`:69-406`)。
+- CEO の決定 (2026-12-26): 専用の stylesheet を足す (案 B)。追補 3 の Signpost が発火した。
+
+**(2) 決定: 資産**
+- 公開の page 専用の stylesheet を 1 つ足す。
+  - file は `internal/scoreboard/assets/static/publicface.css`、論理名は `publicface.css`。配る URL は `/static/publicface.<16 hex>.css` で、名前は registry が bytes から決める (`internal/scoreboard/assets/staticassets.go:205-226`)。
+  - 置き場を assets の dir にする理由: registry は `assets` の go:embed が埋め込んだ bytes から、process 全体で 1 つ作られる (`staticassets.go:343-442`)。go:embed は package の dir の外を読めない (追補 1 (1))。
+  - registry への登録:
+    - `embeddedSources` (`staticassets.go:399-411`) の `tokens.css` の後に 1 行を足す。
+    - 論理名の pin (`internal/scoreboard/assets/registry_test.go:39-57`) に 1 行を足す。
+    - 拡張子の表 (`staticAssetTypes`) と dir の表 (`staticAssetDirs`) は変えない。
+  - integrity: `.css` なので、registry が配る bytes の sha384 を作る (`staticassets.go:213-217`、追補 3 (3))。公開の page の link はこの値を持つ。
+  - 配り手は、公開の mode の `GET /static/{asset}` (`internal/scoreboard/publicface/publicface.go:86-98`)。
+    - route・spec の operation・Ingress の path・CSP は変えない。spec の `/static/{asset}` は 1 operation で、資産を足しても operation は増えない (`docs/openapi-scoreboard.yaml:402-406`)。
+    - spec の description にある資産の例に、1 句を足す。prose だけの変更で、`make gen` の生成物は変わらない見込み。gen-diff-check で確かめる。
+  - platform の変更は要らない。
+    - rego の path の集合は変わらない (V12 (a))。
+    - V13 の「body が指す資産の URL がすべて 200」は、新しい URL も含めて確かめる。
+- 公開の page が読む stylesheet は `fonts.css` → `tokens.css` → `publicface.css` の 3 つで、順もこのとおり。**`cybercore.min.css` を公開の page から外す。**
+  - 外す理由:
+    - 公開の page が cybercore を読む限り、`publicface.css` は cybercore の element の規則 (h1 の大きさ、`color-scheme: dark`) を source の順で打ち消すことになり、vendored の版と結合する。
+    - portal は component の class を使っていないので、外しても portal と見た目の体系は分かれない。体系を担うのは section 5 の token。
+  - 順の理由: tokens.css は element の規則を持たないので、`publicface.css` との間に cascade の競合は無い。順は portal と同じく「fonts → tokens → page の規則」に揃え、V2 が固定する ((6))。
+  - 追補 3 (8) の前提「cybercore は `data:` の画像を `.cyber-select`・`.cyber-noise::before` だけで使い、公開の page はそれを使わない」は不要になる。D9 の CSP は変えない。
+- portal と運営の dashboard は `publicface.css` を読まない。既存の 3 つの bytes は変えない。これを守るのは V17 (c) と、段の記録 ((7) の末尾)。
+
+**(3) 決定: `publicface.css` の中身の境界**
+
+機械で守る規則 (V17 (b))。判定は配る bytes に対して行う。comment を除いてから字句で判定し、CSS の parser は入れない。
+- (m-1) 大きさ: 配る bytes が 8192 byte 以下。
+- (m-2) 使わない文字と記号:
+  - `\`: CSS の escape。`\63 ontent` のような綴りで、下の判定をすり抜けさせない。
+  - `"` と `'`: 文字列。`content` で page に文を足す経路と、font 名の literal を閉じる。
+  - `#`: 色の literal と id の selector。
+  - `[`: 属性の selector。
+  - `!important`。
+- (m-3) at-rule は `@media` だけ。`@import`・`@font-face`・`@namespace`・`@counter-style`・`@property`・`@layer`・`@supports`・`@keyframes` ほか、残りは全部拒む。
+  - `@media` の条件に使える特徴は `min-width`・`max-width`・`min-height`・`max-height`・`prefers-reduced-motion` だけ。
+  - `prefers-color-scheme` は持たない。配色は tokens.css が持つ。
+- (m-4) 関数は `var`・`calc`・`min`・`max`・`clamp` だけ。`url`・`image-set`・`attr`・`counter`・`rgb`・`hsl`・`color-mix` ほかは全部拒む。
+- (m-5) token:
+  - `var()` の引数は `--ui-` で始まる (section 5 の役割の token だけ)。
+  - custom property を宣言しない (`--` で始まる property を持たない)。token を定めるのは tokens.css だけ。
+- (m-6) property は閉じた表の中だけ。
+  - 表は `internal/scoreboard/publicface/` の下の test の file (T3) に置く。初期値は、S7-3 の実装が使う property の和。
+  - 表に入れてはならない property: `content`・`quotes`・`counter-*`・`position`・`overflow`・`overflow-x`・`overflow-y`・`backdrop-filter`・`filter`・`visibility`・`opacity`・`clip`・`clip-path`・`transform`・`z-index`・`background-image`・`list-style-image`・`pointer-events`。
+  - `display` の値は `block`・`flex`・`inline-block`・`inline-flex`・`grid` だけ (`none` を拒む)。
+- (m-7) selector:
+  - 複合の selector に使えるのは、V2 の element の allowlist (`internal/scoreboard/publicface/v2check_test.go:80-81`) の型、`pf-` で始まる class、`*` だけ。
+  - 結合子は子孫と `>` だけ。
+  - pseudo-class は `:hover`・`:focus-visible`・`:active` だけ。
+  - pseudo-element・id・属性の selector を持たない。
+- (m-8) class の集合: `publicface.css` が定める class の集合と、公開の page の `class` 属性の値の集合が完全一致する。
+  - `pf-` の外の class (たとえば `cyber-modal`) が page に在れば赤。
+  - CSS にだけ在る class も赤。
+- (m-9) 文の照合: V2 の (r-1)(r-2)(r-3) と hidden-rune の規則を、`publicface.css` の配る bytes (comment を含む) にも当てる。CSS も匿名で配る公開の bytes で、comment も読まれうるから。
+
+review で守る規則 (機械では閉じない。R1 と CEO の目で守る):
+- 色の名前の keyword (`red` など) を使わない。色に使えるのは `var(--ui-*)`・`transparent`・`currentcolor` だけ。
+- 文字と背景の組は、tokens.css の section 5 が contrast を定めた組だけを使う (`tokens.css:252-264`)。たとえば login の link は、`--ui-accent` の上に `--ui-on-accent`。
+- page の文を見えなくしない (文字と背景を同じ色にする、font-size を 0 にする、画面の外へ出す、など)。
+  - (m-6) は `display: none`・`visibility`・`opacity`・`position` を閉じるが、組み合わせのすべては閉じない。
+  - e2e の可視の検査 ((8)) が補う。
+- 寸法の literal (`rem`・`vw`・`ch` など) は使ってよい。ただし、同じ役割の token (`--ui-space-*`・`--ui-fs-*`・`--ui-radius-*`・`--ui-tap-min`) があれば、そちらを使う。
+
+配色の帰結:
+- (m-5) により、公開の page は section 5 の token だけを読む。その結果、tokens.css の明るい配色の block に従い、OS の設定 (`prefers-color-scheme`) が明るいときは明るい配色になる。
+- 本追補は明るい配色を新しく設計しない。値は portal と同じ。
+- 公開の page は `data-theme` の属性を持たない (V2 の属性の allowlist の外: `v2check_test.go:83`)。利用者が配色を切り替える手段は無い。
+- 見え方は (8) の screenshot (暗い配色と明るい配色の両方) で確かめる。
+
+**(4) 決定: template の側**
+- 枠は `pf-` で始まる専用の class にし、cybercore の modal の class の流用をやめる。
+  - `position: fixed` の overlay も `backdrop-filter` も使わない ((m-6) が閉じる)。
+  - scroll するのは document で、要素の中の scroll は作らない。
+- `<h1>` と `<a>` には class を付けない。親の class からの子孫の selector で飾る (たとえば「枠の header の中の h1」「行動の行の中の a」)。
+  - 理由: V2 が link を `/login` の 1 本に閉じている (`v2check_test.go:105-106,207-211`)。そのため、子孫の selector が指す `<a>` は構造として 1 つだけ。h1 も 1 つ。
+  - `page_test.go:92` の byte の照合 (`<h1>Falco CTF</h1>` と `<a href="/login">ログイン</a>`) は変えずに残す。この照合は、文面の固定と「link は href だけを持つ」形の固定を兼ねる。
+- 文面 (title・h1・概要・日程の行のラベルと区切り・link の文言) は変えない。CEO が 2026-12-22 に承認した文面のまま (`page_test.go:24-28`)。
+- element と属性の allowlist は V2 のまま (`v2check_test.go:80-83`) で、足さない。
+
+**(5) design-engineer の local の commit の扱い**
+- `87a4640b` を実装の土台にせず、main から作り直す。
+  - 理由: この commit の変更は `page.html` の 11 行の追加と 3 行の削除で、足した class はすべて cybercore のもの。(4) で全部が置き換わる。
+- 引き継ぐもの:
+  - commit の本文に書かれた観察 (link の既定の見た目、h1 の折れ、modal の流用) は、S7-3 の受け入れの条件にする ((8))。
+  - h1 を header に、概要と日程を body に、link を footer に置く階層は、要素の構造として引き継いでよい。
+- この commit は push しない (CoS)。
+
+**(6) V2 と CSP**
+- V2 の link の集合を次のように読み替える (追補 4 の式のうち、stylesheet の 3 つを入れ替える)。
+  - `href` の集合 = {`/login`} ∪ {`fonts.css`・`tokens.css`・`publicface.css` の URL} ∪ {icon の URL}。
+  - `rel-href-pair` (`v2check_test.go:186-187`) は、stylesheet の href をこの 3 つの URL に限る。
+- V2 の判定が受け取る stylesheet の URL の列は、test が `page.go` の表と独立に registry から作っている (`v2corpus_test.go:146-167`。今は `:155` が 3 つの論理名を自分で持つ)。
+  - この独立は保つ。
+  - `page.go:30` と `v2corpus_test.go:155` は、同じ PR で直す。
+- V2 に規則 `stylesheet-order` を足す。stylesheet の link の URL を文書の順に並べた列が、上の 3 つの順と一致すること。
+- CSP は D9 の定数のまま (`page.go:26`。V1 は `page_test.go:191` で逐語に照合する)。
+  - `style-src 'self'` が `publicface.css` を許す。
+  - (m-4) により CSS は何も取得しないので、`img-src`・`font-src` に新しい要求は生まれない。
+- 植えた case の最小の集合 (V2 の網羅の検査 `v2corpus_test.go:315-319` は、新しい規則にも case を要求する):
+  - 赤:
+    - (a) `cybercore.min.css` の link を足した page (`link-outside-set`・`rel-href-pair`)。
+    - (b) `publicface.css` の link が無い page (`link-missing`)。
+    - (c) `fonts.css` と `tokens.css` の順を入れ替えた page (`stylesheet-order`)。
+    - (d) `publicface.css` の link を `tokens.css` の前に置いた page (`stylesheet-order`)。
+  - 緑: 実際の page を、日程の 4 通りで描いたもの (追補 3 (7) の (xiv)。`page_test.go:77-106`)。
+
+**(7) V17 (新): 公開の page 専用の stylesheet**
+
+どの項も `make test` で確かめ、植えた case を持つ。
+- (a) registry: 論理名の pin に `publicface.css` が在る (`internal/scoreboard/assets/registry_test.go`)。配る名前は `<stem>.<16 hex>.css` の形。
+- (b) 中身: (3) の (m-1)〜(m-9) を、registry が配る bytes に当てる。
+  - 判定の関数は純関数にする。入力は CSS の bytes・page の bytes・corpus、出力は規則の名前を持つ違反の列 (V2 と同じ型。追補 3 (7))。
+  - 返しうる規則の名前の全集合を test の中に列挙する。植えた case の全体が、各規則を 1 回以上出すことを assert する。
+  - 植えた case の下限 (赤):
+    - `\63 ontent: x`、`content: "x"`、`color: #fff`、`url(x)`、`@import`、`@font-face`、`@media (prefers-color-scheme: light)`、`rgb(0 0 0)`、`var(--falco)`、`--x: 1` の宣言
+    - `position: fixed`、`overflow-y: auto`、`backdrop-filter`、`display: none`、`!important`
+    - `#id` の selector、`[href]` の selector、`::before`、`cyber-modal` の class の selector
+    - page にだけ在る class、CSS にだけ在る class
+    - 8193 byte の bytes
+    - comment の中の card の title、comment の中の `/portal`、comment の中の U+200B
+  - 緑: 実際の `publicface.css` と実際の page。
+- (c) 範囲:
+  - 公開の page の stylesheet の列は (2) の 3 つで、順もそのとおり (V2 の `stylesheet-order`)。
+  - `internal/scoreboard/view/templates/` の下の全 file は、文字列 `publicface.css` と、`pf-` で始まる class を持たない。file は disk を walk して集める (`internal/scoreboard/view/sri_test.go:80-104` と同じ型)。
+  - 描画した `/admin` の stylesheet の link の論理名の集合は {`fonts.css`, `tokens.css`}、`/portal` は {`fonts.css`, `cybercore.min.css`, `tokens.css`} に完全一致する。
+    - 今の検査は件数の下限だけを見ている (`internal/scoreboard/view/static_assets_test.go:331-336`)。
+    - portal と dashboard の stylesheet を変える PR は、この pin を同じ PR で直す。
+  - 植えた case: view の template に `publicface.css` の link を足す、`class="pf-x"` を足す。どちらも赤。
+- (d) 判定の置き場:
+  - (b) と、(c) のうち公開の page の側: `internal/scoreboard/publicface/` の test の file (T3)。
+  - (c) のうち view の側: `internal/scoreboard/view/` の test の file。
+  - test の file の import は、V3 (a)(b) の判定の外にある (追補 3 (7))。
+- 既存の 3 つの bytes が変わらないことは、検査で恒久には固定しない (portal の正当な変更を止めてしまうから)。代わりに S7-3 の PR の本文に、変更の前後で次の 2 つが一致したことを貼る (S4a の記録と同じ型。追補 1 (1))。
+  - 既存の 16 資産の配る名前。
+  - `/admin` と `/portal` の描画の sha256。
+
+**(8) e2e とブラウザ確認**
+
+機械で確かめること (`make e2e`。公開の page の scenario `internal/e2e/public_test.go` を広げる):
+- stylesheet の link が 3 つ在り、URL の stem の順が `fonts`・`tokens`・`publicface`。
+  - 3 つとも `integrity` が `sha384-` で始まる。
+  - 3 つとも適用されている (`sheet.cssRules.length >= 1`。今の `public_test.go:27-32` と同じ型)。
+- `publicface.css` が効いている: `a` の `text-decoration-line` が `none` で、`a` の高さが `--ui-tap-min` 以上。
+- viewport 3 つ (1280×800、360×800、360×568) と配色 2 つ (`prefers-color-scheme` の `dark`・`light`) の 6 通りのそれぞれで、次を確かめる。
+  - 横の overflow が無い (`documentElement.scrollWidth <= innerWidth`)。
+  - h1 が 1 行 (`getClientRects` の数が 1)。
+  - computed の `overflow-y` が `auto`・`scroll` の要素が無い (要素の中の scroll が無い。document の scroll はよい)。
+  - h1・概要・日程の行・link のそれぞれが 0 でない大きさの rect を持ち、横方向で viewport の中に在る。
+- 日程は、日程なしと、日程の行が最も長い形 (offset が違う 2 つ。`page_test.go:36`) の 2 通りで確かめる。
+  - 今の harness は公開の子を日程を空にして起動する (`internal/e2e/harness/publicface.go:62`)。
+  - 子の env の allowlist (`PublicFaceEnv`、`:17`) の中で日程を渡す口を、harness に足す。
+- CSP の違反・console の error・他の origin への要求が 0 (共有の判定 `AssertClean`。今の `public_test.go:56-61` と同じ型)。
+- selector は element と `link[rel]` で掴み、`pf-` の class では掴まない (ADR-0031 の「class 名と位置では掴まない」: `docs/adr/0031-browser-e2e-harness.md:147-149`)。
+
+ADR-0031 の viewport の規則を、限定して広げる:
+- ADR-0031 は viewport を 1280×800 に固定し、media はシナリオごとに指定するとしている (`0031:144`。実装は `internal/e2e/browser.go:195,204-207`)。
+- 本追補は、公開の page の scenario に限って、viewport を 360×800・360×568 に変えることと、`prefers-color-scheme` を指定することを認める。ほかの scenario は 1280×800 のまま。
+- ADR-0031 は Proposed なので、次の改訂 (または H2 の PR) がこの例外を直接書く。それまでは本項が正 (追補 1 (6) と同じ扱い)。
+
+人が見ること (ADR-0031 D4 のブラウザ確認。追補 1 (6) の発動条件には `internal/scoreboard/assets/**` と publicface の template が入っている):
+- screenshot は 12 枚 (viewport 3 × 日程 2 × 配色 2)。
+  - e2e の scenario が `E2E_DIAG_DIR` (`browser.go:643-665`) の下に書く。
+  - 段階 P が揃うまで、Claude は `e2e-serve` の browser を操作しない (追補 3 (11))。そのため、`make e2e` の headless の出力を使う。
+- CoS は、各画像を確かめてから PR に添付する (ADR-0031 の画像の規律: `0031:86-87`)。公開の page は flags も名前も含まない。
+- CEO が見て決める点:
+  - 階層 (見出し・概要・日程・link)。
+  - link が button に見えること。
+  - 幅 360 で h1 が 1 行に収まること。
+  - 360×568 で中の scroll が無いこと。
+  - 明るい配色の見え方と、明るい配色の tab での icon (追補 4)。
+- 記録は S7-3 の PR の本文の「ブラウザ確認」の節に書き、CEO の承認の日付を書く。承認の前には merge しない (追補 3 (9) の文面の承認と同じ扱い)。
+
+**(9) review の Tier と R1**
+- `internal/scoreboard/publicface/**` (`ingresspaths/` を除く) は T3 (ws#209、merge 2026-12-21)。V17 の公開の側の test はここに入る。
+- `internal/scoreboard/assets/static/publicface.css` は、今の review の下限の表では、`^internal/scoreboard/` の規則で T2 に落ちる (workspace の origin/main `3ae1fe8` の `.claude/workflows/review-5x.js:269`。ws#209 の後の表の実文は未確認)。
+- 決定: `publicface.css` を T3 にする。
+  - 理由: この file は、公開の page の template と同じ面 (何が見え、何が隠れるか) を決める。template を T3 にした理由 (追補 3 (10)) がそのまま当たる。中身の検査 (V17 (b)) は字句だけで、色の keyword や文を隠す組み合わせは review で守る ((3))。
+  - 形: 完全一致の 1 規則 `^internal/scoreboard/assets/static/publicface\.css$`。dir の規則にはしない。`assets/static/` の残りは portal の資産で、T2 のまま。
+  - 順:
+    - workspace の対の PR が、規則を `pending` で先に足す。
+    - その PR を、S7 の段の最初の PR より前に merge する (追補 3 (10) の規則)。
+    - S7-3 の merge の後に、`pending` を外す PR を出す。
+    - FLOOR_RULES の PR の merge は CEO の手 (追補 3 (13))。
+  - 規則が merge されるまでは、`publicface.css` を含む PR の Tier を CoS が手で T3 に指定する (追補 3 (10) の記録と同じ型)。
+- R1:
+  - S7-2 と S7-3 は必須。公開の page の面であり、registry の pin は security review の対象 (`internal/scoreboard/assets/registry_test.go:35-38`)、さらに CSP の下で読む資産だから。
+  - S7-1 は不要 (harness の emulation だけ)。
+
+**(10) 段と PR**
+
+| 段 | 範囲 | 規模の見込み | Class / R1 | 前提 | merge の時点で緑の V |
+|---|---|---|---|---|---|
+| S7-0 (docs) | 本追補 | ~260 / 1 | Class-2 / 推奨 | — | — |
+| WS-a (workspace) | FLOOR_RULES に `publicface.css` の T3 を `pending` で足す | ~5 / 1 | Class-2 (merge は CEO) | S7-0 | — |
+| S7-1 | harness: scenario の途中で viewport と `prefers-color-scheme` を変える method、screenshot を `E2E_DIAG_DIR` に書く helper、公開の子に日程を渡す口 (selftest つき)。scenario は変えない | ~150 / 4 | Class-1 / 不要 | WS-a | ADR-0031 V8、既存の e2e |
+| S7-2 | 検査を先に入れる: V17 (b) の判定の純関数と植えた case (実際の file にはまだ当てない)、V17 (c) の view の側 (今の集合で pin)、V2 の `stylesheet-order` (今の順 = `fonts`・`cybercore`・`tokens`) と植えた case | ~330 / 5 | Class-2 / 必須 | WS-a | V2、V17 (b) の植えた case、V17 (c) の view の側 |
+| S7-3 | 到達: `publicface.css`、registry と pin、`page.go` の表と `page.html` (`pf-` の class)、V2 の集合と順の切り替え (`v2corpus_test.go:155` を含む)、V17 (b) を実際の file に当てる、(m-8) の class の一致、spec の description、e2e の scenario ((8)) | ~380 / 11 | Class-2 / 必須 | S7-1・S7-2・CEO の screenshot の承認 | V1・V2・V15・V17、`make e2e` |
+| WS-b (workspace) | `pending` を外す | ~3 / 1 | Class-2 (merge は CEO) | S7-3 | — |
+
+- 途中の main を赤にしない順:
+  - S7-2 の検査は、今の page と今の portal を記述する (pin も順も今の値)。到達の前に検査が main に在る形にする (追補 1 (8) の「検査を先に、到達を後に」)。
+  - S7-3 は 1 本にする。資産の追加・page の切り替え・V2 の集合と順の切り替えを分けると、V2 の `link-missing` か `stylesheet-order`、または (m-8) が、途中の main で赤になる。15 file を超えたら、理由を PR の本文に書く。
+  - S7-1 と S7-2 は互いに依存しない。
+- REFACTORING.md の P30 の段の表に S7 の行を足す workspace の対の PR を、本追補の merge と同じ作業の中で出す (追補 1 (9) と同じ)。
+- release と pin: S7-3 を含む release の tag を切った後に、prod の pin を上げる。platform の変更は無い ((2))。
+
+**(11) conventions への影響**
+- CoS の 2026-12-26 の conventions の文案のうち C9 の行は、公開の page が指す stylesheet の数と名前を書いている。この句は S7-3 で古くなる。
+- 決定: conventions には資産の数と名前を書かず、ADR-0059 の資産の追補と code を指す形にする。逐語の置き換えは、CEO の手の PR で入れる。
+- C9 の根拠の列 (conventions の外) には、本追補を足す。
+
+**(12) 採らない案**
+- cybercore を残し、stylesheet を 4 つにする案: (2) の理由で採らない。公開の page が cybercore の唯一の利用者のまま、その element の規則を source の順で打ち消し続けることになる。
+- `publicface.css` を `publicface` package の dir に置く案: go:embed は package の dir の外を読めず、registry は `assets` が作る (追補 1 (1))。
+- 公開の mode が別の registry を持つ案: ADR-0028 の「1 route」の前提が崩れ、registry の pin が 2 つになる。
+- 論理名に `publicface/` の dir を作る案 (`staticAssetDirs` に行を足す): dir に置ける拡張子は 1 つで、追補 4 の Signpost が見込む資産 (raster の icon、色つきの svg) はどれも `.css` ではない。dir にする利点が無いうえに、registry の形の pin と spec の文が変わる。
+- `<h1>` と `<a>` に class を付ける案: (4) の理由で採らない。
+- modal の class の流用を続ける案: (1)・(4) の理由で採らない。
+- 公開の page の配色を暗い 1 種類に固定する案 (section 1 の token を読む、または `data-theme="dark"` を置く): 公開の page に 2 つ目の token の名前空間を持ち込むか、V2 の属性の allowlist を広げることになる。portal と同じ役割の token を読めば、両方の配色が tokens.css の 1 か所で決まる。
+- inline の style や nonce を使う案: D2 と D9 が禁じている。
+
+**(13) 承認・review・Verification**
+- 本追補は、追補 3 (8) の決定 (資産の集合) と、追補 4 の href の式を変える。そのため、architect の合意 (yes, if: S7-2 が S7-3 より前に main に在り、WS-a が S7 の最初の PR より前に merge されている) と CTO の承認が要る。
+- CTO の承認の対象: (2) の cybercore を外す決定、(3) の配色の帰結、(8) の ADR-0031 の限定の拡張。見た目は、CEO が screenshot で決める ((8))。
+- 変わらないもの: 契約 (image tag・challenges path・webhook・cookie・flags・`ALLOWED_ORIGINS`・`FRAME_ANCESTORS`)、Hard Invariant、Ingress の path、route、CSP、image の数 (I5)。
+- Verification:
+  - V17 は機械の検査 (`make test`)。
+  - (8) の screenshot と CEO の承認は記録による確認で、Hard Invariant には昇格させない。
+  - V2 と V15 は、本追補の形で読む。
+
+**Signposts (本追補)**
+- CEO が明るい配色を不可とする (公開の page は暗い 1 種類でよい) → 追補で、V2 の属性の allowlist に `data-theme` を足し、page に `data-theme="dark"` を置く。tokens.css の `:root:not([data-theme="dark"])` の形がそのまま効く。
+- portal が cybercore を外す (`portal.tmpl:25-35` の残作業)、または cybercore の版を上げる → 公開の page には影響しない (V17 (c) の集合で確かめる)。portal と公開の page が同じ base (reset と body の型) を 2 か所に持つことになったら、共有の base の stylesheet を足す追補を検討する。
+- (m-6) の property の表への追加の要求が 1 回の event の準備の中で 3 件を超える、または `publicface.css` が 7 KiB を超える → まず公開の page の内容が増えていないか (D2・Q2) を確かめる。増えていなければ、字句の判定を CSS の parser に置き換える。
+- R1 か公開の後に、CSS で page の文を隠す・読めなくする事例が 1 件出る → e2e の可視の検査 ((8)) を、文字と背景の contrast の計算まで広げる。
+- 公開の page に 2 つ目の専用の資産 (追補 4 の Signpost の icon) が要る → `staticAssetDirs` に公開の page の dir を足し、FLOOR_RULES を dir の規則にする追補を書く。
