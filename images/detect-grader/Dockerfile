@@ -60,12 +60,17 @@ FROM falcosecurity/falco:0.44.1@sha256:d0cfe422d6ac0e0f20857798f46c7d7273210e1b0
 #   ca-certificates-bundle  20260413-r0 -> 20260909-r3 (CI の scan の fix 版)
 #   zlib             1.3.2-r3 -> 1.3.2.1_rc20260601-r0
 #   glibc / glibc-locale-posix / ld-linux / libcrypt1   2.43-r8 -> 2.43-r10
+#   busybox          1.37.0-r60 -> 1.38.0-r0 (2026-12-26、CI の scan の fix 版。base 内の apk policy で実測)
+#   jq               1.8.1-r6 -> 1.8.2-r0 (同上。1.8.2-r4 以降は libjq1 を新たに引くので r0 に止める)
+#   oniguruma        6.9.10-r3 -> 6.9.10-r8 (jq の依存。`--upgrade` は依存も上げるので、
+#                    未 pin だと build 時の最新版に流れる。その日の最新版を exact pin で止める)
 RUN apk del --no-cache curl libcurl-openssl4 ca-certificates \
  && apk add --no-cache --upgrade \
         ca-certificates-bundle=20260909-r3 \
         libssl3=3.6.4-r0 libcrypto3=3.6.4-r0 \
         zlib=1.3.2.1_rc20260601-r0 \
         glibc=2.43-r10 glibc-locale-posix=2.43-r10 ld-linux=2.43-r10 libcrypt1=2.43-r10 \
+        busybox=1.38.0-r0 jq=1.8.2-r0 oniguruma=6.9.10-r8 \
  && ! apk info -e curl >/dev/null \
  && ! apk info -e libcurl-openssl4 >/dev/null \
  && ! apk info -e ca-certificates >/dev/null \
