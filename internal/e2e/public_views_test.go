@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -83,6 +84,11 @@ func publicPageInEveryView(t *testing.T, startsAt, endsAt, tag string) {
 		}
 	})
 	t.Logf("screenshots (%d): %s", len(shots), strings.Join(shots, " "))
+	// Under `make e2e` (E2E_DIAG_DIR set) every view must have left its picture;
+	// a bare `go test` saves none and that is allowed.
+	if os.Getenv("E2E_DIAG_DIR") != "" && len(shots) != len(Views()) {
+		t.Errorf("%s: %d screenshots saved, want one per view (%d)", tag, len(shots), len(Views()))
+	}
 
 	// EachView leaves the last view on: put the window back to ADR-0031's
 	// 1280x800 before the portal, which the shared checks run on.
