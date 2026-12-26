@@ -8,11 +8,17 @@
 {{end}}<link rel="icon" href="{{.Icon}}">
 </head>
 <body>
-<main>
+<main class="pf-frame">
+<header class="pf-head">
 <h1>Falco CTF</h1>
+</header>
+<section class="pf-body">
 <p>Falco CTF は、オープンソースのランタイムセキュリティツール Falco を使って、コンテナへの攻撃とその検知を手を動かして学ぶイベントです。</p>
-{{if .Schedule.Shown}}<p>開催日時: {{.Schedule.Start}} 〜 {{.Schedule.End}}</p>
-{{end}}<p><a href="/login">ログイン</a></p>
+{{if .Schedule.Shown}}<p class="pf-when">開催日時: {{.Schedule.Start}} 〜 {{.Schedule.End}}</p>
+{{end}}</section>
+<footer class="pf-act">
+<a href="/login">ログイン</a>
+</footer>
 </main>
 </body>
 </html>

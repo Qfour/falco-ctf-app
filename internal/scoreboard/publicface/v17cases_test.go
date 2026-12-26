@@ -1,10 +1,11 @@
 package publicface
 
 // ADR-0059 追補 5 V17 (b)'s planted cases ((7) (b)'s floor), the bounds of its
-// tables, and the real file. S7-2 lands the judge before the file (10): while
-// the registry holds no publicface.css the page links none and carries no
-// class ((m-8) with an empty C), and once S7-3 registers it the judge reads
-// the served bytes against the four drawn pages, with no change here.
+// tables, and the real file. S7-2 landed the judge before the file (10): while
+// the registry held no publicface.css the page linked none and carried no
+// class ((m-8) with an empty C). From S7-3b the registry has it, and the judge
+// reads the served bytes against the four drawn pages; v17Impl is then held to
+// the rows those bytes use (addendum 6 (5)).
 // Addendum 6 (5): the planted cases use the fixture tables and names below; the
 // real file uses v17Impl and the --ui- names the served tokens.css declares.
 
@@ -399,8 +400,37 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 		return
 	}
 	css := v17Serve(t, v17Name)
-	if vs := v17Check(css, pages, v2LoadCorpus(t, filepath.Join("..", "..", "..")), v17Impl, declared); len(vs) != 0 {
-		t.Errorf("V17 (b) flags the served %s: %v", v17Name, vs)
+	c := v2LoadCorpus(t, filepath.Join("..", "..", ".."))
+	if vs := v17Check(css, pages, c, v17Impl, declared); len(vs) != 0 {
+		t.Fatalf("V17 (b) flags the served %s: %v", v17Name, vs)
+	}
+	// Addendum 6 (5): v17Impl holds the rows the served bytes use, and no more.
+	if unused := v17Unused(css, v17Impl, declared); len(unused) != 0 {
+		t.Errorf("v17Impl holds rows the served %s does not use: %v", v17Name, unused)
+	}
+	// Planted on the real file: (m-8) is the union of the four drawn pages (the
+	// page without a schedule has no pf-when), a renamed class is red both ways,
+	// and a row the bytes do not use is red.
+	rules := func(vs []v2Violation) (out []string) {
+		for _, v := range vs {
+			out = append(out, v.Rule+" "+v.Detail)
+		}
+		return out
+	}
+	renamed := []byte(strings.ReplaceAll(string(css), ".pf-when", ".pf-whenx"))
+	extra := v17Tables{append(slices.Clone(v17Impl.props), "justify-content"), v17Impl.keywords, v17Impl.units}
+	for _, tc := range []struct {
+		name      string
+		got, want []string
+	}{
+		{"the page without a schedule only", rules(v17Check(css, pages[:1], c, v17Impl, declared)), []string{v17CSSOnly + " pf-when"}},
+		{"pf-when renamed in the CSS", rules(v17Check(renamed, pages, c, v17Impl, declared)),
+			[]string{v17CSSOnly + " pf-whenx", v17PageOnly + " pf-when"}},
+		{"a property row the bytes do not use", v17Unused(css, extra, declared), []string{"property: justify-content"}},
+	} {
+		if !slices.Equal(tc.got, tc.want) {
+			t.Errorf("planted on the real file, %s: got %q, want %q", tc.name, tc.got, tc.want)
+		}
 	}
 }
 
