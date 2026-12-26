@@ -89,6 +89,12 @@ type Browser struct {
 	wg     sync.WaitGroup
 	bin    string // the browser binary, argv[0] of the live process
 
+	// The emulated media features of this tab. Emulation.setEmulatedMedia
+	// replaces the whole list on every call, so every call sends all of them
+	// (viewport.go; the self-test measures the replacement).
+	motion string // prefers-reduced-motion, always set
+	scheme string // prefers-color-scheme, "" until SetColorScheme
+
 	mu          sync.Mutex
 	cond        *sync.Cond
 	violations  []Violation
@@ -177,6 +183,7 @@ func NewBrowser(t *testing.T, cfg BrowserConfig) *Browser {
 	if motion == "" {
 		motion = "reduce"
 	}
+	b.motion = motion
 	setup := func() error {
 		if _, err := chromedp.Call(ctx, network.Enable, network.EnableParams{}); err != nil {
 			return fmt.Errorf("Network.enable: %w", err)
