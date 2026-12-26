@@ -1606,7 +1606,7 @@ ADR-0031 の viewport の規則を、限定して広げる:
 
 ## 追補 7 (2026-12-26。architect の文案、承認 = CTO (記録は private)): outline* の値の ident を閉じた表にする、`var(` の後の空白を読み飛ばす
 
-本文と追補 1〜6 は書き換えない。以下は追補 6 の (2)(4)(5)(6) を補う。食い違えば以下が優先する。行番号の版は S7-3a1 の branch の commit `9de7d253331a468919231ec28b28e9e159c86eaa` (未 merge) の `v17check_test.go`。行番号は目安で、正典は code。
+本文と追補 1〜6 は書き換えない。以下は追補 6 の (2)(4)(5)(6) を補う。食い違えば以下が優先する。行番号の版は S7-3a1 が入った main の commit `39290b6c1a33fd6df7983d8bc4d1e1d6d924ef78` (#857) の `v17check_test.go`。行番号は目安で、正典は code。
 
 **(1) 背景 (事実の記録)**
 - 追補 6 (4) の outline* の値の判定は、数の字句 (`:81,589`)・関数 (`:591`)・`var()` の名前 (`:593`) を閉じる。ident は keyword の表 (`:97,601`) を引くだけで、outline のための制限を持たない。
@@ -1631,7 +1631,7 @@ ADR-0031 の viewport の規則を、限定して広げる:
 - 緑: `.pf-frame` の rule の中の `border-width: thick`。`:focus-visible` だけの rule の中の `outline: 2px solid var( --ui-focus)`。`color: var( --ui-text); background-color: var( --ui-bg)` を持つ rule。
 
 **(5) 段と承認**
-- (2)〜(4) は S7-3a2 に含める (見込み +~30 行、file は増えない)。S7-3a1 は今の範囲のまま merge してよい。
+- (2)〜(4) は S7-3a2 に含める (見込み +~30 行、file は増えない)。S7-3a1 は元の範囲のまま #857 で merge した。
 - CTO の承認の対象: (2)。追補 6 (11) が承認の対象にした outline の太さの上限を変えるため。契約・Hard Invariant・route・CSP・image の数 (I5) は変えない。
 - Verification: `make test` (V17 (b) の植えた case と、追補 6 (6) の完全一致)。
 
