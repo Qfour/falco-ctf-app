@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -187,5 +188,44 @@ func TestRealBinary_PublicFace(t *testing.T) {
 	pub.Close() // SIGTERM (exec reports the cancel as Wait's error; the exit code is the child's)
 	if st := pub.cmd.ProcessState; st == nil || st.ExitCode() != 0 || !strings.Contains(pub.Logs(), `"msg":"public face listening"`) {
 		t.Errorf("public face exit = %v (want 0 on SIGTERM), log:\n%s", st, pub.Logs())
+	}
+}
+
+// The schedule is the child's other input (ADR-0059 D3): with the longest pair
+// the page draws both ends with a date and an offset, and with none it draws no
+// schedule line. The real binary draws the line, so a harness that dropped the
+// values (or passed them to the wrong name) is seen here.
+func TestRealBinary_PublicFaceSchedule(t *testing.T) {
+	root, err := RepoRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := buildScoreboard(t, root)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	page := func(starts, ends string) string {
+		t.Helper()
+		pub, err := StartPublicFaceScheduled(ctx, bin, starts, ends)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pub.Close)
+		resp, err := http.Get(pub.URL() + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return html.UnescapeString(string(body)) // the template writes "+" as &#43;
+	}
+	const line = "開催日時: 2027年12月28日 10:00 (UTC+09:00) 〜 2027年12月28日 03:00 (UTC+00:00)"
+	if got := page(LongestScheduleStart, LongestScheduleEnd); !strings.Contains(got, line) {
+		t.Errorf("the longest schedule is not drawn as %q:\n%s", line, got)
+	}
+	if got := page("", ""); strings.Contains(got, "開催日時") {
+		t.Errorf("no schedule, but the page draws a schedule line:\n%s", got)
 	}
 }
