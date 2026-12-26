@@ -46,10 +46,14 @@ type Records struct {
 	Avatars       map[string]string
 }
 
-// Tally copies the Store under one lock and takes its deadline in effect.
+// Tally copies the Store under one lock and takes its deadline in effect,
+// except on the unranked lane's Grader, whose Tally applies none (addendum 2 (3)).
 func (g *Grader) Tally() Tally {
 	snap := g.store.Snapshot()
 	cut := snap.Freeze
+	if g.noDeadline {
+		cut = store.Cutoff{}
+	}
 	snap.Freeze = store.Cutoff{} // read only through cut
 	solves := make(map[string][]store.SolveTime)
 	for k, at := range snap.Solved {

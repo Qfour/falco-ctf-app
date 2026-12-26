@@ -293,6 +293,10 @@ type Grader struct {
 	// sets it (unranked.go: the lane must be open for the user, ADR-0057 D4); nil, the
 	// ranked Grader's, admits every user, so the ranked Sweep is as it was.
 	sweepAdmits func(user string) bool
+	// noDeadline marks the unranked lane's Grader: its Tally applies no deadline,
+	// whatever its Store's freeze_log holds (ADR-0058 addendum 2 (3)). Set only in
+	// Unranked.Attach; there is no exported way to set it (tally_test.go checks).
+	noDeadline bool
 }
 
 // New builds a Grader. `now` is injected (WithNow pattern) so tests drive a
