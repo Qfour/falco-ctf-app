@@ -401,9 +401,10 @@ paths:
       description: |
         ADR-0028 (P28-0c, app#277). The ONE route for every embedded
         first-party asset — the cybercore-css stylesheet, the design tokens
-        (app#116) and the self-hosted fonts stylesheet with its woff2 files
-        (app#96). Adding an asset adds no route, no operation here and no
-        ingress entry.
+        (app#116), the self-hosted fonts stylesheet with its woff2 files
+        (app#96) and the public page's own stylesheet (ADR-0059 addendum 5).
+        Adding an asset adds no route, no operation here and no ingress
+        entry.
 
         Served by the public mode (`scoreboard serve-public`) behind the
         public Ingress's `/static/` Prefix, with no auth (ADR-0059 S5, D6,

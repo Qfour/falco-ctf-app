@@ -343,6 +343,12 @@ func (g *Registry) Handler() http.Handler {
 //go:embed static/tokens.css
 var tokensCSSBytes []byte
 
+// The public page's own stylesheet (ADR-0059 追補 5 (2)): only the public page
+// links it (V17 (c)).
+//
+//go:embed static/publicface.css
+var publicfaceCSSBytes []byte
+
 //go:embed vendor/cybercore/cybercore.min.css
 var cybercoreCSSBytes []byte
 
@@ -406,6 +412,7 @@ func embeddedSources() []Source {
 		{"fonts.css", fontsCSSBytes},
 		{"cybercore.min.css", cybercoreCSSBytes},
 		{"tokens.css", tokensCSSBytes},
+		{"publicface.css", publicfaceCSSBytes},
 	}
 	return append(srcs, avatarAssetSources()...)
 }

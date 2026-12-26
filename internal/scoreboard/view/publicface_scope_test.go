@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -17,7 +19,9 @@ import (
 //
 // Addendum 6 (8): the name is matched with a hash of any length, on the source
 // side and as (i) of the drawn side; the registry decides the length, and a
-// copy of it here would turn into a hole when the registry changes.
+// copy of it here would turn into a hole when the registry changes. (ii): once
+// the registry has publicface.css (S7-3b), the drawn side also matches the
+// path the registry serves it at.
 
 var (
 	publicfaceNameRe = regexp.MustCompile(`(?i)publicface(\.[0-9a-f]+)?\.css`)
@@ -35,8 +39,10 @@ func publicfaceSourceProblems(src string) (problems []string) {
 }
 
 // publicfaceDrawnProblems: an empty set of stylesheet links is red, not "a set
-// without publicface.css".
-func publicfaceDrawnProblems(doc string) (links int, problems []string) {
+// without publicface.css". served is (ii) of addendum 6 (8): the path the
+// registry serves publicface.css at, matched with case folded, or "" while the
+// registry has no publicface.css; (i), the name's shape, is matched always.
+func publicfaceDrawnProblems(doc, served string) (links int, problems []string) {
 	links = len(stylesheetLinks(doc))
 	if links == 0 {
 		problems = append(problems, "no stylesheet link")
@@ -44,7 +50,24 @@ func publicfaceDrawnProblems(doc string) (links int, problems []string) {
 	if m := publicfaceNameRe.FindString(doc); m != "" {
 		problems = append(problems, "names "+m)
 	}
+	if served != "" && strings.Contains(strings.ToLower(doc), strings.ToLower(served)) {
+		problems = append(problems, "names the served path "+served)
+	}
 	return links, problems
+}
+
+// publicfaceServed is the path the registry serves publicface.css at, or ""
+// when it has none.
+func publicfaceServed(t *testing.T) string {
+	t.Helper()
+	if !slices.Contains(registeredNames(t), "publicface.css") {
+		return ""
+	}
+	u, err := staticAssets.URL("publicface.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
 }
 
 func TestV17_PublicfaceStaysOffTheView(t *testing.T) {
@@ -67,12 +90,13 @@ func TestV17_PublicfaceStaysOffTheView(t *testing.T) {
 		t.Fatalf("the walk of templates/ read %d files: %v", files, err)
 	}
 	mux := staticTestMux(t)
+	served := publicfaceServed(t)
 	for _, path := range []string{"/admin", "/portal"} {
 		w := doGET(mux, path, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d", path, w.Code)
 		}
-		if _, problems := publicfaceDrawnProblems(w.Body.String()); len(problems) != 0 {
+		if _, problems := publicfaceDrawnProblems(w.Body.String(), served); len(problems) != 0 {
 			t.Errorf("GET %s: %v (ADR-0059 V17 (c))", path, problems)
 		}
 	}
@@ -102,8 +126,25 @@ func TestV17_PublicfacePlantedCasesGoRed(t *testing.T) {
 		"a drawn page, a longer hash (i)":   portal + `<link rel="stylesheet" href="/static/publicface.0123456789abcdef0123.css" integrity="sha384-x">`,
 		"a drawn page links no stylesheet":  "<!doctype html><title>x</title><p>x</p>",
 	} {
-		if _, problems := publicfaceDrawnProblems(doc); len(problems) == 0 {
+		if _, problems := publicfaceDrawnProblems(doc, ""); len(problems) == 0 {
 			t.Errorf("%s: V17 (c) passed it", name)
 		}
+	}
+	// (ii) on its own: the registry's served path, in capitals, and a served
+	// path of another shape, which (i) does not match; each is red by (ii).
+	served := publicfaceServed(t)
+	if served == "" {
+		t.Fatal("the registry has no publicface.css: (ii) has no path to match")
+	}
+	for name, tc := range map[string]struct{ doc, served string }{
+		"the registry's served path, in capitals": {portal + `<link rel="stylesheet" href="` + strings.ToUpper(served) + `">`, served},
+		"a served path (i) does not match":        {portal + `<link rel="stylesheet" href="/static/pf.0123.css">`, "/static/pf.0123.css"},
+	} {
+		if _, problems := publicfaceDrawnProblems(tc.doc, tc.served); !slices.Contains(problems, "names the served path "+tc.served) {
+			t.Errorf("%s: (ii) passed it: %v", name, problems)
+		}
+	}
+	if _, problems := publicfaceDrawnProblems(portal, served); len(problems) != 0 {
+		t.Errorf("control: the portal with (ii) on: %v", problems)
 	}
 }

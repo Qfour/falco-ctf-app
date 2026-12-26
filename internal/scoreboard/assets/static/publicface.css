@@ -1,0 +1,60 @@
+/* The public page's own stylesheet (ADR-0059 addendum 5). It reads only the
+   section 5 role tokens of tokens.css, so the theme is decided there. Its
+   bounds are the ADR's V17 (b). */
+* { box-sizing: border-box; }
+html { color-scheme: var(--ui-color-scheme); }
+body {
+  display: flex;
+  min-height: 100vh;
+  margin: 0;
+  padding: var(--ui-space-4);
+  font-family: var(--ui-font-body);
+  line-height: var(--ui-lh-body);
+  color: var(--ui-text);
+  background-color: var(--ui-bg);
+}
+.pf-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-5);
+  width: 100%;
+  max-width: 36rem;
+  margin: auto;
+  padding: var(--ui-space-6);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-text);
+  background-color: var(--ui-surface-1);
+}
+.pf-head h1 {
+  margin: 0;
+  font-family: var(--ui-font-display);
+  font-size: clamp(var(--ui-fs-2xl), 5vw, 2.5rem);
+  line-height: var(--ui-lh-tight);
+}
+.pf-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+}
+.pf-body p { margin: 0; }
+.pf-when {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-fs-sm);
+  color: var(--ui-text-2);
+  background-color: var(--ui-surface-2);
+}
+.pf-act a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ui-tap-min);
+  padding: 0 var(--ui-space-6);
+  border-radius: var(--ui-radius-md);
+  font-weight: 600;
+  text-decoration-line: none;
+  color: var(--ui-on-accent);
+  background-color: var(--ui-accent);
+}
+.pf-act a:hover { text-decoration-line: underline; }
+.pf-act a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }

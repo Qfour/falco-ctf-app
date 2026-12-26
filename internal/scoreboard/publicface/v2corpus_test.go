@@ -143,16 +143,17 @@ func v2Walk(t *testing.T, n *yaml.Node, path string, depth int, emit func(src, t
 	}
 }
 
-// v2Links is the stylesheet URLs of (8), the head that carries them and
-// addendum 4's icon, and the icon URL. It reads the registry itself, not
-// page.go's tables, so the real page is held to an independent set.
+// v2Links is the stylesheet URLs of addendum 5 (6) (fonts, tokens and the
+// page's own, in that order), the head that carries them and addendum 4's
+// icon, and the icon URL. It reads the registry itself, not page.go's tables,
+// so the real page is held to an independent set.
 func v2Links(t *testing.T) (sheets []string, head, icon string) {
 	t.Helper()
 	icon, err := assets.Static().URL("avatars/falcon.svg")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"fonts.css", "cybercore.min.css", "tokens.css"} {
+	for _, name := range []string{"fonts.css", "tokens.css", "publicface.css"} {
 		u, err := assets.Static().URL(name)
 		if err != nil {
 			t.Fatal(err)
@@ -210,6 +211,17 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 		}
 		return func(p string) string { return strings.Replace(p, head, b.String(), 1) }
 	}
+	// cyberLink is a stylesheet link to cybercore.min.css under its own
+	// integrity: a registered asset, but not one of the page's (addendum 5 (2)).
+	cyberURL, err := assets.Static().URL("cybercore.min.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cyberSRI, err := assets.Static().Integrity("cybercore.min.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cyberLink := `<link rel="stylesheet" href="` + cyberURL + `" integrity="` + cyberSRI + `">` + "\n"
 	esc := func(r []rune) string { return html.EscapeString(string(r)) }
 	mid := func(r []rune) string { return esc(r[len(r)/2-5 : len(r)/2+5]) }
 	title := v2Pick(t, c.Whole, "card.yaml title", v2Min(2))
@@ -294,9 +306,13 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 		}, []string{v2RelHref}},
 		{"(add4) icon with integrity", "", iconAs(`<link rel="icon" href="` + icon + `" integrity="sha384-x">`), []string{v2IconShape}},
 		{"(add4) icon with type", "", iconAs(`<link rel="icon" href="` + icon + `" type="image/svg+xml">`), []string{v2IconShape, v2AttrOutside}},
-		// Addendum 5 (6): the order of the stylesheets (today fonts, cybercore,
-		// tokens; S7-3 switches the set and adds (a), (b) and (d)).
-		{"(add5 c) fonts.css and tokens.css swap places", "", heads(2, 1, 0, 3), []string{v2SheetOrder}},
+		// Addendum 5 (6): the set and the order of the stylesheets (fonts, tokens,
+		// publicface; cybercore is not one of them).
+		{"(add5 a) a cybercore.min.css link added", "", func(p string) string { return strings.Replace(p, hl[0], hl[0]+cyberLink, 1) },
+			[]string{v2LinkOutside, v2RelHref}},
+		{"(add5 b) no publicface.css link", "", heads(0, 1, 3), []string{v2LinkMissing}},
+		{"(add5 c) fonts.css and tokens.css swap places", "", heads(1, 0, 2, 3), []string{v2SheetOrder}},
+		{"(add5 d) publicface.css before tokens.css", "", heads(0, 2, 1, 3), []string{v2SheetOrder}},
 		{"(add5) a stylesheet link twice", "", heads(0, 0, 1, 2, 3), []string{v2SheetOrder}},
 	}
 	// got: the rules seen; from: rule + " " + source.

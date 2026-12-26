@@ -53,6 +53,7 @@ var wantLogicalNames = []string{
 	"fonts.css",
 	"inter-var.woff2",
 	"jetbrainsmono-var.woff2",
+	"publicface.css", // ADR-0059 追補 5 (2): the public page's own stylesheet
 	"tokens.css",
 }
 
