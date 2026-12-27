@@ -4,7 +4,9 @@ package scoreboard_test
 // scoreboard and docs charts. FAILS without helm. I15's own test is unchanged.
 
 import (
+	"fmt"
 	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/Qfour/falco-ctf-app/internal/apispec"
@@ -87,6 +89,12 @@ func TestADR0059_V7_MutationsAreCaught(t *testing.T) {
 		{name: "/portal on both rows", id: op, op: "add", path: "/portal", pathType: "Exact"},
 		{name: "participant drops /login", id: pt, op: "drop", path: "/login"},
 		{name: "/login on both rows", id: op, op: "add", path: "/login", pathType: "Exact"},
+		// ADR-0060 S1 (V7′, the participant row): /enter and /home.
+		{name: "participant drops /enter", id: pt, op: "drop", path: "/enter"},
+		{name: "participant drops /home", id: pt, op: "drop", path: "/home"},
+		{name: "/enter on the operator row too", id: op, op: "add", path: "/enter", pathType: "Exact"},
+		{name: "/enter on the public row too", id: pb, op: "add", path: "/enter", pathType: "Exact"},
+		{name: "/home on the public row too", id: pb, op: "add", path: "/home", pathType: "Exact"},
 		{name: "operator drops /admin", id: op, op: "drop", path: "/admin"},
 		{name: "participant adds /admin", id: pt, op: "add", path: "/admin", pathType: "Exact"},
 		{name: "operator adds /healthz (infra)", id: op, op: "add", path: "/healthz", pathType: "Exact"},
@@ -152,5 +160,70 @@ func TestADR0059_V7_MutationsAreCaught(t *testing.T) {
 				t.Fatalf("mutation %q went undetected", m.name)
 			}
 		})
+	}
+}
+
+// fixedExactViolations is ADR-0060 D6 for its two new paths: /enter and /home
+// are each on the app host once, on the participant row, as an Exact entry.
+// CheckAppHostIngresses cannot see a Prefix there (a Prefix /enter reaches no
+// route of another audience), so the pathType is pinned here.
+func fixedExactViolations(ings []ip.HostIngress) []string {
+	var v []string
+	for _, want := range []string{"/enter", "/home"} {
+		n := 0
+		for _, ing := range ings {
+			for _, e := range ing.Paths {
+				if strings.TrimSuffix(e.Path, "/") != want {
+					continue
+				}
+				n++
+				if ing.ID() != "scoreboard/scoreboard-journey" || e.Path != want || e.PathType != "Exact" {
+					v = append(v, fmt.Sprintf("%s carries %s %s, want only the participant row's Exact %s", ing.ID(), e.PathType, e.Path, want))
+				}
+			}
+		}
+		if n != 1 {
+			v = append(v, fmt.Sprintf("%s is on the app host %d times, want once (participant, Exact)", want, n))
+		}
+	}
+	return v
+}
+
+func TestADR0060_V7_EnterAndHomeAreParticipantExact(t *testing.T) {
+	_, ings := appHostRender(t)
+	if v := fixedExactViolations(ings); len(v) != 0 {
+		t.Fatalf("the real render: %v", v)
+	}
+	// rewrite copies the real render with the one entry for path turned into
+	// {to, pathType}; an entry that is not there makes the mutation vacuous.
+	rewrite := func(path, to, pathType string) []ip.HostIngress {
+		out := make([]ip.HostIngress, len(ings))
+		hit := 0
+		for i, x := range ings {
+			out[i] = ip.HostIngress{Chart: x.Chart, AuthIngress: ip.AuthIngress{Name: x.Name, Hosts: x.Hosts, Paths: append([]ip.IngressEntry(nil), x.Paths...)}}
+			for j := range out[i].Paths {
+				if out[i].Paths[j].Path == path {
+					out[i].Paths[j] = ip.IngressEntry{Path: to, PathType: pathType}
+					hit++
+				}
+			}
+		}
+		if hit != 1 {
+			t.Fatalf("%s is in the real render %d times, want 1: the mutation is vacuous", path, hit)
+		}
+		return out
+	}
+	for name, in := range map[string][]ip.HostIngress{
+		"/enter is a Prefix":               rewrite("/enter", "/enter", "Prefix"),
+		"/home is a Prefix":                rewrite("/home", "/home", "Prefix"),
+		"/enter/ as a Prefix":              rewrite("/enter", "/enter/", "Prefix"),
+		"/home/ as an Exact":               rewrite("/home", "/home/", "Exact"),
+		"participant drops /enter":         rewrite("/enter", "/entry", "Exact"),
+		"participant drops /home":          rewrite("/home", "/homes", "Exact"),
+		"/enter is ImplementationSpecific": rewrite("/enter", "/enter", "ImplementationSpecific"),
+	} {
+		if len(fixedExactViolations(in)) == 0 {
+			t.Errorf("mutation %q went undetected", name)
+		}
 	}
 }

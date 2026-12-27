@@ -215,10 +215,11 @@ func New(isAdmin func(*http.Request) bool, deriveUser func(*http.Request) string
 }
 
 // Routes returns the view package's declarative route table (ADR-0005 V2).
-// GET /admin (admin dashboard), GET /login (ADR-0059 D4), GET /portal (P23-1
-// unified shell) and POST /csp-report (Issue #95) make up the route table left
-// after the P19-2b cutover removed GET /me and GET /journey (see the package
-// doc above). The static-asset route GET /static/{asset} (ADR-0028) and GET /
+// GET /admin (admin dashboard), GET /login (ADR-0059 D4), GET /enter (ADR-0060
+// D4), GET /home (ADR-0060 D1, the portal handler), GET /portal (P23-1 unified
+// shell) and POST /csp-report (Issue #95) make up the route table left after
+// the P19-2b cutover removed GET /me and GET /journey (see the package doc
+// above). The static-asset route GET /static/{asset} (ADR-0028) and GET /
 // (the public page) are the public mode's since ADR-0059 S5 and S6b
 // (internal/scoreboard/publicface): this mux has no GET /, so a path no route
 // matches is the mux's own 404 (D5). The templates here still take the asset
@@ -246,6 +247,29 @@ func (h *Handler) Routes() []apispec.Route {
 			CollectorForward: false,
 			RateLimit:        "none",
 			Handler:          http.HandlerFunc(h.login),
+		},
+		{
+			// ADR-0060 D4: the role dispatch, participant Ingress, Exact.
+			Method:           "GET",
+			Pattern:          "/enter",
+			Audience:         apispec.AudienceParticipant,
+			Authz:            apispec.AuthzNone,
+			OriginGuarded:    false,
+			CollectorForward: false,
+			RateLimit:        "none",
+			Handler:          http.HandlerFunc(h.enter),
+		},
+		{
+			// ADR-0060 D1: the participant screen, the portal handler (S3
+			// makes GET /portal a 302 to here). Participant Ingress, Exact.
+			Method:           "GET",
+			Pattern:          "/home",
+			Audience:         apispec.AudienceParticipant,
+			Authz:            apispec.AuthzNone,
+			OriginGuarded:    false,
+			CollectorForward: false,
+			RateLimit:        "none",
+			Handler:          http.HandlerFunc(h.portal),
 		},
 		{
 			Method:           "GET",
@@ -309,6 +333,18 @@ func (h *Handler) Routes() []apispec.Route {
 // an admin, so /portal).
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	to := "/portal"
+	if h.isAdmin != nil && h.isAdmin(r) {
+		to = "/admin"
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", to)
+	w.WriteHeader(http.StatusFound)
+}
+
+// enter is ADR-0060 D4: login's dispatch with /home in place of /portal (S4b
+// removes login). The Location is /admin or /home, both constants.
+func (h *Handler) enter(w http.ResponseWriter, r *http.Request) {
+	to := "/home"
 	if h.isAdmin != nil && h.isAdmin(r) {
 		to = "/admin"
 	}
