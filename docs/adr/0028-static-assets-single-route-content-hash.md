@@ -10,6 +10,7 @@
   Consequences に rollout の制約と昇格 commit の中身を、Context の C4 と Signposts (5) に I1 への依存を足した。Decision の内容は変えていない
   (D6 の末尾と Signpost 2′ の数字が実装後の実測に追随しただけ)。
 - **2026-12-14 追記 (注記のみ。Decision / Verification の本文は未編集)**: [ADR-0059](0059-public-landing-login-redirect-admin-allowlist.md) (Accepted 2026-12-14) が D4 の置き場 (`/static/` を参加者の Ingress に置く) だけを限定 supersede する。D4 の理由 (匿名の通信を採点権威のプロセスに届かせない) は守る (0059 D7)。効くのは 0059 の D12 の実装の段の merge から。それまでは元の文言が有効。
+- **2026-12-27 追記 (注記のみ。Decision / Verification の本文は未編集)**: [ADR-0059](0059-public-landing-login-redirect-admin-allowlist.md) の公開の Ingress を含む pin では、未認証の `/static/` は 200 になる。V7 の「未認証 → 認証済み」の取得と、platform の V8 の確認 (b) は、ADR-0059 追補 9 (5) の (a')〜(d') で読む。V8 の Cache Rule の要件 (`/static/` の 200 以外を cache しない) は変えない。
 - 関連: app#277、workspace `REFACTORING.md` P28-0c、ADR-0005 (**Signpost 2 だけを supersede する。** Decision 1-5・Verification・
   他の Signpost は無傷)、ADR-0021 / 0022 (I15)、ADR-0013 (単一 origin)、ADR-0023 (Accepted と実機確認を分ける先例)、I1・I5・I14・I15、
   app#306 (portal のソース分割。2026-10-05 merge 済みで、portal の template は `templates/portal/*.tmpl`)
