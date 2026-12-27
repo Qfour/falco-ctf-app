@@ -1,6 +1,6 @@
 # ADR-0060: login の後の参加者の画面は `/home` にする (`/portal` は `/home` への 302 で残す)。`/login` は公開の Pod が配る app の login 画面にする。役割による振り分けは、参加者の門の後ろの `/enter` に移す
 
-- Status: **Proposed** (起草 2026-12-27)。Accepted になる条件は次の 4 つ。
+- Status: **Proposed** (起草 2026-12-27)。**一部を [ADR-0061](0061-login-screen-is-themed-dex-page-login-stays-gated-dispatch.md) が取り下げ** (2026-12-28。項ごとの扱いは ADR-0061 D12。D3 の login 画面と D4 の `/enter` は効かない)。Accepted になる条件は次の 4 つ。
   - (1) 本 ADR の PR (S0a) が merge されている。
   - (2) CTO (CoS 代行) の承認の記録がある (記録は private)。
   - (3) security-engineer の R1 が、D3・D4・D6・D7・D11・D12・D13 について APPROVE である。
