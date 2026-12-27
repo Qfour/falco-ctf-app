@@ -1,0 +1,633 @@
+# ADR-0061: ログイン画面は、app の見た目にした dex の入力画面 1 枚にする (画面の部品は app の新しい chart `charts/dex-theme`)。`/login` は参加者の門の後ろに置いたまま、`/home` か `/admin` へ 302 する。ADR-0060 の app の login 画面と `/enter` は取り下げる
+
+- Status: **Proposed** (起草 2026-12-28)。Accepted になる条件は次の 4 つ。
+  - (1) 本 ADR の PR (段 T0) が merge されている。
+  - (2) CTO (CoS 代行) の承認の記録がある (記録は private)。承認の対象は、契約 (D5〜D8・D14)、I14 の文 (D4)、`/enter` の削除 (D3)、ADR-0060 の項の取り下げ (D12)。
+  - (3) security-engineer の R1 が、D1・D2・D5〜D9・D11 について APPROVE である。
+  - (4) CEO の 2026-12-28 の了承 (C1) を Advice に記録した。これは本文で済んでいる。
+  - 各決定が効くのは、D16 の段が merge され、その段の V が緑になった時点から。
+    - それまでは main にある形 (ADR-0060 の S1・S2・S3・S4a) がそのまま効く。
+    - ADR-0060 の取り下げた項のうち、まだ実装していない段 (S4b・PA・PC) には着手しない。
+- Date / Deciders: 2026-12-28 (起草) / 次のとおり。
+  - CEO: 2026-12-28 の決定 (C1)。
+  - CTO (CoS 代行): 承認。対象は契約・I14 の文・route の削除・ADR-0060 の取り下げ。
+  - architect: 起草と合意 (yes, if。条件は D1〜D11 と V に入れた)。
+  - security-engineer: R1。対象は dex の画面の template・応答の header・版の固定・edge の rate limit。
+- 関連:
+  - CEO 決定 2026-12-28 (C1)。architect の 2026-12-27 の提案 (記録は private)。
+  - **ADR-0060 の一部を取り下げる。** 項ごとの扱いの正は D12 の表で、ここと README の索引は D12 の要約。
+  - ADR-0059: D4 (`/login`) は ADR-0060 が全部を supersede した項で、本 ADR の D2 がそれを引き継ぐ。項ごとの今の扱いは D13。
+  - ADR-0013 (dex は別の subdomain のまま。`docs/adr/0013-p19-domain-hybrid-single-origin-consolidation.md:79`)。
+  - ADR-0034 (I8。D1 の Google の connector = S3)。
+  - ADR-0005 (I14)、ADR-0021 / ADR-0022 (I15)、ADR-0031 (e2e の harness)、ADR-0054 (追跡する symlink の禁止)。
+  - ADR-WS-0004 (prod は tag だけを deploy する)。
+  - フェーズ: 未割当。実装の前に、CoS が REFACTORING.md に本 ADR の項を足し、D16 の段の表を完了条件として参照する。
+
+## Context
+
+(file:line の版: app は origin/main `756556c`、platform は origin/main `efad5cd`。dex の事実は dex `v2.44.0` と dex の chart `0.24.0` の一次情報から取った。URL は Advice の末尾)
+
+- **C1. CEO 決定 (2026-12-28)**
+  - architect の 2026-12-27 の提案の案 (i) を採る。案 (i) は「dex の入力画面を app の見た目と日本語に作り替え、app の中間画面 (ADR-0060 D3) と `/enter` を取り下げる」。
+  - 入力画面のアドレスが `dex.<dnsSuffix>` になることを了承した。
+  - ログイン ID がメールアドレスの形のままであることも了承した (「推奨の方式で進めてください」)。
+  - 要望の原文 (背景):
+    - 「https://clickhouse.com/ja のように概要を / で全体公開し、右上のログインを押すと /login 画面へ遷移、ログイン後 /home へ遷移としたい」
+    - 「/login が dex を想定していました」「一般的なログイン画面として、入力後に dex へとんでなどしないかと思います」
+  - 前日の決定 (2026-12-27) で残るもの:
+    - 時期は今度の prod の pin の前。新しい release の tag を作り、`v2026.12.27` は prod に出さない。
+    - `/home` は参加者と運営の両方が開ける。
+    - ADR-0060 の Q1・Q2 の回答はどちらも (a)。
+- **C2. app の main の今**
+  - 本体の route には `GET /login`・`GET /enter`・`GET /home`・`GET /portal` がある (`internal/scoreboard/view/view.go:243,254,266,278`)。
+    - `/login` の Location は今も `/portal` か `/admin` (`view.go:336-345`)。
+    - `/enter` は `/home` か `/admin` (`view.go:364`)。
+    - `/portal` は `/home` への 302 (`view.go:356`。S3 = #869)。
+  - 参加者の Ingress は Exact の `/login`・`/enter`・`/home`・`/portal` を持つ (`charts/scoreboard/templates/ingress-journey.yaml:151,158,165,172`)。spec の行は `docs/openapi-scoreboard.yaml:325,349,373,421`。
+  - 件数の定数:
+    - 本体 35 (`internal/scoreboard/apispec_parity_test.go:241`)、公開 2 (`:530`、`internal/scoreboard/publicface/apispec_parity_test.go:27`)。
+    - origin-guard 16 (`internal/scoreboard/origin_guard_test.go:110`)。
+    - I14 の文の括弧は「本体 33・公開 2・spec 35」のまま古い (`.claude/rules/falco-ctf-app-conventions.md:36`)。ADR-0060 は、ここを S4c で直す予定にしていた。
+  - S4a (`2417ef4`、#867) は公開の mode に login の page の描画と handler を足した (10 file、+411/−39)。route にはつないでいない。
+    - S4a の 10 file は、その後どの commit も触っていない (`git diff --stat 2417ef4 origin/main` の該当 path が空)。
+  - 参加者の login の test は今も `/portal` を期待している (`internal/scoreboard/login_admin_test.go:43`)。
+  - platform の main には `/enter` が無い。verify-auth の [V13] は、参加者の session の `/login` → `/portal` を期待している (platform `scripts/verify-auth.sh:837`)。
+- **C3. dex の今の設定 (platform)**
+  - chart は `dex/dex` の `version: "~0.24.0"` (`helmfile/helmfile.yaml.gotmpl:269-282`)。
+    - `~` は patch の更新を許す。今の解決の版は未確認 (H6)。
+    - values は image の tag を指定していないので、image は chart の `appVersion` に従う (chart 0.24.0 の `deployment.yaml`: tag が空なら `v` + `appVersion`。`appVersion` は `2.44.0`)。
+  - issuer は `https://dex.<dnsSuffix>` (`helmfile/releases/dex/values.yaml.gotmpl:8`)。
+  - 承認の画面は飛ばす (`:12-13`)。redirect の URI は app の host の `/oauth2/callback` だけ (`:27-28`)。Ingress の host は `dex.<dnsSuffix>` (`:30-40`)。
+  - prod は password DB を使い、人ごとの hash を持つ。email は `<seat>@<EXPECTED_EMAIL_DOMAIN>` の形 (`values-prod.yaml.gotmpl`)。
+  - 3 つの values file のどれにも `frontend` も `web.headers` も無い。
+  - oauth2-proxy の設定:
+    - issuer は dex (`helmfile/releases/oauth2-proxy/values.yaml.gotmpl:98`)。
+    - `redirect_url` は app の host (`:103`)。
+    - `whitelist_domains` は `.<dnsSuffix>` (`:133`)。
+    - `skip_provider_button = true` (`:134`)。
+  - app の chart の参照は `{{ .Values.appChartBase }}/<name>` で (`helmfile.yaml.gotmpl:305,339`)、`appChartBase` は app の clone の path (`helmfile/environments/default.yaml.gotmpl:72`)。
+- **C4. 今の sign-in の流れ**
+  1. 未認証で `/login` を開くと、門の 401 から oauth2-proxy の `/oauth2/start` (rd = `/login`) へ進む。
+  2. dex の `/auth` に移る。connector が 1 つなので選択画面を飛ばす (dex `AlwaysShowLoginScreen` の説明。`server/server.go`)。
+  3. dex の入力画面 `/auth/local/login?state=…` が出る (`verify-auth.sh:199`)。
+  4. 送信の後、dex は app の `/oauth2/callback` へ戻し、そこから rd の `/login` に戻って、役割の 302 になる。
+  - verify-auth は、入力の欄の名前 `login`・`password` で送っている (`verify-auth.sh:206-207,468-469`)。
+- **C5. dex の画面の部品の仕組み (v2.44.0)**
+  - 設定の key:
+    - `frontend` の型は `server.WebConfig` (`cmd/dex/config.go`)。
+    - `WebConfig` の field は `Dir`・`WebFS`・`LogoURL`・`Issuer`・`Theme`・`Extra`。json の tag は無い (`server/server.go`)。
+    - 文書の例が示す key は `frontend.dir`・`frontend.issuer`・`frontend.extra` (dex の templates の文書)。
+  - `Dir` を指定すると、dex は埋め込みの部品の代わりに `os.DirFS(Dir)` を使う (`server.go`)。中身として期待されるもの:
+    - `templates/`
+    - `static/` (`/static` で配る)
+    - `themes/<theme>/` (`/theme` で配る)
+    - `robots.txt` (起動時に 1 回読む。読めなければ error)
+    - theme の既定は `light` (`server/templates.go`)。
+  - template:
+    - 必須は 7 つ: `approval.html`・`login.html`・`password.html`・`oob.html`・`error.html`・`device.html`・`device_success.html`。1 つでも欠けると `missing template(s)` の error になる (`templates.go`)。
+    - `templates/` の directory でない entry は、全部 parse の対象になる。dotfile も除かない (`templates.go` の `loadTemplates`)。
+    - engine は `html/template`。関数は `sprig.FuncMap()` に `extra`・`issuer`・`logo`・`url` を足したもの (`templates.go`)。
+  - template が受ける data は、どれも無名の struct (`templates.go`)。そのため、無い項目を参照すると、parse ではなく描画の時に error になる。
+    - login: `Connectors` (`ID`・`Name`・`URL`・`Type`)・`ReqPath`
+    - password: `PostURL`・`BackLink`・`Username`・`UsernamePrompt`・`Invalid`・`ReqPath`
+    - approval: `User`・`Client`・`AuthReqID`・`Scopes`・`ReqPath`
+    - oob: `Code`・`ReqPath`
+    - error: `ErrType`・`ErrMsg`・`ReqPath`
+    - device: `PostURL`・`UserCode`・`Invalid`・`ReqPath`
+    - device_success: `ClientName`・`ReqPath`
+  - 入力の誤りでは、password の画面を 401 で描き直す (`templates.go`)。
+  - 描画の helper は Content-Type を設定しない (`templates.go` の `renderTemplate`)。
+  - 元の `password.html` の形:
+    - `<form method="post" action="{{ .PostURL }}">`、入力の欄は `login` と `password`。
+    - `header.html`・`footer.html` を `template` で呼ぶ。
+    - inline の script を 1 つ持つ (送信ボタンを無効にする処理)。
+  - 翻訳の機構は無い。日本語にするには template を差し替える。
+- **C6. dex の応答の header (v2.44.0)**
+  - `web.headers` の key は 5 つ: `Content-Security-Policy`・`X-Frame-Options`・`X-Content-Type-Options`・`X-XSS-Protection`・`Strict-Transport-Security` (`cmd/dex/config.go` の `Headers` の json の tag)。
+  - dex はこれを `handle`・`handleFunc` で登録した route (`/auth`・`/callback`・`/token`・`/keys`・`/robots.txt`・root ほか) の応答に付ける (`server.go` の `handlerWithHeaders`)。
+  - **`/static` と `/theme` (`handlePrefix`) には付けない** (`server.go`)。
+  - 既定の値は無い。今の dex の画面は CSP も XFO も持たない (C3)。
+- **C7. dex の chart 0.24.0 の口**
+  - `volumes`・`volumeMounts` は、chart の volume の後ろに足される (`templates/deployment.yaml`)。
+  - `podAnnotations` は pod の template に入る。
+  - `image.digest` を設定すると tag より優先する。
+  - 設定は Secret `config.yaml` として `/etc/dex` に mount される。
+  - `extraVolumes` という key は無い (`values.yaml`)。
+- **C8. `/` の page**
+  - main の `/` の page は、footer に「ログイン」の link を 1 本だけ持つ (`internal/scoreboard/publicface/page.html:20`)。
+  - branch `feat/public-overview-landing` (`74aefc2`) が、page を header・nav・6 つの節の形に変えた。review は済み、CEO の screenshot の承認待ち (D10)。
+  - この branch は S4a の上に作ってあり、login の page の class の規則を残している (同 commit の本文)。
+- **C9. 写しの制約**
+  - app の追跡する木には symlink を置かない (ADR-0054、`scripts/check-no-tracked-links.sh`)。helm の `.Files` は chart の directory の中しか読めない。
+  - したがって、app の design token (`internal/scoreboard/assets/static/tokens.css`) を dex の画面で使うには、chart の中に写しを置くことになる。
+
+## Hypotheses (未検証の前提)
+
+| # | 内容 | 確かめる項 | 崩れたときの影響 |
+|---|---|---|---|
+| H1 | ConfigMap を directory ごと `templates/` に mount すると、kubelet の `..data` (directory を指す symlink) が entry として parse の対象になり、dex は起動しない (C5: directory の判定は symlink を辿らない読みと見込む)。ConfigMap 1 つを `items` (key → 入れ子の path) で `frontend.dir` に mount すると、`..data` は mount の root にだけ置かれ、`templates/` の中は通常の file だけになり、dex は起動する | V7 (a) | 起動しなければ atomic で前の版に戻る (fail-closed)。別の mount の形 (file ごとの `subPath`) を追補で決める |
+| H2 | Chrome は form の送信の後の redirect の行き先にも CSP の `form-action` を当てる。dex の POST の後は、dex の `/approval` → app の host の `/oauth2/callback` → rd の host (app の host、または seat の host) と進むので、`form-action` には rd の host の集合が要る | V7 (b) (app の host から始める流れと、seat の host から始める流れ) | 外れの場合、E2 の `form-action` は要るより広いだけ。狭めるかは問い 2。足りない場合は login が目に見えて止まるので、pin の前に分かる |
+| H3 | login の後に戻るボタンで入力画面に戻ると、dex は使い終わった `state` に error の画面を出す | V7 (c) | dex が入力画面を描き直すなら害は無い。どちらの場合も、error の画面に「もう一度ログイン」(`/login`) を置く |
+| H4 | dex は設定の YAML を `WebConfig` の field に名前で写す。大文字と小文字を区別しない対応と見込む。本 ADR は文書に例のある `frontend.dir`・`frontend.extra` だけを使い、`theme` は設定せずに既定の `light` を使う (C5) | V5 (b)・V7 (d) | 実物の dex が日本語の画面を出さない。verify-auth の印の検査が赤にする |
+| H5 | platform の helmfile は描画の時に、app の clone の `charts/dex-theme/Chart.yaml` があるかを判定でき (`isFile` など)、その file を読める (`readFile` と `fromYaml`) | P1 の selftest | 読めなければ、platform が値の写しを持ち、V4 の一致の検査で写しを縛る形に替える (追補) |
+| H6 | 今の `~0.24.0` は `0.24.0` に解決している | P1 が `helm search repo dex/dex --versions` の結果を記録する | 別の patch の版なら、theme を当てる版を決め直す (architect に戻す) |
+
+## Options
+
+**O1 (推奨): dex の入力画面を app の見た目と日本語に作り替える。画面の部品は app の chart `charts/dex-theme` (ConfigMap だけ) に置き、platform が dex の namespace に入れて mount する。`/login` は門の後ろの 302 のまま**
+- 変更点: dex の `frontend.dir`・`web.headers`・版の固定を platform に足す。app に chart を 1 つ足す。`/enter` と ADR-0060 の login の page を消す。
+- コスト:
+  - image は増えない (I5 は 8 のまま)。本体の route は 1 減る (`/enter`)。
+  - template 9 つと検査 (V1)、dex の版との対応表を持つ。dex の版を上げるたびに template の見直しが要る (D8)。
+  - 運用: dex の pod は、theme の中身が変わったときだけ再起動する (D6)。
+- リスク:
+  - dex の更新で template が古くなる → V1・V4・V5 が止める。
+  - template に script や偽の送信先が混ざる → V1 と R1 が止める。
+  - アドレス欄の host が app と違う (C1 で了承済み)。
+- 可逆性: P1 の revert で、dex は元の英語の画面に戻る。app の chart は残っても読まれない。
+- 効き始める閾値: 最初の参加者が login した時点から。
+
+**O2: dex を app の host の path (`/dex`) の下で配る**
+- 変更点: issuer・oauth2-proxy・Ingress・edge の rule を変える。I15 の「`/docs-admin`・予約の `/oauth2` と互いに素」に `/dex` を足す (Hard Invariant の変更)。ADR-0013 の「dex は別の subdomain」を見直す。
+- リスク: dex の画面が app と同じ origin に入る。dex 側に欠陥があれば、app の origin で script が動き、origin-guard を通る。
+- それでも入力画面の URL は `/dex/auth/local/login?state=…` で、`/login` にはならない。
+- 得るのはアドレス欄の host だけ。今は採らない (Signpost 1)。
+
+**選択肢にしないもの (不変条件に違反する)**
+- app が入力の欄を持ち、password を受ける案 (dex の password grant)。
+  - 公開の Pod に置くと、secret を持たせることになり、ADR-0059 D7 に違反する。
+  - 本体に置くと、未認証の POST を受けることになり、ADR-0059 D7 (本体の Service を backend にする Ingress は auth-url を持つものだけ) と I8 の前提に違反する。
+  - oauth2-proxy には、外で取った token から session を作る口が無い。
+  - not yet の条件: identity の層の新しい ADR (I8 の置き換え)、session の発行者の設計、CEO の承認。
+- oauth2-proxy の htpasswd の入力欄 (`display_htpasswd_form`)。
+  - この経路の session には email が入らないので、auth-policy (I8) が全員を 403 にする。
+  - 送信に CSRF の防止も無い。
+
+**O1 の中で検討して採らなかったもの**
+- (a) dex の部品を焼いた image を作る案。I5 が 9 になり、platform には image を作る経路が無い。
+- (b) 部品を platform に置く案。
+  - 資格情報を受ける画面の検査は、required の CI が走る app に置く。
+  - app の design token と同じ repo で直せない。
+  - platform の Key Guard は「アプリ層の file を当 repo に置かない」と定めている (platform `.claude/rules/falco-ctf-conventions.md` の Key Guards)。
+- (c) `templates/` を ConfigMap の directory の mount にする案 (H1 で起動しないと見込む)。file ごとの `subPath` の案は、mount を file の数だけ platform に並べることになる。`items` の 1 mount にし、key → path の表は app の chart が出す (D5)。
+- (d) dex の pod の再起動の鍵を app の pin の値にする案。local では pin が `dev` のまま変わらない (`helmfile/environments/default.yaml.gotmpl:74`)。古い画面の screenshot が CEO の承認に出てしまう。中身の hash を鍵にする (D6)。
+- (e) design token を symlink で共有する案。ADR-0054 が追跡する symlink を禁じている。写しを置き、byte の一致を V1 (h) が縛る。
+- (f) CSP を platform が独自に持つ案。template が要るもの (style・font・img は self、script は無し) を知っているのは app なので、正典は app に置く。platform はそれを読んで値を差し込むだけにする (D7)。
+- (g) error の画面に dex の英語の文 (`ErrMsg`) を出す案。日本語の固定の文にし、`ErrMsg` を参照させない (V1 (c))。
+- (h) 実際の dex を使わず、写しの struct で template を描き、e2e の Chromium で確かめる案。harness の `Upstream` の閉集合を広げることになる (ADR-0031 D1 (b))。今は colima の実物 (V7) で受ける。Signpost 4 で見直す。
+- (i) annotation (D5 (iii)) を検証済みの版の集合にし、V4 を「platform の版 ∈ 集合」にする案。
+  - dex の patch の更新を、app の tag を待たずに出せる利点はある。
+  - しかし、集合に入れる版ごとに V1 (c)(d) の表と V7 の実物の確認が要るのは同じ。確かめていない版を先に集合へ入れる誘因にもなる。
+  - そのため版は 1 つにし、急ぎの更新は Consequences の緊急の経路で受ける。Signpost 6 で見直す。
+
+## Decision
+
+**O1 を採る。** 理由を 1 文で言うと、「CEO の流れ (`/` の『ログイン』→ 入力の欄のある画面 1 枚 → `/home`) を、app が password を受けない形のまま満たし、I5・I8・I15 と公開の Pod の閉じた形を 1 つも広げず、今の dex の画面に無い CSP と XFO を足せるから」。
+
+- **D1. ログインの画面は、dex の入力画面 1 枚にする。** 見た目は app と同じ、文は日本語にする。
+  - 資格情報を受けるのは dex の画面だけで、app は password を受けない (ADR-0060 D3 の「持たないもの」の主張をここに移す)。
+  - 画面のアドレスは `https://dex.<dnsSuffix>/auth/local/login?state=…` (C1 で了承)。ログイン ID は `<seat>@<EXPECTED_EMAIL_DOMAIN>` の形のメールアドレス (C1 で了承)。dex の password DB の鍵が email であるため (C3)。
+  - 見える流れ:
+    1. `/` で「ログイン」を押す。
+    2. `/login` (門の後ろ) から自動の転送が続き、dex の入力画面が出る。
+    3. 送信すると自動の転送で `/home` に着く (運営は `/admin`)。
+    - 見える画面は 3 枚、操作は「押す 1 回 + 送信 1 回」。
+  - login 済みの人が `/login` を開くと、入力画面を出さずに 302 で進む。
+  - 未認証で bookmark の `/home` などを開いた人も、同じ入力画面を通り、login の後に元の page へ戻る (ADR-0060 D5 のまま)。
+- **D2. `/login` は、参加者の Ingress の Exact の path で、本体の handler が役割に応じて 302 する。** `/login` の正の文はこの D2 で、ADR-0059 D4 と ADR-0060 D4 の両方に代わる。
+  - auth-policy が上書きした header の `isAdmin` が真なら `302 Location: /admin`。それ以外 (header なし、`isAdmin` が nil の場合を含む) は `302 Location: /home`。
+  - Location は相対の定数 2 つ {`/home`, `/admin`} だけ。query・Host・forwarded の header を読まない。`Cache-Control: no-store`、body は無し、status は 302 だけ。
+  - 未認証の場合は、門の 401 から sign-in へ進む (rd = `/login`)。ロスターにいない identity は 403。
+  - `x-ctf-audience: participant`、`x-ctf-authz: none`。origin-guard・collector の forward・app の rate limit は無し。
+  - sign-in の host の閉じた集合と rd の項 (ADR-0059 追補 8 (4)・追補 9 (1)) は、元の文 (rd の path = `/login`) のまま効く。
+- **D3. `/enter` を消す。** 本体の route、spec の operation、参加者の Ingress の path、test を消す (段 T2)。platform の main は `/enter` を持たないので、platform 側の作業は無い (C2)。
+- **D4. 件数 (I14)。** 最終の件数は次のとおり。
+  - 本体の mux 34、公開の mux 2 (`GET /`・`GET /static/{asset}`)、spec 36、origin-guard 16、collector の forward 2、auth-policy 5。
+  - 件数の正は test の定数 (置き場は ADR-0060 D8 のとおり) で、本 ADR の数はその写し。食い違えば test が正。
+  - I14 の文の括弧を、この件数に直す (段 S4c′)。
+- **D5. 契約 E1: dex の画面の部品は、app の新しい chart `charts/dex-theme` に置く。**
+  - chart が描くのは ConfigMap 1 つ (名前は `dex-theme` で template に固定する) だけ。
+    - Namespace・workload・image・Service・Ingress を描かない。
+    - 環境の値を持たない (I7)。release の namespace は platform が `dex` にする。
+  - ConfigMap の中身 (`frontend.dir` から見た path):
+    - `templates/` に 9 つ: C5 の必須の 7 つと `header.html`・`footer.html`。
+    - `themes/light/`: CSS・画像・書体。拡張子は {`.css`, `.png`, `.woff2`} の閉じた集合。
+      - SVG と HTML は置かない。dex は `/theme` の応答に `web.headers` を付けないので (C6)、利用者が直接開いた SVG の script が dex の origin で動きうるため。
+      - `tokens.css` は app の `internal/scoreboard/assets/static/tokens.css` の byte の写し (C9)。
+      - 書体を使うかは T3b の screenshot で決める。使う場合は、`internal/scoreboard/assets/vendor/fonts/` の byte の写しを `themes/light/` に置く。その LICENSE は chart の中の ConfigMap の外 (例: `charts/dex-theme/licenses/`。dex が配らない場所) に置き、ConfigMap に入れない。拡張子の閉じた集合は変えない。
+    - `robots.txt` (全部を Disallow)。
+    - `static/` は置かない。
+  - platform が読む面は、chart の `Chart.yaml` の annotations 1 か所だけ。annotation の名前と値の符号化 (表と集合の書き方) は T3b が決める。決めたものは契約表の行と本 ADR の追補に記録し、architect の合意を取る (T3b の merge の条件)。
+    - (i) ConfigMap の key → path の表。platform の volume の `items` は、この表から作る。
+    - (ii) 中身の sha256。path と bytes を path の順に並べたものの hash で、D6 の再起動の鍵になる。
+    - (iii) この theme を検証した dex の chart の版と image の tag (E3)。これは宣言で、deploy する版の正は platform にある (D8)。
+    - (iv) E2 の CSP の値。差し込み口は `dnsSuffix` の 1 つだけ。
+    - (v) `extra` の key の閉じた集合 {`appTopURL`, `appLoginURL`, `loginHint`}。
+    - (vi) theme の契約の版 (整数)。header.html の印の値と同じ。
+  - app はこの annotations と ConfigMap の中身の一致を V1 (i) で縛る。
+  - 描いた ConfigMap の大きさは、`binaryData` の base64 を含めて 512 KiB 以下にする (Kubernetes の上限 1 MiB に余裕を残すため)。
+  - 置き場: `.html`・`.css`・`robots.txt` は `data`、`.png`・`.woff2` は `binaryData` に置く。key → path の表 (i) は両方の key を含む。
+- **D6. dex の設定 (platform の段 P1)。**
+  - release `dex-theme` (chart は `{{ .Values.appChartBase }}/dex-theme`、namespace は `dex`) を足す。dex の release は `needs` でそれを待つ。
+  - dex の values に足すもの。説明のための擬似の形で、key の名前は C5〜C7 と H4 のとおり:
+    ```
+    config.frontend.dir   = <mount の path>          # path は platform が決める。mountPath と同じ値
+    config.frontend.extra = { appTopURL:   https://<appHost>/,
+                              appLoginURL: https://<appHost>/login,
+                              loginHint:   <例の ID。実在の seat に一致しない、形だけを示す値> }
+    config.web.headers    = E2
+    volumes      += ConfigMap dex-theme、items = annotation (i) の表
+    volumeMounts += <mount の path>、readOnly
+    podAnnotations += <再起動の鍵> = annotation (ii)
+    image.tag = annotation (iii) の tag、image.digest = sha256:…   (E3)
+    ```
+  - theme の中身が変わったときだけ、dex の pod を再起動する。dex は template と `robots.txt` を起動時にしか読まないので (C5)、再起動が無いと古い画面のまま残る。
+  - **2 通りの読み**: theme の無い側の読みにするのは、次の 2 つのどちらかのとき。
+    - app の clone に `charts/dex-theme/Chart.yaml` が無いとき (例: v2026.12.11 への rollback)。
+    - platform の緊急の値で theme を外したとき (Consequences の緊急の経路。値の名前は P1 が決め、既定は外さない)。
+    - このときは、dex-theme の release・`frontend`・volume を描かない。`web.headers` は最小の組 3 つ (`Content-Security-Policy: frame-ancestors 'none'`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`) だけにする。版の固定 (E3) は残す。それ以外の dex の設定は、本 ADR の前と同じにする。
+    - 理由: theme が無くても資格情報は dex だけが受ける形のままで、安全性は今より下がらない。
+    - 最小の組は、埋め込みと型の推定だけを止める。script・style・img を制限しないので、元の template (inline の script を持つ `password.html` を含む) の振る舞いは変わらない。E2 の全体を当てないのは、元の画面の inline の script を止めないため。
+    - 最小の組の正典は platform に置く。theme が無いと app の annotation を読めないため。値は上の 3 つの定数で、V3 が縛る。
+    - P2 の verify-auth は同じ判定を使う。theme がある pin では dex の画面の印を必須にし、無い pin では「未適用」と表示する。緑にはしない。
+- **D7. 契約 E2: dex の応答の header。**
+  - 値:
+    ```
+    Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self' https://*.<dnsSuffix>; frame-ancestors 'none'; base-uri 'none'
+    X-Frame-Options: DENY
+    X-Content-Type-Options: nosniff
+    ```
+  - `form-action` の host の集合は、oauth2-proxy の `whitelist_domains` (`.<dnsSuffix>`。C3) と同じ集合にする。rd の host の集合と同じ範囲を許すためで、H2 による。
+  - `X-XSS-Protection` と `Strict-Transport-Security` は本 ADR では設定しない。
+  - `/static` と `/theme` には dex が header を付けない (C6)。そこに置くものを D5 の拡張子の閉じた集合に限ることで受ける。
+  - `X-Robots-Tag` と `Referrer-Policy` は dex が設定できない (C6) ので、header.html の `<meta name="robots" content="noindex">` と `<meta name="referrer" content="no-referrer">` で代える (V1 (g))。
+  - CSP の値の正典は app (D5 (iv))。platform は `dnsSuffix` を差し込んで、そのまま `web.headers` に置く。
+- **D8. 契約 E3: dex の版を固定する。**
+  - helmfile の dex の `version:` は完全一致の 1 つ (`0.24.0`。範囲の記号を付けない)。
+  - image は `image.tag` (`v2.44.0`) と `image.digest` (`sha256:…`。P1 が registry の値を記録する) を両方持ち、digest で pull する (C7)。
+  - **正の置き場**: deploy する dex の版の正は platform の 1 か所 (helmfile の `version:` と、values の `image.tag`・`image.digest`)。
+    - app の annotation (D5 (iii)) は「この theme を検証した版」の宣言にとどまる。platform の値を annotation から作らない。
+    - V4 は、2 つの一致を検査するだけ。
+  - **版を上げる手順** (両リポ同時 PR、R1 必須):
+    - (1) dex の repo の 2 つの tag の間で、`web/templates/` と `server/templates.go` の差分を PR の本文に貼る。
+    - (2) app の版ごとの表 (V1 (c)(d)) を新しい版の分だけ足し、表に出所の tag と commit を書く。
+    - (3) annotations と platform の pin を同時に変える。
+    - (4) V7 (a)(b)(d) を、新しい版で取り直す。
+- **D9. 画面の文と振る舞い。**
+  - 9 つの template はどれも日本語の固定の文を持ち、`<html lang="ja">` にする。
+  - 既定の文案。確定は CEO の screenshot の承認で、段 T3b の merge の前:
+    - password の画面: 見出し「Falco CTF にログイン」、欄「メールアドレス」「パスワード」、ボタン「ログイン」。
+      - placeholder は `extra "loginHint"` (空なら出さない)。
+      - 誤りの文「メールアドレスまたはパスワードが違います。」
+      - 概要への link「イベントの概要へ」(`appTopURL`)。
+      - `BackLink` があるときは「別の方法でログイン」。
+    - error の画面: 「ログインを続けられませんでした。もう一度ログインしてください。」と link「もう一度ログイン」(`appLoginURL`)。`ErrMsg` は出さない。
+    - login の画面 (connector の選択): 「ログインの方法を選んでください」と、各 connector の link。
+    - approval・oob・device・device_success の画面: 今の設定では出ない (承認の画面は飛ばし、device と oob の grant を使わない)。ただし必須なので、元の form の形のまま日本語の短い文を置く。
+  - script を持たない。元の `password.html` の「送信ボタンを無効にする」処理は無くなり、二重の送信は dex の state で受ける。
+  - 見た目は app の design token と `pf-` と同じ系統の規則で揃える。class の名前の規則は T3b が決める。dex の画面は V17 の対象ではない。
+- **D10. 記録 (E4): `/` の page の構造を変えた** (branch `feat/public-overview-landing`、`74aefc2`。段 T4)。
+  - 構造:
+    - 上部の `<header class="pf-bar">` に、左に `<h1>Falco CTF</h1>`、右に `<nav class="pf-nav">` の中の唯一の link「ログイン」(`/login`) を置く。
+    - `<main class="pf-main">` に、冒頭の 1 文 (`pf-lead`)、日程の行 (`{{if .Schedule.Shown}}` のまま)、6 つの節、末尾の案内の文 (`pf-end`。link ではない) を置く。
+      - 6 つの節の見出しは、何をするか・身に付くこと・対象となる方・当日の流れ・参加に必要なもの・Falco について。
+      - どの節も `<section class="pf-sec">` + `h2` で、本文は `p`・`ul`・`ol`。
+    - 文案は CEO が 2026-12-27 に承認した文案 A。
+  - 決定として残すのは、次の「守るもの」だけ。構造・class の名前・test の内訳は記録で、T4 の merge の時点の形で確定する (違う形になれば T4 の PR の本文に書き、本 ADR は直さない)。
+  - 守るもの (変えない):
+    - link の集合は {`/login`} (ADR-0059 V2)。
+    - ADR-0059 D2 の「出さないもの」の一覧。
+    - CSP と資産の 3 つの stylesheet の順 (ADR-0059 追補 5 (2))。
+  - 足したもの (記録。T4 の merge で確定):
+    - `publicface.css` の `pf-` の class 7 つ (`pf-site`・`pf-bar`・`pf-nav`・`pf-main`・`pf-lead`・`pf-sec`・`pf-end`)。V17 の実装の表に、`border-top`・`border-bottom`・`flex-wrap`・`justify-content` と、keyword の `wrap`・`space-between` を足した。
+    - page の test: 承認した文が全部 1 回ずつあること、見出しが h1 → h2 の順であること、link が 1 本で header の中にあること。
+    - e2e: link が h1 と同じ行の右にあることを、全部の view で確かめる。
+  - 段 T1 (S4a の revert) の後に rebase し、login の page の class の規則と、V17 の植えた case の login の page の部分を外す。V17 は、使われない規則を赤にするため。
+  - `/` の page の禁止の literal の `/enter`・`/home` と markup の `<input`・`<button` (ADR-0060 V2′ のうち `/` の page の部分) は、段 T1 が revert の後に足し直す (入口は `/login` だけ)。
+  - 契約表の Public path の行は変えない (path の集合は変わらない)。
+  - merge は CEO の screenshot の承認の後。
+- **D11. 契約 E5: edge の rate limit。** dex の host の password の POST を、login の経路の rule の対象に含める。式・閾値・host 名・記録は private に記録 (platform#410)。
+- **D12. ADR-0060 との関係。この表が正。**
+
+  扱いの語:
+  - **取り下げ**: その項の文は効かない。実装済みなら段 T1・T2 で戻す。
+  - **一部取り下げ**: 挙げた部分だけが効かない。残りは効く。
+  - **維持**: そのまま効く。
+
+  | ADR-0060 の項 | 扱い | 内容 (本 ADR の項) |
+  |---|---|---|
+  | D1 (`/home`) | 維持 | S1 で実装済み |
+  | D2 (`/portal` → 302 `/home`) | 維持 | S3 で実装済み |
+  | **D3 (公開の `/login` の画面)** | **取り下げ** | ログインの画面は dex の画面 (D1)。S4a は T1 で revert する |
+  | **D4 (`/enter`)** | **取り下げ** | 役割の振り分けは `/login` (D2)。`/enter` は T2 で消す (D3) |
+  | D5 (門の後ろの path の sign-in は今のまま) | 一部取り下げ | 本文は維持。「V13 の rd の項の path を `/enter` と読む」だけを取り下げる (rd = `/login` のまま。D2) |
+  | D6 (Ingress の表) | 一部取り下げ | 公開の行の `/login` Exact、参加者の行の「− `/login` + `/enter`」、platform の rego と preflight の完全一致を取り下げる。参加者の行の「+ `/home`」と `/portal` を残すことは維持 |
+  | **D7 (公開の Pod の残余に `/login`)** | **取り下げ** | 公開の Pod の残余は ADR-0059 D7 のまま |
+  | D8 (API の契約) | 一部取り下げ | `/login` を `public` にすることと `/enter` を取り下げる。`/home` と `/portal` の 302 は維持。件数は D4 |
+  | D9 (不変条件と契約表) | 一部取り下げ | I14 の件数は D4。Participant path の行は D14。Public path の行は変えない (取り下げ)。identity の拒否の観測の行は維持 (S3 で済み) |
+  | D10 (ADR-0059 との関係の表) | 一部取り下げ | 取り下げた項に依る行は、D13 の表で読み替える |
+  | **D11 (`v2026.12.27` を機械で止める 3 点)** | **取り下げ** | D15 に代える |
+  | **D12 (移行の script の形の表)** | **取り下げ** | 表は変えない (理由は D15)。V14 (c) のやり直しは V7 (f) で維持 |
+  | D13 (edge の rate limit) | 一部取り下げ | `/enter` を外す。dex の host を足す (D11。private) |
+  | D14 (ADR-0059 追補 10 = 今有効な読みの索引) | 維持 | 段 S0b。索引に本 ADR を含める |
+  | D15 (段) | 取り下げ | D16 に代える。済んだ段 (S0a・S1・S2・S3) の実績は維持 |
+  | H1 | 一部取り下げ | 公開の `/login` の部分を取り下げる。`/home` の location の部分は V7 (f) |
+  | H2・H5 | 維持 | H2 は新しい tag の形で読む |
+  | H3・H4・H6・H7 | 取り下げ | `/enter`・公開の `/login`・O2 の理由に依る |
+  | V1′〜V4′・V8′・V10′ | 取り下げ | — |
+  | V2′ のうち `/` の page の部分 (禁止の literal `/enter`・`/home`、markup `<input`・`<button`) | 維持 | D10 (段 T1 が revert の後に足し直す) |
+  | V5′ | 維持 | S3 で済み |
+  | V6′ | 一部取り下げ | 件数は D4 と V2 |
+  | V7′ | 一部取り下げ | `/home` の部分を維持。`/login` を公開に置く変異と `/enter` の変異を取り下げる |
+  | V9′ | 一部取り下げ | V5 に代える |
+  | V11′ | 維持 (形を変える) | V7 (f) |
+  | V12′ | 一部取り下げ | (a)(d) を取り下げ、(a) は V6 (a) に代える。(b)(c)(e)(f) は維持 |
+  | V13′ | 一部取り下げ | D11 (private) |
+  | Status の Accepted の条件 (3) | 一部取り下げ | R1 の対象を、D6 の残り (`/home`) と D13 の残りに限って読む。(1) は満たした (#865)。(4) は CEO の 2026-12-27 の回答 (Q1・Q2 とも (a)) で満たす |
+  | Q1 | 意味を失う | 中間の画面が無くなったため。回答 (a) は記録として残す |
+  | Q2 | 維持 | 回答 (a) (D1) |
+
+  - 表に無い ADR-0060 の項は維持する。
+  - ADR-0060 の本文は書き換えない。Status の行に「一部を ADR-0061 が取り下げ (項ごとの扱いは ADR-0061 D12)」と足し、README の索引の行を直す (段 T0)。
+- **D13. ADR-0059 の項の今の扱い** (ADR-0060 D10 の表の行のうち、D12 で取り下げた項に依る行の読み替え)
+
+  | ADR-0059 の項 | 今の扱い |
+  |---|---|
+  | D2 (公開の page に出さないもの) | 元の文のまま。当てるのは `/` の page 1 枚だけ。link の集合は {`/login`} |
+  | D4 (`/login`) | 本 ADR の D2 が代わる (Location の `/portal` を `/home` と読む) |
+  | D6 (Ingress の表) | 参加者の行の path に `/home` Exact を足して読む。公開の行は元の文 ({`/` Exact, `/static/` Prefix}) |
+  | D7 (公開の Pod) | 元の文。補いは無い |
+  | D8・D10 の件数 | 本 ADR の D4 |
+  | D9 (公開の mode の応答) | 元の文 (`/` と `/static/` だけ) |
+  | D12 (段) | 済んだ段の実績と「中間の main を deploy しない」規則は効く。残りの段は本 ADR の D16 |
+  | V4 | `/portal` を `/home` と読む (本 ADR の V2 (a)) |
+  | V6 | 本体の `/login/` の項は元の文のまま |
+  | V7 | 元の文に `/home` を足して読む |
+  | V12 (a)(b) | 元の文と実装 (⊆ の判定) のまま |
+  | V13 | 本 ADR の V5 (a) で読む |
+  | V14 (c) | やり直す (本 ADR の V7 (f)) |
+  | 追補 8 (2) の表 1 | 元の文のまま (移行の script は変えない) |
+  | 追補 8 (4)・追補 9 (1) | 元の文のまま (rd = `/login`) |
+  | 追補 9 (4) | D11 (private) |
+  | 追補 9 (5) の (b′) | `/portal` を `/home` と読む (ADR-0060 D13 の読みを維持) |
+- **D14. 不変条件と契約表への影響。**
+  - Hard Invariants:
+    - I14: 主張は変えない。括弧の件数を D4 に直す (S4c′)。
+    - I5: 8 のまま (image を足さない)。
+    - I7: dex-theme は環境の値を持たない。`extra` の値は platform が dex の設定に渡す。
+    - I8: 文も前提も変えない。dex は app の chart の Ingress ではない。app の Ingress の集合と auth-url は変わらない。
+    - I15: 文を変えない (参加者の allow-list から `/enter` が抜けるだけで、双方向の検査がそれを見る)。
+    - I1〜I4・I6・I9〜I12・I16: 影響なし。
+    - **新しい Hard Invariant は提案しない。** 理由: 規則は 1 つの部品に閉じていて、契約表の行と V1 (required の `make test`) で足りる。Signpost 4 で見直す。
+  - 契約表 (`.claude/rules/falco-ctf-app-conventions.md`) の変更:
+    - **新しい行「dex の画面の部品 (ADR-0061、クロスリポ契約・両リポ同時 PR)」**: E1 (D5)・E2 (D7)・E3 (D8) と、platform の義務。
+      - 義務 1: release の namespace は `dex`。
+      - 義務 2: `items` は annotation (i) から作る。
+      - 義務 3: 再起動の鍵は annotation (ii)。
+      - 義務 4: header は annotation (iv) に `dnsSuffix` を差し込んだもの。
+      - 義務 5: `extra` の key の集合は annotation (v) と完全一致。
+      - 義務 6: 版は annotation (iii) と完全一致。
+      - 義務 7: 2 通りの読み (D6)。
+      - 義務 8: `loginHint` は、実在の seat に一致しない、形だけを示す値にする (例: `user<番号>@<EXPECTED_EMAIL_DOMAIN>` という文字どおりの形)。ロスターの seat の正規形のどれとも一致しないことを V3 が確かめる。
+      - 載せる段は S4c′ で、T3b と同時に起票する。
+    - **「Charts」の行** (`:426`): 集合に `dex-theme` を足す。今の行は `collector` が欠けているので、事実の訂正として同じ PR で足す。
+    - **「Participant path 集合」の行** (`:429`):
+      - `/login` の Location を {`/home`, `/admin`} にする。
+      - ADR-0060 の `/home` (Exact) を足す。
+      - `/portal` は `/home` への 302 と書く。
+      - `/enter` は書かない。
+    - 「Public path 集合」の行 (`:430`) は変えない。
+    - image tag・challenges path・webhook payload・cookie domain・flags・`ALLOWED_ORIGINS`・`FRAME_ANCESTORS` は変えない。dex の画面は app に POST しないので、origin-guard の集合も変わらない。
+  - **platform が app の chart をどう参照するか**: 今の経路 (`{{ .Values.appChartBase }}/<name>`、app の clone の path、chart と image は同じ SHA) を使う。
+    - 新しく増えるのは 2 つ。(1) dex の namespace の release が 1 つ増える。(2) 描画の時に `Chart.yaml` の annotations を読むようになる。
+    - (2) は app と platform の間の新しい読み手の面なので、**契約の追加にあたる** (architect の合意 + CTO の承認。両リポ同時 PR)。
+  - R1 必須の path に足すもの:
+    - workspace の `CLAUDE.md` の R1 の一覧に `charts/dex-theme/**` と `internal/dextheme/**` (test・testdata を含む) を足す。統治文書なので CEO が merge する。
+    - app の `.claude/rules/dev-flow.md` のゲート表 (`:48` の型の行) にも同じものを足す (S4c′。merge の権限は問い 1)。
+    - workspace の review-5x の FLOOR_RULES に、同じ path の Tier の下限 (T3) を足す。workspace の PR (段 WS-1a) で、review の仕組みの変更 (Class-2) になる。**T3a の merge の前に入れる** (dex の画面の検査と部品の PR が、最初から T3 の下限で review されるようにするため)。
+    - workspace の `CLAUDE.md` の R1 の一覧は、CEO の merge の別の線 (段 WS-1b) にする。それが入るまでの間は、本 ADR の段の表の R1 の欄で人が当てる。
+- **D15. `v2026.12.27` を prod に出さないことの止め方** (ADR-0060 D11 に代わる)
+  - 機械で止める点は、verify-auth の [V13] (V5 (a)) だけ。
+    - `v2026.12.27` は、参加者の session の `/login` が `/portal` を返し、`/home` が無い。V5 (a) の「`/login` → `/home`」「`/home` = 200」が赤になる。
+  - preflight と移行の script は、12.27 の形と新しい tag の形を区別しない。
+    - 理由 (事実): 参加者の Ingress は、どちらも `/login` Exact を持ち `/static/` を持たないので、移行の script は「後」と読む (platform `scripts/migrate-scoreboard-ingress.sh:111`)。公開の Ingress はどちらも {`/`, `/static/`} (`:102` の判定)。
+    - 区別する規則を足さない。12.27 が prod に出ても、login の後の行き先が `/portal` (ADR-0059 の形で、動く) になるだけで、security の後退は無いため。
+  - 最初の門は、pin を変える PR の Class-2 の review。課金の前には止めない (ADR-0060 の採らなかった案 (i) と同じ理由)。
+  - そのため、移行の script の形の表は変えない (ADR-0060 D12 と段 PC の取り下げ)。
+    - 新しい tag の参加者の Ingress (`/login`・`/home`・`/portal` ほか) は、今の判定でも「後」と読まれる (`:111`)。
+    - v2026.12.11 との間で、操作の後の path の文字列は重ならない (ADR-0060 H2)。
+- **D16. 実装の段。** 各段の merge の時点で、表の V が緑であること (`make test` と `make e2e` を含む)。規模は見込みで、1 PR は 400 行・15 file 以内。
+
+  | 段 | repo | 範囲 | 規模 | Class / Tier / R1 | 前提 | prod の pin |
+  |---|---|---|---|---|---|---|
+  | T0 | app | 本 ADR、ADR-0060 の Status の行、README の索引 (0059・0060・0061 の行) | ~600 / 3 (docs。400 行を超える理由 = D の項どうしの整合を 1 つの PR で review するため、を本文に 1 行) | Class-2 / T2 / 必須 | — | 前 |
+  | T1 | app | S4a (`2417ef4`) を全部 revert した後、`/` の page の側の V2′ (禁止の literal `/enter`・`/home` の 2 つ、markup `<input`・`<button` の 2 つ、植えた case) を足し直す (app#870) | revert −411 +39 と足し直し / 10 | Class-2 / T3 / 必須 (R1 の確認 = revert の残りがこの集合だけであること) | T0 | 前 |
+  | T2 | app | D2・D3・D4: `/enter` の route・spec・参加者の Ingress の path を消す。`/login` の Location を `/home` に。test (`home_enter_test.go`・`login_admin_test.go`・`authz_test.go`・`ingress_apphost_test.go`・`apispec_parity_test.go` の件数 35→34、spec 37→36)。e2e に `/login` の行き先 (参加者 `/home`、admin `/admin`) が無ければ足す | ~250 / 9 | Class-2 / T3 / 必須 | T0 (T1 と file が重ならないので並行してよい) | 前 |
+  | T4 | app | D10: branch `feat/public-overview-landing` を T1 の上に rebase し、login の page の class と V17 の case を外す | ~330 / 10 | Class-2 / T3 / 必須 | T1・CEO の screenshot の承認 (`/`) | 前 |
+  | T3a | app | V1 の検査の package `internal/dextheme` (test だけ、production の import の禁止は ingressparity と同じ規律)。規則 (a)〜(j)、植えた case の testdata、dex v2.44.0 の data の表と元の form の表 (出所の tag と commit を表の 1 行目に書く)。この段の検査は testdata の良い組と悪い組に当てる | ~380 / 8 | Class-2 / T3 / 必須 | T0・WS-1a | 前 |
+  | T3b | app | `charts/dex-theme` (Chart.yaml と annotations、ConfigMap の template、`files/` に template 9 つ・CSS・画像・`robots.txt`)。V1 を実物の `files/` に当て、抽出が 9 つであることを assert する | ~400 / 15 (超えるなら書体と画像を T3c に分ける) | Class-2 / T3 / 必須 | T3a・P1 の branch を使った colima の V7 (a)(b)(c)(e)・CEO の screenshot の承認 (dex の画面) | 前 |
+  | S4c′ | app | 契約表 (新しい行、Charts の行、Participant path の行)、I14 の件数、dev-flow.md のゲート表、auth-policy の spec の散文の参加者の path の列挙 (`docs/openapi-auth-policy.yaml:284`。description だけで、生成物が変わらないことを gen-diff-check で確かめる)、設計の文書の `/portal` (`docs/portal-ui-design.md`・`docs/detect-challenge-design.md`。docs-site の生成の元なら同じ PR で生成し直す)、CHANGELOG の新しい tag の節 | ~180 / 9 | Class-2 / T2 / 必須 (契約の行が security の値を含む) | T2・T3b | 前 |
+  | S0b | app | ADR-0059 追補 10 (ADR-0060 D14)。索引に本 ADR を含める | ~300 / 2 | Class-2 / T2 / 必須 | T0 | 前 |
+  | tag | — | release の tag (CEO)。`v2026.12.27` とは別の名前 | — | — | T1〜T4・S4c′ (S0b も含めるのが望ましい) | 前 |
+  | P1 | platform | D6〜D8: dex の chart の版を完全一致に、image の tag と digest、release `dex-theme` と `needs`、`frontend`・`web.headers`・volume・`podAnnotations` を annotations から描く、2 通りの読み。selftest V3・V4 (植えた case つき) | ~300 / 5 | Class-2 / T3 / 必須 | tag (selftest は tag の checkout を `--app-dir` で読む)。H5・H6 の記録 | 前 |
+  | P2 | platform | `scripts/verify-auth.sh` の [V13] の読み替え (V5 (a)) と dex の画面の検査 (V5 (b))、`scripts/test-verify-auth-v14.sh` の植えた case | ~300 / 2 | Class-2 / T3 / 必須 | P1 | 前 |
+  | P3 | platform | `docs/prod-deploy.md` Step 6 (D11、private)、記録 (a) の項目、G2 の URL を `/home` に。`docs/verification-gates-2026-08.md`・`docs/P13-RUNBOOK.md`・`docs/operations.md`・`docs/participant-network-requirements.md` に、案内する入口 `/login`、入力画面のアドレス `dex.<dnsSuffix>`、ID はメールアドレス、rollback の時の 2 通りの読み (D6) を書く | ~200 / 5 | Class-2 / T2 / 必須 (edge の rule) | P2 | 前 |
+  | V7 の記録 | platform | V7 (d)(f) | — | — | P1・P2・tag | 前 |
+  | S5 | app | app の `CLAUDE.md` の `/portal` の記載 (merge は CEO) | ~10 / 1 | Class-1 / — / 不要 | T2 | 後でよい |
+  | PE | platform | `CLAUDE.md:254` (merge は CEO) | ~10 / 1 | Class-1 / — / 不要 | P3 | 後でよい |
+  | WS-1a | workspace | review-5x の FLOOR_RULES に `charts/dex-theme/**`・`internal/dextheme/**` = T3 (D14) | ~10 / 1 | Class-2 / — / 必須 | T0。T3a の merge の前 | 前 |
+  | WS-1b | workspace | `CLAUDE.md` の R1 の一覧 (merge は CEO。D14) | ~5 / 1 | Class-1 / — / 不要 | T0 | 後でよい |
+
+  - **prod の pin の前に要るもの**: T0〜T4・T3a・T3b・S4c′・S0b・tag・P1〜P3・WS-1a の merge、V7 の全部の記録、CEO の screenshot の承認 (`/` と dex の画面)、edge の記録 (a) (private)、各段の R1 の APPROVE、本 ADR の Accepted。
+  - **pin の後でよいもの**: S5・PE・WS-1b、記録 (b) (参加者の入場の前)、本番の cluster での V5 (KUBE_CTX あり。参加者の入場の前)、ADR-0060 Signpost 1 (`/portal` を消す)。
+  - merge の順:
+    - app の側: T0 → (T1 と T2 は並行) → T4 (T1 の後) → WS-1a (workspace) → T3a → T3b → S4c′ → S0b → tag。
+    - platform の側: tag → P1 → P2 → P3 → V7 (d)(f) → prod の pin。
+    - platform の検査は、それが期待する app の形が main と tag に入ってから入れる (app → platform。ADR-0059 D12 と同じ順)。
+  - 両リポ同時 PR: T3b と S4c′ を起票するときに P1 を draft で開き、相互にリンクする。P1 の branch は、T3b の merge の前の colima (V7 (a)(b)(c)(e)) に使う。
+  - 同じ file を触る PR は 1 本ずつにする。T1 と T4 は `publicface.css`・`v17cases_test.go`・`v17check_test.go` を共有するので、直列にする。
+  - 中間の app の main は deploy しない (ADR-0059 D12 と同じ)。
+  - 逆順の場合:
+    - P1 を tag より前に入れても、prod の pin (v2026.12.11) には `charts/dex-theme` が無いので、2 通りの読み (D6) により theme は描かれず、最小の header だけが足される。元の画面の振る舞いは変わらないので、害は無い。
+    - 新しい tag を pin してから P1 を入れる場合、P1 までの間 dex は英語の元の画面のまま。verify-auth の P2 の前の版はそれを見ない。そのため P1〜P3 を pin の前提にした。
+
+## Consequences
+
+- 諦めたこと:
+  - 入力画面のアドレス欄の host が app と違う (`dex.<dnsSuffix>`)。
+  - ログイン ID がメールアドレスの形のまま。
+  - Google の connector を足すと、password で入る人にも選択の画面が 1 枚増える (Signpost 3)。
+  - 送信ボタンの二重の押下の防止 (元の inline の script) を失う。
+  - dex の版を上げるたびに、template の見直しと版ごとの表の追加が要る (D8)。
+  - dex の patch の更新 (CVE の修正を含む) も、app の annotation の更新、新しい app の tag、prod の pin の更新を通る。V4 が一致を求めるため。
+    - 通常の経路: (1) app で annotation と版ごとの表を足す PR (R1)、(2) CEO が新しい tag を作る、(3) platform の pin と dex の版を同じ PR で上げる。
+    - 緊急の経路: tag を待てない場合 (例: event の当日に、受容の無い Critical が出た場合) に限る。CTO の承認を得て、platform の値で theme を外す (D6 の 2 通りの読みの theme の無い側)。上げた dex の版は、元の英語の画面と最小の header で出す。theme を戻すのは通常の経路で行う。
+  - `v2026.12.27` を止める機械の点は V5 (a) だけになった (D15)。
+- 増えたもの:
+  - app の chart 1 つ (ConfigMap だけ)。test だけの package 1 つ。tokens.css (と書体) の写し。
+  - platform の release 1 つ。dex の設定の `frontend`・`web.headers`・volume・`podAnnotations`。
+  - 契約表の行 1 つと、R1 必須の path 2 つ。
+- 減ったもの:
+  - 本体の route 1 (`/enter`)。
+  - ADR-0060 の段 S4b・PA・PC。公開の Pod の残余の拡大 (ADR-0060 D7)。公開の page 1 枚。
+- 守ること: D2 の Location の集合、E1〜E3 の契約、V1 の規則、D6 の 2 通りの読み。
+- 良くなること: dex の画面に CSP・XFO・nosniff が付く (今は無い。C6)。資格情報を受ける画面が、script を持たず、送信先が固定の form 1 つになる。
+- runbook への影響 (P3):
+  - 案内する入口は `/login`。参加者の画面は `/home`、運営は `/admin`。
+  - 入力画面のアドレスは `dex.<dnsSuffix>` で、ID はメールアドレス。
+  - theme を変えたら dex の pod は自動で再起動する (D6)。
+  - rollback で theme の無い pin に戻すと、dex は元の英語の画面に最小の header を足した形になる (D6)。
+  - edge の rule (private)。
+- rollback:
+  - 新しい tag から v2026.12.11 へ戻すときは、移行の script の戻しを先に通す (操作は ADR-0059 追補 8 のとおりで変わらない)。
+  - dex は D6 の 2 通りの読みで、元の英語の画面に最小の header を足した形になる。
+  - v2026.12.11 での step 8 の V13 の扱いは、ADR-0059 からの未決のまま (追補 10 に載せる)。
+
+## Signposts
+
+1. 1 回の event で「アドレスが違う」「フィッシングでは」という問い合わせが 3 件以上ある。または CEO が、入力画面を app の host に置くことを求める。→ O2 を、I15 の変更と ADR-0013 の見直しを込みで再検討する。
+2. dex の版を上げる必要が出る。たとえば dex の image の scan で、受容の無い High / Critical が出る。または ADR-0034 S3 が、`ContinueOnConnectorFailure` を既定で有効にした v2.45.0 以降を要る (ADR-0034 Advice A6)。→ D8 の手順で、版ごとの表を足して template を見直す (R1)。
+3. dex に Google の connector を入れる (ADR-0034 S3)。→ `login.html` の選択の画面の文と順を追補で決める。password の人が 1 枚多く通ることの扱いもそこで決める。
+4. V1 が緑なのに、実物の dex で template の描画が 500 になる事例が 1 回でも出る (data の表と実物のずれ)。または V7 で template の不具合が 2 回見つかる。→ 写しの struct で描いた画面を e2e で確かめる形 (採らなかった案 (h)) と、V1 の規則の Hard Invariant への昇格を検討する。
+5. 1 回の event で、dex の password の失敗が同じ client から 1 分に 10 件を超える (dex の log で数える)。→ D11 の rule を強める (private)。
+6. 1 回の event の準備の間に、dex の patch の更新が 2 回以上要る。または緊急の経路 (theme を外す) を 1 回でも使う。→ 版の集合の案 (O1 の中の (i)) を再検討する。
+
+## Verification
+
+app の項は `make test` (required の `test`) と `make e2e` で確かめる。どの検査も、違反を植えた入力で赤になる case を test として持ち、抽出の結果が空でないことを assert する。
+
+- **V1. dex の画面の部品の静的な検査** (`internal/dextheme`、T3a で規則と植えた case、T3b から実物に当てる)。HTML の字句の読みは `golang.org/x/net/html` を使う (既に module の依存にある。`go.mod:11`)。
+  - (a) file の集合:
+    - `templates/` は D5 の 9 つと完全一致。`themes/light/` の拡張子は {`.css`, `.png`, `.woff2`}。`robots.txt` がある。それ以外の path は無い。
+    - 描いた ConfigMap は 512 KiB 以下。
+    - 植えた case: 必須の 1 つを欠く、`.svg` を足す、`templates/` に余分な file を置く。
+  - (b) 関数と action:
+    - template は、関数を {`url`, `extra`} だけ定義した `html/template` で parse できる。定義の無い関数 (sprig のものを含む) は parse の error になって赤。
+    - parse の木を歩き、`call` と `define`・`block` が無いこと、`template` が呼ぶのは `header.html` と `footer.html` だけであることを確かめる。
+    - 植えた case: `env` の呼び出し、`define` の上書き。
+  - (c) data の項目:
+    - 木の上の項目の参照は、template ごとに、annotation の dex の版の data の表 (C5) の部分集合であること。
+    - `error.html` は `ErrMsg` を参照しない。`password.html` は `UsernamePrompt` を参照しない (日本語の固定の欄の名前を使う)。
+    - 表から作った struct で、各 template を決まった case (`Invalid` の真偽、`Username` の空と非空、`BackLink`、`Connectors` が 0・1・2) で描き、描画の error が無いこと。
+    - 植えた case: 表に無い項目、`ErrMsg`。
+  - (d) form の形:
+    - template ごとに、`<form>` の method と action の式、入力の欄の name と type、hidden の欄の value の式、ボタンの name と value の集合が、版ごとの元の form の表と一致すること。
+    - password の場合: method は `post`、action は `{{ .PostURL }}`、欄は `login` と `password` (type は password)。
+    - 植えた case: action を literal の URL にする、欄の name を変える、hidden の欄を足す、form を 2 つにする。
+  - (e) 禁止:
+    - template に置かないもの: `<script`、`on…=` の属性、`style=`、`<style`、`<iframe`、`<object`、`<embed`、`<base`、`<meta http-equiv`、`javascript:`。
+    - template と CSS に置かないもの: 絶対の URL の literal (`http:`、`https:`、`//`)。
+    - CSS に置かないもの: `@import`、同じ directory の外を指す `url(`。
+    - 植えた case: 規則ごとに 1 つ。
+  - (f) URL の式の閉じた集合:
+    - `href` と `src` の値は、次のどれかだけ。
+      - `{{ url .ReqPath "theme/<D5 の file>" }}`
+      - `{{ extra "appTopURL" }}` / `{{ extra "appLoginURL" }}`
+      - `login.html` の connector の `.URL`
+      - `password.html` の `.BackLink`
+    - `<link>` は stylesheet と icon だけ。
+    - 植えた case: `extra "loginHint"` を href に使う、`url` で D5 の外の file を指す。
+  - (g) 必須の要素:
+    - 描いた各 page が `<!DOCTYPE html>` で始まる。dex は Content-Type を設定せず (C5)、`nosniff` の下では net/http の推定が `text/html` になる形が要るため。
+    - header.html に `<html lang="ja"`、`<meta name="robots" content="noindex">`、`<meta name="referrer" content="no-referrer">`、theme の印 (値は annotation (vi)) がある。
+    - 各 page が空でない日本語の見出しを持つ。
+  - (h) 写しの一致: `themes/light/tokens.css` の bytes が `internal/scoreboard/assets/static/tokens.css` と一致する。書体を写すなら、`themes/light/` の書体の file と、chart の中の ConfigMap の外の LICENSE が、どちらも vendor の file と byte で一致する。また、LICENSE が ConfigMap の key に無い。植えた case: 1 byte の違い。
+  - (i) annotations:
+    - CSP は D7 の定数と完全一致する。
+    - key → path の表は、`helm template charts/dex-theme` の ConfigMap の `data` ∪ `binaryData` の key と両方向に一致する。`data` と `binaryData` に同じ key は無い。拡張子と置き場の対応 (text は `data`、`.png`・`.woff2` は `binaryData`) が守られている。
+    - sha256 は再計算した値と一致する。
+    - `extra` の key の集合は、{`appTopURL`, `appLoginURL`, `loginHint`} と完全一致し、template が使う key の集合の上位集合である。
+    - helm が無ければ fail する (V12 と同じ型)。
+  - (j) 版の表: annotation の dex の版について、data の表と form の表の両方がある。表の 1 行目に出所 (`dexidp/dex <tag> <commit>`) がある。植えた case: 表の無い版。
+- **V2. app の route** (`make test`):
+  - (a) `/login`: 参加者 → `302 /home`、admin → `302 /admin`、header なし → `302 /home`、`isAdmin` が nil → `302 /home`。
+    - `?rd=https://evil.example`・`?next=//evil.example`・`Host: evil.example`・`X-Forwarded-Host` を付けても Location は変わらず、集合は {`/home`, `/admin`} の部分集合。`no-store`、body は空。
+    - 植えた case: Location が `/portal`、query から作る、301。
+  - (b) 本体の mux・spec・参加者の Ingress に `/enter` が無い (I14・I15 の双方向の検査)。件数は D4。
+- **V3. platform の dex の描画** (P1 の selftest。手元で `helmfile template` の出力に当てる):
+  - theme がある場合:
+    - `frontend.dir` が volumeMount の path と一致する。
+    - `web.headers` の CSP は annotation (iv) に `dnsSuffix` を差し込んだ値と完全一致し、差し込み口が残っていない。XFO は `DENY`、nosniff がある。
+    - `items` は annotation (i) と完全一致。`podAnnotations` の鍵は annotation (ii) と一致。
+    - `extra` の key の集合は annotation (v) と完全一致。`loginHint` はロスターの seat の正規形のどれとも一致しない。`appTopURL` = `https://<appHost>/`、`appLoginURL` = `https://<appHost>/login`。
+    - dex の release は `needs` で dex-theme を待つ。
+  - theme が無い場合 (Chart.yaml が無いとき、または緊急の値で外したとき):
+    - `frontend`・theme の volume・dex-theme の release が無い。
+    - `web.headers` は、D6 の最小の組 3 つと完全一致する。
+    - それ以外は、本 ADR の前の描画と、版の固定の差を除いて同じ。
+  - 植えた case: CSP の 1 語の違い、`items` の 1 行の欠け、theme が無いのに E2 の CSP が残る、theme が無いのに最小の組の 1 つが欠ける。
+- **V4. dex の版の一致** (P1 の selftest。APP_PIN または tag の checkout を `--app-dir` で読む):
+  - helmfile の dex の `version:` が範囲の記号を持たない 1 つの版で、annotation (iii) と一致する。
+  - `image.tag` が annotation と一致し、`image.digest` が `sha256:[0-9a-f]{64}`。
+  - 植えた case: `~0.24.0`、tag の不一致、digest の空。
+  - 緊急の値で theme を外した描画では、app の annotation との一致は見ない。範囲の記号が無いことと、digest の形だけを見る。
+- **V5. verify-auth** (P2。selftest の植えた case、local の colima での実行、本番の cluster では参加者の入場の前):
+  - (a) [V13] の読み替え:
+    - 未認証の `/login` → sign-in (rd の path = `/login`)。`/home` と `/portal` → sign-in。
+    - 参加者の session: `/login` → `302 <app>/home` (rd を付けても同じ)、`/home` → 200、`/portal` → `302 <app>/home`、`/admin` → 403。
+    - admin の session (資格情報があるとき): `/login` → `/admin`。
+    - ロスターにいない identity (local の静的ユーザ。条件は [V14-a] と同じ): `/login`・`/home`・`/portal` が 403。
+    - 内部の経路の表に `GET /home/` → どの identity でも 404 を足す。
+    - 植えた case: `/login` の Location が `/portal` (v2026.12.27 の形)、`/home` が 404。
+  - (b) dex の画面 (theme がある pin のとき。判定は D6 と同じ):
+    - 入力画面が 200 で、CSP・XFO・nosniff が V3 の値と一致し、theme の印と `lang="ja"` があり、欄の name が `login` と `password`。
+    - 誤った資格情報で 401 になり、日本語の誤りの文の印がある。
+    - theme が無い pin では「未適用」と表示し、緑にしない。
+- **V6. e2e** (`make e2e`):
+  - (a) `/login` を参加者の identity で開くと `location.pathname === '/home'`、admin では `/admin`。
+  - (b) `/` の link は header の中の `/login` 1 本 (T4)。
+  - (c) `/portal#journey` → `/home` で、hash が残る (ADR-0060 V12′ (c) のまま)。
+  - (d) `/` の page の view の確認 (ADR-0059 S7-4 の型) は T4 の新しい構造で通る。
+- **V7. colima の記録** (機械の検査ではない。Hard Invariant に昇格させない。記録は platform の PR の本文 (private))。
+  - (a) dex が `items` の mount で起動し、ログに template の error が無い (H1)。参考として、directory の mount で起動しないことも 1 回記録する。
+  - (b) Chrome で、`/` → 「ログイン」→ dex の日本語の画面 → 誤った password (401、日本語) → 正しい password → `/home` を通す。admin は `/admin` に着く。
+    - seat の host を最初に開いた流れも、login の後に seat の host に着く (H2)。
+    - dex の画面で console の error と CSP の違反が無い。
+  - (c) login の後に戻るボタンを押すと、日本語の error の画面と「もう一度ログイン」が出て、それで login し直せる (H3)。
+  - (d) P2 の verify-auth が完走する。
+  - (e) screenshot: password の画面 (通常と誤り)・error の画面・`/` の page を、3 つの幅で撮る。CEO の承認に使う。
+  - (f) ADR-0059 V14 (c) のやり直し:
+    - 別の profile に新しい tag を新規に install し、admission の拒否が無い。ingress-nginx の設定に、auth_request つきの `location = /home` がある。
+    - v2026.12.11 の install から、移行の script で上げと戻しを 1 回ずつ通す。各 sync の後に `preflight-identity.sh` が PASSED。
+- **V8. 承認と記録** (記録による確認): CEO の screenshot の承認 (`/` と dex の画面) を Advice に足す。edge の記録 (a)・(b) は private。
+
+## 未決 (CEO / CTO への問い)
+
+1. **CTO**: app の `.claude/rules/dev-flow.md` のゲート表に R1 必須の path を足す変更を、S4c′ (CoS が merge) に含めるか。それとも統治文書の扱いで CEO の merge にするか。既定の案: S4c′ に含め、`.claude/` の下の merge の権限が CEO にあるなら、S4c′ から外して CEO に渡す。
+2. **CTO (security-engineer の判定を受けて)**: V7 (b) で H2 が外れ (Chrome が redirect の行き先に `form-action` を当てない) と分かったとき、E2 の `form-action` を `'self'` だけに狭めるか。既定の案: seat の host から始めた流れも通ることを確かめたうえで、`'self'` に狭める追補を書く。
+
+## Advice
+
+- architect (2026-12-27、非拘束): ログイン画面の 3 つの案と、追加で調べた案 1 つの比較。推奨は (i)。yes, if の条件 1〜7 を出した。記録は private。本 ADR が条件をどこで受けたか:
+  - 条件 1 (版の固定) → D8・V4。
+  - 条件 2 (template の検査) → V1。
+  - 条件 3 (`web.headers`) → D7・V3。
+  - 条件 4 (H-a) → H2・V7 (b)。
+  - 条件 5 (edge) → D11。
+  - 条件 6 (R1 の一覧) → D14・WS-1a・WS-1b。
+  - 条件 7 (screenshot) → D9・D16・V8。
+- architect (2026-12-28、起草時の追加の調査): 2026-12-27 の提案の後に、一次情報から次の点を足した。
+  - dex は `/static` と `/theme` に `web.headers` を付けない (C6)。そのため、拡張子の閉じた集合にし、SVG を禁じた。
+  - 関数は sprig の全部が使える (C5)。そのため、関数の集合を {`url`, `extra`} に閉じた。12-27 の提案の「`issuer`・`logo`・`url`・`extra` だけ」という記述は誤りで、ここで訂正する。
+  - data は無名の struct で、描画の時に error になる (C5)。そのため、写しの struct で描く検査を足した。
+  - ConfigMap の directory の mount の危険 (H1)。そのため、`items` で mount する。
+  - Content-Type の推定 (V1 (g))。
+- CEO (2026-12-27): ADR-0060 の Q1・Q2 はどちらも (a)。
+- CEO (2026-12-28): architect の提案の案 (i) を採る。入力画面のアドレスが `dex.<dnsSuffix>` になること、ログイン ID がメールアドレスの形のままであることを了承する (「推奨の方式で進めてください」)。
+- review (2026-12-27、`/` の page の branch): MED「`/` の page の構造を変えたことを ADR に記録する」→ D10 で受けた。
+- 一次情報 (2026-12-28 参照):
+  - dex `v2.44.0`:
+    - `cmd/dex/config.go` (`Web.Headers`・`Frontend`): https://raw.githubusercontent.com/dexidp/dex/v2.44.0/cmd/dex/config.go
+    - `server/server.go` (`WebConfig`・`handlerWithHeaders`・`handlePrefix`・`AlwaysShowLoginScreen`): https://raw.githubusercontent.com/dexidp/dex/v2.44.0/server/server.go
+    - `server/templates.go` (必須の template・FuncMap・data・401・`loadTemplates`・theme の既定・`robots.txt`): https://raw.githubusercontent.com/dexidp/dex/v2.44.0/server/templates.go
+    - `web/templates/password.html`: https://raw.githubusercontent.com/dexidp/dex/v2.44.0/web/templates/password.html
+  - dex の chart `0.24.0`:
+    - `Chart.yaml` (`appVersion: "2.44.0"`): https://raw.githubusercontent.com/dexidp/helm-charts/dex-0.24.0/charts/dex/Chart.yaml
+    - `values.yaml`: https://raw.githubusercontent.com/dexidp/helm-charts/dex-0.24.0/charts/dex/values.yaml
+    - `templates/deployment.yaml`: https://raw.githubusercontent.com/dexidp/helm-charts/dex-0.24.0/charts/dex/templates/deployment.yaml
+  - dex の文書「templates」(`frontend.dir`・`frontend.issuer`・`frontend.extra`): https://dexidp.io/docs/guides/templates/
+  - 未確認の点:
+    - `theme`・`logoURL` の設定の key の綴り。本 ADR は使わない (H4)。
+    - approval・device の元の form の形。T3a が版の表に写すときに確かめる。
+    - helmfile の `isFile`・`readFile`・`fromYaml` (H5)。
+    - `~0.24.0` の今の解決の版 (H6)。
