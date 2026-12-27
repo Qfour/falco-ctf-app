@@ -162,8 +162,8 @@ type Handler struct {
 	// isAdmin gates the operator dashboard (GET /admin) and
 	// picks GET /login's Location. It mirrors the api handler's identity check
 	// (X-Auth-Request-Email ∈ ADMIN_EMAILS). Nil = nobody is an admin: the
-	// dashboard 403s and /login sends everyone to /portal (fail-closed,
-	// ADR-0059 D5); the production wiring always supplies it.
+	// dashboard 403s and /login sends everyone to /home (fail-closed,
+	// ADR-0061 D2); the production wiring always supplies it.
 	isAdmin func(*http.Request) bool
 	// deriveUser derives the DISPLAY-ONLY username the portal shell pre-fills
 	// into the Journey/Me panes (api.NewUsernameDeriver — see that function's doc
