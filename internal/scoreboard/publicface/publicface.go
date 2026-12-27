@@ -31,10 +31,6 @@ type Server struct {
 	// page is GET /'s handler (page.go) behind D9's limiter, drawn once at
 	// start-up with D3's schedule. The route reaches it through rootOnly.
 	page http.Handler
-	// login is the login page's handler (page.go, ADR-0060 D3), drawn at
-	// start-up with the page and behind the same limiter instance. No route
-	// reaches it before ADR-0060 S4b.
-	login http.Handler
 }
 
 // New builds the public mode's mux from its route table, with no schedule. The
@@ -49,22 +45,11 @@ func New() *Server {
 }
 
 func newServer(schedule Schedule) (*Server, error) {
-	return newServerWith(schedule, ratelimit.New(pageRate, pageBurst))
-}
-
-// newServerWith draws both pages (a failure to draw either is the caller's
-// error: Run does not listen) and puts both behind the one limiter l, as
-// ADR-0060 D3 shares D9's instance between GET / and GET /login.
-func newServerWith(schedule Schedule, l *ratelimit.Limiter) (*Server, error) {
 	pg, err := renderPage(assets.Static(), schedule)
 	if err != nil {
 		return nil, err
 	}
-	lp, err := renderLogin(assets.Static())
-	if err != nil {
-		return nil, err
-	}
-	p := &Server{page: limitedPage(pg, l), login: limitedPage(lp, l)}
+	p := &Server{page: limitedPage(pg, ratelimit.New(pageRate, pageBurst))}
 	p.mux, p.routes = apispec.NewMux(routeTable(rootOnly(p.page)))
 	return p, nil
 }

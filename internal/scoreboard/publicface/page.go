@@ -5,10 +5,6 @@ package publicface
 // actions read only the stylesheet (href, integrity) pairs, the icon URL and
 // the Schedule. It is drawn once at start-up, before Run listens, and the
 // handler serves those bytes. S6b-2 draws and serves it; the route is S6b-3's.
-//
-// The login page (ADR-0060 D3, login.html) is drawn and served the same way:
-// fixed text, the same stylesheets and icon, no schedule. ADR-0060 S4a draws
-// it; the route (GET /login) is S4b's.
 
 import (
 	"bytes"
@@ -23,10 +19,10 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/ratelimit"
 )
 
-//go:embed page.html login.html
+//go:embed page.html
 var pageFS embed.FS
 
-// pageCSP is D9's constant; ADR-0060 D3 gives the login page the same one.
+// pageCSP is D9's constant.
 const pageCSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // pageStylesheets are 追補 5 (2)'s three, in its order (fonts, tokens, the
@@ -36,8 +32,7 @@ var pageStylesheets = []string{"fonts.css", "tokens.css", "publicface.css"}
 
 const pageIcon = "avatars/falcon.svg"
 
-// D9's limiter on GET /: per client IP, 10 req/s, burst 100. ADR-0060 D3: the
-// login page shares the instance (newServerWith), so the sum per IP is the same.
+// D9's limiter on GET /: per client IP, 10 req/s, burst 100.
 const (
 	pageRate      = 10
 	pageBurst     = 100
@@ -60,58 +55,27 @@ type page struct {
 	etag string
 }
 
-// loginData is all login.html reads (ADR-0060 D3): the same links as the
-// public page's, and no schedule.
-type loginData struct {
-	Stylesheets []pageLink
-	Icon        string
-}
-
 // renderPage draws the page from the registry's URLs and integrity values and
 // the schedule. It is a pure function of them and the embedded template.
 func renderPage(reg *assets.Registry, s Schedule) (page, error) {
-	sheets, icon, err := pageLinks(reg)
-	if err != nil {
-		return page{}, err
-	}
-	return drawPage("page.html", pageData{Stylesheets: sheets, Icon: icon, Schedule: s})
-}
-
-// renderLogin draws the login page (ADR-0060 D3) from the registry's URLs and
-// integrity values alone: a pure function of them and the embedded template.
-func renderLogin(reg *assets.Registry) (page, error) {
-	sheets, icon, err := pageLinks(reg)
-	if err != nil {
-		return page{}, err
-	}
-	return drawPage("login.html", loginData{Stylesheets: sheets, Icon: icon})
-}
-
-// pageLinks is the stylesheet (href, integrity) pairs and the icon URL of both
-// pages, in 追補 5 (2)'s order.
-func pageLinks(reg *assets.Registry) ([]pageLink, string, error) {
-	var sheets []pageLink
+	d := pageData{Schedule: s}
 	for _, name := range pageStylesheets {
 		href, err := reg.URL(name)
 		if err != nil {
-			return nil, "", err
+			return page{}, err
 		}
 		sri, err := reg.Integrity(name)
 		if err != nil {
-			return nil, "", err
+			return page{}, err
 		}
-		sheets = append(sheets, pageLink{href, sri})
+		d.Stylesheets = append(d.Stylesheets, pageLink{href, sri})
 	}
 	icon, err := reg.URL(pageIcon)
 	if err != nil {
-		return nil, "", err
+		return page{}, err
 	}
-	return sheets, icon, nil
-}
-
-// drawPage executes one embedded template on d and hashes the bytes.
-func drawPage(name string, d any) (page, error) {
-	tmpl, err := template.ParseFS(pageFS, name)
+	d.Icon = icon
+	tmpl, err := template.ParseFS(pageFS, "page.html")
 	if err != nil {
 		return page{}, err
 	}

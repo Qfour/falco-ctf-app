@@ -349,7 +349,7 @@ func v17Check(css []byte, pages [][]byte, c v2Corpus, tb v17Tables, names []stri
 	if !utf8.Valid(css) {
 		bad(v17Lex, "not UTF-8")
 	}
-	v2TextRules(c, []v2View{{"css", string(css)}}, v2AllLiterals(), add) // (m-9), comments included
+	v2TextRules(c, []v2View{{"css", string(css)}}, add) // (m-9), comments included
 	classes := v17Read(css, tb, names, bad, func(string) {})
 	// (m-8): C is the union of the drawn pages' classes, exactly.
 	onPage := v17PageClasses(pages)
