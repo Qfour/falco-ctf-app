@@ -1,0 +1,55 @@
+apiVersion: v2
+name: dex-theme
+description: Falco CTF dex login screen parts (ADR-0061 E1) — one ConfigMap that dex mounts at frontend.dir
+type: application
+version: 0.1.0
+# No appVersion and no dependencies: the chart has no image (I5) and draws one
+# ConfigMap (templates/configmap.yaml). It is referenced by the app clone's path
+# only, not published to the OCI registry (ADR-0061 D14).
+#
+# ADR-0061 D5 (i)-(vi) and addendum 1 (2): the one face platform reads, as ONE
+# annotation whose value is ONE JSON object (JSON is YAML, so helmfile's
+# `readFile | fromYaml` reads Chart.yaml and then the value with one more
+# `fromYaml`). internal/dextheme parses it strictly (no other annotation, no
+# unknown or duplicate member, every member present) and holds it equal to
+# files/ and to the rendered ConfigMap (V1 (i)). Members:
+#   contract  (vi)  integer >= 1, the content of header.html's
+#                   <meta name="falco-ctf-dex-theme">
+#   items     (i)   ConfigMap key -> path under frontend.dir; the volume's items
+#   sha256    (ii)  lowercase hex of the files in path order, each as path, NUL,
+#                   decimal length, NUL, bytes; dex's restart key
+#   dex       (iii) the dex chart version, image tag and image digest this theme
+#                   was checked with (a declaration; platform holds the deployed
+#                   version, D8)
+#   csp       (iv)  E2's Content-Security-Policy with the one slot <dnsSuffix>
+#   extraKeys (v)   frontend.extra's closed key set, sorted
+# dex.imageDigest is the digest of the OCI image index (all architectures, so one
+# value pulls on amd64 and arm64), from
+# `docker buildx imagetools inspect ghcr.io/dexidp/dex:v2.44.0` (2026-12-28).
+annotations:
+  falco-ctf.dev/dex-theme: |
+    {
+      "contract": 1,
+      "items": {
+        "robots.txt": "robots.txt",
+        "templates__approval.html": "templates/approval.html",
+        "templates__device.html": "templates/device.html",
+        "templates__device_success.html": "templates/device_success.html",
+        "templates__error.html": "templates/error.html",
+        "templates__footer.html": "templates/footer.html",
+        "templates__header.html": "templates/header.html",
+        "templates__login.html": "templates/login.html",
+        "templates__oob.html": "templates/oob.html",
+        "templates__password.html": "templates/password.html",
+        "themes__light__dex.css": "themes/light/dex.css",
+        "themes__light__tokens.css": "themes/light/tokens.css"
+      },
+      "sha256": "5805c8441aa0b9b17759dcf21534cca1968a7df6199c15847eac7f8988391992",
+      "dex": {
+        "chart": "0.24.0",
+        "imageTag": "v2.44.0",
+        "imageDigest": "sha256:5d0656fce7d453c0e3b2706abf40c0d0ce5b371fb0b73b3cf714d05f35fa5f86"
+      },
+      "csp": "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self' https://*.<dnsSuffix>; frame-ancestors 'none'; base-uri 'none'",
+      "extraKeys": ["appLoginURL", "appTopURL", "loginHint"]
+    }

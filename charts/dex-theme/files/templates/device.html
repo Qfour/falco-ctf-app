@@ -1,0 +1,11 @@
+{{ template "header.html" . }}
+<h1 class="dx-title">ユーザーコードの入力</h1>
+<form class="dx-form" method="post" action="{{ .PostURL }}">
+<div class="dx-field">
+<label class="dx-label" for="user_code">ユーザーコード</label>
+<input class="dx-input" id="user_code" name="user_code" type="text" autocomplete="off" required{{ if .UserCode }} value="{{ .UserCode }}"{{ else }} placeholder="XXXX-XXXX"{{ end }}{{ if .Invalid }} autofocus{{ end }}>
+</div>
+{{ if .Invalid }}<p class="dx-error" role="alert">ユーザーコードが違うか、期限が切れています。</p>
+{{ end }}<button class="dx-btn" type="submit">送信</button>
+</form>
+{{ template "footer.html" . }}

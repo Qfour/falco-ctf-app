@@ -6,7 +6,8 @@ package dextheme
 // "no tag" and "no table for the version"; the contract version 0 is both "not a
 // version" and "not the mark's value"; the data struct rendered whole is both
 // "a whole value" in the parse tree and "ErrMsg / UsernamePrompt on the rendered
-// page").
+// page"; a contract version the mark does not carry, or a second mark, breaks
+// both the parsed mark and its bytes).
 
 import (
 	"maps"
@@ -126,12 +127,17 @@ var plantedCases = []planted{
 	{"f: a srcset attribute", []string{"f-url"}, []mut{ins("password.html", `<img srcset="favicon.png">`)}, nil},
 	{"e: a CSS escape of url(", []string{"e-css-escape"}, []mut{app(css, ".a { background: u\x5c72l(favicon.png); }\n")}, nil},
 	{"e: a CSS escape of @import", []string{"e-css-escape"}, []mut{app(css, "@\x5c69mport \"tokens.css\";\n")}, nil},
+	// Addendum 2 (11) 3: the mark's bytes. The first two still parse to the right
+	// value (g-mark is clean); only the bytes verify-auth looks for are gone.
+	{"g (addendum 2): the mark's attributes in the other order", []string{"g-mark-bytes"}, []mut{rep(hdr, `<meta name="falco-ctf-dex-theme" content="1">`, `<meta content="1" name="falco-ctf-dex-theme">`)}, nil},
+	{"g (addendum 2): the mark in single quotes", []string{"g-mark-bytes"}, []mut{rep(hdr, `<meta name="falco-ctf-dex-theme" content="1">`, `<meta name='falco-ctf-dex-theme' content='1'>`)}, nil},
+	{"g (addendum 2): the mark twice", []string{"g-mark", "g-mark-bytes"}, []mut{rep(hdr, `<meta name="falco-ctf-dex-theme" content="1">`, `<meta name="falco-ctf-dex-theme" content="1">`+"\n"+`<meta name="falco-ctf-dex-theme" content="1">`)}, nil},
 }
 
 // plantedInputs are the cases whose defect is in the annotations, the copies or
 // the version table rather than in the files.
 var plantedInputs = []planted{
-	{"g: the mark is not the contract version", []string{"g-mark"}, nil, func(in *input) {
+	{"g: the mark is not the contract version", []string{"g-mark", "g-mark-bytes"}, nil, func(in *input) {
 		in.ann.contract = 2
 	}},
 	{"h: no source for tokens.css", []string{"h-copy"}, nil, func(in *input) {
@@ -172,7 +178,7 @@ var plantedInputs = []planted{
 	{"i (2) and j: no tag", []string{"i-image", "j-table"}, nil, func(in *input) {
 		in.ann.tag = ""
 	}},
-	{"i and g: contract version 0", []string{"i-contract", "g-mark"}, nil, func(in *input) {
+	{"i and g: contract version 0", []string{"i-contract", "g-mark", "g-mark-bytes"}, nil, func(in *input) {
 		in.ann.contract = 0
 	}},
 	{"j: a version without a table", []string{"j-table"}, nil, func(in *input) {

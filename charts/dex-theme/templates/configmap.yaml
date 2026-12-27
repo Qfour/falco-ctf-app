@@ -1,0 +1,42 @@
+{{- /*
+ADR-0061 D5 (contract E1): the one object this chart draws. Every file under
+files/ becomes one key of the ConfigMap dex-theme, its key the path with each
+"/" written as "__". Text (.html, .css, robots.txt) goes in data, .png and
+.woff2 in binaryData (base64); any other file fails the render. platform mounts
+it at frontend.dir with the volume's items built from the key -> path table of
+Chart.yaml's annotation, which internal/dextheme holds equal to this render
+(ADR-0061 V1 (i)). No Namespace, workload, image, Service or Ingress, and no
+values: platform sets the release namespace (dex), and the environment's
+values go to dex's own config, not here (I7).
+*/ -}}
+{{- if .Values }}
+{{- fail "charts/dex-theme takes no values (ADR-0061 D5 / I7): the theme is the same in every environment" }}
+{{- end }}
+{{- $data := dict }}
+{{- $binary := dict }}
+{{- range $path, $_ := .Files.Glob "files/**" }}
+{{- $rel := trimPrefix "files/" $path }}
+{{- $key := replace "/" "__" $rel }}
+{{- $ext := ext $rel }}
+{{- if or (eq $ext ".png") (eq $ext ".woff2") }}
+{{- $_ := set $binary $key ($.Files.Get $path | b64enc) }}
+{{- else if or (eq $ext ".html") (eq $ext ".css") (eq $rel "robots.txt") }}
+{{- $_ := set $data $key ($.Files.Get $path) }}
+{{- else }}
+{{- fail (printf "charts/dex-theme: files/%s is not .html, .css, .png, .woff2 or robots.txt (ADR-0061 D5)" $rel) }}
+{{- end }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dex-theme
+  labels:
+    app.kubernetes.io/name: dex-theme
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
+data:
+  {{- toYaml $data | nindent 2 }}
+{{- if $binary }}
+binaryData:
+  {{- toYaml $binary | nindent 2 }}
+{{- end }}

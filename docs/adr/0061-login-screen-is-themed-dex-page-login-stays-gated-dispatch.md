@@ -617,6 +617,28 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
 - review (2026-12-27、`/` の page の branch): MED「`/` の page の構造を変えたことを ADR に記録する」→ D10 で受けた。
 - security-engineer (2026-12-28、差分の再査定、APPROVE with comments): 条件 3 つ (緊急の経路を閉じた形にする・image の digest の一致・`loginHint` の判定)。段 P1・T3b・S4c′ の merge の条件で、追補 1 (1)〜(3) で受けた。査定は private。
 - CTO 代行 (2026-12-28): V6 (a) の admin の側のために e2e の harness の受ける範囲を広げない (追補 1 (4))。緊急の経路の期限の承認者は CTO 代行 (追補 1 (1))。
+- architect (2026-12-28、T3b の annotation の符号化の合意、yes, if): 条件は追補 2 (11) の 1〜4。favicon の 404 の読み (追補 2 (5)) と V7 (a) の比べ方 (追補 2 (6)) を決めた。helmfile の関数の事実は v0.169.0 の source で確かめた (追補 2 (12)、URL は追補 2 の冒頭)。
+- platform-engineer (2026-12-28、V7 の段階 1 と切り替えの順の実測、local の colima): 次の 3 つを記録した。記録は private。
+  - password を送った後に承認の画面が出ること。
+  - 在る側から無い側への切り替えで、dex-theme が dex より先に消えること。
+  - H1・H3・H5・H6 と追補 2 (6) の結果。
+- CoS (CTO 代行、2026-12-28): 次の 4 つを決めた。記録は private。
+  - C1 の要望を「入力の後は別の画面を挟まずに `/home` に着く」と読み、承認の画面を出さない方向にした (追補 3 (2))。
+  - 緊急の値の期限切れは、描画の時点で `fail` にする (追補 3 (6))。
+  - dex の chart は 0.24.0 に固定する (追補 3 (9))。
+  - review の指摘を P1 に反映した (`7b38421`)。
+- architect (2026-12-28、追補 3、yes, if): 条件は追補 3 (13)、URL は追補 3 の冒頭。
+  - 承認の画面の原因を、一次情報 (dex v2.44.0、oauth2-proxy v7.15.2) で確かめ、`approval_prompt = "auto"` (A1) を推した。
+  - P1 の名前は契約に載せず、振る舞いだけを義務 7・10・11 に載せると判定した。
+  - 緊急の値の期限に上限 (描画の日 + 14 日) を足した。
+  - 無い側への切り替えでは dex-theme を消さない (K1)。
+  - `PRE_REF` は main から辿れる commit だけを指す、と決めた。
+- security-engineer (2026-12-28、追補 3 の設計の評価、APPROVE with comments): 「後退は無い」の評価に同意し、追補 1・2 との食い違いは無いとした。MED 2 つと LOW 4 つを出し、追補 3 (3)・(4)・(10)・(14) で受けた。
+  - MED 2 つ: 承認を戻す手段は `skipApprovalScreen: false` だけであること、client が public でないこと。
+  - LOW 4 つ: oauth2-proxy の args と env の検査、前提 (iv) と stand-up の記録、`helmfile build` の出力の filter、Signpost 13 の差分の対象。
+  - 査定は private。
+- security-engineer (2026-12-28、P1 の K1 (追補 3 (7))、APPROVE with comments): 前回の MED は閉じた。査定は private。
+- security-engineer: P2 の実装の R1 の判定は、P2 の R1 の後に足す。査定は private。
 - 一次情報 (2026-12-28 参照):
   - dex `v2.44.0`:
     - `cmd/dex/config.go` (`Web.Headers`・`Frontend`): https://raw.githubusercontent.com/dexidp/dex/v2.44.0/cmd/dex/config.go
@@ -631,7 +653,7 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
   - 未確認の点:
     - `theme`・`logoURL` の設定の key の綴り。本 ADR は使わない (H4)。
     - approval・device の元の form の形。T3a が版の表に写すときに確かめる。
-    - helmfile の `isFile`・`readFile`・`fromYaml` (H5)。
+    - helmfile の `isFile`・`readFile`・`fromYaml`: 関数の存在と、相対の path を basePath に join することは v0.169.0 の source で確かめた (追補 2 (12))。使う helmfile の版、values の template の中の basePath、実物の描画は P1 が確かめる (H5)。
     - `~0.24.0` の今の解決の版 (H6)。
 
 ## 追補 1 (2026-12-28。architect の文案、承認 = CTO (記録は private)): 緊急の経路 (theme を外す値) の閉じた条件・手続き・機械の判定、dex の image の digest の一致、`loginHint` を契約の定数で閉じる、V6 (a) の admin の側、段 T0〜T2 の実績、WS-1a の `pending:` と WS-1b の期限、terminal の iframe の中の dex の画面、V1 (a) の先頭の bytes
@@ -813,3 +835,618 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
   - PNG の bytes を `.woff2` の名前で置く → 赤。
   - `<` で始まる `.css` → 赤。
 - 置き場: T3a の規則 (a) に足す。T3b から実物に当てる。
+
+## 追補 2 (2026-12-28。architect の合意 (yes, if。条件は (11))、承認 = CTO (記録は private)): Chart.yaml の annotation の名前と値の符号化 (D5 の T3b の決定)、content の sha256 の入力、theme の印と契約の版、chart は values を受けない、favicon の 404 の読み、image の index の digest と V7 (a) の比べ方、tokens.css の写しの更新の規則、ingressparity と `.dockerignore`、T3a・T3b の規模の実績、D9 の文の違い、platform の P1 の読み方の手順
+
+本文と追補 1 は書き換えない。以下は本文の D5 (i)〜(vi)・D6・D9・D14 (義務)・D16・V1 (g)(i)・V3・V7 (a)(b)・H5 と、追補 1 (2) を補う。食い違えば以下が優先する。本文や追補 1 の文の読みを変える点は、項ごとに「読み替え」と書く。
+- app の行番号の版:
+  - T3b の file は branch `feat/adr-0061-t3b-dex-theme-chart` の `59418f8d9288fe9bd9902d185beb2df4e5a2d88e`。merge base は origin/main `1e4a0aa8088df3744ab98729a93e2d16dbe95245` で、T3b の merge で main に入る。
+  - それ以外の app の file は origin/main `1e4a0aa8088df3744ab98729a93e2d16dbe95245`。
+- platform の行番号の版: origin/main `b8ffa839bf21bd61a753971cd853247a370f17f1`。
+- 一次情報 (2026-12-28 参照):
+  - helmfile v0.169.0 の `pkg/tmpl/context_funcs.go`: https://raw.githubusercontent.com/helmfile/helmfile/v0.169.0/pkg/tmpl/context_funcs.go
+  - 同じ file の main: https://raw.githubusercontent.com/helmfile/helmfile/main/pkg/tmpl/context_funcs.go
+  - helmfile の文書「Template Functions」: https://helmfile.readthedocs.io/en/latest/templating_funcs/
+  - dex の chart 0.24.0 の `templates/deployment.yaml` (URL は本文の Advice)。
+- 本追補は本番の値 (domain・seat の集合・資格情報) を写さない。image の digest は公開の image の値なので、そのまま書く。
+- 契約表の新しい行 (本文 D14) は S4c′ が書き、(13) の内容を載せる。
+
+**(1) 決定: annotation は 1 つにし、値は JSON の object 1 つにする**
+- 名前は `falco-ctf.dev/dex-theme` (`charts/dex-theme/Chart.yaml:30`)。Chart.yaml の annotation はこれ 1 つだけにする。別の annotation があれば、接頭辞が同じかどうかに関係なく赤。
+- 値は JSON の object 1 つ。member と本文 D5 の対応は次の表で、member は全部必須。
+
+  | D5 | member | 型と形 | 読み手 |
+  |---|---|---|---|
+  | (vi) | `contract` | JSON の整数で 1 以上。符号・小数・指数・先頭の 0 を付けない | header.html の印 (3)、platform の手順 (12) の 6 |
+  | (i) | `items` | object。key は ConfigMap の key、値は `frontend.dir` から見た path。どちらも文字列 | platform の volume の `items` |
+  | (ii) | `sha256` | 小文字の 16 進 64 桁 ((2) の入力) | 再起動の鍵 |
+  | (iii) | `dex` | object {`chart`, `imageTag`, `imageDigest`}。`imageDigest` は `sha256:` + 小文字の 16 進 64 桁で、OCI の image index の digest ((6)) | V4 |
+  | (iv) | `csp` | 文字列。差し込み口 `<dnsSuffix>` をちょうど 1 つ持つ | platform の `web.headers` |
+  | (v) | `extraKeys` | 文字列の配列。byte の順で厳密に昇順 (重複なし) | platform の `frontend.extra` |
+
+- 読み替え: 本文 V1 (i) の「annotations」は、この 1 つの annotation の member と読む。
+- 理由:
+  - (a) helm の Chart.yaml の annotation の値は文字列だけなので、表や集合は文字列の中に符号化するしかない。
+  - (b) helmfile v0.169.0 の `fromYaml` は `map[string]any` に unmarshal する。そのため、最上位が配列の値は読めない。main の `fromYaml` は `any` に unmarshal する。最上位を object にすれば、どちらの版でも読める。
+  - (c) JSON は文字列を全部引用符で囲む。そのため、YAML の暗黙の型 (例: 引用符の無い `1.10` は数になる) が member の値に効かない。
+  - (d) 読む面が 1 か所になり、厳密な parse を 1 つ書けば済む。
+- app の parser の規則 (`internal/dextheme/chart_test.go:77-140`)。どれも違反なら赤:
+  - 未知の member、member の欠け、`null`、同じ object の中で同じ名前の member が 2 つ (どの深さでも。`:145` の `noDuplicateMembers`)、object の後ろの余分 (`:96-98`)。
+  - `contract` が素の整数でない。`extraKeys` が厳密な昇順でない。
+  - 加えて、member の名前は大文字と小文字まで完全一致にする (T3b の PR で反映済み。(11) の条件 1)。Go の `encoding/json` は大文字と小文字を区別せずに名前を対応させるので、`"Contract"` が app では通り、platform の `index` では見つからない、というずれが起きうるため。
+- ConfigMap の key の作り方 (path の `/` を `__` にする。`templates/configmap.yaml:18-19`) は、app の chart の描画の規則にとどまり、platform との契約ではない。
+  - platform は `items` の表をそのまま使い、key から path を作り直さない。
+  - 2 つの path が同じ key になる場合は、片方の file が表に載らないので `i-paths` (`check_test.go` の `checkAnnotations`) が赤にする。
+- ConfigMap の名前は template の定数 `dex-theme` で、release の名前に依らない。
+
+**(2) 決定: content の sha256 の入力**
+- 規則 (`internal/dextheme/check_test.go:298` の `contentSHA256`):
+  - 入力の集合は、`charts/dex-theme/files/` の下の通常の file の全部。これは `items` の path の全部、ConfigMap の key の全部と同じ集合で、`i-paths` と `checkRendered` (`real_test.go:116`) が両方向に縛る。
+  - 各 file を `<path>` `0x00` `<長さ>` `0x00` `<bytes>` の列にする。
+    - path は `files/` から見た相対の path (= `frontend.dir` から見た path) で、区切りは `/`。
+    - 長さは bytes の数を 10 進で書いたもの。符号と先頭の 0 は付けない。
+  - path の byte の順に連結し、その SHA-256 を小文字の 16 進 64 桁で書く。
+- 理由: path は NUL を含まず、長さが bytes の境を決める。そのため、異なる中身が同じ入力の列になることは無い。
+- 含まないもの: annotation のほかの member。
+  - `csp`・`extraKeys`・版が変わると dex の設定 (Secret) が変わり、dex の chart の `checksum/config` が pod を回す ((12) の 9)。
+  - `contract` が変わるときは header.html も変わるので、sha256 も変わる。
+- platform は sha256 を計算し直さない。一致は app の V1 (i) が縛る。合意。
+
+**(3) 決定: theme の印と契約の版**
+- 印: header.html の `<meta name="falco-ctf-dex-theme" content="<contract>">` (`files/templates/header.html:8`。今は `content="1"`)。7 つの page の全部が header.html を呼ぶので、どの page にも出る。V1 (g) は、parse した印の値が `contract` と一致することを確かめる (`tmpl_test.go:560-561`)。
+- byte の形の固定 ((11) の条件 3): P2 の verify-auth は shell で HTML を parse しないので、印は上の byte の並びそのもの (属性の順は `name`・`content`、引用符は `"`) にする。V1 (g) に、header.html がこの byte の並びをちょうど 1 回だけ含むことの検査を足す。
+- `contract` を上げるのは、platform を同時に変えないと読みを誤る変更だけにする (両リポ同時 PR)。対象は次のとおり。
+  - annotation の member の意味・符号化・集合の変更。
+  - `extraKeys` の集合の変更。
+  - platform が dex に新しく与える設定 (mount の形、dex の設定の key) の変更。
+  - verify-auth が見る印や欄の名前の変更。
+- `contract` を上げないもの: 文・見た目・CSS・tokens.css の写しの更新 (sha256 だけが変わる。platform の変更は要らない)、`csp` の値の変更 (契約 E2 の変更として本文の同意権に従うが、platform は値を写すだけなので読みは変わらない)、dex の版の更新 (本文 D8 の手順と V4 が受ける)。
+- P2 の印の検査: 印の値が、platform が対応する `contract` の集合 (今は {1}。(12) の 6) に入ることを見る。
+
+**(4) 決定: chart は値を 1 つも受けない。platform の義務を 1 つ足す**
+- 事実: `templates/configmap.yaml:12-14` は、`.Values` が空でなければ描画を `fail` する。`real_test.go:229` は `--set loginHint=x` で描画が fail することを確かめる。
+- 合意。契約表の行に義務 9 を足す: 「release `dex-theme` に `values:`・`set:`・`setString:` を書かない。書くと描画が fail し、atomic で前の版に戻る」。
+  - chart 自身が fail するので、V3 の selftest に植えた case は要らない。
+- 義務 2 の読み: volume は ConfigMap の名前 `dex-theme` を指す ((1))。
+
+**(5) 決定: 書体と画像を置かない形で受ける。favicon の 404 は V7 (b) で 1 つだけ許す。T3c は条件つきで、pin の前には要らない**
+- 事実:
+  - T3b は書体も画像も置かず、system の書体の並びを使う (`files/themes/light/tokens.css:313-315` の `--ui-font-*`。web の書体の file は置かない)。そのため、本文 D5 の LICENSE の置き場と V1 (h) の書体の写しの規則は、今は対象が無い。
+  - `real_test.go:89` は、`.png`・`.woff2` を置くと赤にする (binary-paths の行と書体の検査が揃うまでの止め)。
+  - header.html は `<link rel="icon">` を持たない。そのため browser は dex の host の `/favicon.ico` を取りに行き、dex はそれを配らない (`static/` を置かない。本文 D5)。console に失敗の 1 行が出うる。
+  - app の portal は `data:,` の icon でこの要求を止めている (`internal/scoreboard/view/templates/portal/portal.tmpl:7-11`)。`/` の page は `avatars/falcon.svg` を icon にしている (`internal/scoreboard/publicface/page.go:33`)。
+- 採らないもの:
+  - `data:,` の icon。E2 の `img-src` に `data:` を足すことになり (契約 E2 の変更)、V1 (f) の URL の式の閉じた集合にも literal が 1 つ増える。見た目のために、資格情報を受ける画面の CSP を広げない。
+  - SVG の icon。本文 D5 が禁じている。
+- 決定: pin の前に favicon を足さない。V7 (b) の「console の error と CSP の違反が無い」を次のように読む (読み替え)。
+  - 許すのは、dex の host の `/favicon.ico` への 1 本の要求の失敗だけ。console のその行を、status とともに記録にそのまま貼る。
+  - それ以外の error、CSP の違反 (favicon の要求に対するものも含む)、`/theme/` の下の要求の失敗は赤。
+- 理由 (規模ではない):
+  - (i) 例外は 1 つの host の 1 つの path に閉じていて、判定がぼやけない。
+  - (ii) favicon を足すには、`falcon.svg` を PNG に変換した file が要る。それは V1 (h) の byte の一致で縛れない新しい出所の義務になり、それを pin の critical path に置くことになる。得るものは tab の icon だけ。
+  - (iii) 戻せる: T3c を後で足せば、この例外を消すだけで済む。
+- T3c (条件つき。起こすのは Signpost 9 のとき)。形は今決めておく:
+  - `themes/light/` に PNG を 1 つ置く。header.html に `<link rel="icon" href="{{ url .ReqPath "theme/<file>.png" }}">` を足す (V1 (f) の閉じた集合の中)。
+  - `internal/sourcehygiene/testdata/binary-paths.tsv` と `appBinaryPaths` (`internal/sourcehygiene/binary_paths_test.go:140`) に行を足す (R1 必須の path)。
+  - `real_test.go:89` の止めは、binary-paths の行がある `.png` に限って外す。
+  - 出所 (元の file・変換の command・sha256) は、ConfigMap の外 (本文 D5 の LICENSE と同じ扱い) に置く。
+  - T3c が入ったら、上の favicon の例外を消す。
+
+**(6) 決定: image の digest は OCI の image index の digest にする。V7 (a) はこう比べる**
+- 決定 (CTO 代行、2026-12-28。記録は private):
+  - `dex.imageDigest` は、`ghcr.io/dexidp/dex:v2.44.0` の image index (全部の architecture の manifest を束ねたもの) の digest にする。照会は `docker buildx imagetools inspect` で行う (`Chart.yaml:26-28`)。
+  - prod (amd64) と local (arm64) が同じ値で pull できるのは、index の digest だけ。架構ごとの manifest の digest を annotation や values に書くと、別の架構の環境で誤った image を引くか、pull に失敗する。
+  - repository は annotation に入れない。digest は中身を指し、置き場 (repository) は platform の値で決める。
+- V7 (a) の比べ方。追補 1 (2) の「稼働中の dex の pod の imageID の digest が values の `image.digest` と一致する」を、次の 2 つと読む (読み替え)。runtime は、pull に使った index の digest を報告することも、node の架構の manifest の digest を報告することもあるため。
+  - (a′) spec: dex の container の `image` が `<platform の repository>@<dex.imageDigest>` と文字どおり一致する。
+  - (a″) status: dex の container の `containerStatuses[].imageID` の `@` より後ろが、次の集合のどれかと一致する。
+    - {`dex.imageDigest`} ∪ {その index の `manifests[]` のうち、`platform` の os・architecture が node の `status.nodeInfo` の `operatingSystem`・`architecture` と一致する 1 つの digest}
+    - attestation の manifest (`platform` が `unknown/unknown`) は集合に入れない。
+  - 集合の外なら赤。
+  - 記録に貼るもの: node の os と architecture、`imageID`、`docker buildx imagetools inspect --raw <repository>@<dex.imageDigest>` の出力 (index の media type、`manifests[]` の digest と platform)。
+- T3b の PR の本文に貼るもの ((11) の条件 4): `docker buildx imagetools inspect ghcr.io/dexidp/dex:v2.44.0` の出力。R1 は次の 3 つを確かめる。
+  - 先頭の `Digest:` が annotation の値と一致する。
+  - media type が index (`application/vnd.oci.image.index.v1+json`、または `application/vnd.docker.distribution.manifest.list.v2+json`) である。
+  - `linux/amd64` と `linux/arm64` の manifest がある。
+
+**(7) 決定: theme の directory の名前、色、class、tokens.css の写しの更新**
+- `themes/light/` の `light` は dex の theme の既定の名前 (本文 C5・H4) で、本 ADR は `theme` を設定しない。名前は dex の key で、色を表さない。
+- 色は OS の設定に従う。既定は暗で、明は tokens.css の写しの `@media (prefers-color-scheme: light)` (`files/themes/light/tokens.css:348`) が決める。dex の画面は script を持たない (本文 D9) ので、portal にある明暗の切り替えのボタンは無い。
+- class の接頭辞は `dx-` にした (本文 D9 の「class の名前の規則は T3b が決める」の決定)。`/` の page の `pf-` とは重ならない。合意。
+- tokens.css の写しの規則。S4c′ が app の `.claude/rules/dev-flow.md` に足す 1 行:
+  - 「app の `internal/scoreboard/assets/static/tokens.css` を変える PR は、写しの `charts/dex-theme/files/themes/light/tokens.css` と、`charts/dex-theme/Chart.yaml` の annotation の `sha256` を同じ PR で更新する。V1 (h)(i) が `make test` で赤にする。この PR は `charts/dex-theme/**` を触るので、Tier の下限 T3 と R1 が当たる」
+- 読み替え: 本文 Consequences の「増えたもの」に、「tokens.css を変える PR の全部に、T3 の下限と R1 が当たる」を足して読む。dex の画面に変更が届くのは次の pin の時で、dex の pod は sha256 の変化で自動で回る (本文 D6)。
+
+**(8) 合意: ingressparity の recipe と `.dockerignore`**
+- `internal/apispec/ingressparity/ingressauth.go`: `Recipes` に `{Chart: "dex-theme"}` (args なし) を、`ExpectedCount` に `"dex-theme": 0` を足した。dex-theme に Ingress を足すと、I8 の Ingress の集合の検査が赤にする。合意。
+- `.dockerignore` の `!charts/dex-theme/`:
+  - context の全部を COPY するのは、test (`Dockerfile.test:46`)・e2e (`Dockerfile.e2e:46`)・tidy (`Dockerfile.tidy:12`) の 3 つだけ。根拠は app の main の Dockerfile の `COPY . ` と `COPY charts` の grep。
+  - 本番の image には入らないので、I5 の数も image の中身も変わらない。合意。
+
+**(9) 記録: T3a・T3b の規模の実績と、本文 D16 の見込みの読み替え**
+- T3a = #874 (`54d6c39`): 6 file・+1385。見込みは ~380 / 8。
+- T3b (未 merge、head `59418f8`): merge base からの差分で 19 file・+1380。見込みは ~400 / 15。
+  - うち 406 行は tokens.css の byte の写し。写しは目で review せず、V1 (h) が byte で縛る。
+- 見込みとの差の理由:
+  - 規則ごとに植えた case を test の code に持つ (本文 V1 の冒頭)。
+  - T3b は、chart・`files/`・検査を 1 つの PR で入れないと、merge の時点で V1 が緑にならない (本文 D16 の冒頭の規則)。
+  - 本文 D16 の T3b の行にある「超えるなら書体と画像を T3c に分ける」は、書体と画像を置かないので当たらない。(5) の T3c は別の意味 (favicon) で、条件つき。
+- 読み替え: 本文 D16 の規模の列は見込みとして残し、実績はこの項に置く。1 PR 400 行・15 file の上限 (ORGANIZATION.md §5) を超えることの扱いは、本追補では決めない (CoS の判断)。PR の本文に上の理由を 1 行書く (T0 と同じ型)。
+
+**(10) 記録: 本文 D9 の文案からの違い**
+- error の画面 (`files/templates/error.html:2-4`): 見出し「ログインを続けられませんでした」と本文「もう一度ログインしてください。」に分け、その後に link「もう一度ログイン」(`appLoginURL`) を置いた。意味は本文 D9 の 1 文と同じ。分けたのは、V1 (g) の「空でない日本語の見出し」を満たすため。`ErrMsg` は参照しない (V1 (c) のまま)。
+- login の画面 (`files/templates/login.html:4`): connector ごとの link の文を「<connector の Name> でログイン」にした。Name は dex の設定の connector の名前 (platform の値) で、`html/template` が escape する。
+- 読み替え: 本文 D9 の既定の文案に、上の 2 点を足して読む。確定は V8 (CEO の screenshot の承認。preview で取る)。文案を変えても `contract` は上げない ((3))。
+
+**(11) T3b の merge の条件 (architect の判定: yes, if)**
+- 次の 1〜4 を満たし、本文 D16 の T3b の行の前提を満たせば、(1)〜(4) の符号化に合意する。前提は、P1 の branch を使った colima の V7 (a)(b)(c)(e) (V7 (a) は (6)、V7 (b) は (5) の読み)、CEO の screenshot の承認、R1 の APPROVE。
+  - 1. member の名前を大文字と小文字まで完全一致にする (T3b の PR で反映済み)。植えた case: `"Contract"`、`dex` の中の `"imagedigest"`、`"contract"` と `"Contract"` の両方を持つ値。どれも赤。
+  - 2. annotation の値の文字を、印字できる ASCII (0x20〜0x7E) と改行に限り、`\` を含めない。植えた case: `\u002e` で書いた path、tab、ASCII の外の文字。どれも赤。
+    - 理由: JSON (app の `encoding/json`) と YAML (helmfile の `fromYaml`) で escape の解釈が違いうる箇所を、1 つも残さないため。今の値はこの集合の中にある。
+  - 3. (3) の印の byte の形の検査。植えた case: 属性の順を逆にする、引用符を `'` にする、印を 2 つにする。どれも赤。
+  - 4. (6) の照会の出力を PR の本文に貼り、R1 が確かめる。
+
+**(12) platform の P1 の読み方の手順 (annotation → dex の values)**
+- 置き場:
+  - theme の有無の判定は `helmfile/helmfile.yaml.gotmpl` で行い、`isFile` だけを使う。
+  - annotation の読みは、dex の release の values の template (`helmfile/releases/dex/values.yaml.gotmpl`、または P1 が足す file) で行う。
+  - 理由: helmfile v0.169.0 では、`readFile` は preRender の描画と `skipInsecureTemplateFunctions` のときに空の文字列を返し、`disableInsecureFeatures` のときに error を返す。`isFile` はどちらの場合も置き換えられない (`pkg/tmpl/context_funcs.go` の `createFuncMap`)。state の file で `readFile` を使うと、最初の描画で空を読む。
+- 手順:
+  1. path を作る。path は `<appChartBase>/dex-theme/Chart.yaml`。`appChartBase` はどの環境でも `../../falco-ctf-app/charts` (`helmfile/environments/default.yaml.gotmpl:72`、`prod.yaml.gotmpl:128`、`vm-prod.yaml.gotmpl:98`)。相対の path は helmfile の basePath に join される (v0.169.0 の `ReadFile`・`IsFile` の `filepath.Join(c.basePath, filename)`)。
+  2. 側を決める。緊急の値が on (追補 1 (1)) なら無い側。そうでなく `isFile` が偽なら無い側。それ以外は在る側。無い側では 3 以降を行わず、本文 D6 の最小の組だけを描く。緊急の値の期限の判定 (field の欠け・形・期限切れ) は追補 1 (1) の selftest が行い、selftest は apply の前の必須の gate とする。
+  3. `readFile` で読む。結果が空なら `fail` する。空の読みを無い側と読まない。
+  4. 1 回目の `fromYaml` で Chart.yaml を map にし、`annotations` を取る。annotation の名前は `.` と `/` を含むので、`get` (path を `.` で分ける) ではなく `index` で取る。`annotations` の key が `falco-ctf.dev/dex-theme` の 1 つだけでなければ `fail`。
+  5. 2 回目の `fromYaml` で値を map にする。最上位の key の集合が {`contract`, `csp`, `dex`, `extraKeys`, `items`, `sha256`} と、`dex` の key の集合が {`chart`, `imageDigest`, `imageTag`} と、大文字と小文字まで完全一致しなければ `fail`。
+  6. `contract` が整数で、platform が対応する集合 (今は {1}) に入らなければ `fail`。対応しない版を、無い側に落とさない。`fromYaml` の後の数の型の判定は、P1 が selftest で確かめる。
+  7. `items` から volume を作る。`configMap.name` は定数 `dex-theme`。`items` は表の各行を `{key: <key>, path: <値>}` にしたもの。key から path を作り直さない ((1))。
+  8. 同じ path を `config.frontend.dir` と volumeMount の `mountPath` に置き、`readOnly: true` にする。
+  9. `sha256` を `podAnnotations` の再起動の鍵にする (名前は P1 が決める。例: `falco-ctf.dev/dex-theme-sha256`)。値は文字列のまま使い、計算し直さない。
+     - `web.headers`・`frontend.extra`・版が変わったときの再起動は、dex の chart の `checksum/config` が受ける。これは chart 0.24.0 の `templates/deployment.yaml` で、`configSecret.create` が真のときに付く。
+     - platform の dex の 3 つの values file は `configSecret` を設定していない。chart の既定の値は P1 が chart 0.24.0 の `values.yaml` で確かめる。
+  10. `csp` から `config.web.headers.Content-Security-Policy` を作る。
+      - 差し込み口 `<dnsSuffix>` がちょうど 1 つあることを確かめる。
+      - 置き換える前に、`dnsSuffix` が DNS の名前の形 (小文字の英数字と `-` からなる label を、`.` で 2 つ以上つないだもの) であることを確かめる。環境の値の誤りで CSP の指示が増えないようにするため。
+      - 置き換えた後に `<` か `>` が残れば `fail`。
+      - `X-Frame-Options: DENY` と `X-Content-Type-Options: nosniff` は本文 D7 の定数で、annotation からは読まない。
+  11. `extraKeys` から `config.frontend.extra` を作る。`extraKeys` が、platform が値を与えられる key の集合 {`appLoginURL`, `appTopURL`, `loginHint`} と完全一致しなければ `fail`。値は本文 D6 (`appTopURL`・`appLoginURL`) と追補 1 (3) (`loginHint`) のとおり。
+  12. `dex` の member からは values を作らない。helmfile の dex の `version:` と values の `image.tag`・`image.digest` は platform が自分で持ち、V4 がこの member と比べる (本文 D8・追補 1 (2))。
+  13. 描画の後に、V3・V4 の selftest を植えた case つきで当てる。この追補で足す植えた case は次のとおりで、どれも描画が `fail` すること。
+      - 3: 空の読み。
+      - 4: annotation が 2 つ。
+      - 5: 未知の member、大文字と小文字の違い。
+      - 6: `contract` が 2。
+      - 10: 差し込み口が 0 個・2 個、`dnsSuffix` に `;` か空白がある。
+      - 11: `extraKeys` に知らない key がある。
+- namespace: 今は dex の release が `createNamespace: true` で namespace `dex` を作る (`helmfile/helmfile.yaml.gotmpl:273`)。dex-theme は `needs` で dex より先に入るので、dex-theme の release が namespace をどう用意するかは P1 が決める。
+- 無い側に移ったとき、前に入れた dex-theme の release を消すかどうかも P1 が決める。残っても mount されず、V3 の「描画に無い」は満たす。
+- 本文 H5 の読み替え:
+  - 確かめたこと: 関数 (`readFile`・`isFile`・`fromYaml`) の存在と、相対の path を basePath に join することは、helmfile v0.169.0 の source で確かめた。
+  - 残り: (i) platform が使う helmfile の版。platform の `scripts/check-dex-values-render.sh:30` の注記は 0.169.0 を挙げるが、pin ではない。(ii) values の template の中で、basePath がどの directory を指すか。(iii) 実物の描画。
+  - P1 が `helmfile --version` と selftest の結果を記録する。basePath を誤ると `isFile` が偽になり、無い側に落ちる。追補 1 (1) の植えた case「緊急の値が無く、Chart.yaml が在る → theme が描かれる」がこれを赤にする。
+
+**(13) 契約表の新しい行 (S4c′) に載せるもの**
+- E1 の符号化: annotation の名前、(1) の member の表、(2) の sha256 の入力、(3) の印の byte の形と `contract` を上げる条件。
+- 義務 1〜8 は、本文 D14 と追補 1 のとおり。
+- 義務 9: (4) (release に values を渡さない)。
+- 義務 10: (12) の手順 3〜6・10・11 の `fail` (空の読み、annotation の数、key の集合、対応しない `contract`、差し込み口と `dnsSuffix` の形、`extraKeys` の集合)。
+- 記録: image の digest は index の digest ((6))。
+
+**(14) Signposts (本文の Signposts に 7〜10 として足して読む)**
+7. platform の helmfile が `readFile` を使えない設定になる (`disableInsecureFeatures` など)。または helmfile を上げて `fromYaml` の振る舞いが変わる (v0.169.0 と main では戻りの型が違う)。→ 本文 H5 の代わりの形 (platform が値の写しを持ち、V4 で縛る) を追補で決める。
+8. V7 (a) の `imageID` が (6) の集合の外になる。または registry の照会で、tag が指す index の digest が annotation と違う (上流が tag を付け直した)。→ pin を止め、本文 D8 の手順で版を確かめ直す。
+9. CEO が screenshot の承認の場で tab の icon を求める。または dex の画面の console を機械で見る検査ができる (本文 Signpost 4 の (h))。→ (5) の形で T3c を起こし、favicon の例外を消す。
+10. 1 回の event の準備の間に `contract` を 2 回以上上げる。→ 印の値と annotation の版を分けるかを見直す。
+
+**(15) Verification (本追補の分)**
+- app (`make test`):
+  - `TestADR0061_T3b_ChartAnnotationParses` と `TestADR0061_T3b_PlantedAnnotationsAreRefused` (`internal/dextheme/chart_test.go`)。(11) の条件 1・2 の植えた case を含む。
+  - `TestADR0061_T3b_RealThemeIsClean` (`real_test.go`)。`i-paths`・`i-sha`・`g-mark` と、(11) の条件 3 の byte の形。
+  - `TestADR0061_V1i_RenderedConfigMapIsTheTable` (`real_test.go`)。描画の key・置き場・中身、values を渡すと fail すること。
+- platform: P1 の V3・V4 の selftest。(12) の 13 の植えた case を含む。
+- 機械でないもの (記録): V7 (a) の (6) の比べ方、V7 (b) の (5) の読み、(11) の条件 4 の照会の出力。
+
+## 追補 3 (2026-12-28): 承認の画面を出さない (oauth2-proxy の `approval_prompt` を明示する)、P1 が決めた名前と振る舞いの記録 (緊急の値の期限切れは描画で止める)、無い側への切り替えでは dex-theme を消さない、`PRE_REF` の動かし方、H1・H3・H5・H6 の結果、段 P2 と V5・V7 の読み替え
+
+本文と追補 1・2 は書き換えない。以下は、本文の C3・C4・D1・D6・D8・D9・D14 (義務)・D16・H1〜H3・H5・H6・V3・V5・V7 と、追補 1 (1)・追補 2 (9)(12) を補う。食い違えば以下が優先する。本文や追補 1・2 の文の読みを変える点は、項ごとに「読み替え」と書く。
+- 行番号の版:
+  - app: 本 ADR の file は、T3b の branch の `92f002f571480791345ce863599dce731d7c1351`。
+  - platform の main: `b8ffa839bf21bd61a753971cd853247a370f17f1` (追補 2 と同じ)。oauth2-proxy の values と `scripts/verify-auth.sh` は main の行で書く。
+  - platform の P1: branch `feat/adr-0061-p1-dex-theme` の `7b3842113dee73fc92459504fe37dca726ee18b5` (merge base は上の main)。merge の時点の行は、P1 の PR 本文が正。
+- 実物の記録 (local の colima、platform-engineer、2026-12-28。記録は private):
+  - V7 の段階 1: dex-theme と dex だけを sync した。P1 は `7a2070e`。
+  - 切り替えの順の実測: P1 は、`7a2070e` に review の直しを足した作業中の版。
+- 一次情報 (2026-12-28 参照。上流の source の行番号は取っていないので、関数の名前で引く):
+  - dex `v2.44.0` の `server/oauth2.go` (`parseAuthorizationRequest`): https://raw.githubusercontent.com/dexidp/dex/v2.44.0/server/oauth2.go
+  - dex `v2.44.0` の `server/handlers.go` (`finalizeLogin`・`handlePasswordLogin`・`handleApproval`・`sendCodeResponse`): https://raw.githubusercontent.com/dexidp/dex/v2.44.0/server/handlers.go
+  - oauth2-proxy `v7.15.2` の `pkg/apis/options/legacy_options.go` (flag `approval-prompt` と既定、`LegacyProvider.convert`): https://raw.githubusercontent.com/oauth2-proxy/oauth2-proxy/v7.15.2/pkg/apis/options/legacy_options.go
+  - oauth2-proxy の chart の `Chart.yaml` (10.4.0 と 10.4.3) と、10.4.3 の `values.yaml`:
+    - https://raw.githubusercontent.com/oauth2-proxy/manifests/oauth2-proxy-10.4.0/helm/oauth2-proxy/Chart.yaml
+    - https://raw.githubusercontent.com/oauth2-proxy/manifests/oauth2-proxy-10.4.3/helm/oauth2-proxy/Chart.yaml
+    - https://raw.githubusercontent.com/oauth2-proxy/manifests/oauth2-proxy-10.4.3/helm/oauth2-proxy/values.yaml
+- 本追補は、本番の値と、local の host・資格情報を写さない。
+
+**(1) 事実: password を送った後に、承認の画面が 1 枚出る**
+- 実物 (V7 の段階 1、curl):
+  - 正しい資格情報を送ると、dex は 303 で `/approval?req=…&hmac=…` に進めた。そこで日本語の承認の画面 (approval.html の「アクセスの許可」「許可する」) が出た。
+  - 承認を送ると、元の host (seat の host) に着いた。
+  - 画面の scope の行は英語だった (`View your email address` など)。scope の説明は、dex が data として渡す (本文 C5 の approval の `Scopes`)。
+- 原因 (一次情報):
+  - oauth2-proxy v7.15.2:
+    - flag `approval-prompt` (設定の file の key は `approval_prompt`) の既定は `force`。field の注記は「Deprecated by OIDC 1.0」。
+    - login の URL に付ける parameter は、`LegacyProvider.convert` が次の順で決める。
+      - `prompt` が空でなければ、`prompt=<値>`。
+      - そうでなく `approval_prompt` が空でなければ、`approval_prompt=<値>`。
+      - どちらも空なら、`approval_prompt=force` (注記「match legacy behaviour by default」)。
+    - したがって、`approval_prompt` を空の文字列にしても force に戻る。`prompt` を置くと、`approval_prompt` は送られない。
+  - platform の oauth2-proxy の values (`helmfile/releases/oauth2-proxy/values.yaml.gotmpl` の `config.configFile`) は、`approval_prompt` も `prompt` も持たない (main の grep で 0 件)。
+    - そのため force が付く。
+    - V7 の段階 1 で、dex の `/auth` への 302 の Location に force があることを確かめた。
+  - dex v2.44.0:
+    - `ForceApprovalPrompt` は、要求の `approval_prompt` が文字どおり `force` のときだけ真になる (`server/oauth2.go` の `parseAuthorizationRequest`)。`prompt` は読まない。
+    - `finalizeLogin` は、`s.skipApproval && !authReq.ForceApprovalPrompt` のときだけ承認を飛ばす。
+      - このとき `handlePasswordLogin` は `sendCodeResponse` を直接呼び、303 で client の redirect の URI に戻す。
+      - それ以外のときは、303 で `/approval?req=…&hmac=…` に進める (`server/handlers.go`)。
+    - skip は server 全体で 1 つの値 (`oauth2.skipApprovalScreen`) で、client ごとには決められない。
+    - `handleApproval` は skip を見ない。承認の画面が描かれるのは、`finalizeLogin` が作った hmac つきの URL でだけ。skip の下では、dex はその URL を作らない。
+    - `handleApproval` の POST は、値が `approve` かを見て `sendCodeResponse` に進むだけで、同意を保存しない。
+  - 版:
+    - platform の oauth2-proxy の chart は `~10.4.0` (範囲の指定。`helmfile/helmfile.yaml.gotmpl` の release `oauth2-proxy`)。
+    - chart 10.4.0 の appVersion は `7.15.0`、10.4.3 は `7.15.2`。values は image の tag を指定せず、chart の既定は appVersion に従う (10.4.3 の `values.yaml`)。
+    - 今どの版に解決しているかは未確認。source は v7.15.2 で確かめ、7.15.0 は未確認。挙動は、P2 の V5 (c) が実物で見る。
+- この挙動は、theme を入れる前からある (元の英語の承認の画面)。platform の verify-auth は、承認の画面を POST で辿っている (`scripts/verify-auth.sh:1-7` の注記、`:203-227`、`:415-426`、`:452-480`)。
+- 読み替え:
+  - 本文 C4 の 4 と、H2 の流れの `/approval` の段は、P2 の前の事実として次のとおりだった、と読む。「送信の後、dex は `/approval` の承認の画面を出す。その送信の後に、app の `/oauth2/callback` へ戻す」。
+  - 本文 D1 の「見える画面は 3 枚、操作は『押す 1 回 + 送信 1 回』」と、D9 の「approval… の画面: 今の設定では出ない」は、**P2 の後の設定**の文と読む。P2 の前は、画面 4 枚・操作 3 回。
+
+**(2) 決定: 承認の画面を出さない。oauth2-proxy に `approval_prompt = "auto"` を明示する**
+- 要望の読み: C1 の原文「一般的なログイン画面として、入力後に dex へとんでなどしない」を、「入力の後は、別の画面を挟まずに `/home` (運営は `/admin`) に着く」と読む (CoS = CTO 代行の 2026-12-28 の読み)。承認の画面はこれに反する。
+- Options:
+  - **A1 (採る)**: oauth2-proxy の `configFile` に `approval_prompt = "auto"` を 1 行置く。`prompt` は置かない。
+    - コスト: 設定 1 行と、(4) の検査。image は増えない。
+    - リスク: oauth2-proxy を上げたときに、legacy の変換が変わりうる (Signpost 12)。V5 (c) が赤にする。
+    - 可逆性: 行を消すと、既定の force と承認の画面に戻る。
+    - 効き始める閾値: P2 を deploy した後の最初の login。
+  - **A2**: `prompt` に値を置く。oauth2-proxy は `approval_prompt` を送らなくなる。
+    - dex v2.44.0 は `prompt` を読まないので、今は効く。
+    - しかし dex が OIDC の `prompt` を読むようになると、dex の版の更新だけで振る舞いが黙って変わる。例: `consent` なら承認を強いる。`none` なら入力の画面を出さずに error になる。
+    - 採らない。
+  - **A3**: 承認の画面を残し、scope の行も日本語にする (画面 4 枚)。要望に反するので採らない。
+- Decision: A1。理由は、「dex が承認を強いる条件は `approval_prompt` が `force` であることの 1 つだけで、その値を送らない形を 1 行で明示でき、theme の有無にも dex の template にも依らないから」。
+- 細目:
+  - 値は `auto` にする。dex にとっては「`force` でない値」で、それ以上の意味は無い。空の文字列にはしない (oauth2-proxy が force に戻す。(1))。
+  - dex の `oauth2.skipApprovalScreen: true` (P1 の `helmfile/releases/dex/values.yaml.gotmpl:72-73`) は残す。承認を飛ばすには、これと A1 の両方が要る。
+  - theme の在る側と無い側の両方に効く (oauth2-proxy の値は側に依らない)。本文 D6 の 2 通りの読みは変えない。
+  - approval.html は残す。
+    - dex の必須の template なので (本文 C5)、V1 も変えない。
+    - scope の英語の行は、画面が出ないので直さない。Signpost 11 で承認を戻すときに決める。
+  - 契約表の新しい行 (S4c′) に、義務 11 として次を載せる。
+    - 文: 「oauth2-proxy は `approval_prompt = "auto"` をちょうど 1 つ持ち、`prompt` を持たない。oauth2-proxy の Deployment の args と env は、承認の parameter を持たない。dex は `skipApprovalScreen: true` を持つ。staticClients は 1 つ (`oauth2-proxy`) で、public でない (`public` が無いか偽)。その redirect の URI は `https://<appHost>/oauth2/callback` の 1 つだけ。dex は gRPC の API を持たない。dex の storage に書けるのは dex だけで、stand-up でそれを記録する」。
+    - 理由: app の画面の設計 (本文 D1・D9 の画面の枚数と、approval.html の scope の行を直さないこと) が、この前提に依るため。
+
+**(3) security の評価 (P2 の R1 への入力。判定は security-engineer の R1)**
+- 承認の画面が守るもの: 利用者が「どの client が、どの scope を求めているか」を見て、拒めること。
+  - dex v2.44.0 は同意を保存しない ((1))。
+  - 失うのは要求ごとの 1 回の click で、記録は元から無い。
+- 前提 (閉じた集合。今の platform の値で成り立つ):
+  - (i) staticClients は `oauth2-proxy` の 1 つ (P1 の `helmfile/releases/dex/values.yaml.gotmpl:75-88`)。prod と local の overlay は client を足さない。
+  - (ii) その redirect の URI は `https://<appHost>/oauth2/callback` の 1 つ (本文 C3、`:87-88`)。client は public でない (`public` の key が無いか、値が偽)。
+    - public の client は secret を持たず、dex は redirect の URI を別の規則で扱う (security-engineer の指摘。本追補では source を確かめていない)。
+  - (iii) dex の gRPC の API (client を足せる口) を設定していない。dex の values の 3 つの file は `grpc` を持たない (grep)。
+  - (iv) dex の storage に書けるのは dex だけ (記録として置く前提)。
+    - client を足せる口は gRPC だけではない。
+      - prod の dex の storage は Kubernetes (P1 の `helmfile/releases/dex/values-prod.yaml.gotmpl:63-66`)。local は memory。
+      - storage が Kubernetes の場合、namespace `dex` の dex の CRD (oauth2clients) に書ける主体は、client を足せる。
+      - dex は、storage の client を staticClients と並べて受ける (security-engineer の指摘。本追補では source を確かめていない)。
+    - この前提は描画の検査からは見えない。stand-up の記録で見る ((10) (b))。
+- 前提の下で言えること:
+  - code の届き先は、自分たちの oauth2-proxy の callback 1 つに閉じる。
+  - 承認の画面の有無は、code の届き先も、callback の側の照合も変えない。変わるのは「利用者が 1 回 click するか」だけ。
+  - password の connector では、利用者は毎回 password を入れる。入力そのものが意思の表示で、承認の click はそれに何も足さない。
+- 別の client が足されたとき:
+  - skip は server 全体の値なので、足した client にも承認の画面が出ない。
+  - (i)〜(iv) のどれかを崩す変更は、承認の扱いを決め直す追補と R1 の後でなければ merge しない。
+  - 承認を戻す手段は、server 全体の `skipApprovalScreen` を偽にすることだけ。
+  - `approval_prompt` は要求の側が決める値なので、他の client の要求を守らない。`force` に戻しても、自分たちの oauth2-proxy の画面が戻るだけ。
+  - (4) の描画の検査は、(i)〜(iii) を崩す変更を赤にする。(iv) は描画からは見えないので、(10) (b) の stand-up の記録で見る (Signpost 11)。
+- Google の connector (ADR-0034 S3):
+  - S3 は client を足さないので、(i)〜(iii) は変わらない。dex の承認の画面と、Google 側の同意の画面は別のもの。
+  - ただし、Google の session が残っている人は、何も入力せずに login を終えうる。その場合、承認の click がその人の唯一の操作だった。
+    - 得られるのは本人の identity の session だけで、他人の identity にはならない。
+    - それでも受け入れるかは、S3 の追補と R1 が決める。
+  - dex の Google の connector が、上流に送る prompt をどう扱うかは未確認。S3 が確かめる。
+- 評価 (architect と security-engineer): 前提 (i)〜(iv) の下で、security の後退は無い。
+  - 根拠 (security-engineer、2026-12-28):
+    - `skipApprovalScreen: true` は、既に platform の main に在る。
+    - 承認を強いるのは、要求の側の `approval_prompt` の値だけ。
+    - そのため A1 で変わるのは、「自分たちの oauth2-proxy が、自ら承認の画面を求めるのをやめる」ことだけ。
+  - 条件: 前提 (i)〜(iii) は機械で縛る ((4))。(iv) は記録で見る ((10) (b))。
+
+**(4) 機械の判定 (段 P2)**
+- 描画の検査:
+  - 位置づけ: P2 の selftest。V3・V4 と同じく、apply の前の必須の gate とする。置き場は P2 が決める。
+  - oauth2-proxy の側で確かめること:
+    - 描画した `configFile` に、key `approval_prompt` がちょうど 1 つあり、値が `"auto"` である。
+    - key `prompt` が無い。
+    - `configFile` が効く形である。chart の `alphaConfig` は有効にしない (有効にすると `configFile` は無視される。chart 10.4.3 の `values.yaml` の注記)。
+    - 描画した Deployment の args と env に、`--approval-prompt`・`--prompt`・`OAUTH2_PROXY_APPROVAL_PROMPT`・`OAUTH2_PROXY_PROMPT` が無い。flag と env は、設定の file より優先するため (security-engineer の指摘)。
+  - dex の側で、描画した config について確かめること:
+    - `oauth2.skipApprovalScreen` が真。
+    - `staticClients` がちょうど 1 つで、`id` が `oauth2-proxy`。
+    - その `redirectURIs` が `["https://<appHost>/oauth2/callback"]` と完全一致する。
+    - その client に `public` の key が無いか、値が偽。
+    - `grpc` の key が無い。
+  - theme の在る側と無い側の両方に当てる。
+  - 植えた case (どれも赤):
+    - `approval_prompt = "force"`。
+    - 行を消す (既定の force に戻る)。
+    - 値を空にする。
+    - `prompt` を足す。
+    - staticClients を 2 つにする。
+    - redirect の URI を 1 つ足す。
+    - `skipApprovalScreen` を偽にする。
+    - `grpc` を足す。
+    - client に `public: true` を足す。
+    - oauth2-proxy の Deployment の args に `--approval-prompt=force` を足す。
+    - oauth2-proxy の Deployment の env に `OAUTH2_PROXY_PROMPT` を足す。
+- verify-auth: 本文 V5 に (c) を足して読む (下の (12))。
+- P2 は dex の values を変えない。そのため P1 の `[V3-absent-diff]` の `PRE_REF` ((8)) は動かさない。
+
+**(5) 決定: 承認の直しは段 P2 に入れる (P2a に分けない)**
+- Options:
+  - **同じ PR (採る)**: P2 の範囲に、oauth2-proxy の values の 1 行と (4) の検査を足す。
+  - **別の段 P2a を P2 の前に入れる**:
+    - P2a の merge から P2 の merge までの間、platform の main の verify-auth は `[2/4]` の「`/approval` に進まない」で赤になる ((1) の `:208-211`)。
+    - これは追補 1 (5) の [V13] の赤とは違い、OIDC の基本の流れの検査そのものが止まる。
+    - 逆の順にしても、P2 の verify-auth が承認の画面を赤にする。
+- Decision: 同じ PR。理由は、「設定と、それを確かめる verify-auth が同じ platform の commit で切り替われば、rollback を含めて、どの commit を checkout しても設定と検査が食い違わないから」。
+- P2 の範囲の読み替え (本文 D16 の P2 の行に足して読む):
+  - `helmfile/releases/oauth2-proxy/values.yaml.gotmpl` の `configFile` に、`approval_prompt = "auto"` を足す。注記に本追補を書く。
+  - (4) の描画の検査と、その植えた case。
+  - `scripts/verify-auth.sh` の login の 3 か所 (`:203-227`、`:415-426`、`:452-480`) を、(12) の同じ形にする。
+    - admin の login (`:415-426`) は今、送信の後の行き先を確かめていない。ここにも同じ判定を通す。
+    - 冒頭の注記 (`:1-7`) も直す。
+  - 規模の見込み: ~380 / 5 (本文の見込みは ~300 / 2)。400 行・15 file を超えるときの扱いは CoS が決める (追補 2 (9) と同じ型)。
+
+**(6) 記録と決定: P1 が決めた名前と振る舞い (review の指摘「ADR に記録が無い」を受ける)**
+
+名前 (P1 の commit `7b38421`):
+
+| 名前 | 値と形 | 置き場 |
+|---|---|---|
+| 緊急の値 | `dexThemeEmergencyOff: {enabled, expiresOn}`。既定は `{enabled: false, expiresOn: ""}`。`expiresOn` は UTC の `YYYY-MM-DD` (引用符つきの文字列) で、期限の当日まで有効。off のときは `""` | `helmfile/environments/default.yaml.gotmpl:45-47`。判定は `helmfile/helmfile.yaml.gotmpl:113-123` |
+| 側の判定の結果 | `dexThemeRead: {present, chartYaml}`。state が計算する。env の file や `--state-values-set` で与えると、描画が `fail` する | `helmfile/helmfile.yaml.gotmpl` の 2 つ目の document (`:125-131`) |
+| mount の path | `/srv/dex-theme`。`config.frontend.dir` と `mountPath` は同じ値で、`readOnly: true` | `helmfile/releases/dex/values.yaml.gotmpl:16`・`:123` |
+| 再起動の鍵 | `podAnnotations` の `falco-ctf.dev/dex-theme-sha256` (値は annotation の `sha256`) | 同 `:111` |
+| image | repository `ghcr.io/dexidp/dex`、tag `v2.44.0`。digest は index の digest (追補 2 (6)) | 同 `:45-48` |
+| release `dex-theme` | namespace `dex`、`createNamespace: true`。`values:` を持たない。消し方は (7) で決め直す | `helmfile/helmfile.yaml.gotmpl` の release `dex-theme` (`:306-310`) |
+
+- 追補 2 (12) が P1 に委ねた 2 点の扱い:
+  - dex-theme の namespace の用意 (`createNamespace: true`): 合意する。
+  - 無い側で前の release を消すか: (7) で決め直す。
+- 決定 (CTO 代行、2026-12-28): **緊急の値の期限切れは、描画の時点で `fail` にする。** review の指摘を受けたもので、手で走らせる script だけに頼らないため。
+  - 実装: P1 の `7b38421` で入った (`helmfile/helmfile.yaml.gotmpl:121-122`)。
+    - 形の検査 (field の集合・bool・文字列・実在の日付。`:113-120`) の後に、描画する端末の時計の UTC の日付 (`dateInZone … now "UTC"`) と `expiresOn` の文字列を比べる。
+    - 形を先に検査しているので、文字列の順と日付の順は一致する。
+    - sync・diff・template のどれでも止まる。
+  - 読み替え: 追補 1 (1) の「P1 の selftest (V3・V4) は、次の 3 つを赤にする」の 3 つ (field の欠け、日付の形、期限切れ) は、どれも「描画が `fail` する。selftest もそれを赤として確かめる」と読む。
+  - 読み替え: 追補 1 (1) の「selftest は描画の日を引数で受け、植えた case は固定の日で走らせる」は、次と読む。
+    - 描画は、描画する端末の時計の UTC の日付で判定する。**描画の日を値で与える口を作らない。** 値で今日を偽ると、期限の判定を外せるため。
+    - check の script の `--today` は、出力した入力 (`--inputs`) を後から確かめるときだけに使う。
+    - 植えた case:
+      - 期限が固定の過去の日 (例: `2000-01-01`) → 描画が `fail`。
+      - 期限が UTC の今日 → 緑。selftest は今日を UTC で求める。UTC の 0 時をまたぐと誤りうるので、そのときは走らせ直す。
+  - architect の条件 (yes, if): 期限の上限も描画で縛る。`expiresOn` が描画の日 (UTC) + 14 日より後なら `fail` にする。
+    - 理由: 追補 1 (1)(c)(d) の「切り替えから 14 日」「延長は 1 回につき 14 日まで」は、どの描画の時点でも「残りは 14 日以下」を意味する。上限が無いと、遠い先の日付を 1 つ書くだけで期限が開いたままになる。
+    - `7b38421` には、まだこの上限が無い。
+    - 植えた case: + 15 日 → `fail`、+ 14 日 → 緑。
+  - runbook (P3) に書く: 期限切れで描画が止まったら、次のどちらかの PR を通す。
+    - 延長の PR (追補 1 (1)(d))。
+    - 緊急の値を off に戻す PR。Chart.yaml の在る pin では theme が戻る。Chart.yaml の無い pin (例: v2026.12.11) では、`isFile` によって無い側のまま。
+- 決定 (P1): theme の在る側では、`dnsSuffix`・`appHost`・email の domain (`authPolicyEmailDomain`) のどれかが DNS の名前の形でなければ (空を含む)、描画が `fail` する。
+  - 描画: `helmfile/releases/dex/values.yaml.gotmpl:34-38`。
+  - check の script: `[V3-app-urls]`・`[V3-login-hint]` (`scripts/check-dex-theme-render.sh:151-153`)。
+  - `appHost` の既定は `""` (`default.yaml.gotmpl:153`)。そのため、env が値を与えないと、在る側の描画は止まる。
+- P1 の selftest に足されたもの (`7b38421`):
+  - `[V3-absent-diff]`: 無い側の dex の config と Deployment が、ADR の前の描画 (`PRE_REF`) と比べて、image・版の label・`web.headers`・`checksum/config` のほかは同じ (`check-dex-theme-render.sh:35-37`・`:69-73`・`:175`)。
+  - `[V3-theme-objects]`: release `dex-theme` が描くのは ConfigMap `dex-theme` だけ (`:158`)。
+  - `[V3-items-keys]`: `items` の key が、どれも ConfigMap の key である (`:160`)。
+  - 相対の `appChartBase` (env の file の形) での描画 (`--relative-base`。`scripts/test-dex-theme-render.sh:37`)。
+  - 合意する。
+- 契約表への載せ方 (architect の判定): **上の表の名前は platform の内部の名前で、契約ではない。** 契約表の行には、振る舞いだけを義務として載せる。
+  - 理由:
+    - app はどの名前も読まない。app が読まれる面は、Chart.yaml の annotation 1 つだけ (本文 D14)。
+    - 名前を公開の契約表に載せると、platform の中だけの改名でも両リポ同時 PR が要る。また、表と platform の 2 か所に正ができる。
+  - 義務 7 (2 通りの読み) に足す文: 「緊急の値は期限の日付を持つ。期限の翌日 (UTC) 以降の描画と、期限が描画の日 + 14 日より後の描画は `fail` する。無い側への切り替えで、release `dex-theme` を消さない ((7))」。
+  - 義務 10 に足す文: 「theme の在る側で、`dnsSuffix`・`appHost`・email の domain のどれかが DNS の名前の形でなければ、描画が `fail` する」。
+  - 義務 11: (2) の承認の画面。
+  - 名前の記録の正は、この (6) の表とする。platform が名前を変えるときは、platform の PR の本文にこの表との違いを書く (本 ADR は直さない)。
+
+**(7) 決定: 在る側から無い側へ切り替えるとき、release `dex-theme` を消さない (state に宣言しない)**
+- 事実 (切り替えの順の実測、local の colima):
+  - 在る側 → 無い側 (緊急の値を on にした sync):
+    - helmfile は、release `dex-theme` の削除 (`installed: false`) を、dex の upgrade より先に行った。
+    - 旧い pod (theme を mount) は、ConfigMap が消えた後も動き続けた。新しい pod (mount なし) が ready になってから終了した。
+    - `FailedMount` も rollback も無かった。
+  - 無い側 → 在る側: dex の `needs` によって dex-theme が先に入り、問題は無かった。
+  - 残る懸念:
+    - dex の新しい rollout が失敗すると、atomic で前の版 (theme を mount する版) に戻る。
+    - そのとき ConfigMap が無いので、戻った版の新しい pod は mount で止まりうる。configMap の volume は `optional` を設定していないので、既定の `false`。
+    - その場合、dex は 1 つも動かない。緊急の経路と rollback の経路は、どちらも dex の版や設定を変えた直後に通る経路なので、この形は起こりうる。
+- Options:
+  - **K1 (採る)**: 無い側では、release `dex-theme` を state に宣言しない。`installed: false` にもしない。
+    - 変更点: helmfile は宣言の無い release に触らないので、ConfigMap は cluster に残る。dex は mount しない。
+    - 失敗した rollout が atomic で戻っても、戻った版の pod は ConfigMap を mount できる。
+    - コスト:
+      - 無い側の間、使われない ConfigMap が namespace `dex` に 1 つ残る。workload も Service も無い (V3-theme-objects)。
+      - teardown は cluster ごと消すので、外に残るものは無い (`scripts/check-teardown-coverage.sh` の allowlist の `dex-theme`)。
+      - 在る側に戻ると、`needs` の順で dex-theme が先に upgrade される。
+    - リスク: 残った ConfigMap の中身は、最後に在る側を描いたときの版のまま。dex は mount しないので、画面には出ない。
+    - 可逆性: 宣言を戻せば、今の形 (消す形) に戻る。
+    - 効き始める閾値: 次の、在る側から無い側への切り替え。
+  - **K2**: 緊急の切り替えの手順に、「dex だけを先に sync し、rollout の成功を確かめてから dex-theme を消す」(2 段の sync) を書く。
+    - 採らない。手順の文に頼ることになるうえ、rollback の pin で全部の release を sync すると、helmfile の順で先に消える。
+  - **K3**: volume を `optional: true` にする。
+    - 採らない。ConfigMap が無いと dex は `frontend.dir` の template と `robots.txt` を読めず、起動しない (本文 C5)。止まる場所が mount から起動に移るだけになる。
+- Decision: K1。理由は、「消す操作と dex の upgrade の順を helmfile が決める限り、消さない形だけが、atomic の戻りを含むどの順でも、戻った dex に ConfigMap を残すから」。
+- P1 の変更 (`helmfile/helmfile.yaml.gotmpl` の release `dex-theme`、`:306-310`):
+  - release の項全体を、`dexThemeRead.present` が真のときだけ描く条件で囲む。無い側では、`releases:` にこの項が現れない。
+  - `installed:` は `.Values.dex.enabled` だけにする。dex を無効にするときは、dex と一緒に消える。
+  - 注記の「Not installed on the theme-less read (dexThemeRead above), so a sync removes a stale one」を、「無い側では宣言しない。helmfile は宣言の無い release に触らないので、ConfigMap は残り、atomic で戻った dex が mount できる (ADR-0061 追補 3 (7))」に直す。
+- P1 の check の変更 (`scripts/check-dex-theme-render.sh`):
+  - 無い側では、`state.json` の `releases` に名前 `dex-theme` の項が 1 つも無いことを確かめる。`installed: false` の項も赤にする。
+  - check の名前は P1 が決める。
+  - 植えた case (`scripts/test-dex-theme-render.sh`): 無い側の state に `dex-theme` を `installed: false` で宣言する → 赤。
+- 読み替え:
+  - (6) の表の release `dex-theme` の行は、K1 の形と読む。
+  - 追補 1 (1) の「dex-theme の release・`frontend`・theme の volume が 3 つとも無ければ、無い側」の「release」は、「描画と state に宣言された release」と読む。cluster に残った ConfigMap は、側の判定に使わない。
+  - 追補 2 (12) の「無い側に移ったとき、前に入れた dex-theme の release を消すかどうかも P1 が決める」は、K1 で決まった。
+- 誤解を防ぐ注記: 本 ADR の後の dex の振る舞いの正は、描画の結果と V5 (b) である。「ConfigMap が cluster に在る」ことは、theme が効いていることを意味しない。runbook (P3) の確認の手順は、ConfigMap の有無ではなく、verify-auth の V5 (b) の結果で書く。
+
+**(8) 決定: `[V3-absent-diff]` の `PRE_REF` の動かし方**
+- 事実: `PRE_REF` は、ADR の前の platform の commit (`b8ffa839`)。check はその commit の dex を `git archive` で取り出して描き、無い側の描画と比べる (`scripts/check-dex-theme-render.sh:35-37`・`:69-73`)。
+- 決定:
+  - **`PRE_REF` は、platform の main から辿れる commit だけを指す。** 変更を入れる PR の中の commit は指さない。
+    - 理由: squash で merge した後や branch を消した後は、その commit が新しい clone から辿れない。`git archive` が失敗し、check が赤 (「cannot render the pre-ADR dex」) になる。
+  - dex の values か chart の版を意図して変える PR (本文 D8 の版の更新を含む) は、同じ PR で次のどちらかを行う。
+    - (a) `[V3-absent-diff]` の除外に、変えた key を名前で足す (閉じた集合。PR の番号か ADR の項を注記に書く)。PR 本文に、除外を足す前の check の赤の出力 (変わった key の一覧) を貼る。
+    - (b) その変更が、既に main に入った commit に含まれている場合に限り、`PRE_REF` をその commit に進め、(a) で足した除外のうち、その commit が覆うものを消す。
+  - どちらの場合も、main の check は緑のまま。(a) で除外が溜まったら、次に dex に触る PR で (b) を行う。
+  - P2 は dex の values を変えないので、どちらも行わない ((4))。
+- runbook (P3) と platform の `docs/` に書く 1 行: 「dex の values か chart の版を変える PR は、同じ PR で `check-dex-theme-render.sh` の `[V3-absent-diff]` の除外に key を足すか、`PRE_REF` を main の commit に進める (ADR-0061 追補 3 (8))」。
+- 読み替え: `check-dex-theme-render.sh:35-36` の注記「a later deliberate change of dex's values or chart moves this ref in the same PR」は、上の (a)(b) の形と読む。注記の文は P1 か次の dex の PR で直す。
+
+**(9) H1・H3・H5・H6 の結果**
+- H1 (V7 (a)): 正の側。
+  - ConfigMap 1 つを `items` で mount すると、dex は起動し、template の error は出なかった。
+  - `..data` と時刻つきの directory は、mount の root にだけある。`templates/` の中は通常の file 9 つだけ。
+  - root の `templates`・`themes`・`robots.txt` は `..data/…` への symlink で、dex はそれを辿って読む。
+  - 読み替え: 本文 V7 (a) の「参考として、directory の mount で起動しないことも 1 回記録する」は行わない。決定の条件は H1 の正の側で、負の側は採らなかった案 (O1 (c)) の裏づけにとどまるため。
+  - 追補 2 (6) の image の比べ方 ((a′)・(a″)) は、local の arm64 の node で合った (imageID は index の digest そのもの)。amd64 の node の記録は、本番の cluster で取る。
+- H3: 使い終わった state で入力の画面を開き直すと、400 と日本語の error の画面 (「もう一度ログイン」の link つき) が出た (curl)。browser の戻るボタンでの確認は、V7 (c) に残る。
+- H5: 正。
+  - helmfile の実機の版は 1.4.3 (helm は v3.21.4)。`scripts/check-dex-values-render.sh:30` の注記の 0.169.0 とは違う。注記は P3 で直す。
+  - `isFile`・`readFile`・`fromYaml` (Chart.yaml と annotation の値の 2 段) は、実物の描画で動いた。
+  - basePath:
+    - state の file の中の `isFile` は、`helmfile/` から引く。
+    - dex の values の template の中の `readFile` は、`releases/dex/` から引く。
+    - そのため values の template は、state が見た相対の path に `../../` を足して読む (`helmfile/releases/dex/values.yaml.gotmpl:19-22`)。
+  - `--state-values-set` の値は、values の template の `.Environment.Values` に届かない (P1 の実測。platform の main の注記 (2026-09-02) と同じ)。そのため、state が側と path (`dexThemeRead`) を計算し、環境を宣言し直して渡す。
+  - 読み替え: 追補 2 (12) の理由 (v0.169.0 の `readFile` は preRender で空を返す) は、v0.169.0 の source の読みで、1.4.3 では確かめていない。ただし手順は 1.4.3 の実物で動いたので、そのまま効く。手順は次の 3 つ。
+    - state は `isFile` だけを使う。
+    - `readFile` は values の template で使う。
+    - 空の読みは `fail` にする。
+- H6: `~0.24.0` は 0.24.1 に解決していた (local の sync の前の release が `dex-0.24.1`)。
+  - 決定 (CTO 代行): 本文 D8 のとおり、0.24.0 に固定する。P1 は、この values で 0.24.1 との描画の差が label だけであることを実測した。
+  - architect: 異論なし。theme と版ごとの表 (V1 (c)(d)) を確かめた版は 0.24.0 で、0.24.1 に合わせるなら D8 の手順 (版ごとの表の追加) が要るため。
+  - 条件:
+    - 差が label だけであることは、local の values での実測にとどまる。prod の overlay では未確認。
+    - P1 の PR の本文に、上流の repo の chart の 2 つの tag (`dex-0.24.0` と `dex-0.24.1`) の間の `templates/` の差分を貼る。R1 は、差分が values に依らないことを確かめる。
+    - prod も、0.24.1 から 0.24.0 に下がりうる (環境ごとの解決の版は未確認)。
+
+**(10) prod の pin の前に残る確認**
+- (a) CEO の手: prod と vm-prod で `helmfile build` を通す。2 つ目の document の `environments:` の宣言し直しが、`secrets:` と kubeContext を壊さないことを確かめる。
+  - sops の復号を伴うので、CEO の手で、AI の session の外で行う。
+  - 出力の `renderedvalues` には、復号した secret の全部が入る。全文を、端末・file・AI の session に出さない。
+  - 抽出の段で filter に通し、filter の出力だけを見る。filter が選ぶのは次の 3 つだけ。
+    - `renderedvalues` の key の名前 (値は選ばない)。`secrets:` の file が読まれたことは、その file の key の名前が在ることで見る。
+    - kubeContext の行。
+    - `dexThemeRead` の値。
+  - 記録に貼るのは、filter の出力だけ。
+  - 壊れると分かったら、pin を止め、P1 の値の渡し方を決め直す追補を書く。
+- (b) P3:
+  - check の script を CI に配線する。platform の Actions が止まっている間は、apply の前に手で走らせた結果を、stand-up の記録 (private) に貼る。
+  - helmfile の版の注記を 1.4.3 に直す。
+  - (6) の期限切れの手順と、(8) の 1 行を runbook に書く。
+  - stand-up の手順に、1 手を足す: prod と vm-prod で、namespace `dex` の dex の client の object (oauth2clients) の数を記録する ((3) の (iv))。
+    - staticClients は storage に書かれない見込みなので、期待する数は 0。この見込みは、最初の記録で確かめる。
+    - 0 でなければ、pin と参加者の入場を止めて調べる。
+- (c) (2)・(5) の P2、(7) の P1 の変更、(12) の V7 の段階 2。
+
+**(11) 段の表の読み替え (本文 D16 と追補 2 (9) に足して読む)**
+- P1 の規模の実績:
+  - `7b38421` で、merge base からの差分は 6 file・+515/−2 (見込みは ~300 / 5)。
+  - (6) の上限と (7) の変更で、もう少し増える。merge の時点の数は、P1 の PR 本文が正。
+  - 400 行を超えることの扱いは CoS が決める (追補 2 (9) と同じ型)。
+  - 6 file は次のとおり: `helmfile/environments/default.yaml.gotmpl`・`helmfile/helmfile.yaml.gotmpl`・`helmfile/releases/dex/values.yaml.gotmpl`・`scripts/check-dex-theme-render.sh`・`scripts/test-dex-theme-render.sh`・`scripts/check-teardown-coverage.sh`。
+- P2: 範囲は (5) のとおり。前提は P1。branch は P1 の branch の上に重ねる (stacked の深さ 2)。
+- V7 の段階 2 (全体の流れ) は、P2 の branch で行う。承認の画面が出ない形は P2 にしか無いため。
+  - 要るもの (V7 の段階 1 の記録のとおり):
+    - app の T3b の head (または新しい tag) の image を、local の colima に載せる。
+    - P2 の branch で、全部の release を sync する。
+    - Ingress の形の移行が要るかを判定する。
+    - `verify.sh` を通す。
+  - 読み替え: 本文 D16 の T3b の行の前提「P1 の branch を使った colima の V7 (a)(b)(c)(e)」を、次と読む。
+    - V7 (a)(e) は、P1 の branch で行う (段階 1)。
+    - V7 (b)(c)(d)(g) は、P2 の branch で行う (段階 2)。
+    - T3b の merge は、段階 2 の記録の後。merge の順 (app → platform) は変えない。
+  - V7 (e) の screenshot のうち、password の画面と error の画面は、段階 1 の local で撮れる。`/` の page は、段階 2 の後に撮る。
+
+**(12) V の読み替え**
+- V5 に (c) を足して読む (P2。verify-auth と selftest):
+  - 正しい資格情報を送った応答が 303 で、`Location` の scheme・host・path が `https://<APP_HOST>/oauth2/callback` と一致する (query は見ない)。
+  - `Location` が dex の `/approval` なら赤。表示は「承認の画面が出た (ADR-0061 追補 3)」。それ以外の行き先も赤。
+  - その後、redirect を辿って元の host に着く。今の `[3/4]` の着地の判定と、ttyd の HTML の判定は残す。
+  - script は `/approval` に POST しない。
+  - 当てる範囲:
+    - login の 3 か所 (参加者・admin・`oidc_login`) の全部。
+    - theme の在る側と無い側の両方。V5 (b) の「未適用」とは別で、(c) は側に依らず、緑か赤のどちらかになる。
+  - 植えた case (selftest の stub):
+    - `/approval` への 303 → 赤。
+    - 別の host の `/oauth2/callback` への 303 → 赤。
+    - `https://<APP_HOST>/oauth2/callback` への 303 → 緑。
+- V7 (b) に 1 手を足して読む: password を送った後、承認の画面を経ずに app に戻ることを Chrome で確かめる。承認の画面が出たら赤。
+  - H2 の流れからは `/approval` の段が抜け、dex の form の送信に対する 303 が、直接 app の host に向かう。
+  - `form-action` の集合 (本文 D7) は変えない。H2 の判定 (Chrome が redirect の行き先に `form-action` を当てるか) は、この流れで行う。
+- V7 に (g) を足して読む (段階 2。(7) の後の P1 で行う):
+  - 在る側 → 無い側: 緊急の値を on (期限つき) にして sync する。次の 4 つを記録する。
+    - helmfile の結果に `DELETED RELEASES: dex-theme` が無い。
+    - ConfigMap `dex-theme` が残る。
+    - dex が theme の無い側で起動する。
+    - verify-auth の V5 (b) が「未適用」、V5 (c) が緑。
+  - 無い側 → 在る側: 緊急の値を off に戻して sync する。dex-theme が dex より先に upgrade され、theme が戻ることを記録する。
+  - 参考 (任意): 無い側への切り替えで dex の rollout をわざと失敗させ、atomic で戻った dex が ConfigMap を mount して起動することを 1 回記録する。失敗のさせ方は local の値だけで行い、記録の本文に書く。
+
+**(13) architect の判定 (同意権)**
+- (2) の承認の画面 (契約表の義務 11 の新設を含む): **yes, if**
+  - 1. (4) の描画の検査と、その植えた case が P2 に入る。
+  - 2. (12) の V5 (c) とその植えた case が P2 に入り、login の 3 か所の全部に当たる。
+  - 3. P2 の R1 が (3) の前提 (i)〜(iii) を確かめる。あわせて、(iv) の記録の手順が P3 に入ること、Google の connector の項を S3 の残りとすることを記録する。
+  - 4. P2 の PR 本文に、oauth2-proxy が解決した chart の版と image の tag (helmfile の diff か描画から取る) を貼る。v7.15.2 でない場合は、その版の `LegacyProvider.convert` を R1 が確かめる。
+- (6)〜(8) の P1 の名前と振る舞い: **yes, if**
+  - 1. (6) の期限の上限 (描画の日 + 14 日) と、その植えた case が P1 に入る。描画の日を値で与える口を作らない。
+  - 2. (7) の K1 の変更 (release の宣言の条件、`installed:` の式、注記、check、植えた case) が P1 に入る。
+  - 3. (8) の `PRE_REF` の規則を、check の script の注記に反映する。P1 で直せなければ、次に dex に触る PR で直す。
+- (9) の H6 の固定: **yes, if** (9) の H6 の条件 (chart の `templates/` の差分を P1 の PR 本文に貼る) を満たす。
+
+**(14) Signposts (本文の Signposts に 11〜15 として足して読む)**
+11. dex に 2 つ目の client を足す、redirect の URI を足す、client を public にする、dex の gRPC の API を有効にする、または dex 以外の主体が dex の storage に書けるようにする。
+    → (3) の前提が崩れる。承認の扱いを追補で決め、R1 の後に merge する。承認を戻す手段は、server 全体の `skipApprovalScreen: false` だけ。`approval_prompt = "force"` は自分たちの client の画面を戻すだけで、他の client を守らない。承認を戻すなら、approval.html の scope の行の文もそこで決める。
+12. oauth2-proxy の chart か image を上げて、legacy の変換 (既定の `force`、`prompt` の優先) が変わる。または `approval_prompt` が廃止される (field の注記は「Deprecated by OIDC 1.0」)。または設定が `alphaConfig` に移る。
+    → V5 (c) が赤になる。新しい設定の形 (login の URL の parameter) で同じ値を置く追補を書く。
+13. dex の版を上げる (本文 D8)。
+    → D8 の手順 (1) の差分の対象に、`server/oauth2.go` (`approval_prompt` の読み、`prompt` を読むようになったか) と `server/handlers.go` (`finalizeLogin` の skip の条件) を足して読む (読み替え)。あわせて、次の 2 つを差分で見る。(a) login の session の機能 (一度の入力の後、次の login で入力を求めない仕組み) が入ったか。入ったなら、(3) の「入力そのものが意思の表示」の前提を見直す。(b) public の client と、device の flow の redirect の扱いが変わったか。同じ PR で (8) を行う。
+14. 緊急の値の期限切れの `fail` で、stand-up か rollback の描画が 1 回でも止まる。
+    → 期限の前に警告を出すか (例: 残り 3 日で警告) を見直す。
+15. `charts/dex-theme/files/` の file を消すか改名する変更が入る。または、dex の upgrade の失敗で atomic に戻った dex が、mount で止まる事例が 1 回でも出る。
+    → ConfigMap は、版の違う 2 つの dex の間で共有される 1 つの物である。新しい版で items の key が減ると、戻った版の新しい pod は無い key を待ちうる。
+    → ConfigMap の名前に中身の hash を含める形 (版ごとに別の ConfigMap。追補 2 (1) の名前の定数と、`contract` の変更) を追補で検討する。
+
+**(15) Verification (本追補の分)**
+- platform (P2):
+  - (4) の描画の検査と、その植えた case。
+  - verify-auth の V5 (c) と、selftest の植えた case。
+- platform (P1):
+  - 期限による描画の `fail`:
+    - 固定の過去の日 → `fail`。
+    - UTC の今日 → 緑。
+    - 今日 + 14 日 → 緑。
+    - 今日 + 15 日 → `fail`。
+  - `dnsSuffix`・`appHost`・email の domain が、空か DNS の名前の形の外 → 描画の `fail`。
+  - `[V3-absent-diff]`・`[V3-theme-objects]`・`[V3-items-keys]` と、その植えた case (`7b38421` で済み)。
+  - (7) の、無い側の state に `dex-theme` の項が無いことの検査と、その植えた case。
+- app: 変更なし。approval.html は、V1 (a) の 9 つのまま。
+- 機械でないもの (記録):
+  - V7 の段階 2 の、(b) の 1 手と (g)。
+  - (9) の H6 の差分。
+  - (10) (a) の prod と vm-prod の build (CEO の手)。
+  - (10) (b) の、namespace `dex` の client の object の数 ((3) の (iv))。

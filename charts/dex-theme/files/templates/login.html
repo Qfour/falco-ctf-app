@@ -1,0 +1,6 @@
+{{ template "header.html" . }}
+<h1 class="dx-title">ログインの方法を選んでください</h1>
+<ul class="dx-choices">
+{{ range $c := .Connectors }}<li><a class="dx-choice" href="{{ $c.URL }}">{{ $c.Name }} でログイン</a></li>
+{{ end }}</ul>
+{{ template "footer.html" . }}
