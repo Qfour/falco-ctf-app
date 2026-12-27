@@ -277,6 +277,11 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 		{"(r-3) /api/", "<p>/api/state</p>", nil, []string{v2Literal}},
 		{"(r-3) /docs-admin", "<p>/docs-admin</p>", nil, []string{v2Literal}},
 		{"(r-3) /portal", "<p>/portal</p>", nil, []string{v2Literal}},
+		// ADR-0060 V2′: the entrance of the / page is /login alone.
+		{"(r-3) /enter", "<p>/enter</p>", nil, []string{v2Literal}},
+		{"(r-3) /home", "<p>/home</p>", nil, []string{v2Literal}},
+		{"(V2′) a link to /enter", `<a href="/enter">x</a>`, nil, []string{v2Literal, v2LinkOutside}},
+		{"(V2′) <input>", `<input name="password">`, nil, []string{v2ElemOutside, v2Markup}},
 		{"(xi) <SCRIPT>", "<SCRIPT>1</SCRIPT>", nil, []string{v2ElemDenied, v2ElemOutside, v2Markup}},
 		{"an element outside the allowlist", "<svg></svg>", nil, []string{v2ElemOutside}},
 		{"a style attribute", `<p style="color:red">x</p>`, nil, []string{v2AttrStyle, v2Markup}},
@@ -324,7 +329,7 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 				t.Fatalf("%s: the change did not apply", tc.name)
 			}
 		}
-		vs := v2Check([]byte(page), c, sheets, icon)
+		vs := v2Check([]byte(page), c, v2Root, sheets, icon)
 		rules := map[string]bool{}
 		for _, v := range vs {
 			rules[v.Rule], got[v.Rule], from[v.Rule+" "+v.Source] = true, true, true
@@ -348,7 +353,7 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 			t.Errorf("no planted case produces rule %s: add one", r)
 		}
 	}
-	for _, lit := range v2Literals {
+	for _, lit := range v2Root.literals {
 		if !from[v2Literal+" "+lit] {
 			t.Errorf("no planted case produces %s for %q", v2Literal, lit)
 		}
@@ -360,5 +365,78 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 		}) {
 			t.Errorf("no planted case produces %s from %s", need[0], need[1])
 		}
+	}
+}
+
+// v2LoginLinks are the login page's two links (ADR-0060 D3) in a fixture.
+const v2LoginLinks = "<footer><a href=\"/enter\">Log in</a></footer>\n<nav><a href=\"/\">Overview</a></nav>\n"
+
+func v2LoginPage(head, body string) string {
+	return "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<title>Falco CTF</title>\n" + head +
+		"</head>\n<body>\n<main>\n<h1>Falco CTF</h1>\n" + body + "\n" + v2LoginLinks + "</main>\n</body>\n</html>\n"
+}
+
+// ADR-0060 V2′ on the login page: its link set is {/enter, /} with the
+// stylesheets and the icon, and its literals are v2LoginFace's. The rules shared
+// with the / page are covered by TestV2_PlantedCasesCoverEveryRule.
+func TestV2_LoginPagePlantedCases(t *testing.T) {
+	c := v2LoadCorpus(t, filepath.Join("..", "..", ".."))
+	sheets, head, icon := v2Links(t)
+	title := html.EscapeString(string(v2Pick(t, c.Whole, "card.yaml title", v2Min(2))))
+	drop := func(old string) func(string) string {
+		return func(p string) string { return strings.Replace(p, old, "", 1) }
+	}
+	cases := []struct {
+		name, body string
+		mut        func(string) string
+		want       []string // nil: clean
+	}{
+		{"control", "<p>Falco CTF.</p>", nil, nil},
+		{"<input>", `<input name="password">`, nil, []string{v2ElemOutside, v2Markup}},
+		{"<button>", "<button>x</button>", nil, []string{v2ElemOutside, v2Markup}},
+		{"<form> to /enter", `<form action="/enter"></form>`, nil, []string{v2ElemDenied, v2ElemOutside, v2AttrOutside, v2Markup}},
+		{"a link to /oauth2/start", `<a href="/oauth2/start?rd=/enter">x</a>`, nil, []string{v2LinkOutside}},
+		{"a card title", "<p>" + title + "</p>", nil, []string{v2Whole}},
+		{"a link to /admin", `<a href="/admin">x</a>`, nil, []string{v2Literal, v2LinkOutside}},
+		{"a link to /login", `<a href="/login">x</a>`, nil, []string{v2LinkOutside}},
+		{"a link to /home", `<a href="/home">x</a>`, nil, []string{v2Literal, v2LinkOutside}},
+		{"(r-3) /portal", "<p>/portal</p>", nil, []string{v2Literal}},
+		{"(r-3) /api/", "<p>/api/state</p>", nil, []string{v2Literal}},
+		{"(r-3) /docs-admin", "<p>/docs-admin</p>", nil, []string{v2Literal}},
+		{"(r-3) falco{", "<p>FALCO{dev-x}</p>", nil, []string{v2Literal}},
+		{"/enter missing", "", drop(`<footer><a href="/enter">Log in</a></footer>` + "\n"), []string{v2LinkMissing}},
+		{"/ missing", "", drop(`<nav><a href="/">Overview</a></nav>` + "\n"), []string{v2LinkMissing}},
+	}
+	from := map[string]bool{}
+	for _, tc := range cases {
+		page := v2LoginPage(head, tc.body)
+		if tc.mut != nil {
+			if page = tc.mut(page); page == v2LoginPage(head, tc.body) {
+				t.Fatalf("%s: the change did not apply", tc.name)
+			}
+		}
+		vs := v2Check([]byte(page), c, v2LoginFace, sheets, icon)
+		rules := map[string]bool{}
+		for _, v := range vs {
+			rules[v.Rule], from[v.Rule+" "+v.Source] = true, true
+		}
+		if tc.want == nil && len(vs) != 0 {
+			t.Errorf("%s: a clean page was flagged: %v", tc.name, vs)
+		}
+		for _, w := range tc.want {
+			if !rules[w] {
+				t.Errorf("%s: want rule %s, got %v", tc.name, w, vs)
+			}
+		}
+	}
+	for _, lit := range v2LoginFace.literals {
+		if !from[v2Literal+" "+lit] {
+			t.Errorf("no planted case produces %s for %q on the login page", v2Literal, lit)
+		}
+	}
+	// Each face's link set is its own: the login page's links, judged as the /
+	// page's, are red.
+	if vs := v2Check([]byte(v2LoginPage(head, "")), c, v2Root, sheets, icon); len(vs) == 0 {
+		t.Error("the login page's links passed as the / page's")
 	}
 }

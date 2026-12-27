@@ -80,7 +80,7 @@ func TestV2_TheRealPage(t *testing.T) {
 	for _, tc := range pageSchedules {
 		t.Run(tc.name, func(t *testing.T) {
 			pg, s := pageFor(t, tc.start, tc.end)
-			if vs := v2Check(pg.body, c, sheets, icon); len(vs) != 0 {
+			if vs := v2Check(pg.body, c, v2Root, sheets, icon); len(vs) != 0 {
 				t.Errorf("V2 flags the real page: %v\n%s", vs, pg.body)
 			}
 			text, _ := pageTokens(pg.body)
@@ -170,6 +170,9 @@ func TestPage_TheIconResolvesAtStartUp(t *testing.T) {
 	}
 	if _, err := renderPage(reg, Schedule{}); err == nil || !strings.Contains(err.Error(), pageIcon) {
 		t.Errorf("a registry without %s drew a page (err %v)", pageIcon, err)
+	}
+	if _, err := renderLogin(reg); err == nil || !strings.Contains(err.Error(), pageIcon) {
+		t.Errorf("a registry without %s drew the login page (err %v)", pageIcon, err)
 	}
 }
 

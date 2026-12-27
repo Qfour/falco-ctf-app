@@ -27,8 +27,8 @@ import (
 // the planted cases must produce each at least once (v2corpus_test.go).
 // r1-whole is (r-1): a card title, a challenge id or a Story's top-level title,
 // whole. r2-window is (r-2): a GramRunes window of a corpus value. r3-literal is
-// (r-3): falco{ or one of the four paths, in any case. bytes-markup is V2's byte
-// literals (<script <style style= <form <iframe, any case). element-denied,
+// (r-3): falco{ or one of the page's path literals (v2Face), in any case.
+// bytes-markup is V2's byte literals (v2MarkupLiterals, any case). element-denied,
 // attr-style, attr-on and attr-src are the addendum's named bans; the two
 // -outside-allowlist rules are S6b-1's decision (b). link-outside-set is a value
 // of any URL attribute, or a meta refresh's URL, outside the set; link-missing is
@@ -72,9 +72,39 @@ var v2RuleNames = []string{v2Whole, v2Window, v2Literal, v2Markup, v2ElemDenied,
 // v2LinkRels is addendum 4's closed set of a <link>'s rel.
 var v2LinkRels = []string{"stylesheet", "icon"}
 
-var v2Literals = []string{"falco{", "/admin", "/api/", "/docs-admin", "/portal"}
+// v2Face is one public page's part of V2 (ADR-0060 V2′, D10's D2 row): the links
+// it carries besides the stylesheets and the icon, and its (r-3) path literals.
+// Every other rule is the same for both pages.
+type v2Face struct {
+	name            string
+	links, literals []string
+}
 
-var v2MarkupLiterals = []string{"<script", "<style", "style=", "<form", "<iframe"}
+var (
+	// The page of GET /: its one link is /login, the entrance (ADR-0060 V2′ adds
+	// /enter and /home to its literals).
+	v2Root = v2Face{"/", []string{"/login"}, []string{"falco{", "/admin", "/api/", "/docs-admin", "/portal", "/enter", "/home"}}
+	// The login page (ADR-0060 D3): /enter and the overview /, nothing else.
+	v2LoginFace = v2Face{"/login", []string{"/enter", "/"}, []string{"falco{", "/admin", "/api/", "/docs-admin", "/portal", "/home"}}
+	v2Faces     = []v2Face{v2Root, v2LoginFace}
+)
+
+// v2AllLiterals is the union of the pages' literals: publicface.css serves both
+// pages, so (m-9) holds it to every one.
+func v2AllLiterals() []string {
+	var out []string
+	for _, f := range v2Faces {
+		for _, l := range f.literals {
+			if !slices.Contains(out, l) {
+				out = append(out, l)
+			}
+		}
+	}
+	return out
+}
+
+// ADR-0060 V2′ adds <input and <button (the login page takes no credential).
+var v2MarkupLiterals = []string{"<script", "<style", "style=", "<form", "<iframe", "<input", "<button"}
 
 var v2DeniedElements = []string{"script", "style", "form", "iframe", "object", "embed", "base", "frame"}
 
@@ -102,11 +132,11 @@ type v2Violation struct{ Rule, View, Source, Detail string }
 
 type v2View struct{ name, text string }
 
-// v2Check is the judge. sheets are the three stylesheet URLs of (8) and icon is
-// addendum 4's icon URL; the exact link set is {/login} ∪ sheets ∪ {icon}. The
-// result is sorted; empty means clean.
-func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violation {
-	links := append(append([]string{"/login"}, sheets...), icon)
+// v2Check is the judge of the page f. sheets are the three stylesheet URLs of (8)
+// and icon is addendum 4's icon URL; the exact link set is f.links ∪ sheets ∪
+// {icon}. The result is sorted; empty means clean.
+func v2Check(page []byte, c v2Corpus, f v2Face, sheets []string, icon string) []v2Violation {
+	links := append(append(slices.Clone(f.links), sheets...), icon)
 	var out []v2Violation
 	seen := map[v2Violation]bool{}
 	add := func(rule, view, source, detail string) {
@@ -215,7 +245,7 @@ func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violatio
 			add(v2LinkMissing, "tokens", "", l)
 		}
 	}
-	v2TextRules(c, views, add)
+	v2TextRules(c, views, f.literals, add)
 	lower := strings.ToLower(string(hintleak.Normalize(string(page))))
 	for _, lit := range v2MarkupLiterals {
 		if strings.Contains(lower, lit) {
@@ -227,8 +257,9 @@ func v2Check(page []byte, c v2Corpus, sheets []string, icon string) []v2Violatio
 }
 
 // v2TextRules is V2's rules on the text of views: hidden-rune, (r-1), (r-2) and
-// (r-3). Addendum 5 (m-9) applies the same function to publicface.css's bytes.
-func v2TextRules(c v2Corpus, views []v2View, add func(rule, view, source, detail string)) {
+// (r-3) with the literals given. Addendum 5 (m-9) applies the same function to
+// publicface.css's bytes, with v2AllLiterals.
+func v2TextRules(c v2Corpus, views []v2View, literals []string, add func(rule, view, source, detail string)) {
 	// (r-2)'s index: every window of every Window item.
 	index := map[string][]string{}
 	for _, it := range c.Window {
@@ -252,7 +283,7 @@ func v2TextRules(c v2Corpus, views []v2View, add func(rule, view, source, detail
 				add(v2Window, v.name, src, g)
 			}
 		}
-		for _, lit := range v2Literals {
+		for _, lit := range literals {
 			if strings.Contains(lower, lit) {
 				add(v2Literal, v.name, lit, lit)
 			}
