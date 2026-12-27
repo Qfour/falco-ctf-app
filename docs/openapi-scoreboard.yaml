@@ -8,7 +8,7 @@ info:
     Subject of this document
     ------------------------
     **Every route `cmd/scoreboard`'s muxes register — not "the JSON API".**
-    That includes the HTML shells (`GET /`, `GET /portal`), the static
+    That includes the HTML shells (`GET /`, `GET /home`), the static
     assets (`GET /static/{asset}`), `/healthz` and `/metrics`. Non-JSON routes get a thin entry
     (summary + statuses + audience, no schema); they are here so the
     documented route set can be compared to the registered route set as an
@@ -382,32 +382,8 @@ paths:
       x-ctf-rate-limit: none
       description: |
         The participant screen, on the participant Ingress
-        (`/check-participant`) as an Exact entry. Served by the `GET /portal`
-        handler (below), so the body, the response headers and the
-        identity-denial record (gate `portal`) are those of `/portal`.
-      responses:
-        "200":
-          description: portal HTML
-          content:
-            text/html: {}
-        "500":
-          description: template render failure (JSON Error schema, Issue #159)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-
-  /portal:
-    get:
-      summary: Participant portal shell (Home / Story / Terminal / Me tabs)
-      operationId: portal
-      tags: [infra, participant]
-      x-ctf-audience: participant
-      x-ctf-authz: none
-      x-ctf-origin-guard: false
-      x-ctf-collector-forward: false
-      x-ctf-rate-limit: none
-      description: |
-        Static single-template shell (P23-1). Served to ANY caller the
+        (`/check-participant`) as an Exact entry: the static single-template
+        portal shell (P23-1). Served to ANY caller the
         participant gate admits (auth-policy `/check-participant`: an identity
         the roster resolves to a seat, or an `ADMIN_EMAILS` member) and
         deliberately NOT admin-gated: it embeds no admin data and no other
@@ -427,6 +403,10 @@ paths:
         CSP carries `frame-ancestors 'none'` and the response carries
         `X-Frame-Options: DENY`. (`frame-ancestors` restricts who may frame
         this page; the ttyd iframe is governed by `frame-src`.)
+
+        A shell served to a caller who is neither an admin nor a canonical
+        seat is counted in `scoreboard_identity_denials_total` with
+        gate `portal` (ADR-0038; the gate keeps its name, ADR-0060 D1).
       responses:
         "200":
           description: portal HTML
@@ -437,6 +417,29 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+
+  /portal:
+    get:
+      summary: The old address of the participant screen, a 302 to /home (ADR-0060 D2)
+      operationId: portal
+      tags: [infra, participant]
+      x-ctf-audience: participant
+      x-ctf-authz: none
+      x-ctf-origin-guard: false
+      x-ctf-collector-forward: false
+      x-ctf-rate-limit: none
+      description: |
+        On the participant Ingress (`/check-participant`) as an Exact entry,
+        so a caller who has not signed in is sent to sign-in with
+        rd = `/portal`. The handler answers every caller `302` with
+        `Location: /home`, a constant relative path: it reads no identity,
+        query parameter, `Host` or forwarded header (the query is dropped,
+        not copied), and records no identity denial. `302`, not `301` or
+        `308`, so no browser keeps it. `Cache-Control: no-store`. No body.
+        Kept until ADR-0060 Signpost 1.
+      responses:
+        "302":
+          description: redirect to /home
 
   /static/{asset}:
     get:
@@ -513,7 +516,7 @@ paths:
       x-ctf-collector-forward: false
       x-ctf-rate-limit: per-IP 5 req/s burst 50 (browser-emitted, no app-layer identity check — see csp_report.go)
       description: |
-        Same-origin sink `GET /` and `GET /portal`'s Content-Security-Policy
+        Same-origin sink `GET /` and `GET /home`'s Content-Security-Policy
         header points browsers at via BOTH the `report-uri` directive and
         the `report-to`/`Reporting-Endpoints` mechanism (csp.go's
         `portalCSP` doc has the browser-support rationale for wiring both).
@@ -522,7 +525,7 @@ paths:
 
         Reachable by ANY caller the participant gate admits (ingress-layer
         `/check-participant` gate,
-        mirrors `GET /portal` — see `charts/scoreboard/templates/`
+        mirrors `GET /home` — see `charts/scoreboard/templates/`
         `ingress-journey.yaml`'s `/csp-report` entry; a never-logged-in
         client cannot reach this route through ingress at all), but NOT
         scoped to "the calling user's own resources" the way selfOrAdmin

@@ -355,7 +355,7 @@ func TestShorthandsPickTheirGateAndReason(t *testing.T) {
 				other = identityobs.ReasonNonCanonical
 			}
 			b, bo := count(identityobs.GatePortal, tc.want), count(identityobs.GatePortal, other)
-			o.Portal(req("GET /portal", "10.0.0.1:1", tc.hdr))
+			o.Portal(req("GET /home", "10.0.0.1:1", tc.hdr))
 			if d := count(identityobs.GatePortal, tc.want) - b; d != 1 {
 				t.Errorf("portal/%s moved by %v, want 1", tc.want, d)
 			}
@@ -578,7 +578,7 @@ func Use() Gate { return GateUsed }
 func TestNilObserverStillCounts(t *testing.T) {
 	var o *identityobs.Observer
 	before := count(identityobs.GatePortal, identityobs.ReasonNoIdentity)
-	o.Portal(req("GET /portal", "10.0.0.1:1", nil))
+	o.Portal(req("GET /home", "10.0.0.1:1", nil))
 	if d := count(identityobs.GatePortal, identityobs.ReasonNoIdentity) - before; d != 1 {
 		t.Fatalf("delta = %v, want 1", d)
 	}

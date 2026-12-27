@@ -69,9 +69,11 @@ spec:
         #   gate=self_or_admin  selfOrAdmin (me / journey, the participant POSTs)
         #   gate=self           selfOnly (the investigate answer route, ADR-0056 A3b-4)
         #   gate=authenticated  requireAuthenticated / boardIdentity (board)
-        #   gate=portal         GET /portal served a shell (200) to a caller with
-        #                       no usable identity: on a fresh page load this is
-        #                       the ONLY signal, the panes stay empty and send nothing
+        #   gate=portal         GET /home served the portal shell (200) to a caller
+        #                       with no usable identity: on a fresh page load this
+        #                       is the ONLY signal, the panes stay empty and send
+        #                       nothing (GET /portal is a 302 to /home and is not
+        #                       counted; ADR-0060 D1/D2)
         # In a healthy production reason=no_identity and reason=non_canonical are
         # 0: every sender that can reach the scoreboard goes through the ingress'
         # auth-url (I8 premise 1) or is falcosidekick / the collector, which hit

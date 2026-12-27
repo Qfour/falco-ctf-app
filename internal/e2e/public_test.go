@@ -57,7 +57,7 @@ func TestE2E_P1_AnonymousRootIsThePublicPageWithItsLoginLink(t *testing.T) {
 	// page's CSP (no connect-src) refuses. They hold everything since the start.
 	// (Open, not Click: a poll across the navigation loses its context.)
 	b.Open("/login")
-	b.Wait("the portal, by way of /login", `location.pathname === '/portal'`)
+	b.Wait("the portal, by way of /login and /portal", `location.pathname === '/home'`)
 	b.AssertClean(0, nil)
 	for _, en := range e.Proxy.Entries() {
 		if en.Path == "/favicon.ico" || ((en.Path == "/" || en.Path == icon) && en.Status != http.StatusOK) {

@@ -141,7 +141,7 @@ func run() error {
 
 	// The one URL to open (the site permission of a browser extension should
 	// name this origin only).
-	fmt.Printf("e2e-serve: story %s, seed %s as %s -> open %s/portal\n", storyName, seed, email, origin)
+	fmt.Printf("e2e-serve: story %s, seed %s as %s -> open %s/home\n", storyName, seed, email, origin)
 	select {
 	case <-ctx.Done():
 	case <-child.Done():
