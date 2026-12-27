@@ -4,9 +4,8 @@ package publicface
 // tables, and the real file. S7-2 landed the judge before the file (10): while
 // the registry held no publicface.css the page linked none and carried no
 // class ((m-8) with an empty C). From S7-3b the registry has it, and the judge
-// reads the served bytes against the drawn pages (the four / pages and, from
-// ADR-0060 S4a, the login page); v17Impl is then held to the rows those bytes
-// use (addendum 6 (5)).
+// reads the served bytes against the four drawn pages; v17Impl is then held to
+// the rows those bytes use (addendum 6 (5)).
 // Addendum 6 (5): the planted cases use the fixture tables and names below; the
 // real file uses v17Impl and the --ui- names the served tokens.css declares.
 
@@ -376,15 +375,11 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// (m-8)'s drawn pages (ADR-0060 D3): every page the public mode draws, the /
-	// page for each schedule of pageSchedules and the login page last.
 	var pages [][]byte
 	for _, s := range pageSchedules {
 		pg, _ := pageFor(t, s.start, s.end)
 		pages = append(pages, pg.body)
 	}
-	login := loginFor(t).body
-	pages = append(pages, login)
 	// Addendum 6 (4): the real file's var() names are those the served
 	// tokens.css declares. The extraction must find the tables' tokens.
 	declared := v17DeclaredNames(v17Serve(t, "tokens.css"))
@@ -399,7 +394,7 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 		t.Fatalf("%s: registered %v, linked by the page %v: S7-3 does both in one change", v17Name, registered, linked)
 	case !registered:
 		// Before S7-3: (m-8) with no file is an empty C, so no drawn page has a class.
-		if cls := v17PageClasses(pages); len(pages) != len(pageSchedules)+1 || len(cls) != 0 {
+		if cls := v17PageClasses(pages); len(pages) != len(pageSchedules) || len(cls) != 0 {
 			t.Errorf("no %s, but the %d drawn pages carry classes %v", v17Name, len(pages), cls)
 		}
 		return
@@ -413,9 +408,9 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 	if unused := v17Unused(css, v17Impl, declared); len(unused) != 0 {
 		t.Errorf("v17Impl holds rows the served %s does not use: %v", v17Name, unused)
 	}
-	// Planted on the real file: (m-8) is the union of the drawn pages (the page
-	// without a schedule has no pf-when, and only the login page has pf-alt), a
-	// renamed class is red both ways, and a row the bytes do not use is red.
+	// Planted on the real file: (m-8) is the union of the four drawn pages (the
+	// page without a schedule has no pf-when), a renamed class is red both ways,
+	// and a row the bytes do not use is red.
 	rules := func(vs []v2Violation) (out []string) {
 		for _, v := range vs {
 			out = append(out, v.Rule+" "+v.Detail)
@@ -428,9 +423,7 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 		name      string
 		got, want []string
 	}{
-		{"the page without a schedule and the login page", rules(v17Check(css, [][]byte{pages[0], login}, c, v17Impl, declared)), []string{v17CSSOnly + " pf-when"}},
-		{"the / pages without the login page", rules(v17Check(css, pages[:len(pageSchedules)], c, v17Impl, declared)), []string{v17CSSOnly + " pf-alt"}},
-		{"the login page alone", rules(v17Check(css, [][]byte{login}, c, v17Impl, declared)), []string{v17CSSOnly + " pf-when"}},
+		{"the page without a schedule only", rules(v17Check(css, pages[:1], c, v17Impl, declared)), []string{v17CSSOnly + " pf-when"}},
 		{"pf-when renamed in the CSS", rules(v17Check(renamed, pages, c, v17Impl, declared)),
 			[]string{v17CSSOnly + " pf-whenx", v17PageOnly + " pf-when"}},
 		{"a property row the bytes do not use", v17Unused(css, extra, declared), []string{"property: justify-content"}},

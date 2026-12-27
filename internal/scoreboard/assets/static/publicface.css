@@ -1,6 +1,6 @@
-/* The public pages' own stylesheet (ADR-0059 addendum 5; the login page of
-   ADR-0060 D3 too). It reads only the section 5 role tokens of tokens.css, so
-   the theme is decided there. Its bounds are the ADR's V17 (b). */
+/* The public page's own stylesheet (ADR-0059 addendum 5). It reads only the
+   section 5 role tokens of tokens.css, so the theme is decided there. Its
+   bounds are the ADR's V17 (b). */
 * { box-sizing: border-box; }
 html { color-scheme: var(--ui-color-scheme); }
 body {
@@ -57,9 +57,4 @@ body {
   background-color: var(--ui-accent);
 }
 .pf-act a:hover { text-decoration-line: underline; }
-.pf-alt { font-size: var(--ui-fs-sm); }
-.pf-alt a {
-  color: var(--ui-accent);
-  background-color: var(--ui-surface-1);
-}
-.pf-act a:focus-visible, .pf-alt a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.pf-act a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
