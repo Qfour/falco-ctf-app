@@ -15,6 +15,13 @@
 ## [Unreleased]
 
 ### Added
+- **ADR-0059 追補 8 を足した (docs だけ。挙動は変わらない)**。中身は次のとおり。
+  - V14 の記録を反映した。
+  - ADR-0059 をまたぐ in-place の更新は、platform の移行の script を先に通す (P1c)。
+  - H7 は外れとして扱い、edge の rate limit を公開の前の条件にする。
+  - V13 の `evil` の項の読みを session の要求に当て、未認証の期待値と検査を足す。
+  - P1b を P1b と P1b-2 に分ける。
+  - V14 (c) (新規の install と移行の script) を足す。
 
 ### Changed
 

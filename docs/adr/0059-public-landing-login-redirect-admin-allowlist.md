@@ -1638,3 +1638,226 @@ ADR-0031 の viewport の規則を、限定して広げる:
 **Signposts (本追補)**
 - 公開の page の design が `solid` 以外の outline の style を要る → 表に行を足す追補を書き、その語が太さを数の字句の外で決めないことを示す。
 - `medium` が 4px を超える UA が見つかる → 太さを書かない outline* の値を拒む。
+
+## 追補 8 (2026-12-27。architect の文案、承認 = CTO (記録は private)): V14 の記録の反映 — ADR-0059 をまたぐ in-place の更新は移行の script を先に通す (P1c)、H7 は外れとして edge の rate limit を公開の前の条件にする、V13 の `rd` の項の読みと未認証の期待値、V13 の検査の追加と P1b の分割、V14 (c)
+
+本文と追補 1〜7 は書き換えない。以下は D12・H7・S1・V13・V14 と追補 1 (8)・追補 2 (8)(9) を補う。食い違えば以下が優先する。
+- app の行番号の版は、release の tag `v2026.12.27` = `01e9883870d9b6980e927d202672c15a09e163b9`。
+- platform の行番号の版は、P1b の branch の commit `ec9fa0bde1b695ff7c92a21be36f3d2da29ee17e`。
+- V14 の記録の本体は platform の `docs/verification-adr0059-v14-2026-12-27.md` で、platform の main `a2b8818ddd8b2c7c3416fa03d078e43d0d1e19bb` (platform#397 の squash の merge) に在る。
+- 本追補は、測定の数値と prod の設定の値を写さない。
+
+**(1) 背景 (事実の記録)**
+- V14 (a) は合。H1 は ingress-nginx 1.15.1 で成り立った。V14 (b) の 100 件は 2 回とも全部 ingest に記録され、本体の Pod の CPU は増えなかった。
+- 本 ADR より前の chart で動いている scoreboard の release を、tag の chart へ 1 回の sync で上げると、ingress-nginx の admission webhook が拒否した。
+  - 検査は host と path の文字列の重なりを見て、pathType を見ない (記録の読み)。
+  - 旧い参加者の Ingress の `/static/` と、旧い運営の Ingress の Prefix `/` が、公開の Ingress の `/static/` と Exact `/` にぶつかる。
+  - atomic で前の版に戻り、壊れなかった。
+- 逆向き (tag の chart から本 ADR より前の chart への戻し) も、同じ形でぶつかると読む (仮説)。
+- tag の chart の 3 つの Ingress は互いに素で (V7 (a))、path の文字列も重ならない。新規の install では衝突しないと読む (仮説。(5) の V14 (c) が確かめる)。
+- H7 は、表の「確かめる項」の量 (ingress-nginx に与える負荷) で外れた。
+  - auth の経路を含む合計では、公開の flood の方が小さかった。
+  - 公開の flood は、auth の経路と本体の負荷を増やさなかった。
+  - 測定は local・node 1 台・client の IP 1 つ。
+- 本文 V13 の「`/login?rd=https://evil.example` の Location に `evil` が無い」(以下「`rd` の項」) は、session の要求では合だった。未認証の要求では、sign-in への Location の `rd` が元の URI を encode して持つので、字面では外れる。
+- P1b の `verify-auth.sh` は V13 (h) を持たない。「前後で ingest と exfil の記録が増えない」は、未検証の表示のまま (`scripts/verify-auth.sh:753`)。
+
+**(2) 決定: 本 ADR をまたぐ in-place の更新は、移行の script を先に通す (P1c)**
+- 対象: 動いている cluster で、scoreboard の release の chart が本 ADR の前後をまたぐ sync。
+  - 上げ (pin の変更・stand-up の途中からの再開) と、戻し (platform `docs/operations.md` §8.6) の両方。
+  - destroy の後の新規の install は対象の外 ((5))。
+- platform に移行の script を 1 つ置く。以下の性質は、どれも selftest の植えた case で固定する。
+- **向きの判定**: sync する chart の描画 (`helmfile … -l name=scoreboard template` の出力) を見る。
+  - Ingress `scoreboard/scoreboard-public` が在れば「上げ」、無ければ「戻し」。
+  - この名前は、V8・V12 と platform の rego (`policy/key-guards.rego:276`) がすでに固定している識別子で、chart の file 名には依らない。
+- **形 (Ingress ごと。表 1)**:
+  - 判定は、path の集合 (path と pathType)・auth-url の annotation の値・全部の backend の Service で行う。
+  - どの Ingress も、helm の release `scoreboard` の管理であること (label `app.kubernetes.io/managed-by: Helm`、annotation `meta.helm.sh/release-name: scoreboard`)。
+  - 表に無い形は「未知」。
+
+  | Ingress | 形 | path の集合 | auth-url | backend |
+  |---|---|---|---|---|
+  | 運営 `scoreboard/scoreboard` | 前 | {`/` Prefix} だけ | `/check-admin` | 全部 `scoreboard` |
+  | 〃 | 移行済み | {`/admin` Exact} だけ | `/check-admin` | 全部 `scoreboard` |
+  | 〃 | 後 | {`/admin` Exact, `/api/state` Exact, `/api/admin/` Prefix} だけ | `/check-admin` | 全部 `scoreboard` |
+  | 参加者 `scoreboard/scoreboard-journey` | 前 | `/static/` Prefix を持ち、`/login` を持たない | `/check-participant` | 全部 `scoreboard` |
+  | 〃 | 移行済み | `/static/` も `/login` も持たない | `/check-participant` | 全部 `scoreboard` |
+  | 〃 | 後 | `/login` Exact を持ち、`/static/` を持たない | `/check-participant` | 全部 `scoreboard` |
+  | 公開 `scoreboard/scoreboard-public` | 無い | — | — | — |
+  | 〃 | 後 | {`/` Exact, `/static/` Prefix} だけ。annotation は 0 個 | なし | 全部 `scoreboard-public` |
+
+  - 参加者の Ingress の「前」と「移行済み」は、path の集合の全体を固定しない。本 ADR より前の tag の間で、参加者の path は増えている (例: `/api/story`)。fixture は、実際の tag の chart の描画から作る。
+
+- **状態と rc (表 2)**:
+  - rc の意味: 0 = sync へ進んでよい、1 = 移行が要る (`--apply` で進む)、2 = 未知か前提の不成立 (何もしない)。
+  - `--check` は読むだけ。
+  - `--apply` は rc 1 の状態でだけ書き込む。書き込んだ後は、`--check` と同じ判定をやり直して rc を返す。
+  - 状態の欄は、運営 / 参加者 / 公開 の順。
+
+  上げ (描画に公開の Ingress が在る):
+
+  | 状態 | 運営 / 参加者 / 公開 | `--check` | `--apply` |
+  |---|---|---|---|
+  | 移行の前 | 前 / 前 / 無い | 1 (2 つの操作を表示) | 2 つを行う → 0 |
+  | 片方だけ移行済み | 移行済み / 前、または 前 / 移行済み。公開は無い | 1 (残りを表示) | 残りだけを行う → 0 |
+  | 移行済みで sync の前 | 移行済み / 移行済み / 無い | 0 | 書き込まない → 0 |
+  | 戻しの apply の後で sync の前 | 後 / 後 / 無い | 0 | 書き込まない → 0 |
+  | sync の後 | 後 / 後 / 後 | 0 | 書き込まない → 0 |
+  | 未知 | 上のどれでもない | 2 | 書き込まない → 2 |
+
+  戻し (描画に公開の Ingress が無い):
+
+  | 状態 | 運営 / 参加者 / 公開 | `--check` | `--apply` |
+  |---|---|---|---|
+  | 移行の前 | 後 / 後 / 後 | 1 | 公開の Ingress を消す → 0 |
+  | 移行済みで sync の前 | 後 / 後 / 無い | 0 | 書き込まない → 0 |
+  | 上げの apply の後で sync の前 (片方だけを含む) | 各々が 前 か 移行済み で、両方とも「前」ではない。公開は無い | 0 | 書き込まない → 0 |
+  | sync の後 | 前 / 前 / 無い | 0 | 書き込まない → 0 |
+  | 未知 | 上のどれでもない | 2 | 書き込まない → 2 |
+
+  - **冪等**: `--apply` は、今の形から残りの操作だけを決める。何回実行しても結果は同じ。
+  - **apply の後で sync していない形からの回復**: どちらの向きの chart で sync しても通る (表 2 で rc 0)。
+    - 上げの apply の後に前の chart で sync すると、`/` Prefix と `/static/` が戻る。公開の Ingress は無いので重ならない。
+    - 戻しの apply の後に後の chart で sync すると、公開の Ingress が作られる。運営と参加者はすでに「後」なので重ならない。
+    - sync していない間は、公開の Ingress が無い。運営と参加者の Ingress はどちらも auth-url の後ろにある。そのため、未認証の要求が本体に届く path は無い。
+  - **中間の chart の形は未知とし、rc 2 にする**。中間の形とは、S2b〜S5-2 の main の chart の形 (例: 運営が `/` Exact を持つ、参加者が `/login` と `/static/` の両方を持つ、公開が `/static/` だけを持つ)。
+    - 理由 1: release の tag は v2026.12.11 の次が v2026.12.27 で、中間の chart を持つ tag は無い。prod は tag だけを deploy する (ADR-WS-0004)。中間の app の main は deploy しない (D12、260 行目)。
+    - 理由 2: そのため中間の形は local の cluster にしか在りえず、そこでは新規の install で直す。表に行を足すと、守る形の集合が広がる。
+  - **未知の形からの自動の回復は持たない**。sync と atomic の戻しが両方失敗した場合も含む。runbook は、止まって CEO に報告することを指す。
+
+- **操作 (Ingress ごとに 1 つ。ほかの操作を持たない)**:
+  - 運営: `/` Prefix を `/admin` Exact に置き換える。除かずに置き換えるのは、rule の path を 0 にしないため (仮説: path の無い rule は API の検証で拒まれる)。
+  - 参加者: `/static/` を除く。
+  - 公開: Ingress を消す。
+  - patch の precondition: JSON patch の `test` で、置き換える要素・除く要素と `metadata.resourceVersion` が、判定のときに見た値のままであることを確かめてから行う。
+  - 消すときの precondition: API の DeleteOptions の preconditions に、判定のときに見た uid と resourceVersion を入れる。
+  - どちらも、食い違えば何もせず rc 2。
+
+- **不変条件 (fail-closed の根拠)**:
+  - 各操作の後に Ingress が受ける path の集合は、前の集合の部分集合になる。`/admin` Exact は `/` Prefix に含まれる。除く操作と消す操作では自明。
+  - auth-url の annotation と backend は変えない。
+  - script は書き込む前に、計画した後の形がこの条件と表 1 の形を満たすかを確かめる。満たさない計画では書き込まない。
+  - 表 1 の判定により、前の形で本体の Service を backend にする path は、すべて auth-url の後ろにある。狭める操作はこれを崩さない。そのため、表 2 のどの状態でも、未認証の要求を本体に届ける Ingress は無い。
+  - 外れた path は、default backend の 404 になる。
+    - 上げの窓では、`/`・`/static/`・`/api/state`・`/api/admin/` が 404 になり、portal は無スタイルになる。
+    - 戻しの窓では、`/`・`/static/` が 404 になる。
+  - sync が失敗すれば、helm の atomic が前の revision の形に戻す。前の形も、本体に届く path はすべて auth-url の後ろにある。
+  - 上げで atomic が戻すと、移行した Ingress も前の形に戻る (helm の 3-way の merge の読み。仮説)。その場合 `--check` は rc 1 を返すので、`--apply` からやり直す。
+
+- **`--apply` と sync の間の競争**: 待つ段は置かない。
+  - sync が controller の cache への反映に負けても、admission の拒否と atomic の戻しで fail-closed に止まり、やり直せば通る (Signpost の 2 つ目)。
+  - runbook は、`--apply` の後に `--check` をやり直し、rc 0 を見てから sync する形にする。script は sync と別の step なので、反映の時間を置ける。
+
+- **runbook**: 次の sync の前に `--check` を置く。
+  - pin を上げる手順 (`docs/prod-deploy.md:364-370`)。
+  - §8.6 の rollback (`docs/operations.md:2349-2350`)。
+  - stand-up の再開で、既存の release に sync する step。ここは検出だけで、apply しない。
+
+- 本文 D12 の「rollback は chart と image を同時に戻す」(264 行目) は、「本 ADR をまたぐ戻しは、移行の script の戻しを先に通す」を加えて読む。
+
+- **採らない案**:
+  - chart の側で扱う案 (Ingress の順・名前、helm の hook):
+    - admission は controller の cache と照らすので、更新の反映との競争が残る (記録の読み)。更新と作成は 1 回の sync の中に在るので、間に時間を置けない。
+    - hook の Ingress は release の管理の外に在り、戻しの時に残る。
+    - 1 つの Ingress にまとめる案は、auth-url が Ingress ごとの annotation なので成り立たない (C6)。
+  - 中間の版を挟む案: release の tag と全 image (I5) が要る。D12 の「中間の app の main は deploy しない」(260 行目) とぶつかる。
+  - 手で JSON patch を当てる案: 形の確認も selftest も無い。
+
+**(3) 決定: H7 は外れとして扱い、edge の rate limit を公開の前の条件にする**
+- H7 の文は変えず、表の「崩れたときの影響」の行を実行する。
+  - 理由 1: 測る量を、結果を見た後に変えない。
+  - 理由 2: ingress-nginx は全部の host が通る 1 つの経路で、そこへの負荷はそれだけで意味がある。
+  - auth の経路を含む合計は、D7 の隔離が効いた記録として残す。H7 の判定には使わない。
+- 条件: app の host の `/` と `/static/` を対象に含む Cloudflare の rate limit の rule が、本 ADR の公開の page を含む pin の最初の stand-up の前に有効であること。
+  - 置き場は、platform の `docs/prod-deploy.md` Step 6 のエッジルール (`:573-575`)。閾値と動作は platform の文書に書き、本 ADR には写さない。
+  - 閾値は H5 を考えて決める。rule の窓あたりで、「1 回の page の読み込みの要求数 × 1 つの出口 IP の背後の参加者の数」を下回らない。
+  - 設定は CEO の dashboard の操作 (`docs/prod-deploy.md:596`)。結果は CEO から受け取り、stand-up の記録に残す。
+- 採らない案:
+  - 公開の Ingress に `limit-rps` などの annotation を足す案: D6 (annotation を受けない)・V8 (368 行目)・platform の rego (`policy/key-guards.rego:471-479`) とぶつかる。負荷は ingress-nginx に届いた後に落ちるので、測った資源を守らない。
+  - 公開の mode の `/static/` に limiter を足す案: ingress-nginx の負荷は変わらない。
+- S1 は、edge の rule が在る上で、閾値を見直す信号として読む。
+
+**(4) 決定: V13 の項の読みと追加**
+- 項は名前で呼ぶ。記号を振るのは追補 2 (8) の (h) だけ。
+- **`rd` の項 (session)**: 参加者と admin の session に当てる。
+  - 期待値: Location が、参加者では `/portal`、admin では `/admin` に一致すること。
+  - 参加者の分は P1b の script に在る (`scripts/verify-auth.sh:733-734`)。admin の分は P1b-2 で足す。
+- **`rd` の項 (未認証)** (足す): `/login?rd=https://evil.example&next=//evil.example` を送る。期待値は 302 で、次を満たす。
+  - Location の scheme と host が app の host で、path が `/oauth2/start`。
+  - Location の query の `rd` の値を、percent-encoding だけを 1 回解いたものを `rd` と呼ぶ。`rd` は絶対 URL で、scheme と host が app の host、path が `/login`。
+  - 相対の `rd` は赤。platform の auth-signin は、絶対の形で `rd` を作るため (`helmfile/releases/scoreboard/values-prod.yaml.gotmpl:22`)。
+  - `evil` は、`rd` の query の中にだけ在ってよい。
+  - 植えた case (どれも赤): Location の host が別、`rd` の host が別、`rd` が `//evil.example`・`/\evil.example`・`%2F%2Fevil.example` (1 回解くと `//` になる)。
+- **内部の経路の negative**: identity ごとに、次の表で固定する。
+  - path は `--path-as-is` で、そのまま送る。
+  - default backend に落ちる要求は、どの identity でも 404。V13 の本文の「4xx」より狭い。auth-url を持つ Ingress の 403 か 302 が出たら、その path がどこかの allow-list に入ったことになる。
+  - admin の列は、admin の資格情報が在るときだけ送る。無ければ未検証と表示する。
+
+  | 要求 | 未認証 | 参加者の session | admin の session |
+  |---|---|---|---|
+  | `POST /falco/events` | 404 | 404 | 404 |
+  | `POST /internal/exfil/x` | 404 | 404 | 404 |
+  | `GET /static/..%2f..%2ffalco/events` | 4xx | 4xx | 4xx |
+  | `GET /static/%2e%2e/internal/exfil/x` | 404 | 404 | 404 |
+  | `GET /static/../api/state` | 302 (app の host の `/oauth2/start` へ) | 403 | 送らない |
+  | `GET /metrics` | 404 | 404 | 404 |
+  | `GET /nope` | 404 | 404 | 404 |
+
+  - `GET /static/..%2f..%2ffalco/events` を 4xx にする理由: ingress-nginx が振り分けの前に拒む (記録では 400)。この status は identity に依らず、振り分けを示さないので、値を固定しない。
+  - `GET /static/../api/state` を admin から外す理由:
+    - ingress-nginx は dot-segment を解いて、`/api/state` に振る (V14 の記録)。
+    - 振った先は運営の Ingress の `/api/state` Exact (`charts/scoreboard/templates/ingress.yaml:62-63`) で、admin の session では正当に 200 になる。negative ではない。
+- **「前後で ingest と exfil の記録が増えない」**: 「本体の handler に届いていない」と読む。
+  - cluster の中から本体の `/metrics` を前後で読み、次の値が変わらないこと。
+    - `scoreboard_ingest_falco_events_received_total` の outcome `forbidden`・`unsupported_media_type`・`decode_error`。
+    - `scoreboard_ingest_falco_events_secret_mismatch_total`。
+    - `scoreboard_http_request_duration_seconds_count` の route `POST /internal/exfil/{cid}` の status `403`・`415`。
+  - 比べ方: label の組ごとに比べ、現れていない series は 0 とみなす。
+  - negative の POST は `Content-Type: text/plain` で送る。どの経路で handler に届いても、上の値のどれかが動く形にするため。
+  - 参加者を受け入れる前に実行する。正規の collector の forward が `415` を動かしうるため (仮説)。
+  - 赤にする場合: 読めないとき、またはどちらかの scrape に `scoreboard_http_request_duration_seconds_count` の family が 1 つも無いとき (scrape の健全性)。
+  - cluster に触れない実行では、未検証と表示する。
+  - exfil の DB の行は読まない。handler に届かなければ、行は書かれない。
+- **(h)** (追補 2 (8)) を次のとおりにする。
+  - 次の 3 つを送る: 未認証の `GET /`、偽造した `X-Auth-Request-*` (admin の値) を付けた `GET /`、参加者の session の cookie と偽造した header を付けた `GET /`。
+  - 期待値: 3 つとも 200 で、body が空でなく、sha256 が一致すること。
+  - 植えた case: body が違う、どれかが 200 でない、body が空。
+
+**(5) V14 (c) (新): 新規の install と移行の script (colima。P1c の merge の前。記録は P1c の PR の本文)**
+- (a) 既存と別の colima の profile に、tag の chart を含む一式を新規に install し、admission の拒否が無いこと。
+- (b) 移行の script の戻しと上げを 1 回ずつ通す。順は `--check` → `--apply` → `--check` → sync。各窓で未認証の `/`・`/static/<asset>`・`/api/state`・`/portal` を送り、2xx が無いこと。
+- (c) 各 sync の後に、P1b の `preflight-identity.sh` が PASSED になること。
+
+**(6) 段の表 (追補 1 (8)・追補 2 (9) の P 行の置き換え)**
+
+| 段 | 範囲 | 規模の見込み | Class / R1 | 前提 | merge の時点で緑の V |
+|---|---|---|---|---|---|
+| P1a | 追補 1 のまま | 実績 255 / 4 | Class-2 / 必須 | S6b・tag・V14 の記録 | V12 (a) |
+| P1b | 追補 1 + (4) の (h)。`rd` の項 (参加者の session) は既存 | ~375 / 4 | Class-2 / 必須 | P1a | V12 (b)、V13 (h) |
+| P1b-2 | (4) の `rd` の項 (未認証・admin の session)、内部の経路の negative の表、前後の記録の比較 | ~200 / 2 | Class-2 / 必須 | P1b (同じ file) | V13 全部 |
+| P1c | (2) の script と selftest、runbook の 3 か所、(3) の Step 6 の文 | ~380 / 5 | Class-2 / 必須 | P1b (V14 (c) の (c) が P1b の preflight を使う) | 下の P1c の V、V14 (c) |
+| P2 | 本文のまま | ~150 / 6 | Class-1 / 不要 | P1b-2・P1c | — |
+
+- **P1c の merge の時点で緑の V**:
+  - (2) の表 2 の全部の行 (上げ 6・戻し 5) を植えた case にし、各 case の rc と書き込みの列 (書き込まない・残りだけ) を固定する。
+  - 加えて、次の case も rc 2 で書き込まないことを固定する: 広げる計画、判定の後に Ingress が変わったときの patch と消す操作、helm の管理でない Ingress、S2b〜S5-2 の中間の形。
+- P1c が 400 行を超える見込みなら、2 本に分ける。P1c-1 = script と selftest。P1c-2 = runbook と Step 6 の文。P1c-2 は P1c-1 の後。
+- merge の順: app → release の tag → P1a → P1b → P1b-2 と P1c (並行してよい。file は重ならない) → P2 → prod の pin。
+- prod の pin の前に、次の 3 つを足す: V14 (c) の記録、(3) の edge の rule が有効になった記録、P1b-2 と P1c の merge。
+
+**(7) 承認・review・Verification**
+- 変えないもの: 契約・Hard Invariant・route・CSP・Ingress の path・image の数 (I5)。
+- architect の合意 = yes, if: (2) の表 2 の全部の行と不変条件を selftest が固定し、(3) の記録が prod の pin の前に在ること。
+- CTO の承認の対象: (2)(3)(4)(6)。
+- security-engineer の R1: P1b・P1b-2・P1c は必須。P1c の R1 は、(3) の閾値と対象の文を含む。
+- CEO: (3) の dashboard の操作と、H5 の危険の受け入れ。
+- Verification:
+  - (2)(4) は、platform の selftest と、stand-up の `verify-auth.sh` で確かめる。
+  - (3) と V14 (c) は記録による確認で、Hard Invariant に昇格させない。
+
+**Signposts (本追補)**
+- 全部の rollback の対象と次の event の pin が本 ADR の tag 以後になる → P1c の script と runbook の 3 か所を消す。
+- `--check` が rc 0 になった後の sync が、admission に止められる事例が 1 件出る → nginx の設定への反映を待つ段を足す。
+- 新規の install が admission に止められる → 新規の install も (2) の対象にし、stand-up で `--check` を必須にする。
+- 中間の chart の形が、local でない cluster で見つかる → 表 2 に行を足す追補を書く。
+- 正規の参加者が edge の 429 を報告する、または公開の Ingress の要求数 (H8) が閾値に張り付く → 閾値と対象を見直す。複数の IP からの測定で H7 が成り立てば、閾値を緩める材料にする (rule は外さない)。
