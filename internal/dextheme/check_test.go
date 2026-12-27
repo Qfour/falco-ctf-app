@@ -127,7 +127,7 @@ var sourceLine = regexp.MustCompile(`^dexidp/dex (v[0-9]+\.[0-9]+\.[0-9]+) [0-9a
 // allRules is every rule checkTheme can return; the planted cases must produce
 // each one at least once.
 var allRules = append([]string{"a-files", "a-ext", "a-magic", "b-parse", "b-define", "b-call", "b-template",
-	"c-field", "c-forbidden", "c-render", "d-form", "d-override", "e-on", "e-abs-url", "e-css-import", "e-css-url",
+	"c-field", "c-forbidden", "c-dot", "c-render", "d-form", "d-override", "e-on", "e-abs-url", "e-css-import", "e-css-url", "e-css-escape",
 	"f-url", "f-link-rel", "g-doctype", "g-lang", "g-robots", "g-referrer", "g-mark", "g-heading", "h-copy",
 	"i-csp", "i-paths", "i-sha", "i-extra", "i-image", "i-contract", "j-table", "j-source"}, eRules()...)
 
@@ -221,11 +221,16 @@ func checkFirstBytes(r *report, files map[string][]byte) {
 	}
 }
 
-// V1 (e), the CSS half: no absolute URL, no @import, no url( outside the directory.
+// V1 (e), the CSS half: no absolute URL, no @import, no url( outside the
+// directory, and no backslash at all (a CSS escape such as u\72l( or @\69mport
+// would hide the other three from a textual check; the escapes are not decoded).
 func checkCSS(r *report, files map[string][]byte) {
 	for p, b := range files {
 		if path.Ext(p) != ".css" {
 			continue
+		}
+		if bytes.IndexByte(b, 0x5C) >= 0 {
+			r.add("e-css-escape", p, "a backslash (a CSS escape)")
 		}
 		if absURL.Match(b) {
 			r.add("e-abs-url", p, "an absolute URL literal")
@@ -273,8 +278,8 @@ func checkAnnotations(r *report, a annotations, files map[string][]byte) {
 			r.add("i-paths", p, "a file the key -> path table does not name")
 		}
 	}
-	if a.sha256 != contentSHA256(files) {
-		r.add("i-sha", "Chart.yaml", "sha256 %q is not the content's", a.sha256)
+	if got := contentSHA256(files); a.sha256 != got {
+		r.add("i-sha", "Chart.yaml", "sha256 %q is not the content's, %s", a.sha256, got)
 	}
 	if !slices.Equal(slices.Sorted(slices.Values(a.extra)), extraKeys) {
 		r.add("i-extra", "Chart.yaml", "the extra keys %q are not %q", a.extra, extraKeys)

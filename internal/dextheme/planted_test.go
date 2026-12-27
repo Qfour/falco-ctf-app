@@ -4,7 +4,9 @@ package dextheme
 // defect, and the exact set of rules it turns red. A case names more than one
 // rule only where the one defect breaks two statements (the tag missing is both
 // "no tag" and "no table for the version"; the contract version 0 is both "not a
-// version" and "not the mark's value").
+// version" and "not the mark's value"; the data struct rendered whole is both
+// "a whole value" in the parse tree and "ErrMsg / UsernamePrompt on the rendered
+// page").
 
 import (
 	"maps"
@@ -113,6 +115,17 @@ var plantedCases = []planted{
 	{"g: a heading without Japanese", []string{"g-heading"}, []mut{rep("templates/oob.html", "ログインしました", "Done")}, nil},
 	{"h: tokens.css differs by 1 byte", []string{"h-copy"}, []mut{rep("themes/light/tokens.css", "#1d2330", "#1d2331")}, nil},
 	{"i: a template uses an extra key outside the set", []string{"i-extra"}, []mut{ins("password.html", `<p>{{ extra "other" }}</p>`)}, nil},
+	{"c: a page renders . whole", []string{"c-dot", "c-forbidden"}, []mut{ins("error.html", `<p>{{ . }}</p>`)}, nil},
+	{"c: a page passes . to printf", []string{"c-dot", "c-forbidden"}, []mut{ins("error.html", `<p>{{ printf "%v" . }}</p>`)}, nil},
+	{"c: a page renders $ whole", []string{"c-dot", "c-forbidden"}, []mut{ins("error.html", `<p>{{ $ }}</p>`)}, nil},
+	{"c: header.html renders . whole", []string{"c-dot", "c-forbidden"}, []mut{rep(hdr, `<main class="dx-main">`, `<main class="dx-main">{{ . }}`)}, nil},
+	{"c: a connector rendered whole", []string{"c-dot"}, []mut{ins("login.html", `<p>{{ range .Connectors }}{{ . }}{{ end }}</p>`)}, nil},
+	{"g: a second referrer meta, upper case", []string{"g-referrer"}, []mut{rep(hdr, "<title>", "<meta name=\"Referrer\" content=\"unsafe-url\">\n<title>")}, nil},
+	{"g: a second robots meta, upper case", []string{"g-robots"}, []mut{rep(hdr, "<title>", "<meta name=\"ROBOTS\" content=\"index\">\n<title>")}, nil},
+	{"g: a referrerpolicy attribute", []string{"g-referrer"}, []mut{ins("password.html", `<p><a referrerpolicy="unsafe-url" href="{{ extra "appTopURL" }}">x</a></p>`)}, nil},
+	{"f: a srcset attribute", []string{"f-url"}, []mut{ins("password.html", `<img srcset="favicon.png">`)}, nil},
+	{"e: a CSS escape of url(", []string{"e-css-escape"}, []mut{app(css, ".a { background: u\x5c72l(favicon.png); }\n")}, nil},
+	{"e: a CSS escape of @import", []string{"e-css-escape"}, []mut{app(css, "@\x5c69mport \"tokens.css\";\n")}, nil},
 }
 
 // plantedInputs are the cases whose defect is in the annotations, the copies or

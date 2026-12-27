@@ -141,6 +141,11 @@ func checkTemplates(r *report, files map[string][]byte, a annotations, ver *dexV
 				break
 			}
 			r.st.pages++
+			// V1 (c) without the walk: the rendered page does not hold the value of the
+			// field it does not show, however a template reached it (header.html too).
+			if f := forbiddenFields[n]; f != "" && bytes.Contains(buf.Bytes(), []byte("dexfield-"+f)) {
+				r.add("c-forbidden", n, "the rendered page shows %s", f)
+			}
 			checkPage(r, n, buf.Bytes(), files, a, p.forms)
 		}
 	}
@@ -182,20 +187,20 @@ func (w *tmplWalk) node(n parse.Node, dot fieldSet, vars map[string]fieldSet) {
 		}
 	case *parse.TextNode, *parse.CommentNode, *parse.BreakNode, *parse.ContinueNode:
 	case *parse.ActionNode:
-		k := w.pipe(n.Pipe, dot, vars)
+		k := w.pipe(n.Pipe, dot, vars, len(n.Pipe.Decl) == 0)
 		for _, d := range n.Pipe.Decl {
 			vars[d.Ident[0]] = valueFields(k)
 		}
 	case *parse.IfNode:
-		w.pipe(n.Pipe, dot, vars)
+		w.pipe(n.Pipe, dot, vars, false)
 		w.node(n.List, dot, maps.Clone(vars))
 		w.node(n.ElseList, dot, maps.Clone(vars))
 	case *parse.WithNode:
-		inner := valueFields(w.pipe(n.Pipe, dot, vars))
+		inner := valueFields(w.pipe(n.Pipe, dot, vars, false))
 		w.node(n.List, inner, declare(vars, n.Pipe, nil, inner))
 		w.node(n.ElseList, dot, maps.Clone(vars))
 	case *parse.RangeNode:
-		elem := elemFields(w.pipe(n.Pipe, dot, vars))
+		elem := elemFields(w.pipe(n.Pipe, dot, vars, false))
 		w.node(n.List, elem, declare(vars, n.Pipe, fieldSet{}, elem))
 		w.node(n.ElseList, dot, maps.Clone(vars))
 	case *parse.TemplateNode:
@@ -225,8 +230,11 @@ func declare(vars map[string]fieldSet, p *parse.PipeNode, index, elem fieldSet) 
 	return inner
 }
 
+// valueFields is the fields of a field's value: none for a string, a bool or a
+// list of strings; a list of connectors is a value the walk does not type, so
+// rendering it whole is red (whole).
 func valueFields(k fieldKind) fieldSet {
-	if k == kUnknown {
+	if k == kUnknown || k == kConnectors {
 		return nil
 	}
 	return fieldSet{}
@@ -243,14 +251,18 @@ func elemFields(k fieldKind) fieldSet {
 }
 
 // pipe checks a pipeline's arguments and returns the kind of its value when it is
-// one field.
-func (w *tmplWalk) pipe(p *parse.PipeNode, dot fieldSet, vars map[string]fieldSet) fieldKind {
+// one field. output is a pipeline whose value is written (an action without a
+// variable declaration). An argument is consumed when it is a function's
+// argument, the first value of a pipeline with more commands, or the value an
+// action writes.
+func (w *tmplWalk) pipe(p *parse.PipeNode, dot fieldSet, vars map[string]fieldSet, output bool) fieldKind {
 	if p == nil {
 		return kUnknown
 	}
-	for _, c := range p.Cmds {
+	for ci, c := range p.Cmds {
 		for i, a := range c.Args {
-			w.arg(a, c, i, dot, vars)
+			consumed := i > 0 || (ci == 0 && (output || len(p.Cmds) > 1))
+			w.arg(a, c, i, dot, vars, consumed)
 		}
 	}
 	if len(p.Cmds) == 1 && len(p.Cmds[0].Args) == 1 {
@@ -268,13 +280,19 @@ func (w *tmplWalk) pipe(p *parse.PipeNode, dot fieldSet, vars map[string]fieldSe
 	return kUnknown
 }
 
-func (w *tmplWalk) arg(a parse.Node, c *parse.CommandNode, i int, dot fieldSet, vars map[string]fieldSet) {
+func (w *tmplWalk) arg(a parse.Node, c *parse.CommandNode, i int, dot fieldSet, vars map[string]fieldSet, consumed bool) {
 	switch a := a.(type) {
 	case *parse.FieldNode:
 		w.field(a.Ident, dot)
+	case *parse.DotNode:
+		if consumed {
+			w.whole(".", dot)
+		}
 	case *parse.VariableNode:
 		if len(a.Ident) > 1 {
 			w.field(a.Ident[1:], vars[a.Ident[0]])
+		} else if consumed {
+			w.whole(a.Ident[0], vars[a.Ident[0]])
 		}
 	case *parse.IdentifierNode:
 		switch a.Ident {
@@ -288,7 +306,7 @@ func (w *tmplWalk) arg(a parse.Node, c *parse.CommandNode, i int, dot fieldSet, 
 			w.r.add("i-extra", w.file, "extra takes one string literal: %s", c)
 		}
 	case *parse.PipeNode:
-		w.pipe(a, dot, vars)
+		w.pipe(a, dot, vars, true)
 	case *parse.ChainNode:
 		w.r.add("c-field", w.file, "a field of a parenthesised value is not checked: %s", a)
 	}
@@ -299,12 +317,27 @@ func (w *tmplWalk) arg(a parse.Node, c *parse.CommandNode, i int, dot fieldSet, 
 func (w *tmplWalk) field(idents []string, set fieldSet) {
 	w.r.st.refs++
 	name := idents[0]
-	if (w.file == "error.html" && name == "ErrMsg") || (w.file == "password.html" && name == "UsernamePrompt") {
+	if forbiddenFields[w.file] == name {
 		w.r.add("c-forbidden", w.file, ".%s is not shown", name)
 	}
 	if _, ok := set[name]; !ok || len(idents) > 1 {
 		w.r.add("c-field", w.file, ".%s is not a field of dex's data here", strings.Join(idents, "."))
 	}
+}
+
+// forbiddenFields is V1 (c)'s field per page that the page does not show.
+var forbiddenFields = map[string]string{"error.html": "ErrMsg", "password.html": "UsernamePrompt"}
+
+// whole is a dot or a variable that is written or passed on as a value. It is
+// red unless the value is one field's (a string, a bool, a list of strings):
+// the data struct, a connector and an untyped value render every field they
+// hold, ErrMsg and UsernamePrompt included.
+func (w *tmplWalk) whole(name string, set fieldSet) {
+	if set == nil || len(set) > 0 {
+		w.r.add("c-dot", w.file, "%s is rendered or passed on whole (the data struct, a connector or an untyped value)", name)
+		return
+	}
+	w.r.st.refs++
 }
 
 // variants are V1 (c)'s cases, built from the table: every field set, then each
@@ -394,6 +427,21 @@ var bannedElems = []string{"script", "style", "iframe", "object", "embed", "base
 
 var overrideAttrs = []string{"form", "formaction", "formenctype", "formmethod", "formtarget"}
 
+// urlAttrNames are the attributes that carry a URL, after a data- prefix and a
+// namespace prefix are dropped: html/template's URL and srcset attributes and the
+// HTML ones it does not list. A name with src, uri or url in it counts too (the
+// html/template heuristic).
+var urlAttrNames = []string{"action", "archive", "background", "cite", "classid", "codebase", "data", "formaction", "href",
+	"icon", "imagesrcset", "itemid", "itemtype", "longdesc", "manifest", "ping", "poster", "profile", "src", "srcset", "usemap", "xmlns"}
+
+func urlAttr(key string) bool {
+	k := strings.TrimPrefix(key, "data-")
+	if i := strings.IndexByte(k, ':'); i >= 0 {
+		k = k[i+1:]
+	}
+	return slices.Contains(urlAttrNames, k) || strings.Contains(k, "src") || strings.Contains(k, "uri") || strings.Contains(k, "url")
+}
+
 // urlAllowed is V1 (f)'s closed set of href / src values, as the stubs render them.
 func urlAllowed(page, v string, files map[string][]byte) bool {
 	switch {
@@ -454,15 +502,20 @@ func checkPage(r *report, page string, out []byte, files map[string][]byte, a an
 					r.add("e-on", page, "an %s attribute", x.Key)
 				case slices.Contains(overrideAttrs, x.Key):
 					r.add("d-override", page, "a %s attribute overrides the form", x.Key)
+				case x.Key == "referrerpolicy":
+					r.add("g-referrer", page, "a referrerpolicy attribute (the page's policy is the one meta)")
 				}
 				if strings.Contains(strings.ToLower(x.Val), "javascript:") {
 					r.add("ejavascript:", page, "javascript: in %s", x.Key)
 				}
-				if x.Key == "href" || x.Key == "src" {
+				switch {
+				case x.Key == "href" || x.Key == "src":
 					r.st.urls++
 					if !urlAllowed(page, x.Val, files) {
 						r.add("f-url", page, "%s=%q is outside V1 (f)'s set", x.Key, x.Val)
 					}
+				case x.Key != "action" && !slices.Contains(overrideAttrs, x.Key) && urlAttr(x.Key):
+					r.add("f-url", page, "%s carries a URL; only href and src may (V1 (f))", x.Key)
 				}
 			}
 			if slices.Contains(bannedElems, tok.Data) {
@@ -474,6 +527,7 @@ func checkPage(r *report, page string, out []byte, files map[string][]byte, a an
 					r.add("e<meta http-equiv", page, "a <meta http-equiv>")
 				}
 				if n, ok := at["name"]; ok {
+					n = strings.ToLower(n)
 					meta[n] = append(meta[n], at["content"])
 				}
 			case "html":
