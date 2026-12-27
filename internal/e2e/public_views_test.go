@@ -20,10 +20,12 @@ import (
 // heading on one line, no element that scrolls inside the page, the heading, the
 // summary, the schedule line (when there is one) and the link each with a rect
 // inside the viewport sideways and a colour that is not its background's, the
-// document's color-scheme following the emulation, and the link plain and as
-// tall as --ui-tap-min; then one screenshot. Once per page: three stylesheets,
-// fonts, tokens, publicface in that order, each with sha384 integrity and
-// applied. The shared checks (no CSP violation, console error or other origin)
+// document's color-scheme following the emulation, and the link plain, as tall
+// as --ui-tap-min and on the heading's row in the right half of the window (the
+// CEO's 「右上」 of 2026-12-27, at 360 wide too); then one screenshot. Once per
+// page: three stylesheets, fonts, tokens, publicface in that order, each with
+// sha384 integrity and applied; one h1 and then h2 only; one link, in the
+// header. The shared checks (no CSP violation, console error or other origin)
 // hold over all of it. Elements are taken by element (ADR-0031: never a pf- class).
 func TestE2E_P2_PublicPageHoldsInEveryViewWithTheLongestSchedule(t *testing.T) {
 	publicPageInEveryView(t, harness.LongestScheduleStart, harness.LongestScheduleEnd, "sched")
@@ -33,14 +35,17 @@ func TestE2E_P2_PublicPageHoldsInEveryViewWithNoSchedule(t *testing.T) {
 	publicPageInEveryView(t, "", "", "nosched")
 }
 
-// The four elements 追補 5 (8) measures, by element and structure (the S7-3b
-// page: header > h1, section > p (the summary) [+ p (the schedule line)],
-// footer > a).
+// The four elements 追補 5 (8) measures, by element and structure (the
+// overview of 2026-12-27: header > h1 + nav > a, then main > p (the summary)
+// [+ p (the schedule line)], the sections, and p (the closing line)). The
+// link's place moved from a footer under the summary to the header: the
+// checks that held it there are now the header's (publicPageOnce,
+// publicLinkProblems).
 const (
-	pfHeading  = "main header h1"
-	pfSummary  = "main section p:first-child"
-	pfSchedule = "main section p + p"
-	pfLink     = "main footer a"
+	pfHeading  = "header h1"
+	pfSummary  = "main > p:first-child"
+	pfSchedule = "main > p:first-child + p"
+	pfLink     = "header nav a"
 )
 
 // The two ends of the line the public face draws for LongestScheduleStart / End
@@ -58,7 +63,7 @@ func publicPageInEveryView(t *testing.T, startsAt, endsAt, tag string) {
 	e := NewEnvScheduled(t, harness.SeedFresh, startsAt, endsAt)
 	b := e.B
 	b.Open("/")
-	b.Wait("the public page", `document.readyState === 'complete' && !!document.querySelector('main h1')`)
+	b.Wait("the public page", `document.readyState === 'complete' && !!document.querySelector('header h1')`)
 	waitFontsLoaded(b)
 
 	wantStart, wantEnd := "", ""
@@ -76,6 +81,10 @@ func publicPageInEveryView(t *testing.T, startsAt, endsAt, tag string) {
 		for _, p := range publicViewProblems(b, v, elems) {
 			t.Errorf("%s %s: %s", tag, v, p)
 		}
+		// The measurements for the record (the PR's browser check): the heading's
+		// lines, the header's height and the document's height.
+		m := Eval[[]float64](b, `[document.querySelector('header').getBoundingClientRect().height, document.documentElement.scrollHeight, document.documentElement.scrollWidth]`)
+		t.Logf("%s %s: h1 lines %d, header %.1fpx tall, document %.0fx%.0fpx", tag, v, len(b.LineTops(pfHeading)), m[0], m[2], m[1])
 		// After the measurements: a full-page capture may resize the window for
 		// a moment. The name is not dumpDiagnostics' screen.png.
 		name := fmt.Sprintf("%dx%d-%s-%s", v.Width, v.Height, tag, v.Scheme)
@@ -116,7 +125,12 @@ func waitFontsLoaded(b *Browser) {
 
 // publicPageOnce is what 追補 5 (8) asks of the page whatever the view: the
 // stylesheet links, the heading as plain text (LineTops counts a text's lines),
-// and the schedule line present with both drawn ends, or absent.
+// and the schedule line present with both drawn ends, or absent. And what the
+// overview's outline asks: one h1 and then h2 only (no level skipped or
+// deeper), and the page's one link the header's (the CEO's instruction of
+// 2026-12-27: no second login link in the text). The paragraphs directly in
+// main are the summary, the schedule line when there is one, and the closing
+// line.
 const publicPageOnce = `function (wantStart, wantEnd) {
   var out = [], stems = [];
   document.querySelectorAll('link[rel~="stylesheet"]').forEach(function (l) {
@@ -128,12 +142,16 @@ const publicPageOnce = `function (wantStart, wantEnd) {
   if (stems.join(' ') !== 'fonts tokens publicface') out.push('stylesheet links by stem in document order: ' + JSON.stringify(stems) + ', want ["fonts","tokens","publicface"]');
   var h1 = document.querySelectorAll('` + pfHeading + `');
   if (h1.length !== 1 || h1[0].childElementCount !== 0 || h1[0].textContent !== 'Falco CTF') out.push(h1.length + ' headings at ` + pfHeading + `, want one of plain text "Falco CTF"');
-  var ps = document.querySelectorAll('main section p'), line = document.querySelector('` + pfSchedule + `');
+  var levels = Array.prototype.map.call(document.querySelectorAll('h1, h2, h3, h4, h5, h6'), function (h) { return h.tagName.toLowerCase(); });
+  if (levels.length < 2 || levels[0] !== 'h1' || levels.slice(1).some(function (l) { return l !== 'h2'; })) out.push('headings ' + JSON.stringify(levels) + ', want one h1 and then h2 only');
+  var as = document.querySelectorAll('a');
+  if (as.length !== 1 || !as[0].matches('` + pfLink + `')) out.push(as.length + ' links, want one link, at ` + pfLink + `');
+  var ps = document.querySelectorAll('main > p'), line = document.querySelector('` + pfSchedule + `');
   if (wantStart === '') {
-    if (ps.length !== 1 || line) out.push(ps.length + ' paragraphs in the section with no schedule, want the summary alone');
+    if (ps.length !== 2 || line) out.push(ps.length + ' paragraphs directly in main with no schedule, want the summary and the closing line');
   } else {
     var s = line ? line.textContent : '', i = s.indexOf(wantStart), j = s.indexOf(wantEnd);
-    if (ps.length !== 2 || i < 0 || j <= i) out.push('the schedule line is ' + JSON.stringify(s) + ' (' + ps.length + ' paragraphs), want one with ' + JSON.stringify(wantStart) + ' then ' + JSON.stringify(wantEnd));
+    if (ps.length !== 3 || i < 0 || j <= i) out.push('the schedule line is ' + JSON.stringify(s) + ' (' + ps.length + ' paragraphs directly in main), want one with ' + JSON.stringify(wantStart) + ' then ' + JSON.stringify(wantEnd));
   }
   return out;
 }`
@@ -171,10 +189,18 @@ func publicViewProblems(b *Browser, v View, elems []string) []string {
 // publicLinkProblems: publicface.css is in effect on the link (追補 5 (8)): no
 // underline, and at least --ui-tap-min tall. The token is read as written in
 // tokens.css (an unregistered custom property computes to its text) and turned
-// into px here, so the bound does not come from the link's own min-height.
+// into px here, so the bound does not come from the link's own min-height. And
+// the header holds the name and the link on one row with the link top right:
+// the link's box overlaps the heading's vertically, starts right of it, and
+// starts in the right half of the window.
 const publicLinkProblems = `(function () {
   var a = document.querySelector('` + pfLink + `'), root = getComputedStyle(document.documentElement), out = [];
   if (!a) return ['no element matches ` + pfLink + `'];
+  var h = document.querySelector('` + pfHeading + `');
+  if (!h) return ['no element matches ` + pfHeading + `'];
+  var ar = a.getBoundingClientRect(), hr = h.getBoundingClientRect();
+  if (!(ar.top < hr.bottom && ar.bottom > hr.top && ar.left >= hr.right)) out.push('` + pfLink + `: not on the heading\'s row right of it (link y ' + ar.top + '..' + ar.bottom + ' x ' + ar.left + ', heading y ' + hr.top + '..' + hr.bottom + ' x ..' + hr.right + ')');
+  if (!(ar.left >= window.innerWidth / 2)) out.push('` + pfLink + `: starts at x ' + ar.left + ', not in the right half of the window (' + window.innerWidth + ')');
   var deco = getComputedStyle(a).textDecorationLine;
   if (deco !== 'none') out.push('` + pfLink + `: text-decoration-line ' + deco + ', want none');
   var raw = root.getPropertyValue('--ui-tap-min').trim(), m = /^([0-9]*\.?[0-9]+)(px|rem)$/.exec(raw);

@@ -18,12 +18,12 @@ func TestE2E_P1_AnonymousRootIsThePublicPageWithItsLoginLink(t *testing.T) {
 	e := NewEnv(t, harness.SeedFresh)
 	b := e.B
 	b.Open("/")
-	b.Wait("the public page", `document.readyState === 'complete' && !!document.querySelector('main h1')`)
+	b.Wait("the public page", `document.readyState === 'complete' && !!document.querySelector('header h1')`)
 	for _, p := range Eval[[]string](b, `(function () {
   var out = [], a = document.querySelectorAll('a'), sheets = document.querySelectorAll('link[rel~="stylesheet"]');
   if (location.pathname !== '/' || document.cookie !== '') out.push('at ' + location.pathname + ' with cookie ' + JSON.stringify(document.cookie));
-  if (document.querySelector('main h1').textContent !== 'Falco CTF') out.push('heading ' + document.querySelector('main h1').textContent);
-  if (a.length !== 1 || a[0].getAttribute('href') !== '/login' || a[0].textContent !== 'ログイン') out.push('links: ' + Array.prototype.map.call(a, function (x) { return x.outerHTML; }).join(' '));
+  if (document.querySelector('header h1').textContent !== 'Falco CTF') out.push('heading ' + document.querySelector('header h1').textContent);
+  if (a.length !== 1 || a[0].getAttribute('href') !== '/login' || a[0].textContent !== 'ログイン' || !a[0].closest('header')) out.push('links (want one, in the header): ' + Array.prototype.map.call(a, function (x) { return x.outerHTML; }).join(' '));
   if (sheets.length !== 3) out.push(sheets.length + ' stylesheet links, want 3');
   sheets.forEach(function (l) {
     var n = -1;
