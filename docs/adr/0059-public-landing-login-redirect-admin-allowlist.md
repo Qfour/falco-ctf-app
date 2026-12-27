@@ -1865,7 +1865,7 @@ ADR-0031 の viewport の規則を、限定して広げる:
 ## 追補 9 (2026-12-27。architect の文案、承認 = CTO (記録は private)): sign-in の host の閉じた集合、公開の Ingress の「annotation 0 個」の読み、P1 の段の実績と P1c の分割、edge の rate limit の数え方と記録、ADR-0028 V8 の確認 (b) の置き換え、V14 (c) の結果、V13 が読む metric を契約表に載せる (S8)
 
 本文と追補 1〜8 は書き換えない。以下は V8・V12・V13・V14 と、追補 8 の (1)(3)(4)(5)(6)(7) を補う。食い違えば以下が優先する。追補 8 の文の読みを変える点は、項ごとに「読み替え」と書く。
-- app の行番号の版: origin/main `b4941de1e718636eed57021fe9914dc9d1b64621` (追補 8 の merge)。release の tag `v2026.12.27` の 1 つ後の commit で、tag との差は本 ADR の文だけ。
+- app の行番号の版: origin/main `b4941de1e718636eed57021fe9914dc9d1b64621` (追補 8 の merge)。release の tag `v2026.12.27` の 1 つ後の commit で、tag との差は docs だけ (本 ADR の文と CHANGELOG の 1 項)。code の差は無い。
 - platform の行番号の版: origin/main `40ec087aa49048fb8a1a1245011fda3ca3fad066` (P1b-2 = platform#401 の squash の merge)。
 - edge の rule の文案には、security-engineer の査定がある (2026-12-27、PASS with conditions)。査定は private に記録した。本追補は、その条件を規則の形でだけ写す。
 - 本追補は、閾値・rule の式・host 名・origin の情報・測定の数値・prod の設定の値を写さない。値は platform の runbook と private の記録が持つ。
@@ -1888,12 +1888,15 @@ ADR-0031 の viewport の規則を、限定して広げる:
   - 次の文は変えない: `rd` の判定、相対の `rd` は赤、`evil` が在ってよい位置。
 
 **(2) 決定: 公開の Ingress の「annotation 0 個」の読み**
-- 追補 8 (2) の表 1 の公開の Ingress の「annotation は 0 個」と、本文 V12 の platform の検査は、live の object に当てるとき次のように読む。
-  - ingress-nginx の annotation (`nginx.ingress.kubernetes.io/*`) が 0 個。
-  - V12 (a) の「`auth-` を含む annotation を持たない」はそのまま。
-  - helm が live の object に付ける `meta.helm.sh/*` は数えない。描画 (`helm template`) には出ず、release が管理している印であって、ingress-nginx の動作を変えない。
+- 追補 8 (2) の表 1 の公開の Ingress の「annotation は 0 個」と、本文 V12 の platform の検査は、live の object に当てるとき「`meta.helm.sh/*` 以外の annotation が 0 個」と読む (許す集合の形)。
+  - `meta.helm.sh/*` は、helm が live の object に付ける。描画 (`helm template`) には出ず、release が管理している印であって、ingress-nginx の動作を変えない。
+  - V12 (a) の「`auth-` を含む annotation を持たない」は、この読みに含まれる。
+  - 拒む集合の形 (特定の prefix だけを拒む) にはしない。拒む集合では、知らない prefix の annotation が黙って通る (fail-open)。
+- 今の platform の rego と preflight は、拒む集合の形 (`nginx.ingress.kubernetes.io/*` と、`auth-` を含む key) で、この読みより緩い。
+  - 許す集合への締め直しと植えた case は、platform の後の段 (P1b-3) で入れる。植えた case: `meta.helm.sh/*` だけなら緑、他の prefix を 1 つ足すと赤。
+  - それまでの間の読み: 今の実装が保証するのは、公開の Ingress に ingress-nginx の annotation と `auth-` を含む annotation が無いことだけで、他の prefix の annotation が無いことは保証しない。
 - 描画を読む app の V8 は、今のまま「annotation を 1 つも持たない」で検査する。描画には helm の annotation が無いので、2 つの読みは食い違わない。
-- 移行の script (追補 8 (2) の表 1 の判定) は、これより狭い。helm の release の annotation の外は、全部「未知」(rc 2) にする。
+- 移行の script (追補 8 (2) の表 1 の判定) は、これより狭い。`meta.helm.sh/*` の中でも helm の release の 2 つの annotation しか許さず、その外は全部「未知」(rc 2) にする。
   - 狭い側は書き込まずに止まるので、そのままでよい。広げない。
 - 理由: live の object には、helm が必ず annotation を付ける。字面どおりの「0 個」を live に当てると、正しく install した公開の Ingress が常に赤になる。守りたいのは、ingress-nginx の振る舞い (auth・rewrite・snippet・流量) を公開の Ingress に足さないこと (D6)。
 
@@ -1903,11 +1906,12 @@ ADR-0031 の viewport の規則を、限定して広げる:
 |---|---|---|---|---|---|---|
 | P1a | 追補 1 のまま。加えて R1 の持ち越し (公開の Service の selector と type の rego の規則) | +576 −6 / 4 (実績) | Class-2 / 必須 | S6b・tag・V14 の記録 | V12 (a) | main (platform#396) |
 | P1b | 追補 1 + 追補 8 (4) の (h)。`rd` の項 (参加者の session) は既存 | +390 −18 / 4 (実績) | Class-2 / 必須 | P1a | V12 (b)、V13 (h) | main (platform#399) |
-| P1b-2 | 追補 8 (4) の `rd` の項 (未認証・admin の session)、identity ごとの内部の経路の negative の表、metrics の前後比較、本追補 (1) の sign-in の host | +354 −23 / 5 (実績) | Class-2 / 必須 | P1b | V13 全部 (cluster に触れる実行での metrics の比較を含む) | main (platform#401) |
+| P1b-2 | 追補 8 (4) の `rd` の項 (未認証・admin の session)、identity ごとの内部の経路の negative の表、metrics の前後比較、本追補 (1) の sign-in の host | +354 −23 / 5 (実績) | Class-2 / 必須 | P1b | V13 の selftest (植えた case) と、local の colima での [V13] の実行。V14 (c) の profile での通しは未実施。cluster での metrics の前後比較は、下の「参加者の入場の前の条件」 | main (platform#401) |
 | P1c-1 | 追補 8 (2) の移行の script と selftest | +521 / 4 (実績) | Class-2 / 必須 | P1b | 追補 8 (6) の P1c の V、V14 (c) | main (platform#400) |
 | P1c-2 | 追補 8 (2) の runbook の 3 か所、Step 6 の edge の rule の文 ((4))、ADR-0028 V8 の確認の置き換え ((5)。3 つの文書)、stand-up が `PUBLIC_EVENT_*` を env の file の値から渡すことと、その parity の test | ~350 / 7 | Class-2 / 必須 | P1c-1・P1b-2 | 下の P1c-2 の V | — |
 | P2 | 本文のまま | ~150 / 6 | Class-1 / 不要 | P1b-2・P1c-1・P1c-2 | — | — |
-| S8 (app) | (7) | ~200 / 5 | Class-2 / 必須 | — | `internal/contractmetrics` の test | — |
+| S8 (app) | (7) | ~200 / 5 | Class-2 / 必須 | P1b-3 と同時 (両リポ同時 PR・相互リンク) | `internal/contractmetrics` の test、(7) の発生源との照合 | — |
+| P1b-3 (platform) | (7) の platform の対 (pin の app が S8 を含むとき、宣言した子が無い = 判定不能)、(2) の許す集合への締め直し (rego と preflight) | ~150 / 4 | Class-2 / 必須 | S8 と同時 (両リポ同時 PR・相互リンク) | 植えた case: S8 以後の pin で宣言した子が無ければ判定不能、S8 より前の pin では今の読み、公開の Ingress に `meta.helm.sh/*` だけなら緑、他の prefix を 1 つ足すと赤 | — |
 
 - 追補 6 (10) の段の表には次の行を足す (段の表に無いまま main に入った段の追認)。
 
@@ -1924,7 +1928,12 @@ ADR-0031 の viewport の規則を、限定して広げる:
   - V14 (c) の記録 (済み)。
   - (4) の記録 (a)。追補 8 の「(3) の edge の rule が有効になった記録」は、記録 (a) と読む。
   - P1b-2 (済み)・P1c-1 (済み)・P1c-2 の merge。
-  - (4) の記録 (b) は、pin の前提ではなく、参加者の入場の前の条件にする。
+- **参加者の入場の前の条件** (pin の前提ではない。pin の後でないと測れないため):
+  - (4) の記録 (b)。
+  - (5) の置き換えた確認。
+  - 本番の cluster での V13 の実行。cluster に触れる実行 (`KUBE_CTX` あり) で、metrics の前後比較を含む。
+    - 前後比較が「未検証」と表示された実行は、合格に数えない。
+    - 参加者を受け入れる前に実行する (追補 8 (4))。
 
 **(4) 決定: edge の rate limit の数え方・形・記録 (追補 8 (3) を補う)**
 - **閾値の下限 (H5)**: rule の窓あたりの閾値は、「N × P × 余裕」を下回らない。
@@ -1943,9 +1952,9 @@ ADR-0031 の viewport の規則を、限定して広げる:
 - 使った値 (N・P・余裕・seat の数) は記録 (a) に書く。
 - **rule の形**:
   - 公開の page の rule: app の host の `/` と `/static/` を対象にする (追補 8 (3) のまま)。
-  - 認証の経路の rule: login の経路 (sign-in の host を含む) と IdP の host を対象にする。`/api/` は含めない (portal が poll するため)。
-    - auth の後ろの他の path (portal の API など) と seat の host は、対象の外。
-    - 対象の外に残る risk は private に記録した。受け入れるのは CEO。観測は access log で行う (H8)。
+  - 認証の経路の rule: login の経路 (sign-in の host を含む) と IdP の host を対象にする。
+  - rule の対象の範囲 (何を含み、何を含まないか) は、platform の Step 6 と private の記録が持つ。
+    - 範囲の外に残る risk は private に記録した。受け入れるのは CEO。観測は access log で行う (H8)。
   - host を式に書けない plan では、rule が app の host の外 (seat の host・IdP) の同じ path にも当たる。
   - rule の枠が 1 本しかない plan では、2 つの rule を 1 本にまとめる。そのときの P は seat の数。
   - plan を選ぶのは CEO。
@@ -1988,7 +1997,10 @@ ADR-0031 の viewport の規則を、限定して広げる:
   - (c') 認証つきの URL に拡張子を足した URL で、認証つきの応答が cache に載らない。200 で、かつ 2 回目が cache に当たれば不合格。
   - (d') 記録だけにする項目 (合否に使わない): 公開の asset を未認証で 2 回取ったときの cache の状態。(4) の記録 (b) の前提の確認に使う。
   - どの項目でも、cache の状態の header が無いとき・接続が失敗したときは、検査不能 = 不合格とする。
-- 変えないもの: ADR-0028 V8 の Cache Rule の要件 (`/static/` の 200 以外を cache しない)。(a') が、その確認を兼ねる。
+- 変えないもの: ADR-0028 V8 の Cache Rule の要件 (`/static/` の 200 以外を cache しない)。
+  - (a') が実機でこの要件を兼ねるのは、404 についてだけ。
+  - 404 の外の 200 以外の status は、公開の Pod の wrapper が 200 と 304 の外の応答に `no-store` を付けること (D9) に頼り、実機では確かめない。
+  - 3 つの文書の確認の項が同じであることは、文書の確認で受ける (機械の検査は無い)。
 - 置き場: platform の 3 つの文書 (Step 6 の V8 の確認、verification-gates の G5、P13-RUNBOOK の入場の前の項)。P1c-2 で 3 つを同時に直す。security の確認を書き換えるので、R1 は必須。
 - 使い分け:
   - pin の chart に公開の Ingress が在れば (本 ADR 以後)、置き換えた後の確認を使う。
@@ -2039,11 +2051,15 @@ ADR-0031 の viewport の規則を、限定して広げる:
   - 契約表の 1 行。
   - `internal/contractmetrics` の所有の表の 3 行と、histogram の kind。
   - 事前生成。
+  - 宣言した label の値が、発生源と同じであることを機械で照らす手段。どちらにするかは software-engineer が決める。
+    - (a) outcome と mode の値を共有の定数にし、handler の加算と事前生成が同じ定数を使う形にする。route の値は、登録された route の集合 (apispec / specparity) の要素であることを test で確かめる。
+    - (b) `internal/contractmetrics` の test が、契約の行に code span で書いた値の集合と事前生成した子が同じであり、かつその値が発生源の定数と route の集合に含まれることを照らす。
+    - 理由: 照らさないと、handler の側の値が改名されたとき、古い子が 0 のまま残る。platform の前後比較は 0 → 0 で緑になり、(7) が閉じようとした fail-open が値の層に残る。
   - ADR-0040 の限定の拡張の bullet (文案は architect)。
   - Class-2 (クロスリポ契約)。R1 は必須 (ingest の metric であり、security の gate が読む面のため)。
 - S8 は prod の pin の前提にしない。
   - 理由: pin は不変の tag を指す。`v2026.12.27` の source の名前と label の値は上と同じであることを確かめた。契約が守るのは、次の tag 以降の改名。
-- architect の判定 (契約の新設): yes, if — S8 が事前生成と `internal/contractmetrics` の test を同じ PR に入れ、P1b-3 と同時に出ること。
+- architect の判定 (契約の新設): yes, if — S8 が、事前生成・`internal/contractmetrics` の test・宣言した値と発生源の照合を同じ PR に入れ、P1b-3 と同時に出ること。
 
 **(8) 承認・review・Verification**
 - 変えないもの: Hard Invariant (増やさない)・route・CSP・Ingress の path・image の数 (I5)。
@@ -2060,10 +2076,10 @@ ADR-0031 の viewport の規則を、限定して広げる:
   - 読み取りの token をいつ発行するか。
 - Verification:
   - V13 (補い): 本文 V13 に、追補 8 (4) と本追補 (1) を加えたものを検査する。
-    - cluster に触れる実行 (`KUBE_CTX` あり) では、metrics の前後比較まで行う。
+    - cluster に触れる実行 (`KUBE_CTX` あり) では、metrics の前後比較まで行う。本番の cluster でのこの実行は、(3) の「参加者の入場の前の条件」の 1 つ。
     - platform の selftest (`scripts/test-verify-auth-v14.sh`・`scripts/test-flags-gates.sh`) が、植えた case で次を固定する: sign-in の host の閉じた集合、scheme、描画との照合。
   - V14 (補い): (a)(b)(c) とも済み。V14 (c) で残った `verify-auth.sh` の通しは、次の stand-up の V13 の実行が受ける。
-  - (2) は、platform の rego と preflight の selftest (既存) と、app の V8 (既存) で確かめる。
+  - (2) は、描画の側を app の V8 (既存) で確かめる。live の側は、P1b-3 の後に platform の rego と preflight の selftest (許す集合の植えた case) で確かめる。P1b-3 までは、(2) の「それまでの間の読み」に書いた範囲だけを保証する。
   - (4)(5) は記録による確認とし、Hard Invariant に昇格させない。
   - (7) は、S8 の後に `internal/contractmetrics` の test (`make test` = required check) が確かめる。
 
@@ -2073,6 +2089,8 @@ ADR-0031 の viewport の規則を、限定して広げる:
   2. seat の数が記録 (a) の値を超える → 認証の経路の rule (と、1 本にまとめた rule) の閾値を数え直す。
   3. stand-up のときの確認で、rule が記録 (a) と違う (下書き・値の変更・消えている) ことが 1 回でも見つかる → API での機械の検査を、not yet から必須に上げる。
   4. 多数の IP からの flood で、ingress-nginx の CPU が、V14 の公開の flood の相で測った値の 2 倍を超える → IP 単位の rule の外の対策を ADR にする。
+  5. 公開の page と portal が読む `/static/` の asset の数が、記録 (a) の N を超える → 公開の page の rule の閾値を数え直す。asset の registry の名前の集合は app の `TestStaticAssets_RegistryPin` が固定しているので、asset を足す PR はこの test の更新を伴う。その PR を、数え直しのきっかけにする。
 - その他:
+  - 追補 10 が要るようになった時点と prod の pin の時点のうち、早い方 → 今有効な読み (段の表・V12〜V14 の期待値・sign-in の host・edge の記録の条件) を 1 か所にまとめる。形は、後継の ADR か、本 ADR の現行の読みの節。
   - `authSignin` が (1) の 2 つの形の外になる環境が要るようになる → `signin-host.sh` に形を足す追補を書く (推測では受けない)。
   - S8 を含まない pin に戻す rollback が、S8 の後に起きる → P1b-3 の「S8 より前の pin」の分岐が要るかを見直す。rollback の対象が全部 S8 以後になったら、その分岐を消す。
