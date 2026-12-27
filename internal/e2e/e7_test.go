@@ -50,7 +50,7 @@ func TestE2E_E7_FoldStateSurvivesARepaintAndAJumpOpensTheClosedFold(t *testing.T
 	macro := "fr-macro-" + e7Slug(name(macros[0]))
 	isOpen := func(id string) string { return `!!(document.getElementById(` + jsString(id) + `) || {}).open` }
 
-	b.Open("/portal#s/" + current)
+	b.Open("/home#s/" + current)
 	b.Wait("the detail of 05 with its rule excerpt", missionIs(current)+` && !!document.getElementById(`+jsString(rule)+`)`)
 	if !Eval[bool](b, isOpen(rule)) || Eval[bool](b, isOpen("fr-macros")) {
 		t.Fatalf("on 05 (no rule to fire) the first rule %s must start open and the outer Macros fold closed", rule)

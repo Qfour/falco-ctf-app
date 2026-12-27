@@ -45,7 +45,7 @@ func TestE2E_E1_LockedMissionHintOpensWithItsCostShownFirst(t *testing.T) {
 	}
 	penalty := int(pen)
 
-	b.Open("/portal#story")
+	b.Open("/home#story")
 	b.Wait("the current mission 05", missionIs(current))
 	b.Click(`#pj-map li[data-mission="` + target + `"]`)
 	button := `document.getElementById('pane-journey-open-hint')`

@@ -31,7 +31,7 @@ func TestE2E_E6_EveryMissionScreenHasTheFiveSectionsInOrderAndNoCheckbox(t *test
 	for i, k := range order {
 		pos[k] = i
 	}
-	b.Open("/portal#story")
+	b.Open("/home#story")
 	b.Wait("the Story screen", storyScreen)
 	for _, id := range e.Plan.Order {
 		ch := e.Plan.Catalog[id]

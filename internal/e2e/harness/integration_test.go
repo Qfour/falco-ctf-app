@@ -133,7 +133,7 @@ func TestRealBinary_BehindTheProxy(t *testing.T) {
 	}
 
 	// The portal page reaches the client with the child's own CSP.
-	_, _, h := getJSON(t, "GET", origin+"/portal", nil)
+	_, _, h := getJSON(t, "GET", origin+"/home", nil)
 	csp := h.Get("Content-Security-Policy")
 	if !strings.Contains(csp, "frame-src https://*."+TtydSuffix) || !strings.Contains(csp, "'nonce-") {
 		t.Errorf("portal CSP = %q: want the nonce and frame-src from PORTAL_TTYD_SUFFIX", csp)
@@ -142,7 +142,7 @@ func TestRealBinary_BehindTheProxy(t *testing.T) {
 	// two children only the one the public Ingress's table picks for its path
 	// serves it (ADR-0059 D11): from S5, when the table holds /static/, the
 	// public face, and the main child answers 404.
-	page, _ := io.ReadAll(do(t, "GET", origin+"/portal", nil).Body)
+	page, _ := io.ReadAll(do(t, "GET", origin+"/home", nil).Body)
 	sheets := regexp.MustCompile(`<link rel="stylesheet" href="(/static/[^"]+)"`).FindAllStringSubmatch(string(page), -1)
 	if len(sheets) == 0 {
 		t.Fatalf("the portal links no /static/ stylesheet: the check below would see nothing\n%.500s", page)

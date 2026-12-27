@@ -43,7 +43,7 @@ func TestE2E_E5_StoryAndTableScreensOpenACardAndKeepTheOneTerminal(t *testing.T)
 	target := order[1] // not the current one (fresh seed: order[0] is current)
 
 	// --- 1. the Story screen ---
-	b.Open("/portal#story")
+	b.Open("/home#story")
 	b.Wait("the Story screen with a Chapter and one card per ranked mission", storyScreen+
 		` && document.querySelectorAll('#pj-map .story-chapter .chapter-title').length >= 1`+
 		` && document.querySelectorAll('#pj-map li[data-mission] .card-tile').length === `+fmt.Sprint(len(order)))
