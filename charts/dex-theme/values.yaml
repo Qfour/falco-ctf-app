@@ -1,0 +1,4 @@
+# charts/dex-theme takes no values (ADR-0061 D5 / I7): the theme is the same
+# in every environment, and templates/configmap.yaml fails the render when any
+# value is given. The environment's values (appTopURL, appLoginURL, loginHint,
+# the CSP's dnsSuffix) go to dex's own config in platform, not here.

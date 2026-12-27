@@ -1,0 +1,141 @@
+/* The dex login screen (ADR-0061 D9). Like the public page's publicface.css it
+   reads only the section 5 role tokens of tokens.css (a byte copy of the app's,
+   next to this file), so light and dark follow the OS the same way. No web font:
+   the body stack of tokens.css falls back to the system's Japanese fonts. Class
+   names are dx- (dex), one per role. Headings use the body font at weight 600
+   (the display font has no Japanese glyphs). ADR-0061 V1 (e) bounds this file:
+   it loads no other stylesheet and no resource, and holds no escape. */
+* { box-sizing: border-box; }
+html { color-scheme: var(--ui-color-scheme); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--ui-font-body);
+  font-size: var(--ui-fs-md);
+  line-height: var(--ui-lh-body);
+  color: var(--ui-text);
+  background-color: var(--ui-bg);
+}
+/* The top bar: the event's name, as on the public page. */
+.dx-bar {
+  padding: var(--ui-space-4);
+  border-bottom: 1px solid var(--ui-border);
+}
+.dx-brand {
+  margin: 0;
+  font-size: var(--ui-fs-lg);
+  font-weight: 600;
+  line-height: var(--ui-lh-tight);
+}
+/* One panel in a narrow column. */
+.dx-main {
+  width: 100%;
+  max-width: 30rem;
+  margin: var(--ui-space-8) auto 0;
+  padding: 0 var(--ui-space-4) var(--ui-space-8);
+}
+.dx-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-5);
+  padding: var(--ui-space-6);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background-color: var(--ui-surface-1);
+}
+.dx-title {
+  margin: 0;
+  font-size: var(--ui-fs-xl);
+  font-weight: 600;
+  line-height: var(--ui-lh-tight);
+}
+.dx-text { margin: 0; }
+.dx-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  margin: 0;
+}
+.dx-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+.dx-label {
+  font-size: var(--ui-fs-sm);
+  font-weight: 600;
+  color: var(--ui-text-2);
+}
+.dx-input {
+  width: 100%;
+  min-height: var(--ui-tap-min);
+  padding: 0 var(--ui-space-3);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-sm);
+  font: inherit;
+  color: var(--ui-text);
+  background-color: var(--ui-bg-elev);
+}
+.dx-input::placeholder { color: var(--ui-text-3); }
+.dx-code { font-family: var(--ui-font-mono); }
+/* The wrong password: a word, a bar and a fill, never the fill alone. */
+.dx-error {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-left: 3px solid var(--ui-danger);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-text);
+  background-color: var(--ui-danger-subtle);
+}
+/* The one action of a page (a button, or a link styled as one). */
+.dx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ui-tap-min);
+  padding: 0 var(--ui-space-6);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-md);
+  font: inherit;
+  font-weight: 600;
+  text-decoration-line: none;
+  color: var(--ui-on-accent);
+  background-color: var(--ui-accent);
+  cursor: pointer;
+}
+.dx-btn:hover { text-decoration-line: underline; }
+.dx-btn-quiet {
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text);
+  background-color: var(--ui-surface-2);
+}
+/* The links under the form, and the connectors of the login page. */
+.dx-links, .dx-choices, .dx-list {
+  margin: 0;
+  padding: 0;
+}
+.dx-links, .dx-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  list-style: none;
+}
+.dx-list { padding-left: var(--ui-space-6); }
+.dx-links a { color: var(--ui-accent); }
+.dx-choice {
+  display: flex;
+  align-items: center;
+  min-height: var(--ui-tap-min);
+  padding: 0 var(--ui-space-4);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-md);
+  font-weight: 600;
+  text-decoration-line: none;
+  color: var(--ui-text);
+  background-color: var(--ui-surface-2);
+}
+.dx-choice:hover { text-decoration-line: underline; }
+a:focus-visible, .dx-btn:focus-visible, .dx-input:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}

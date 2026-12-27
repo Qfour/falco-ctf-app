@@ -1,0 +1,5 @@
+{{ template "header.html" . }}
+<h1 class="dx-title">ログインしました</h1>
+<p class="dx-text">次のコードをコピーして、アプリケーションに貼り付けてください。</p>
+<input class="dx-input dx-code" type="text" value="{{ .Code }}" readonly aria-label="コード">
+{{ template "footer.html" . }}

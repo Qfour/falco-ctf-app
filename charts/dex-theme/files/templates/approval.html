@@ -1,0 +1,18 @@
+{{ template "header.html" . }}
+<h1 class="dx-title">アクセスの許可</h1>
+{{ if .Scopes }}<p class="dx-text">{{ .Client }} が次の情報を求めています。</p>
+<ul class="dx-list">
+{{ range $scope := .Scopes }}<li>{{ $scope }}</li>
+{{ end }}</ul>
+{{ else }}<p class="dx-text">{{ .Client }} は個人の情報を求めていません。</p>
+{{ end }}<form class="dx-form" method="post">
+<input type="hidden" name="req" value="{{ .AuthReqID }}">
+<input type="hidden" name="approval" value="approve">
+<button class="dx-btn" type="submit">許可する</button>
+</form>
+<form class="dx-form" method="post">
+<input type="hidden" name="req" value="{{ .AuthReqID }}">
+<input type="hidden" name="approval" value="rejected">
+<button class="dx-btn dx-btn-quiet" type="submit">取り消す</button>
+</form>
+{{ template "footer.html" . }}

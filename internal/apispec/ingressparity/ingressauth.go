@@ -65,6 +65,9 @@ func Recipes() []Recipe {
 		{Chart: "ctf-user", Username: "user42", Args: []string{"--set-string", "username=user42", "--set", "dnsSuffix=ctf.example.invalid"}},
 		{Chart: "auth-policy"},
 		{Chart: "collector"},
+		// ADR-0061 D5: one ConfigMap and no Ingress. It takes no values (any value
+		// fails its render), so the recipe has no args.
+		{Chart: "dex-theme"},
 	}
 }
 
@@ -77,6 +80,7 @@ var ExpectedCount = map[string]int{
 	"ctf-user":    1, // ttyd (/check-workspace?host=<username>)
 	"auth-policy": 0,
 	"collector":   0,
+	"dex-theme":   0, // ADR-0061 D5: the ConfigMap dex-theme only
 }
 
 // RolePin maps "<chart>/<ingress name>" to the exact auth-url that role must

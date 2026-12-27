@@ -59,6 +59,9 @@ charts/*
 !charts/collector/
 !charts/docs/
 !charts/ctf-user/
+# ADR-0061 V1: internal/dextheme renders charts/dex-theme and reads its files/ in
+# Dockerfile.test (and scripts/check-build-context.sh wants every tracked file in).
+!charts/dex-theme/
 
 # Scan output
 scan-logs/
