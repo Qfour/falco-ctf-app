@@ -28,8 +28,8 @@ body {
 }
 .pf-bar h1 {
   margin: 0;
-  font-family: var(--ui-font-display);
   font-size: var(--ui-fs-2xl);
+  font-weight: 600;
   line-height: var(--ui-lh-tight);
 }
 .pf-main {
@@ -49,8 +49,8 @@ body {
 }
 .pf-sec h2 {
   margin: 0;
-  font-family: var(--ui-font-display);
   font-size: var(--ui-fs-xl);
+  font-weight: 600;
   line-height: var(--ui-lh-tight);
 }
 .pf-sec p { margin: 0; }
