@@ -209,11 +209,11 @@ func TestStaticAssets_ShapesOutsideTheAssetRoute(t *testing.T) {
 }
 
 // TestHTMLShells_AreNoStore is D3: both shells (and the dashboard's 403) carry
-// no-store — they embed a per-response nonce and, for /portal, the viewer's
+// no-store — they embed a per-response nonce and, for /home, the viewer's
 // own identifier.
 func TestHTMLShells_AreNoStore(t *testing.T) {
 	mux := staticTestMux(t)
-	for _, path := range []string{"/admin", "/portal"} {
+	for _, path := range []string{"/admin", "/home"} {
 		w := doGET(mux, path, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d, want 200", path, w.Code)
@@ -234,9 +234,9 @@ func TestHTMLShells_AreNoStore(t *testing.T) {
 	// set before the validation that can fail.
 	bad := New(func(*http.Request) bool { return true }, func(*http.Request) string { return "user1" }, "bad\x00suffix", slog.New(slog.DiscardHandler))
 	w = httptest.NewRecorder()
-	bad.portal(w, httptest.NewRequest("GET", "/portal", nil))
+	bad.portal(w, httptest.NewRequest("GET", "/home", nil))
 	if w.Code != http.StatusInternalServerError || w.Header().Get("Cache-Control") != "no-store" {
-		t.Errorf("GET /portal with an invalid ttyd suffix = %d, Cache-Control %q, body %q; want 500 + no-store", w.Code, w.Header().Get("Cache-Control"), w.Body.String())
+		t.Errorf("GET /home with an invalid ttyd suffix = %d, Cache-Control %q, body %q; want 500 + no-store", w.Code, w.Header().Get("Cache-Control"), w.Body.String())
 	}
 }
 
@@ -325,15 +325,15 @@ func checkAssetRefs(mux http.Handler, doc string) (found int, problems []string)
 }
 
 // TestRenderedDocuments_AssetReferencesResolve is V2 against the real
-// GET /admin and GET /portal output.
+// GET /admin and GET /home output.
 func TestRenderedDocuments_AssetReferencesResolve(t *testing.T) {
 	mux := staticTestMux(t)
 	// want = minimum number of distinct refs: /admin links fonts.css + tokens.css
-	// (+ 5 woff2 via fonts.css); /portal adds cybercore.min.css.
+	// (+ 5 woff2 via fonts.css); /home adds cybercore.min.css.
 	for _, tc := range []struct {
 		path string
 		want int
-	}{{"/admin", 7}, {"/portal", 8}} {
+	}{{"/admin", 7}, {"/home", 8}} {
 		w := doGET(mux, tc.path, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d", tc.path, w.Code)
@@ -352,10 +352,10 @@ func TestRenderedDocuments_AssetReferencesResolve(t *testing.T) {
 // each way the references can break turns checkAssetRefs (or the render) red.
 func TestCheckAssetRefs_MutationsGoRed(t *testing.T) {
 	mux := staticTestMux(t)
-	doc := doGET(mux, "/portal", nil).Body.String()
+	doc := doGET(mux, "/home", nil).Body.String()
 	tokensURL := "/static/" + servedName(t, staticAssets, "tokens.css")
 	if !strings.Contains(doc, tokensURL) {
-		t.Fatalf("rendered /portal does not link %s", tokensURL)
+		t.Fatalf("rendered /home does not link %s", tokensURL)
 	}
 
 	t.Run("a literal un-hashed /static/tokens.css in a template", func(t *testing.T) {

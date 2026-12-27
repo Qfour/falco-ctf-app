@@ -158,7 +158,7 @@ func TestPortalCSP_FullPolicyPin(t *testing.T) {
 }
 
 // TestFrameProtection_OnPortalDashboardAndForbidden is the app#326
-// end-to-end pin: every HTML shell response (GET /portal 200, GET / 200,
+// end-to-end pin: every HTML shell response (GET /home 200, GET / 200,
 // GET / 403) and the 500 path carry BOTH CSP frame-ancestors 'none' and
 // X-Frame-Options: DENY, so oauth2-proxy's cookie_samesite=none cannot be
 // turned into a clickjacking surface.
@@ -173,19 +173,19 @@ func TestFrameProtection_OnPortalDashboardAndForbidden(t *testing.T) {
 		}
 	}
 
-	t.Run("GET /portal 200", func(t *testing.T) {
+	t.Run("GET /home 200", func(t *testing.T) {
 		w := httptest.NewRecorder()
-		if err := renderPortal(w, httptest.NewRequest("GET", "/portal", nil), nil, nil, ""); err != nil {
+		if err := renderPortal(w, httptest.NewRequest("GET", "/home", nil), nil, nil, ""); err != nil {
 			t.Fatalf("renderPortal: %v", err)
 		}
-		check(t, "/portal", w.Header())
+		check(t, "/home", w.Header())
 	})
-	t.Run("GET /portal with ttyd suffix 200", func(t *testing.T) {
+	t.Run("GET /home with ttyd suffix 200", func(t *testing.T) {
 		w := httptest.NewRecorder()
-		if err := renderPortal(w, httptest.NewRequest("GET", "/portal", nil), nil, nil, "ctf-event.dev"); err != nil {
+		if err := renderPortal(w, httptest.NewRequest("GET", "/home", nil), nil, nil, "ctf-event.dev"); err != nil {
 			t.Fatalf("renderPortal: %v", err)
 		}
-		check(t, "/portal (ttyd configured)", w.Header())
+		check(t, "/home (ttyd configured)", w.Header())
 	})
 	t.Run("GET /admin admin 200", func(t *testing.T) {
 		h := New(func(*http.Request) bool { return true }, nil, "", slog.New(slog.DiscardHandler))
@@ -438,7 +438,7 @@ func TestValidateTtydSuffix_ErrorDoesNotEchoTheValue(t *testing.T) {
 }
 
 // TestWriteSecurityHeaders_DistinctNoncePerCall proves consecutive calls
-// (modelling consecutive GET /portal requests) never reuse a nonce — this is
+// (modelling consecutive GET /home requests) never reuse a nonce — this is
 // the end-to-end version of TestNewNonce_UniquePerCall, exercised through
 // the exact function renderPortal calls per-request.
 func TestWriteSecurityHeaders_DistinctNoncePerCall(t *testing.T) {
@@ -456,14 +456,14 @@ func TestWriteSecurityHeaders_DistinctNoncePerCall(t *testing.T) {
 }
 
 // TestRenderPortal_CSPHeaderAndNonceInBody is the end-to-end proof (through
-// the real GET /portal render path) that: (1) the response carries a CSP
+// the real GET /home render path) that: (1) the response carries a CSP
 // header restricting script-src to 'self' + a nonce, (2) that EXACT nonce
 // appears in the HTML body as every <script nonce="..."> attribute's value
 // (so a browser executing the page would find them all authorized), and (3)
 // two independent renders of the SAME request never reuse a nonce.
 func TestRenderPortal_CSPHeaderAndNonceInBody(t *testing.T) {
 	render := func() (string, string) {
-		r := httptest.NewRequest("GET", "/portal", nil)
+		r := httptest.NewRequest("GET", "/home", nil)
 		w := httptest.NewRecorder()
 		if err := renderPortal(w, r, nil, nil, ""); err != nil {
 			t.Fatalf("renderPortal: %v", err)
@@ -473,7 +473,7 @@ func TestRenderPortal_CSPHeaderAndNonceInBody(t *testing.T) {
 
 	csp1, body1 := render()
 	if csp1 == "" {
-		t.Fatal("expected Content-Security-Policy header on GET /portal response")
+		t.Fatal("expected Content-Security-Policy header on GET /home response")
 	}
 	nonceRe := regexp.MustCompile(`'nonce-([^']+)'`)
 	m := nonceRe.FindStringSubmatch(csp1)
@@ -519,7 +519,7 @@ func TestRenderPortal_CSPHeaderAndNonceInBody(t *testing.T) {
 		t.Fatalf("could not find nonce-source in second CSP header: %s", csp2)
 	}
 	if m2[1] == nonce1 {
-		t.Fatalf("two independent GET /portal renders reused the same nonce %q", nonce1)
+		t.Fatalf("two independent GET /home renders reused the same nonce %q", nonce1)
 	}
 }
 
@@ -533,7 +533,7 @@ func TestRenderPortal_CSPHeaderAndNonceInBody(t *testing.T) {
 // passes (they all default ttydSuffix to ""), exactly how the original gap
 // slipped through.
 func TestRenderPortal_TtydIframeAllowedByCSP(t *testing.T) {
-	r := httptest.NewRequest("GET", "/portal", nil)
+	r := httptest.NewRequest("GET", "/home", nil)
 	w := httptest.NewRecorder()
 	deriveUser := func(*http.Request) string { return "user1" }
 	const suffix = "ctf-event.dev"

@@ -25,7 +25,7 @@ var portalTabs = []struct{ id, label string }{
 // order = the arrow-key order), PORTAL_TABS in the router (same order), and the
 // pane headings that repeat a renamed tab's label.
 func TestPortal_TabOrderAndLabels(t *testing.T) {
-	r := httptest.NewRequest("GET", "/portal", nil)
+	r := httptest.NewRequest("GET", "/home", nil)
 	w := httptest.NewRecorder()
 	if err := renderPortal(w, r, nil, nil, ""); err != nil {
 		t.Fatalf("renderPortal: %v", err)

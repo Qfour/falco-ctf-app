@@ -59,7 +59,7 @@ func TestRenderPortal_RoleAndUserInjection(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := httptest.NewRequest("GET", "/portal", nil)
+			r := httptest.NewRequest("GET", "/home", nil)
 			w := httptest.NewRecorder()
 			if err := renderPortal(w, r, tc.isAdmin, tc.deriveUser, ""); err != nil {
 				t.Fatalf("renderPortal: %v", err)
@@ -87,7 +87,7 @@ func TestRenderPortal_RoleAndUserInjection(t *testing.T) {
 // NewUsernameDeriver username (which is validated elsewhere).
 func TestRenderPortal_UserValueIsJSONEscaped(t *testing.T) {
 	malicious := `</script><script>alert(1)</script>`
-	r := httptest.NewRequest("GET", "/portal", nil)
+	r := httptest.NewRequest("GET", "/home", nil)
 	w := httptest.NewRecorder()
 	deriveUser := func(*http.Request) string { return malicious }
 	if err := renderPortal(w, r, nil, deriveUser, ""); err != nil {
@@ -107,7 +107,7 @@ func TestRenderPortal_UserValueIsJSONEscaped(t *testing.T) {
 // (participant, no username hint), matching how GET /journey and GET /me
 // already degrade today for an unknown identity.
 func TestRenderPortal_MissingIdentityDegradesGracefully(t *testing.T) {
-	r := httptest.NewRequest("GET", "/portal", nil)
+	r := httptest.NewRequest("GET", "/home", nil)
 	w := httptest.NewRecorder()
 	// A real isAdmin/deriveUser pair, exercised with NO identity header set on r.
 	isAdmin := func(req *http.Request) bool { return req.Header.Get("X-Auth-Request-Email") == "admin@ctf.local" }
@@ -136,7 +136,7 @@ func TestRenderPortal_MissingIdentityDegradesGracefully(t *testing.T) {
 	}
 }
 
-// TestRenderPortal_HomePanelsInjected proves GET /portal's response body
+// TestRenderPortal_HomePanelsInjected proves GET /home's response body
 // contains the real, gen-time-rendered Home panels (the SAME homePanelsHTML
 // package var every request serves — see portal.go's HomePanelsHTML field
 // doc), for BOTH admin and participant callers identically (P23-5: no
@@ -154,7 +154,7 @@ func TestRenderPortal_HomePanelsInjected(t *testing.T) {
 		t.Fatal("HomeFragments is empty — run `make gen-home-fragments` before running this test")
 	}
 	for _, isAdmin := range []bool{true, false} {
-		r := httptest.NewRequest("GET", "/portal", nil)
+		r := httptest.NewRequest("GET", "/home", nil)
 		w := httptest.NewRecorder()
 		fn := func(*http.Request) bool { return isAdmin }
 		if err := renderPortal(w, r, fn, nil, ""); err != nil {
@@ -169,7 +169,7 @@ func TestRenderPortal_HomePanelsInjected(t *testing.T) {
 		// Story tab's own overview block (see home.go's buildStoryPanelHTML),
 		// which renders its HTML directly with no <summary>Label</summary>
 		// wrapper — so its Label is not expected to appear anywhere in a
-		// fresh /portal response. See TestRenderPortal_StoryPanelInjected
+		// fresh /home response. See TestRenderPortal_StoryPanelInjected
 		// below for the corresponding assertion on StoryPanelHTML's content.
 		for _, f := range HomeFragments {
 			if f.ID == "story" {
@@ -184,7 +184,7 @@ func TestRenderPortal_HomePanelsInjected(t *testing.T) {
 	}
 }
 
-// TestRenderPortal_StoryPanelNotInjected proves GET /portal's response body
+// TestRenderPortal_StoryPanelNotInjected proves GET /home's response body
 // no longer renders a Story overview block (portal-header-refine item 7,
 // CEO decision: the kill-chain diagram now carries the campaign-overview
 // role on its own) — templates/portal.html dropped its
@@ -196,7 +196,7 @@ func TestRenderPortal_HomePanelsInjected(t *testing.T) {
 // TestRenderPortal_StoryPanelInjected, which asserted the opposite.
 func TestRenderPortal_StoryPanelNotInjected(t *testing.T) {
 	for _, isAdmin := range []bool{true, false} {
-		r := httptest.NewRequest("GET", "/portal", nil)
+		r := httptest.NewRequest("GET", "/home", nil)
 		w := httptest.NewRecorder()
 		fn := func(*http.Request) bool { return isAdmin }
 		if err := renderPortal(w, r, fn, nil, ""); err != nil {
@@ -209,7 +209,7 @@ func TestRenderPortal_StoryPanelNotInjected(t *testing.T) {
 	}
 }
 
-// TestRenderPortal_TutorialPanelsInjected proves GET /portal's response
+// TestRenderPortal_TutorialPanelsInjected proves GET /home's response
 // body contains the real, gen-time-rendered Tutorial chapters (the SAME
 // tutorialPanelsHTML package var every request serves — see tutorial.go's
 // doc), for BOTH admin and participant callers identically (P24: no
@@ -220,7 +220,7 @@ func TestRenderPortal_TutorialPanelsInjected(t *testing.T) {
 		t.Fatal("TutorialFragments is empty — run `make gen-tutorial-fragments` before running this test")
 	}
 	for _, isAdmin := range []bool{true, false} {
-		r := httptest.NewRequest("GET", "/portal", nil)
+		r := httptest.NewRequest("GET", "/home", nil)
 		w := httptest.NewRecorder()
 		fn := func(*http.Request) bool { return isAdmin }
 		if err := renderPortal(w, r, fn, nil, ""); err != nil {
@@ -268,7 +268,7 @@ func TestTtydURLFor(t *testing.T) {
 	}
 }
 
-// TestRenderPortal_TtydURLInjection proves the /portal HTML embeds the
+// TestRenderPortal_TtydURLInjection proves the /home HTML embeds the
 // EXACT ttyd URL ttydURLFor computes for the caller's OWN derived username —
 // never a different user's host — and that an empty suffix (the default,
 // pre-P19 deploys) yields the fail-safe "" rather than a guessed value.
@@ -306,7 +306,7 @@ func TestRenderPortal_TtydURLInjection(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := httptest.NewRequest("GET", "/portal", nil)
+			r := httptest.NewRequest("GET", "/home", nil)
 			w := httptest.NewRecorder()
 			if err := renderPortal(w, r, nil, tc.deriveUser, tc.suffix); err != nil {
 				t.Fatalf("renderPortal: %v", err)
@@ -337,7 +337,7 @@ func TestRenderPortal_TtydURLInjection(t *testing.T) {
 // E2E fails on any console error (it does not allow-list one). The icon is a
 // data: URL, which the portal CSP's img-src must keep allowing.
 func TestRenderPortal_DeclaresAnEmptyDataIcon(t *testing.T) {
-	r := httptest.NewRequest("GET", "/portal", nil)
+	r := httptest.NewRequest("GET", "/home", nil)
 	w := httptest.NewRecorder()
 	if err := renderPortal(w, r, nil, nil, ""); err != nil {
 		t.Fatalf("renderPortal: %v", err)

@@ -38,7 +38,7 @@ func TestProfileLabel_ProseMatchesPortal(t *testing.T) {
 	}
 
 	// The portal side: the tab link text and the Profile heading.
-	r := httptest.NewRequest("GET", "/portal", nil)
+	r := httptest.NewRequest("GET", "/home", nil)
 	w := httptest.NewRecorder()
 	if err := renderPortal(w, r, nil, nil, ""); err != nil {
 		t.Fatalf("renderPortal: %v", err)

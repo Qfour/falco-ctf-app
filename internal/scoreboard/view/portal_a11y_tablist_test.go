@@ -20,7 +20,7 @@ import (
 // ids come from PORTAL_TABS in the router, so a new pane that forgets its tab
 // link (or the reverse) fails here.
 func TestPortal_TablistWiring(t *testing.T) {
-	r := httptest.NewRequest("GET", "/portal", nil)
+	r := httptest.NewRequest("GET", "/home", nil)
 	w := httptest.NewRecorder()
 	if err := renderPortal(w, r, nil, nil, ""); err != nil {
 		t.Fatalf("renderPortal: %v", err)

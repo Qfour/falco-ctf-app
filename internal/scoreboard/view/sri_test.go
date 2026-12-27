@@ -135,7 +135,7 @@ func TestV15_StylesheetLinksCarryTheSRIOfTheServedBytes(t *testing.T) {
 	for _, tc := range []struct {
 		path string
 		want int
-	}{{"/admin", index}, {"/portal", portal}} {
+	}{{"/admin", index}, {"/home", portal}} {
 		w := doGET(mux, tc.path, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d", tc.path, w.Code)
@@ -153,10 +153,10 @@ func TestV15_StylesheetLinksCarryTheSRIOfTheServedBytes(t *testing.T) {
 // TestV15_PlantedViolationsGoRed: the planted cases of V15.
 func TestV15_PlantedViolationsGoRed(t *testing.T) {
 	mux := staticTestMux(t)
-	doc := doGET(mux, "/portal", nil).Body.String()
+	doc := doGET(mux, "/home", nil).Body.String()
 	tags := stylesheetLinks(doc)
 	if len(tags) == 0 {
-		t.Fatal("rendered /portal has no stylesheet link to plant into")
+		t.Fatal("rendered /home has no stylesheet link to plant into")
 	}
 	withAttr := func(v string) string {
 		return strings.Replace(doc, tags[0], integrityAttrRe.ReplaceAllString(tags[0], v), 1)
