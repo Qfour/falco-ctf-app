@@ -72,7 +72,11 @@ spec:
         # Why each entry:
         #   /login           — ADR-0059 D4: the sign-in entry. Exact; the
         #                      handler 302s to /admin or /portal by role.
-        #   /portal          — unified portal shell (P23-1), hash-tab router
+        #   /enter           — ADR-0060 D4: the role dispatch. Exact; the
+        #                      handler 302s to /admin or /home by role.
+        #   /home            — ADR-0060 D1: the participant screen's path,
+        #                      the same handler as /portal. Exact.
+        #   /portal         — unified portal shell (P23-1), hash-tab router
         #                      over Home/Journey/Me/Terminal (+ Scoreboard for
         #                      admins) panes; Exact/GET. Admin-only data stays
         #                      gated server-side (isAdmin), so opening this to
@@ -145,6 +149,20 @@ spec:
         # absent — routing it here would let any login forge trigger solves.
         paths:
           - path: /login
+            pathType: Exact
+            backend:
+              service:
+                name: scoreboard
+                port:
+                  number: 80
+          - path: /enter
+            pathType: Exact
+            backend:
+              service:
+                name: scoreboard
+                port:
+                  number: 80
+          - path: /home
             pathType: Exact
             backend:
               service:
