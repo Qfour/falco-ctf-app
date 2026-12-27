@@ -56,12 +56,20 @@ func TestE2E_P1_AnonymousRootIsThePublicPageWithItsLoginLink(t *testing.T) {
 	// The shared checks run on the portal: Flush's marker is a fetch, which the
 	// page's CSP (no connect-src) refuses. They hold everything since the start.
 	// (Open, not Click: a poll across the navigation loses its context.)
+	// ADR-0061 V6 (a): /login sends the participant straight to /home (a 302,
+	// no /portal hop, no /enter).
 	b.Open("/login")
-	b.Wait("the portal, by way of /login and /portal", `location.pathname === '/home'`)
+	b.Wait("the portal, by way of /login", `location.pathname === '/home'`)
+	b.WaitProxy("the GET /login", func(log []harness.Entry) bool {
+		return harness.CountDoneAfter(log, 0, harness.Matcher{Method: http.MethodGet, Path: "/login"}) == 1
+	})
 	b.AssertClean(0, nil)
 	for _, en := range e.Proxy.Entries() {
 		if en.Path == "/favicon.ico" || ((en.Path == "/" || en.Path == icon) && en.Status != http.StatusOK) {
 			t.Errorf("proxy log: %s (want no /favicon.ico, and / and the icon 200)", en)
+		}
+		if (en.Path == "/login" && en.Status != http.StatusFound) || en.Path == "/portal" || en.Path == "/enter" {
+			t.Errorf("proxy log: %s (want GET /login answered 302 and no /portal or /enter: ADR-0061 D2)", en)
 		}
 	}
 }

@@ -324,7 +324,7 @@ paths:
 
   /login:
     get:
-      summary: Send a signed-in caller on by role (ADR-0059 D4)
+      summary: Send a signed-in caller on by role (ADR-0061 D2)
       operationId: login
       tags: [participant]
       x-ctf-audience: participant
@@ -336,30 +336,6 @@ paths:
         On the participant Ingress (`/check-participant`) as an Exact entry,
         so a caller who has not signed in is sent to sign-in with
         rd = `/login` and one the roster does not know gets the ingress 403.
-        The handler answers `302` with `Location: /admin` when the identity
-        auth-policy stamped is in `ADMIN_EMAILS`, and `Location: /portal`
-        otherwise (no header included). The Location is one of these two
-        constant relative paths: no query parameter, `Host` or forwarded
-        header is read, and no request value is echoed. `Cache-Control:
-        no-store`. No body.
-      responses:
-        "302":
-          description: redirect to /admin (admin) or /portal (everyone else)
-
-  /enter:
-    get:
-      summary: Send a signed-in caller on by role (ADR-0060 D4)
-      operationId: enter
-      tags: [participant]
-      x-ctf-audience: participant
-      x-ctf-authz: none
-      x-ctf-origin-guard: false
-      x-ctf-collector-forward: false
-      x-ctf-rate-limit: none
-      description: |
-        On the participant Ingress (`/check-participant`) as an Exact entry,
-        so a caller who has not signed in is sent to sign-in with
-        rd = `/enter` and one the roster does not know gets the ingress 403.
         The handler answers `302` with `Location: /admin` when the identity
         auth-policy stamped is in `ADMIN_EMAILS`, and `Location: /home`
         otherwise (no header included). The Location is one of these two

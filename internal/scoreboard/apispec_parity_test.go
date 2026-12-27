@@ -230,15 +230,17 @@ func TestAPISpec_V1_RouteSetMatchesSpec(t *testing.T) {
 	// ADR-0059 S6b-3 then removes GET / (the dashboard's alias; / is the public
 	// mode's page): 34 - 1 = 33.
 	// ADR-0060 S1 then adds GET /enter and GET /home: 33 + 2 = 35 (D15).
-	if len(routes) != 35 {
-		t.Errorf("expected 35 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route + the ADR-0059 /admin and /login - the static route and GET / the ADR-0059 public mode took + the ADR-0060 /enter and /home), got %d: %v", len(routes), routes)
+	// ADR-0061 T2 then removes GET /enter: 35 - 1 = 34 (D3, D4).
+	if len(routes) != 34 {
+		t.Errorf("expected 34 registered routes (30 + the 2 ADR-0034 profile routes - the participant display-name route + the ADR-0056 answer route + the ADR-0057 story route + the ADR-0059 /admin and /login - the static route and GET / the ADR-0059 public mode took + the ADR-0060 /home), got %d: %v", len(routes), routes)
 	}
 }
 
 // wantMainRoutes is the main mux's route count (ADR-0059 D12: 33 from S6b-3,
 // which removed GET /; S5 had moved GET /static/{asset} to the public mode.
-// ADR-0060 D15: 35 from S1, which adds GET /enter and GET /home).
-const wantMainRoutes = 35
+// ADR-0060 D15: 35 from S1, which adds GET /enter and GET /home. ADR-0061 D4:
+// 34 from T2, which removes GET /enter; the spec is then 34 + 2 = 36).
+const wantMainRoutes = 34
 
 // mainV6Violations is ADR-0059 V5's last item and V6's main-mode rows (S6b-3,
 // D5): / and the near-misses of /admin and /login are a 404 for every identity,
@@ -246,7 +248,8 @@ const wantMainRoutes = 35
 func mainV6Violations(h http.Handler) []string {
 	var v []string
 	for _, email := range []string{fixtureAdminEmail, participantEmail, ""} {
-		for _, path := range []string{"/", "/admin/", "/adminx", "/login/", "/enter/", "/home/", "/homex"} {
+		// /enter itself and /enterx join /enter/ since ADR-0061 D3 removed GET /enter.
+		for _, path := range []string{"/", "/admin/", "/adminx", "/login/", "/loginx", "/enter", "/enter/", "/enterx", "/home/", "/homex"} {
 			if w := get(h, path, email, nil); w.Code != http.StatusNotFound {
 				v = append(v, fmt.Sprintf("GET %s as %q: %d, want 404", path, email, w.Code))
 			}
