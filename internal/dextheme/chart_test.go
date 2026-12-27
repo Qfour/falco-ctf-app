@@ -9,8 +9,9 @@ package dextheme
 //   - Its value is one JSON object (JSON is YAML, so platform's helmfile reads
 //     Chart.yaml with readFile | fromYaml and the value with one more fromYaml)
 //     with exactly the members contract, items, sha256, dex {chart, imageTag,
-//     imageDigest}, csp and extraKeys: none missing, none null, no unknown
-//     member, no member twice (at any depth), nothing after the object.
+//     imageDigest}, csp and extraKeys, the names compared byte for byte (case
+//     included): none missing, none null, no unknown member, no member twice
+//     (at any depth), nothing after the object.
 //   - contract is a JSON integer written without sign, fraction, exponent or
 //     leading zero, >= 1. items maps a ConfigMap key to a path (strings).
 //     extraKeys is a list of strings in strictly ascending order (no repeat).
@@ -88,14 +89,33 @@ func decodeAnnotations(ann map[string]string) (annotations, error) {
 	if err := noDuplicateMembers([]byte(val)); err != nil {
 		return a, err
 	}
+	// The member names are compared byte for byte before the struct decode:
+	// encoding/json matches a struct field without regard to case, so "Sha256" or
+	// "ImageDigest" would fill the field, while platform reads the exact name and
+	// would find nothing there.
 	dec := json.NewDecoder(strings.NewReader(val))
-	dec.DisallowUnknownFields()
-	var t themeJSON
-	if err := dec.Decode(&t); err != nil {
+	var top map[string]json.RawMessage
+	if err := dec.Decode(&top); err != nil {
 		return a, fmt.Errorf("%s: %w", annotationName, err)
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return a, fmt.Errorf("%s: something after the JSON object", annotationName)
+	}
+	if err := exactMembers("the object", top, topMembers); err != nil {
+		return a, err
+	}
+	var dexTop map[string]json.RawMessage
+	if err := json.Unmarshal(top["dex"], &dexTop); err != nil {
+		return a, fmt.Errorf("%s: dex: %w", annotationName, err)
+	}
+	if err := exactMembers("dex", dexTop, dexMembers); err != nil {
+		return a, err
+	}
+	sdec := json.NewDecoder(strings.NewReader(val))
+	sdec.DisallowUnknownFields()
+	var t themeJSON
+	if err := sdec.Decode(&t); err != nil {
+		return a, fmt.Errorf("%s: %w", annotationName, err)
 	}
 	var missing []string
 	for name, absent := range map[string]bool{
@@ -138,6 +158,21 @@ func decodeAnnotations(ann map[string]string) (annotations, error) {
 	a.extra = t.ExtraKeys
 	a.contract = contract
 	return a, nil
+}
+
+// topMembers and dexMembers are the member names of the annotation's object and
+// of its dex member, sorted; exactly these, case included.
+var (
+	topMembers = []string{"contract", "csp", "dex", "extraKeys", "items", "sha256"}
+	dexMembers = []string{"chart", "imageDigest", "imageTag"}
+)
+
+// exactMembers wants the object's member names to be exactly want, byte for byte.
+func exactMembers(where string, obj map[string]json.RawMessage, want []string) error {
+	if got := slices.Sorted(maps.Keys(obj)); !slices.Equal(got, want) {
+		return fmt.Errorf("%s: the members of %s are %q, not exactly %q", annotationName, where, got, want)
+	}
+	return nil
 }
 
 // noDuplicateMembers refuses a JSON text in which an object names a member twice
@@ -237,8 +272,14 @@ func TestADR0061_T3b_ChartAnnotationParses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.contract != 1 || a.chart != "0.24.0" || a.tag != "v2.44.0" || !digestForm.MatchString(a.digest) {
-		t.Errorf("contract %d, dex %q %q %q", a.contract, a.chart, a.tag, a.digest)
+	if a.contract != 1 || !digestForm.MatchString(a.digest) {
+		t.Errorf("contract %d, dex image digest %q", a.contract, a.digest)
+	}
+	// The dex version is one the version tables have (rule (j) checks the tables
+	// themselves); no version literal here, so raising dex touches only
+	// dex_versions_test.go and Chart.yaml.
+	if !slices.ContainsFunc(dexVersions, func(v dexVersion) bool { return v.chart == a.chart && v.image == a.tag }) {
+		t.Errorf("dex chart %q, image tag %q: no entry of dexVersions", a.chart, a.tag)
 	}
 	if !slices.Equal(a.csp, cspParts) || !slices.Equal(a.extra, extraKeys) {
 		t.Errorf("csp %q, extraKeys %q", a.csp, a.extra)
@@ -291,7 +332,7 @@ func TestADR0061_T3b_PlantedAnnotationsAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dex := map[string]string{"chart": "0.24.0", "imageTag": "v2.44.0", "imageDigest": "sha256:" + strings.Repeat("0123456789abcdef", 4)}
+	dex := map[string]string{"chart": good.chart, "imageTag": good.tag, "imageDigest": good.digest}
 	only := func(v string) map[string]string { return map[string]string{annotationName: v} }
 	cases := []struct {
 		name string
@@ -304,15 +345,25 @@ func TestADR0061_T3b_PlantedAnnotationsAreRefused(t *testing.T) {
 		{"broken JSON", only(textual(t, val, `"contract": 1,`, `"contract": 1`)), "invalid character"},
 		{"something after the object", only(val + "{}"), "after the JSON object"},
 		{"an array, not an object", only(`[` + val + `]`), "cannot unmarshal array"},
-		{"an unknown member", only(member(t, val, "note", "x")), "unknown field"},
-		{"an unknown member of dex", only(member(t, val, "dex", map[string]string{"chart": "0.24.0", "imageTag": "v2.44.0", "imageDigest": dex["imageDigest"], "repository": "x"})), "unknown field"},
-		{"contract missing", only(member(t, val, "contract", nil)), "missing"},
-		{"items missing", only(member(t, val, "items", nil)), "missing"},
-		{"sha256 missing", only(member(t, val, "sha256", nil)), "missing"},
-		{"dex missing", only(member(t, val, "dex", nil)), "missing"},
-		{"csp missing", only(member(t, val, "csp", nil)), "missing"},
-		{"extraKeys missing", only(member(t, val, "extraKeys", nil)), "missing"},
-		{"dex.imageDigest missing (addendum 1 (2))", only(member(t, val, "dex", map[string]string{"chart": "0.24.0", "imageTag": "v2.44.0"})), "missing"},
+		{"an unknown member", only(member(t, val, "note", "x")), "not exactly"},
+		{"an unknown member of dex", only(member(t, val, "dex", map[string]string{"chart": good.chart, "imageTag": good.tag, "imageDigest": good.digest, "repository": "x"})), "not exactly"},
+		{"contract missing", only(member(t, val, "contract", nil)), "not exactly"},
+		{"items missing", only(member(t, val, "items", nil)), "not exactly"},
+		{"sha256 missing", only(member(t, val, "sha256", nil)), "not exactly"},
+		{"dex missing", only(member(t, val, "dex", nil)), "not exactly"},
+		{"csp missing", only(member(t, val, "csp", nil)), "not exactly"},
+		{"extraKeys missing", only(member(t, val, "extraKeys", nil)), "not exactly"},
+		{"dex.imageDigest missing (addendum 1 (2))", only(member(t, val, "dex", map[string]string{"chart": good.chart, "imageTag": good.tag})), "not exactly"},
+		{"dex not an object", only(member(t, val, "dex", "x")), "cannot unmarshal string"},
+		{"dex null", only(member(t, val, "dex", json.RawMessage("null"))), "not exactly"},
+		// review R2#1: a name that differs from the contract's only in case. Go's
+		// struct decode would take it for the field; platform would not.
+		{"Sha256 instead of sha256", only(textual(t, val, `"sha256": "`, `"Sha256": "`)), "not exactly"},
+		{"Items instead of items", only(textual(t, val, `"items": {`, `"Items": {`)), "not exactly"},
+		{"Contract instead of contract", only(textual(t, val, `"contract": 1,`, `"Contract": 1,`)), "not exactly"},
+		{"dex.ImageDigest instead of dex.imageDigest", only(textual(t, val, `"imageDigest":`, `"ImageDigest":`)), "not exactly"},
+		{"contract and Contract both", only(textual(t, val, `"contract": 1,`, `"contract": 1, "Contract": 2,`)), "not exactly"},
+		{"dex.imageTag and dex.ImageTag both", only(textual(t, val, `"imageTag": "`+good.tag+`",`, `"imageTag": "`+good.tag+`", "ImageTag": "v0.0.0",`)), "not exactly"},
 		{"sha256 null", only(textual(t, val, `"sha256": "`+good.sha256+`"`, `"sha256": null`)), "missing"},
 		{"contract null", only(textual(t, val, `"contract": 1,`, `"contract": null,`)), "missing"},
 		{"a member twice", only(textual(t, val, `"contract": 1,`, `"contract": 1, "contract": 2,`)), "twice"},

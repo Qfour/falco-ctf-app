@@ -95,10 +95,16 @@ func TestADR0061_T3b_RealThemeIsClean(t *testing.T) {
 // (no values) and returns helm's stdout.
 func helmTemplateDexTheme(t *testing.T, args ...string) ([]byte, error) {
 	t.Helper()
+	return helmTemplateChart(t, filepath.Join(repoRoot(t), "charts", "dex-theme"), args...)
+}
+
+// helmTemplateChart renders the chart at dir as the release dex-theme.
+func helmTemplateChart(t *testing.T, dir string, args ...string) ([]byte, error) {
+	t.Helper()
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Fatal("helm is not on PATH: ADR-0061 V1 (i) renders charts/dex-theme and may not be skipped (Dockerfile.test installs helm; a local run needs it too)")
 	}
-	cmd := exec.Command("helm", append([]string{"template", "dex-theme", filepath.Join(repoRoot(t), "charts", "dex-theme")}, args...)...)
+	cmd := exec.Command("helm", append([]string{"template", "dex-theme", dir}, args...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -228,6 +234,68 @@ func TestADR0061_V1i_RenderedConfigMapIsTheTable(t *testing.T) {
 	// The chart takes no values (D5 / I7): any value fails the render.
 	if out, err := helmTemplateDexTheme(t, "--set", "loginHint=x"); err == nil || !strings.Contains(err.Error(), "takes no values") {
 		t.Fatalf("helm template charts/dex-theme --set loginHint=x: err %v, out %.200s", err, out)
+	}
+}
+
+// chartCopy copies charts/dex-theme into a temporary directory and adds the
+// given files under its files/.
+func chartCopy(t *testing.T, extra map[string][]byte) string {
+	t.Helper()
+	src := filepath.Join(repoRoot(t), "charts", "dex-theme")
+	dst := t.TempDir()
+	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, b := range extra {
+		if err := os.WriteFile(filepath.Join(dst, "files", filepath.FromSlash(p)), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dst
+}
+
+// review R2#2: the template's two other branches, on a copy of the chart. The
+// real theme has no binary file, so the real render never takes the binaryData
+// branch, and no file outside the closed set reaches the fail.
+func TestADR0061_V1i_ChartTemplateBranches(t *testing.T) {
+	out, err := helmTemplateChart(t, chartCopy(t, map[string][]byte{"themes/light/x.png": []byte(goodPNG)}))
+	if err != nil {
+		t.Fatalf("helm template of the copy with a .png: %v", err)
+	}
+	var doc struct {
+		Data       map[string]string `yaml:"data"`
+		BinaryData map[string]string `yaml:"binaryData"`
+	}
+	if err := yaml.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	got, err := base64.StdEncoding.DecodeString(doc.BinaryData["themes__light__x.png"])
+	if err != nil || !bytes.Equal(got, []byte(goodPNG)) || len(doc.BinaryData) != 1 {
+		t.Errorf("the .png is not binaryData themes__light__x.png with its bytes: binaryData %v (%v)", doc.BinaryData, err)
+	}
+	if _, ok := doc.Data["themes__light__x.png"]; ok || doc.Data["robots.txt"] == "" {
+		t.Errorf("data has the .png, or lost robots.txt: %d keys", len(doc.Data))
+	}
+	out, err = helmTemplateChart(t, chartCopy(t, map[string][]byte{"themes/light/x.js": []byte("0\n")}))
+	if err == nil || !strings.Contains(err.Error(), "files/themes/light/x.js is not .html, .css, .png, .woff2 or robots.txt") {
+		t.Fatalf("helm template of the copy with a .js: err %v, out %.200s", err, out)
 	}
 }
 
