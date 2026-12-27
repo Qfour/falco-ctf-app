@@ -634,29 +634,41 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
     - helmfile の `isFile`・`readFile`・`fromYaml` (H5)。
     - `~0.24.0` の今の解決の版 (H6)。
 
-## 追補 1 (2026-12-28。architect の文案、承認 = CTO (記録は private)): 緊急の経路 (theme を外す値) の閉じた条件・手続き・機械の判定、dex の image の digest の一致、`loginHint` の判定を seat の文法に替える、V6 (a) の admin の側、段 T0〜T2 の実績、WS-1a の `pending:` と WS-1b の期限、terminal の iframe の中の dex の画面、V1 (a) の先頭の bytes
+## 追補 1 (2026-12-28。architect の文案、承認 = CTO (記録は private)): 緊急の経路 (theme を外す値) の閉じた条件・手続き・機械の判定、dex の image の digest の一致、`loginHint` を契約の定数で閉じる、V6 (a) の admin の側、段 T0〜T2 の実績、WS-1a の `pending:` と WS-1b の期限、terminal の iframe の中の dex の画面、V1 (a) の先頭の bytes
 
-本文は書き換えない。以下は D6・D8・D14 (義務 8)・D16・Consequences・V1・V2・V3・V4・V5・V6・V7 を補う。食い違えば以下が優先する。本文の文の読みを変える点は、項ごとに「読み替え」と書く。
+本文は書き換えない。以下は D5 (iii)・D6・D8・D14 (義務 6〜8)・D16・Consequences・V1 (a)(i)・V2・V3・V4・V5・V6・V7 を補う。食い違えば以下が優先する。本文の文の読みを変える点は、項ごとに「読み替え」と書く。
 - app の行番号の版: origin/main `09dd3a437154343d70e597e6c231912bd40a9c61` (段 T2 = #872 の merge)。
 - platform の行番号の版: origin/main `efad5cd` (本文と同じ)。
 - (1)〜(3) は、security-engineer の差分の再査定 (2026-12-28、APPROVE with comments) の条件 3 つ。段 P1・T3b・S4c′ の merge の条件になる。査定は private に記録した。本追補は条件を規則の形でだけ写す。
 - 本追補は、rate limit の値・origin の情報・本番の値 (domain・seat の集合・digest の実の値) を写さない。
+- 契約表の新しい行 (本文 D14) は S4c′ が書く。義務 6・7・8 は本追補の形で書く。
+  - 義務 6 = (2) (版と digest の一致)。
+  - 義務 7 = (1) (2 通りの読み、緊急の値の閉じた条件と期限の日付の field)。
+  - 義務 8 = (3) (`loginHint` の定数)。
 
 **(1) 決定: 緊急の経路 (theme を外す値) を閉じた形にする**
 - 対象: 本文 D6 の「platform の緊急の値で theme を外したとき」、Consequences の「緊急の経路」、V3 と V4 の theme の無い側。
 - 発動の条件。次の 3 つを全部満たすときだけ発動する。
   - (i) platform が deploy する dex の image に、受容の無い Critical がある。判定は release の scan と同じ規則で行う。
   - (ii) その修正を含む dex の版 (chart と image) が、app の annotation (iii) の版と違う。annotation の版のままでは直せない。
-  - (iii) 通常の経路 (app の annotation の PR → CEO の新しい tag → platform の pin) を、次の参加者の入場までに終えられない。
+  - (iii) 通常の経路 (app の annotation の PR → CEO の新しい tag → platform の pin) の完了の見込みの日が、「修正が要る最初の日」より後になる。
+    - 「修正が要る最初の日」は、切り替えの後に dex が最初に参加者の login を受ける日とする。次の event の参加者の入場の日で、event の進行中なら切り替えの当日。
   - 1 つでも欠ければ、通常の経路だけを使う。High・機能の不具合・見た目の不具合では発動しない (機能の不具合は pin の rollback で受ける)。
 - 手続き:
   - (a) 値を切り替える platform の PR は Class-2 で、R1 は必須。急ぐ場合も省かない。
     - PR の本文には次を書く。(i)〜(iii) の根拠 (scan の結果の識別子・修正を含む版・通常の経路の見込みの日)、(2) の registry の照会の出力、期限、追跡の issue。
   - (b) CTO の決定は、決定ブロックとして、対象の PR の head の SHA つきで private に記録する。
   - (c) 期限は、次の 2 つのうち早い方とする。期限は CTO 代行 (CoS) が決定ブロックの中で承認する。
-    - 切り替えた後に始まる次の event の参加者の入場の前。切り替えた時点で進行中の event は数えない。
+    - 通常の経路の完了の見込みの日。この日付は PR の本文と決定ブロックに書く ((a) の「通常の経路の見込みの日」と同じ値)。
     - 切り替えから 14 日。
-  - (d) 延長には新しい決定ブロックが要る。(i)〜(iii) を改めて確かめ、延長は 1 回につき 14 日まで。期限を過ぎて theme が戻っていなければ、次の stand-up の前に CEO に報告する。
+    - 時間の基準: (iii) の「修正が要る最初の日」と (c) の見込みの日は、別の時点で、どちらも UTC の日付 (`YYYY-MM-DD`) で書く。
+      - (iii) は「切り替えが要るか」を決め、(c) は「いつ戻すか」を決める。
+      - 期限は見込みの日か 14 日のどちらかで必ず来る。そのため、event の合間に切り替えても、期限が構造的に守れない形にはならない。
+    - 例: 12 月 1 日に Critical が見つかり、次の event の入場が 12 月 5 日、通常の経路の見込みの日が 12 月 9 日だとする。
+      - 9 日は 5 日より後なので、(iii) を満たす。
+      - 期限は 12 月 9 日になる (14 日後の 12 月 15 日より早い)。
+      - 12 月 5 日の event は、theme を外した描画で迎える。
+  - (d) 延長は、緊急の値の期限の日付を変える platform の PR で行う。PR は Class-2 で R1 は必須、新しい決定ブロックが要る。(i)〜(iii) を改めて確かめ、延長は 1 回につき 14 日まで。期限を過ぎて theme が戻っていなければ、次の stand-up の前に CEO に報告する。
   - (e) 切り替えた時点で、platform に追跡の issue を開く。issue には、期限・戻す段 (通常の経路の 3 段)・決定ブロックの所在を書く。
     - issue を閉じる条件: theme を戻した描画で、V3 (theme がある側) と V4 (本追補 (2) を含む) が緑になったとき。
   - (f) 期間中の verify-auth の run が出す「未適用」(本文 V5 (b)) は、run ごとに、その stand-up の event の記録 (platform。private) に残す。
@@ -669,10 +681,19 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
       4. 一部だけ在るときは赤にする。
     - 「無い側」と判定した描画に限って、annotation との一致を省く。その場合も、範囲の記号が無いことと、digest の形を見る。
   - 読み替え: 本文 V4 の「緊急の値で theme を外した描画では、…」を、「V3 が theme の無い側と判定した描画では、…」と読む。
+  - 緊急の値は、期限の日付の field を必ず持つ。形は UTC の `YYYY-MM-DD` で、field の名前は P1 が決める。
+  - P1 の selftest (V3・V4) は、次の 3 つを赤にする。
+    - 緊急の値が on なのに field が無い。
+    - 日付の形が違う (`YYYY-MM-DD` の外、または実在しない日)。
+    - 描画の日 (UTC) が期限の日付より後 (期限の当日は有効で、翌日から赤)。
+  - selftest は描画の日を引数で受け、植えた case は固定の日で走らせる。
   - 植えた case (どれも V3・V4 の selftest に置く):
     - 緊急の値が on なのに theme が描かれ、dex の版が annotation と違う → 赤 (値の有無で一致の検査を飛ばしていないこと)。
     - 緊急の値が無く、app の clone に `charts/dex-theme/Chart.yaml` が在る → theme が描かれる (既定では外さない)。
     - theme の描画の一部だけが在る → 赤。
+    - 緊急の値が on で、期限の日付の field が無い → 赤。
+    - 期限の日付が `2026-13-01` (実在しない日)、または `2026/12/01` (形の外) → 赤。
+    - 期限の日付が描画の日より前 (期限切れ) → 赤。期限の日付が描画の日と同じ日 → 緑。
 - 理由: 値を見て検査を飛ばす形にすると、theme を描いたまま版の一致だけを外す描画が緑になる。描画の結果で判定すれば、飛ばしてよいのは「theme が描かれていない」と確かめた描画だけになる。
 
 **(2) 決定: dex の image の digest を annotation と完全一致させる**
@@ -680,34 +701,48 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
   - そのため、tag だけを比べると、digest が別の image を指していても緑になる。
 - 決定:
   - annotation (iii) に、theme を検証した image の digest (`sha256:` + 16 進 64 桁) を含める。符号化は本文 D5 の規則どおり T3b が決める。
+  - app の側の検査 (V1 (i) に足す): annotation (iii) に tag と digest の両方が在り、digest が `sha256:[0-9a-f]{64}` の形である。
+    - 植えた case: digest が無い、16 進が 63 桁、大文字の 16 進 → どれも赤。
   - theme のある描画では、V4 は次の 2 つを見る。
     - `image.digest` が annotation の digest と完全一致する。
     - tag の一致も残す。tag は人が読む印で、pull の正は digest。
   - 植えた case: digest の 1 文字違い → 赤。tag は一致し digest だけが違う → 赤。
-  - 緊急の経路 (theme の無い側) では、annotation とは比べない。
+  - theme の無い描画では、annotation とは比べない。
+    - 対象は、緊急の値を使う PR に限らない。theme の無い描画を生む platform の PR の全部 (rollback で theme の無い pin に戻す PR を含む) に、次の照会と R1 の確認を当てる。
     - 代わりに、PR の本文に、registry に tag → digest を照会した command と出力を貼る。R1 は、その出力と values の `image.digest` が一致することを確かめる。
   - V7 (a) の記録に、稼働中の dex の pod の imageID の digest が values の `image.digest` と一致することを足す。
 - 本文 D8 との関係: 「platform の値を annotation から作らない」は変えない。
   - platform は digest を自分の values に持ち、V4 はそれを annotation と比べるだけ。
   - annotation から values を作ると、検査が自分自身と比べることになり、何も確かめない。
 
-**(3) 決定: `loginHint` の判定を seat の文法で行う**
-- 読み替え: 本文 D14 の義務 8 と V3 の「ロスターの seat の正規形のどれとも一致しない」を、「`loginHint` の `@` より前 (local-part) が seat の文法に一致しない」と読む。
-- 文法の正は `internal/identity/seat.go:52` の `SeatPattern` (`^[a-z0-9]([a-z0-9-]{0,51}[a-z0-9])?$`)。
-  - platform は文法の写しを持たない。app の checkout の共有の case の表 `internal/identity/testdata/seat-cases.tsv` の 1 行目 (`# pattern: …`) を読む。これは platform の roster の道具が読む面と同じ (`seat.go:33-40`)。
-- 判定の規則:
-  - `loginHint` は `@` をちょうど 1 つ持つ。0 個か 2 個以上なら赤。
-  - local-part を ASCII の小文字にしてから、文法に当てる。一致すれば赤。大文字と小文字だけが違う値を通さない、保守側の読み。
-  - `@` より後ろは判定に使わない。
-- selftest はロスターを読まない。
-  - 理由: seat の集合は event ごとの private の値で、selftest の入力にすると扱いが増える。
-  - 文法の外の名前は seat になれない (`seat.go:12-17`)。だから文法で判定すれば、どの event の seat とも一致しないことを、入力なしで言える。
-- 例の形 `user<番号>@<EXPECTED_EMAIL_DOMAIN>` の local-part `user<番号>` は、`<`・`>` と ASCII の外の文字を含む。そのため `SeatPattern` に一致しない。architect が pattern と照らして確かめた。
+**(3) 決定: `loginHint` は契約表が定める定数で閉じる**
+- 読み替え: 本文 D14 の義務 8 と V3 の「ロスターの seat の正規形のどれとも一致しない」を、次の閉じた形と読む。緑にしてよい値は、次の 3 つを全部満たす 1 つの形だけ。
+  - `@` をちょうど 1 つ持つ。
+  - `@` より前 (local-part) が、契約表の「dex の画面の部品」の行が定める定数 `user<番号>` と、byte で完全一致する。
+    - 定数は 8 文字: ASCII の `u`・`s`・`e`・`r`・`<`、漢字の `番`・`号`、ASCII の `>`。
+  - `@` より後ろが、platform の `EXPECTED_EMAIL_DOMAIN` の値 (環境の値) と、byte で完全一致する。
+  - それ以外は全部赤。前後の空白、大文字と小文字の違い、Unicode の正規化の違いを許さない (正規化してから比べることはしない)。
+- 理由: 前の版の「seat の文法に一致しなければ緑」では、緑の集合が開いている (seat の形でない任意の文字列が通る)。画面に出る値なので、緑の集合を 1 つに閉じる。
+- 定数が seat になれないことは、app の test で 1 回確かめる (T3a)。
+  - `internal/dextheme` の test が定数の literal を持ち、`identity.ValidSeat` (`internal/identity/seat.go:52` の `SeatPattern`) に一致しないことを確かめる。
+  - `<`・`>` と ASCII の外の文字を含むので一致しないことは、architect が pattern と照らして確かめた。
+  - 文法の外の名前は seat になれない (`seat.go:12-17`)。そのため、どの event の seat とも一致しない。
+- 定数の正は契約表の行 (S4c′)。
+  - T3a の test と platform の selftest は、同じ literal を持つ。
+  - literal を変える PR は両リポ同時にする。行と 2 つの literal が同じことは R1 が照らす。
+- platform の判定 (V3) は上の 3 つを確かめる。
+  - selftest はロスターも seat の文法も読まない。定数との完全一致なので要らない。
+  - 前の版の「`seat-cases.tsv` の 1 行目を読む」は取り下げる。
 - 植えた case:
+  - `user<番号>@<EXPECTED_EMAIL_DOMAIN の値>` → 緑。
   - `user01@…` → 赤。
-  - `User01@…` → 赤 (小文字にしてから判定するため)。
-  - `@` の無い値 → 赤。
-  - `user<番号>@…` → 緑。
+  - `User<番号>@…` → 赤。
+  - `first.last@…` → 赤。
+  - `@…` (local-part が空) → 赤。
+  - `user<番号>@<EXPECTED_EMAIL_DOMAIN の値>` の末尾に空白を 1 つ足した値 → 赤。
+  - `user１２@…` (全角の数字) → 赤。
+  - `@` の無い値、`@` が 2 つの値 → 赤。
+  - `@` より後ろが `EXPECTED_EMAIL_DOMAIN` の値と違う → 赤。
 
 **(4) 決定: V6 (a) の admin の側は e2e で受けない**
 - 事実: e2e の harness の child は、admin の allowlist を env に持てない。`internal/e2e/harness/child.go:45-49` の `childEnvForbidden` が `ADMIN_EMAILS` を含み、`CheckChildEnv` (`:117-125`) がそれを拒む (ADR-0031 D1 (b))。そのため、e2e では admin の identity を作れない。
@@ -738,11 +773,10 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
 
 **(6) WS-1a の `pending:` と WS-1b の期限**
 - WS-1a: FLOOR_RULES に足す 2 つの path (`charts/dex-theme/**`・`internal/dextheme/**`) は、まだ app の main に無い。そのため `pending:` つきで入れる (まだ無い path の規則であることの印)。
-- 段 WS-1a′ を足す。
-  - 範囲: T3a・T3b の merge の後に `pending:` を外す (workspace)。
-  - 規模: ~5 / 1。Class-2 / — / 必須。
-  - 前提: T3b。prod の pin の前。
-- 読み替え: 本文 D16 の「prod の pin の前に要るもの」に WS-1a′ を足して読む。merge の順は「… → T3b → WS-1a′ → S4c′ → …」と読む。
+- 段 WS-1a′ を 2 つに分けて足す (workspace)。どちらも規模 ~3 / 1、Class-2 / — / 必須で、prod の pin の前。
+  - WS-1a′-1: `internal/dextheme/**` の `pending:` を外す。前提は T3a で、T3a の merge の直後に入れる。
+  - WS-1a′-2: `charts/dex-theme/**` の `pending:` を外す。前提は T3b で、T3b の merge の直後に入れる。
+- 読み替え: 本文 D16 の「prod の pin の前に要るもの」に WS-1a′-1 と WS-1a′-2 を足して読む。merge の順は「… → WS-1a → T3a → WS-1a′-1 → T3b → WS-1a′-2 → S4c′ → …」と読む。
 - WS-1b の期限: prod の pin の後で、最初に `charts/dex-theme/**` か `internal/dextheme/**` を変える PR を起票する前まで。それまでは、本文の段の表の R1 の欄で人が当てる。
 
 **(7) theme の無い読みと E2 による、terminal の iframe の中の dex の画面**
@@ -750,8 +784,12 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
   - portal の Terminal の pane は、seat の host を iframe で開く。
   - seat の host の Ingress は auth-signin を持つ (`charts/ctf-user/templates/ingress.yaml:33`)。そのため、session が切れていると、iframe の中の遷移が sign-in を経て dex の画面に向かう。
   - dex の応答の `frame-ancestors 'none'` と XFO `DENY` (E2、theme の無い側の最小の組の両方) により、browser は iframe の中に dex の画面を描かず、拒否の表示を出す。
-  - 今も portal の CSP の `frame-src` が同じ遷移を拒んでいる可能性があるが、未確認。どちらの場合も、本 ADR の後は dex 側の header でも拒否される。
+  - portal の CSP の `frame-src` は、`https://*.<PORTAL_TTYD_SUFFIX>` だけを許す (`internal/scoreboard/view/csp.go:180-182`。suffix が未設定なら `'none'`)。
+    - dex の host (`dex.<dnsSuffix>`) と sign-in の host がこの形に含まれるかは、deploy の値の関係で決まり、app の code からは言えない。
+    - 含まれない環境では、portal の CSP も遷移を拒む。含まれる環境では、dex 側の header だけが拒む。どちらかは、V7 (b) の 1 手 (console の拒否の理由) で確かめる。
+    - どちらの場合も、本 ADR の後は dex 側の header で拒否される。
 - 評価: security では改善。資格情報の入力欄が、他の page の iframe の中に出なくなる。
+- 諦めたこと (本文 Consequences の「諦めたこと」に足して読む): session が切れた後、Terminal の pane の中からは login し直せない。portal を top-level で開き直す。
 - 読み替え:
   - 本文 D6 の「元の template (…) の振る舞いは変わらない」と、本文 D16 の「元の画面の振る舞いは変わらないので、害は無い」は、「top-level で開いた画面の中の振る舞いは変わらない」と読む。
   - ただし、dex の画面を iframe に入れる流れ (session が切れた後の Terminal の pane) は拒否の表示になる。
