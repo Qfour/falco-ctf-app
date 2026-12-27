@@ -89,11 +89,11 @@ func TestADR0059_V7_MutationsAreCaught(t *testing.T) {
 		{name: "/portal on both rows", id: op, op: "add", path: "/portal", pathType: "Exact"},
 		{name: "participant drops /login", id: pt, op: "drop", path: "/login"},
 		{name: "/login on both rows", id: op, op: "add", path: "/login", pathType: "Exact"},
-		// ADR-0060 S1 (V7′, the participant row): /enter and /home.
-		{name: "participant drops /enter", id: pt, op: "drop", path: "/enter"},
+		// ADR-0060 S1 (V7′, the participant row): /home. The /enter rows moved
+		// to TestADR0061_V2_LoginAndHomeAreParticipantExactAndEnterIsGone: since
+		// ADR-0061 D3 /enter reaches no route, and an entry that reaches no
+		// route is not what this check sees (DeadExact is advisory, I15 V-3).
 		{name: "participant drops /home", id: pt, op: "drop", path: "/home"},
-		{name: "/enter on the operator row too", id: op, op: "add", path: "/enter", pathType: "Exact"},
-		{name: "/enter on the public row too", id: pb, op: "add", path: "/enter", pathType: "Exact"},
 		{name: "/home on the public row too", id: pb, op: "add", path: "/home", pathType: "Exact"},
 		{name: "operator drops /admin", id: op, op: "drop", path: "/admin"},
 		{name: "participant adds /admin", id: pt, op: "add", path: "/admin", pathType: "Exact"},
@@ -163,13 +163,23 @@ func TestADR0059_V7_MutationsAreCaught(t *testing.T) {
 	}
 }
 
-// fixedExactViolations is ADR-0060 D6 for its two new paths: /enter and /home
-// are each on the app host once, on the participant row, as an Exact entry.
-// CheckAppHostIngresses cannot see a Prefix there (a Prefix /enter reaches no
-// route of another audience), so the pathType is pinned here.
+// fixedExactViolations is ADR-0061 D2 / ADR-0060 D6 for /login and /home: each
+// is on the app host once, on the participant row, as an Exact entry.
+// CheckAppHostIngresses cannot see a Prefix there (a Prefix /home reaches no
+// route of another audience), so the pathType is pinned here. It is also
+// ADR-0061 V2 (b) for the Ingresses: /enter, or a path under it, is on no row
+// of the app host (an entry that reaches no route is not what
+// CheckAppHostIngresses sees).
 func fixedExactViolations(ings []ip.HostIngress) []string {
 	var v []string
-	for _, want := range []string{"/enter", "/home"} {
+	for _, ing := range ings {
+		for _, e := range ing.Paths {
+			if p := strings.TrimSuffix(e.Path, "/"); p == "/enter" || strings.HasPrefix(p, "/enter/") {
+				v = append(v, fmt.Sprintf("%s carries %s %s: ADR-0061 D3 removed /enter", ing.ID(), e.PathType, e.Path))
+			}
+		}
+	}
+	for _, want := range []string{"/login", "/home"} {
 		n := 0
 		for _, ing := range ings {
 			for _, e := range ing.Paths {
@@ -189,7 +199,7 @@ func fixedExactViolations(ings []ip.HostIngress) []string {
 	return v
 }
 
-func TestADR0060_V7_EnterAndHomeAreParticipantExact(t *testing.T) {
+func TestADR0061_V2_LoginAndHomeAreParticipantExactAndEnterIsGone(t *testing.T) {
 	_, ings := appHostRender(t)
 	if v := fixedExactViolations(ings); len(v) != 0 {
 		t.Fatalf("the real render: %v", v)
@@ -213,14 +223,39 @@ func TestADR0060_V7_EnterAndHomeAreParticipantExact(t *testing.T) {
 		}
 		return out
 	}
+	// add copies the real render with {path, pathType} appended to Ingress id.
+	add := func(id, path, pathType string) []ip.HostIngress {
+		out := make([]ip.HostIngress, len(ings))
+		hit := 0
+		for i, x := range ings {
+			out[i] = ip.HostIngress{Chart: x.Chart, AuthIngress: ip.AuthIngress{Name: x.Name, Hosts: x.Hosts, Paths: append([]ip.IngressEntry(nil), x.Paths...)}}
+			if x.ID() == id {
+				out[i].Paths = append(out[i].Paths, ip.IngressEntry{Path: path, PathType: pathType})
+				hit++
+			}
+		}
+		if hit != 1 {
+			t.Fatalf("no Ingress %s in the real render: the mutation is vacuous", id)
+		}
+		return out
+	}
+	const op, pt, pb = "scoreboard/scoreboard", "scoreboard/scoreboard-journey", "scoreboard/scoreboard-public"
 	for name, in := range map[string][]ip.HostIngress{
-		"/enter is a Prefix":               rewrite("/enter", "/enter", "Prefix"),
+		"/login is a Prefix":               rewrite("/login", "/login", "Prefix"),
 		"/home is a Prefix":                rewrite("/home", "/home", "Prefix"),
-		"/enter/ as a Prefix":              rewrite("/enter", "/enter/", "Prefix"),
+		"/login/ as a Prefix":              rewrite("/login", "/login/", "Prefix"),
 		"/home/ as an Exact":               rewrite("/home", "/home/", "Exact"),
-		"participant drops /enter":         rewrite("/enter", "/entry", "Exact"),
+		"participant drops /login":         rewrite("/login", "/logins", "Exact"),
 		"participant drops /home":          rewrite("/home", "/homes", "Exact"),
-		"/enter is ImplementationSpecific": rewrite("/enter", "/enter", "ImplementationSpecific"),
+		"/login is ImplementationSpecific": rewrite("/login", "/login", "ImplementationSpecific"),
+		// ADR-0061 D3: /enter back on any row, in any form.
+		"/enter back on the participant row":     add(pt, "/enter", "Exact"),
+		"/enter on the operator row":             add(op, "/enter", "Exact"),
+		"/enter on the public row":               add(pb, "/enter", "Exact"),
+		"/enter/ as a participant Prefix":        add(pt, "/enter/", "Prefix"),
+		"/enter/x as a participant Exact":        add(pt, "/enter/x", "Exact"),
+		"/enter as a participant ImplSpecific":   add(pt, "/enter", "ImplementationSpecific"),
+		"/home renamed to /enter on its own row": rewrite("/home", "/enter", "Exact"),
 	} {
 		if len(fixedExactViolations(in)) == 0 {
 			t.Errorf("mutation %q went undetected", name)

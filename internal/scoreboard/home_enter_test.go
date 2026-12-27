@@ -1,9 +1,10 @@
 package scoreboard_test
 
-// ADR-0060 V4′ (GET /enter, stage S1) and V5′ (GET /home and GET /portal,
-// stage S3). Each check runs against the real handler and against planted ones
-// it must flag. GET /home is compared with fixed values: the header set GET
-// /portal answered before S1, which is now a 302 to /home.
+// ADR-0061 V2 (b) (GET /enter is gone, stage T2; it replaced ADR-0060 V4′) and
+// ADR-0060 V5′ (GET /home and GET /portal, stage S3). Each check runs against
+// the real handler and against planted ones it must flag. GET /home is
+// compared with fixed values: the header set GET /portal answered before S1,
+// which is now a 302 to /home.
 
 import (
 	"fmt"
@@ -22,94 +23,125 @@ import (
 	"github.com/Qfour/falco-ctf-app/internal/scoreboard/view"
 )
 
-// enterViolations is V4′: participant and header-less -> 302 /home, admin ->
-// 302 /admin, whatever the query, Host, X-Forwarded-Host or X-Forwarded-Prefix
-// carries; the Location is one of {/home, /admin}; no-store; an empty body.
-func enterViolations(h http.Handler) []string {
+// enterGoneTargets are /enter (with the queries ADR-0060 V4′ sent it) and its
+// near-misses: ADR-0061 D3 removed the route, so each is the mux's own 404.
+var enterGoneTargets = []string{"/enter", "/enter?rd=https://evil.example", "/enter?next=//evil.example", "/enter/", "/enterx"}
+
+// enterGoneViolations is ADR-0061 V2 (b) on the wire: every identity gets a 404
+// with no Location at each of enterGoneTargets.
+func enterGoneViolations(h http.Handler) []string {
 	var v []string
-	edits := map[string]func(*http.Request){
-		"none":               nil,
-		"Host":               func(r *http.Request) { r.Host = "evil.example" },
-		"X-Forwarded-Host":   func(r *http.Request) { r.Header.Set("X-Forwarded-Host", "evil.example") },
-		"X-Forwarded-Prefix": func(r *http.Request) { r.Header.Set("X-Forwarded-Prefix", "//evil.example") },
-	}
-	allowed := map[string]bool{"/home": true, "/admin": true}
-	for email, want := range map[string]string{participantEmail: "/home", fixtureAdminEmail: "/admin", "": "/home"} {
-		for _, target := range []string{"/enter", "/enter?rd=https://evil.example", "/enter?next=//evil.example"} {
-			for name, edit := range edits {
-				w := get(h, target, email, edit)
-				loc, cc := w.Header().Get("Location"), w.Header().Get("Cache-Control")
-				if w.Code != http.StatusFound || loc != want || !allowed[loc] || cc != "no-store" || w.Body.Len() != 0 {
-					v = append(v, fmt.Sprintf("GET %s as %q (%s): %d Location %q Cache-Control %q body %q, want 302 %s no-store and no body",
-						target, email, name, w.Code, loc, cc, w.Body, want))
-				}
+	for _, email := range []string{participantEmail, fixtureAdminEmail, ""} {
+		for _, target := range enterGoneTargets {
+			if w := get(h, target, email, nil); w.Code != http.StatusNotFound || w.Header().Get("Location") != "" {
+				v = append(v, fmt.Sprintf("GET %s as %q: %d Location %q, want 404 and no Location (ADR-0061 D3)", target, email, w.Code, w.Header().Get("Location")))
 			}
 		}
 	}
 	return v
 }
 
-func TestADR0060_V4_Enter(t *testing.T) {
-	for _, v := range enterViolations(newFixture(t, nil).srv) {
+// enterTableViolations is ADR-0061 V2 (b) on the tables: no route of the main
+// mux and no spec operation is at /enter or under it. (I14's two-way parity
+// keeps the two equal; this names /enter so that both coming back together is
+// red as well.)
+func enterTableViolations(routes []apispec.Route, ops map[string]map[string]any) []string {
+	var v []string
+	gone := func(path string) bool { return path == "/enter" || strings.HasPrefix(path, "/enter/") }
+	for _, rt := range routes {
+		if gone(rt.Pattern) {
+			v = append(v, "route "+rt.MuxPattern()+" is on the main mux (ADR-0061 D3)")
+		}
+	}
+	for k := range ops {
+		if _, path, _ := strings.Cut(k, " "); gone(path) {
+			v = append(v, "operation "+k+" is in the spec (ADR-0061 D3)")
+		}
+	}
+	return v
+}
+
+func TestADR0061_V2_EnterIsGone(t *testing.T) {
+	for _, v := range enterGoneViolations(newFixture(t, nil).srv) {
+		t.Error(v)
+	}
+	// With no isAdmin wired too.
+	mux, _ := apispec.NewMux(view.New(nil, nil, "", slog.New(slog.DiscardHandler)).Routes())
+	for _, v := range enterGoneViolations(mux) {
+		t.Errorf("unwired gate: %s", v)
+	}
+	ops := loadScoreboardSpec(t).Operations()
+	if len(ops) == 0 {
+		t.Fatal("the spec has no operations: extraction is broken")
+	}
+	for _, v := range enterTableViolations(newSpecFixture(t).srv.Routes(), ops) {
 		t.Error(v)
 	}
 }
 
-// With no isAdmin wired, everyone (the admin identity included) goes to /home.
-func TestADR0060_V4_EnterUnwiredGateIsHome(t *testing.T) {
-	mux, _ := apispec.NewMux(view.New(nil, nil, "", slog.New(slog.DiscardHandler)).Routes())
-	for _, email := range []string{fixtureAdminEmail, participantEmail, ""} {
-		if w := get(mux, "/enter", email, nil); w.Code != http.StatusFound || w.Header().Get("Location") != "/home" {
-			t.Errorf("unwired gate: GET /enter as %q = %d Location %q, want 302 /home", email, w.Code, w.Header().Get("Location"))
-		}
+func TestADR0061_V2_PlantedEntersAreCaught(t *testing.T) {
+	srv := newFixture(t, nil).srv
+	if v := enterGoneViolations(srv); len(v) != 0 {
+		t.Fatalf("the unplanted control is not clean: %v", v)
 	}
-}
-
-func TestADR0060_V4_PlantedEntersAreCaught(t *testing.T) {
-	redirect := func(code int, to func(*http.Request) string, body func(*http.Request) string) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Location", to(r))
-			w.WriteHeader(code)
-			if body != nil {
-				_, _ = w.Write([]byte(body(r)))
+	// at serves fn at path and the real handler everywhere else.
+	at := func(path string, fn http.HandlerFunc) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == path {
+				fn(w, r)
+				return
 			}
-		}
+			srv.ServeHTTP(w, r)
+		})
 	}
-	byRole := func(r *http.Request) string {
+	// dispatch is the ADR-0060 D4 handler GET /enter was.
+	dispatch := func(w http.ResponseWriter, r *http.Request) {
+		to := "/home"
 		if r.Header.Get("X-Auth-Request-Email") == fixtureAdminEmail {
-			return "/admin"
+			to = "/admin"
 		}
-		return "/home"
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Location", to)
+		w.WriteHeader(http.StatusFound)
 	}
-	// The control: the same planted shape with nothing wrong is clean.
-	if v := enterViolations(redirect(http.StatusFound, byRole, nil)); len(v) != 0 {
-		t.Fatalf("the planted control is not clean: %v", v)
-	}
-	planted := map[string]http.HandlerFunc{
-		"builds Location from the query": redirect(http.StatusFound, func(r *http.Request) string {
-			if rd := r.URL.Query().Get("rd"); rd != "" {
-				return rd
-			}
-			return byRole(r)
-		}, nil),
-		"builds Location from X-Forwarded-Prefix": redirect(http.StatusFound, func(r *http.Request) string {
-			return r.Header.Get("X-Forwarded-Prefix") + byRole(r)
-		}, nil),
-		"sends the participant to /portal": redirect(http.StatusFound, func(r *http.Request) string {
-			if to := byRole(r); to == "/admin" {
-				return to
-			}
-			return "/portal"
-		}, nil),
-		"answers 301":               redirect(http.StatusMovedPermanently, byRole, nil),
-		"answers 307":               redirect(http.StatusTemporaryRedirect, byRole, nil),
-		"echoes the query in body":  redirect(http.StatusFound, byRole, func(r *http.Request) string { return r.URL.RawQuery }),
-		"echoes the Host in a body": redirect(http.StatusFound, byRole, func(r *http.Request) string { return r.Host }),
-	}
-	for name, h := range planted {
-		if len(enterViolations(h)) == 0 {
+	for name, h := range map[string]http.Handler{
+		"the ADR-0060 dispatch back at /enter": at("/enter", dispatch),
+		"the dispatch at /enter/":              at("/enter/", dispatch),
+		"a 404 that still names /home": at("/enter", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "/home")
+			w.WriteHeader(http.StatusNotFound)
+		}),
+		"/enter serves the shell": at("/enter", func(w http.ResponseWriter, r *http.Request) {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path = "/home"
+			srv.ServeHTTP(w, r2)
+		}),
+	} {
+		if len(enterGoneViolations(h)) == 0 {
 			t.Errorf("planted /enter %q went undetected", name)
+		}
+	}
+
+	routes, ops := newSpecFixture(t).srv.Routes(), loadScoreboardSpec(t).Operations()
+	if v := enterTableViolations(routes, ops); len(v) != 0 {
+		t.Fatalf("the unplanted tables are not clean: %v", v)
+	}
+	withOp := func(key string) map[string]map[string]any {
+		m := maps.Clone(ops)
+		m[key] = map[string]any{"x-ctf-audience": "participant"}
+		return m
+	}
+	enter := apispec.Route{Method: "GET", Pattern: "/enter", Audience: apispec.AudienceParticipant, Authz: apispec.AuthzNone, RateLimit: "none", Handler: http.NotFoundHandler()}
+	for name, c := range map[string]struct {
+		routes []apispec.Route
+		ops    map[string]map[string]any
+	}{
+		"GET /enter back on the main mux": {append(append([]apispec.Route(nil), routes...), enter), ops},
+		"GET /enter back in the spec":     {routes, withOp("GET /enter")},
+		"GET /enter/{x} in the spec":      {routes, withOp("GET /enter/{x}")},
+	} {
+		if len(enterTableViolations(c.routes, c.ops)) == 0 {
+			t.Errorf("planted %q went undetected", name)
 		}
 	}
 }
