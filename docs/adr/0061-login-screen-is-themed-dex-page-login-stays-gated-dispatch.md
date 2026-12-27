@@ -633,7 +633,12 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
   - 緊急の値の期限に上限 (描画の日 + 14 日) を足した。
   - 無い側への切り替えでは dex-theme を消さない (K1)。
   - `PRE_REF` は main から辿れる commit だけを指す、と決めた。
-- security-engineer: 追補 3 (3) の評価と (7) の K1 についての P2・P1 の R1 の判定を、R1 の後に足す。査定は private。
+- security-engineer (2026-12-28、追補 3 の設計の評価、APPROVE with comments): 「後退は無い」の評価に同意し、追補 1・2 との食い違いは無いとした。MED 2 つと LOW 4 つを出し、追補 3 (3)・(4)・(10)・(14) で受けた。
+  - MED 2 つ: 承認を戻す手段は `skipApprovalScreen: false` だけであること、client が public でないこと。
+  - LOW 4 つ: oauth2-proxy の args と env の検査、前提 (iv) と stand-up の記録、`helmfile build` の出力の filter、Signpost 13 の差分の対象。
+  - 査定は private。
+- security-engineer (2026-12-28、P1 の K1 (追補 3 (7))、APPROVE with comments): 前回の MED は閉じた。査定は private。
+- security-engineer: P2 の実装の R1 の判定は、P2 の R1 の後に足す。査定は private。
 - 一次情報 (2026-12-28 参照):
   - dex `v2.44.0`:
     - `cmd/dex/config.go` (`Web.Headers`・`Frontend`): https://raw.githubusercontent.com/dexidp/dex/v2.44.0/cmd/dex/config.go
@@ -1115,7 +1120,7 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
     - dex の必須の template なので (本文 C5)、V1 も変えない。
     - scope の英語の行は、画面が出ないので直さない。Signpost 11 で承認を戻すときに決める。
   - 契約表の新しい行 (S4c′) に、義務 11 として次を載せる。
-    - 文: 「oauth2-proxy は `approval_prompt = "auto"` をちょうど 1 つ持ち、`prompt` を持たない。dex は `skipApprovalScreen: true` を持つ。staticClients は 1 つ (`oauth2-proxy`) で、その redirect の URI は `https://<appHost>/oauth2/callback` の 1 つだけ。dex は gRPC の API を持たない」。
+    - 文: 「oauth2-proxy は `approval_prompt = "auto"` をちょうど 1 つ持ち、`prompt` を持たない。oauth2-proxy の Deployment の args と env は、承認の parameter を持たない。dex は `skipApprovalScreen: true` を持つ。staticClients は 1 つ (`oauth2-proxy`) で、public でない (`public` が無いか偽)。その redirect の URI は `https://<appHost>/oauth2/callback` の 1 つだけ。dex は gRPC の API を持たない。dex の storage に書けるのは dex だけで、stand-up でそれを記録する」。
     - 理由: app の画面の設計 (本文 D1・D9 の画面の枚数と、approval.html の scope の行を直さないこと) が、この前提に依るため。
 
 **(3) security の評価 (P2 の R1 への入力。判定は security-engineer の R1)**
@@ -1124,23 +1129,37 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
   - 失うのは要求ごとの 1 回の click で、記録は元から無い。
 - 前提 (閉じた集合。今の platform の値で成り立つ):
   - (i) staticClients は `oauth2-proxy` の 1 つ (P1 の `helmfile/releases/dex/values.yaml.gotmpl:75-88`)。prod と local の overlay は client を足さない。
-  - (ii) その redirect の URI は `https://<appHost>/oauth2/callback` の 1 つ (本文 C3、`:87-88`)。
+  - (ii) その redirect の URI は `https://<appHost>/oauth2/callback` の 1 つ (本文 C3、`:87-88`)。client は public でない (`public` の key が無いか、値が偽)。
+    - public の client は secret を持たず、dex は redirect の URI を別の規則で扱う (security-engineer の指摘。本追補では source を確かめていない)。
   - (iii) dex の gRPC の API (client を足せる口) を設定していない。dex の values の 3 つの file は `grpc` を持たない (grep)。
+  - (iv) dex の storage に書けるのは dex だけ (記録として置く前提)。
+    - client を足せる口は gRPC だけではない。
+      - prod の dex の storage は Kubernetes (P1 の `helmfile/releases/dex/values-prod.yaml.gotmpl:63-66`)。local は memory。
+      - storage が Kubernetes の場合、namespace `dex` の dex の CRD (oauth2clients) に書ける主体は、client を足せる。
+      - dex は、storage の client を staticClients と並べて受ける (security-engineer の指摘。本追補では source を確かめていない)。
+    - この前提は描画の検査からは見えない。stand-up の記録で見る ((10) (b))。
 - 前提の下で言えること:
   - code の届き先は、自分たちの oauth2-proxy の callback 1 つに閉じる。
   - 承認の画面の有無は、code の届き先も、callback の側の照合も変えない。変わるのは「利用者が 1 回 click するか」だけ。
   - password の connector では、利用者は毎回 password を入れる。入力そのものが意思の表示で、承認の click はそれに何も足さない。
 - 別の client が足されたとき:
   - skip は server 全体の値なので、足した client にも承認の画面が出ない。
-  - (i)〜(iii) のどれかを崩す変更は、承認の扱いを決め直す追補と R1 の後でなければ merge しない。決め直しの例: `approval_prompt` を `force` に戻す、`skipApprovalScreen` を偽にする。
-  - (4) の描画の検査が、その変更を赤にする (Signpost 11)。
+  - (i)〜(iv) のどれかを崩す変更は、承認の扱いを決め直す追補と R1 の後でなければ merge しない。
+  - 承認を戻す手段は、server 全体の `skipApprovalScreen` を偽にすることだけ。
+  - `approval_prompt` は要求の側が決める値なので、他の client の要求を守らない。`force` に戻しても、自分たちの oauth2-proxy の画面が戻るだけ。
+  - (4) の描画の検査は、(i)〜(iii) を崩す変更を赤にする。(iv) は描画からは見えないので、(10) (b) の stand-up の記録で見る (Signpost 11)。
 - Google の connector (ADR-0034 S3):
   - S3 は client を足さないので、(i)〜(iii) は変わらない。dex の承認の画面と、Google 側の同意の画面は別のもの。
   - ただし、Google の session が残っている人は、何も入力せずに login を終えうる。その場合、承認の click がその人の唯一の操作だった。
     - 得られるのは本人の identity の session だけで、他人の identity にはならない。
     - それでも受け入れるかは、S3 の追補と R1 が決める。
   - dex の Google の connector が、上流に送る prompt をどう扱うかは未確認。S3 が確かめる。
-- 評価 (architect): 前提 (i)〜(iii) の下で、security の後退は無い。前提を機械で縛ること ((4)) を条件にする。
+- 評価 (architect と security-engineer): 前提 (i)〜(iv) の下で、security の後退は無い。
+  - 根拠 (security-engineer、2026-12-28):
+    - `skipApprovalScreen: true` は、既に platform の main に在る。
+    - 承認を強いるのは、要求の側の `approval_prompt` の値だけ。
+    - そのため A1 で変わるのは、「自分たちの oauth2-proxy が、自ら承認の画面を求めるのをやめる」ことだけ。
+  - 条件: 前提 (i)〜(iii) は機械で縛る ((4))。(iv) は記録で見る ((10) (b))。
 
 **(4) 機械の判定 (段 P2)**
 - 描画の検査:
@@ -1149,10 +1168,12 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
     - 描画した `configFile` に、key `approval_prompt` がちょうど 1 つあり、値が `"auto"` である。
     - key `prompt` が無い。
     - `configFile` が効く形である。chart の `alphaConfig` は有効にしない (有効にすると `configFile` は無視される。chart 10.4.3 の `values.yaml` の注記)。
+    - 描画した Deployment の args と env に、`--approval-prompt`・`--prompt`・`OAUTH2_PROXY_APPROVAL_PROMPT`・`OAUTH2_PROXY_PROMPT` が無い。flag と env は、設定の file より優先するため (security-engineer の指摘)。
   - dex の側で、描画した config について確かめること:
     - `oauth2.skipApprovalScreen` が真。
     - `staticClients` がちょうど 1 つで、`id` が `oauth2-proxy`。
     - その `redirectURIs` が `["https://<appHost>/oauth2/callback"]` と完全一致する。
+    - その client に `public` の key が無いか、値が偽。
     - `grpc` の key が無い。
   - theme の在る側と無い側の両方に当てる。
   - 植えた case (どれも赤):
@@ -1164,6 +1185,9 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
     - redirect の URI を 1 つ足す。
     - `skipApprovalScreen` を偽にする。
     - `grpc` を足す。
+    - client に `public: true` を足す。
+    - oauth2-proxy の Deployment の args に `--approval-prompt=force` を足す。
+    - oauth2-proxy の Deployment の env に `OAUTH2_PROXY_PROMPT` を足す。
 - verify-auth: 本文 V5 に (c) を足して読む (下の (12))。
 - P2 は dex の values を変えない。そのため P1 の `[V3-absent-diff]` の `PRE_REF` ((8)) は動かさない。
 
@@ -1321,16 +1345,21 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
 
 **(10) prod の pin の前に残る確認**
 - (a) CEO の手: prod と vm-prod で `helmfile build` を通す。2 つ目の document の `environments:` の宣言し直しが、`secrets:` と kubeContext を壊さないことを確かめる。
-  - sops の復号を伴うので、CEO の手で行う。
-  - 出力には、復号した値が出うる。記録に貼るのは次の 3 つだけにする。
-    - `secrets:` の file が読まれたこと。
+  - sops の復号を伴うので、CEO の手で、AI の session の外で行う。
+  - 出力の `renderedvalues` には、復号した secret の全部が入る。全文を、端末・file・AI の session に出さない。
+  - 抽出の段で filter に通し、filter の出力だけを見る。filter が選ぶのは次の 3 つだけ。
+    - `renderedvalues` の key の名前 (値は選ばない)。`secrets:` の file が読まれたことは、その file の key の名前が在ることで見る。
     - kubeContext の行。
     - `dexThemeRead` の値。
+  - 記録に貼るのは、filter の出力だけ。
   - 壊れると分かったら、pin を止め、P1 の値の渡し方を決め直す追補を書く。
 - (b) P3:
   - check の script を CI に配線する。platform の Actions が止まっている間は、apply の前に手で走らせた結果を、stand-up の記録 (private) に貼る。
   - helmfile の版の注記を 1.4.3 に直す。
   - (6) の期限切れの手順と、(8) の 1 行を runbook に書く。
+  - stand-up の手順に、1 手を足す: prod と vm-prod で、namespace `dex` の dex の client の object (oauth2clients) の数を記録する ((3) の (iv))。
+    - staticClients は storage に書かれない見込みなので、期待する数は 0。この見込みは、最初の記録で確かめる。
+    - 0 でなければ、pin と参加者の入場を止めて調べる。
 - (c) (2)・(5) の P2、(7) の P1 の変更、(12) の V7 の段階 2。
 
 **(11) 段の表の読み替え (本文 D16 と追補 2 (9) に足して読む)**
@@ -1381,7 +1410,7 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
 - (2) の承認の画面 (契約表の義務 11 の新設を含む): **yes, if**
   - 1. (4) の描画の検査と、その植えた case が P2 に入る。
   - 2. (12) の V5 (c) とその植えた case が P2 に入り、login の 3 か所の全部に当たる。
-  - 3. P2 の R1 が (3) の前提 (i)〜(iii) を確かめ、Google の connector の項を S3 の残りとして記録する。
+  - 3. P2 の R1 が (3) の前提 (i)〜(iii) を確かめる。あわせて、(iv) の記録の手順が P3 に入ること、Google の connector の項を S3 の残りとすることを記録する。
   - 4. P2 の PR 本文に、oauth2-proxy が解決した chart の版と image の tag (helmfile の diff か描画から取る) を貼る。v7.15.2 でない場合は、その版の `LegacyProvider.convert` を R1 が確かめる。
 - (6)〜(8) の P1 の名前と振る舞い: **yes, if**
   - 1. (6) の期限の上限 (描画の日 + 14 日) と、その植えた case が P1 に入る。描画の日を値で与える口を作らない。
@@ -1390,12 +1419,12 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
 - (9) の H6 の固定: **yes, if** (9) の H6 の条件 (chart の `templates/` の差分を P1 の PR 本文に貼る) を満たす。
 
 **(14) Signposts (本文の Signposts に 11〜15 として足して読む)**
-11. dex に 2 つ目の client を足す、redirect の URI を足す、または dex の gRPC の API を有効にする。
-    → (3) の前提が崩れる。承認の扱い (`approval_prompt = "force"` に戻すか) を追補で決め、R1 の後に merge する。承認を戻すなら、approval.html の scope の行の文もそこで決める。
+11. dex に 2 つ目の client を足す、redirect の URI を足す、client を public にする、dex の gRPC の API を有効にする、または dex 以外の主体が dex の storage に書けるようにする。
+    → (3) の前提が崩れる。承認の扱いを追補で決め、R1 の後に merge する。承認を戻す手段は、server 全体の `skipApprovalScreen: false` だけ。`approval_prompt = "force"` は自分たちの client の画面を戻すだけで、他の client を守らない。承認を戻すなら、approval.html の scope の行の文もそこで決める。
 12. oauth2-proxy の chart か image を上げて、legacy の変換 (既定の `force`、`prompt` の優先) が変わる。または `approval_prompt` が廃止される (field の注記は「Deprecated by OIDC 1.0」)。または設定が `alphaConfig` に移る。
     → V5 (c) が赤になる。新しい設定の形 (login の URL の parameter) で同じ値を置く追補を書く。
 13. dex の版を上げる (本文 D8)。
-    → D8 の手順 (1) の差分の対象に、`server/oauth2.go` (`approval_prompt` の読み、`prompt` を読むようになったか) と `server/handlers.go` (`finalizeLogin` の skip の条件) を足して読む (読み替え)。同じ PR で (8) を行う。
+    → D8 の手順 (1) の差分の対象に、`server/oauth2.go` (`approval_prompt` の読み、`prompt` を読むようになったか) と `server/handlers.go` (`finalizeLogin` の skip の条件) を足して読む (読み替え)。あわせて、次の 2 つを差分で見る。(a) login の session の機能 (一度の入力の後、次の login で入力を求めない仕組み) が入ったか。入ったなら、(3) の「入力そのものが意思の表示」の前提を見直す。(b) public の client と、device の flow の redirect の扱いが変わったか。同じ PR で (8) を行う。
 14. 緊急の値の期限切れの `fail` で、stand-up か rollback の描画が 1 回でも止まる。
     → 期限の前に警告を出すか (例: 残り 3 日で警告) を見直す。
 15. `charts/dex-theme/files/` の file を消すか改名する変更が入る。または、dex の upgrade の失敗で atomic に戻った dex が、mount で止まる事例が 1 回でも出る。
@@ -1420,3 +1449,4 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
   - V7 の段階 2 の、(b) の 1 手と (g)。
   - (9) の H6 の差分。
   - (10) (a) の prod と vm-prod の build (CEO の手)。
+  - (10) (b) の、namespace `dex` の client の object の数 ((3) の (iv))。
