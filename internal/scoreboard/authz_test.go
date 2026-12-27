@@ -369,10 +369,11 @@ func TestAuthz_AllDeclaredGatesEnforced(t *testing.T) {
 	if selfOnlyGated != 1 {
 		t.Fatalf("expected exactly 1 Authz: self route (ADR-0056 D4: POST /api/users/{user}/challenges/{cid}/questions/{qid}/answer), got %d", selfOnlyGated)
 	}
-	// POST /csp-report is Issue #95; GET /login is ADR-0059 D4. ADR-0028's
-	// static route GET /static/{asset} is the public mode's since ADR-0059 S5.
+	// POST /csp-report is Issue #95; GET /login is ADR-0059 D4; GET /enter and
+	// GET /home are ADR-0060 D4 and D1. ADR-0028's static route GET
+	// /static/{asset} is the public mode's since ADR-0059 S5.
 	pinRouteSet(t, "identity source none", none, []string{
-		"GET /healthz", "GET /login", "GET /metrics", "GET /portal", "POST /csp-report",
+		"GET /enter", "GET /healthz", "GET /home", "GET /login", "GET /metrics", "GET /portal", "POST /csp-report",
 	})
 	// internal-claimed-identity is internal-only (browser path closed); the
 	// collector-only participant display-name route went in ADR-0034 D12 S1.
