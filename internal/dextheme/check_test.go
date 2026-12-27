@@ -128,7 +128,7 @@ var sourceLine = regexp.MustCompile(`^dexidp/dex (v[0-9]+\.[0-9]+\.[0-9]+) [0-9a
 // each one at least once.
 var allRules = append([]string{"a-files", "a-ext", "a-magic", "b-parse", "b-define", "b-call", "b-template",
 	"c-field", "c-forbidden", "c-dot", "c-render", "d-form", "d-override", "e-on", "e-abs-url", "e-css-import", "e-css-url", "e-css-escape",
-	"f-url", "f-link-rel", "g-doctype", "g-lang", "g-robots", "g-referrer", "g-mark", "g-heading", "h-copy",
+	"f-url", "f-link-rel", "g-doctype", "g-lang", "g-robots", "g-referrer", "g-mark", "g-mark-bytes", "g-heading", "h-copy",
 	"i-csp", "i-paths", "i-sha", "i-extra", "i-image", "i-contract", "j-table", "j-source"}, eRules()...)
 
 func eRules() []string {
@@ -146,6 +146,7 @@ func checkTheme(in input) *report {
 	checkFirstBytes(r, files)
 	checkCSS(r, files)
 	checkCopies(r, files, in.copies)
+	checkMarkBytes(r, files, in.ann)
 	checkAnnotations(r, in.ann, files)
 	ver := findVersion(r, in.ann, in.versions)
 	checkTemplates(r, files, in.ann, ver)
@@ -255,6 +256,21 @@ func checkCopies(r *report, files map[string][]byte, copies map[string][]byte) {
 		if got, ok := files[p]; !ok || !bytes.Equal(got, want) {
 			r.add("h-copy", p, "not a byte copy of its source")
 		}
+	}
+}
+
+// V1 (g), addendum 2 (3) and (11) 3: platform's verify-auth finds the theme mark
+// by its bytes, not by parsing HTML, so header.html's source holds the mark as
+// exactly these bytes (name before content, double quotes, the contract version
+// in decimal), once. The parsed value is g-mark, on every rendered page.
+func checkMarkBytes(r *report, files map[string][]byte, a annotations) {
+	src, ok := files["templates/header.html"]
+	if !ok {
+		return // a-files
+	}
+	mark := fmt.Sprintf(`<meta name="%s" content="%d">`, themeMark, a.contract)
+	if n := bytes.Count(src, []byte(mark)); n != 1 {
+		r.add("g-mark-bytes", "templates/header.html", "%s occurs %d times, want exactly once", mark, n)
 	}
 }
 

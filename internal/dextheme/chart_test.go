@@ -17,6 +17,8 @@ package dextheme
 //     extraKeys is a list of strings in strictly ascending order (no repeat).
 //     csp holds the slot <dnsSuffix>; the parser splits at it and checkTheme
 //     wants exactly one slot (i-csp).
+//   - The value's bytes are printable ASCII (0x20-0x7E) and newlines, without a
+//     backslash (addendum 2 (11) 2), checked before anything else.
 //
 // The values (the table against files/, the hash, the digest's form, the CSP's
 // text, the key set, the version's tables) are checkTheme's rules, not the
@@ -85,6 +87,14 @@ func decodeAnnotations(ann map[string]string) (annotations, error) {
 	val, ok := ann[annotationName]
 	if !ok {
 		return a, fmt.Errorf("no annotation %s", annotationName)
+	}
+	// Addendum 2 (11) 2: the value is printable ASCII and newlines only, and has no
+	// backslash, so no escape is left that JSON (encoding/json here) and YAML
+	// (helmfile's fromYaml) could read two ways.
+	for i := 0; i < len(val); i++ {
+		if c := val[i]; c != '\n' && (c < 0x20 || c > 0x7E || c == 0x5C) {
+			return a, fmt.Errorf("%s: byte 0x%02X at offset %d is not printable ASCII or a newline, or is a backslash", annotationName, c, i)
+		}
 	}
 	if err := noDuplicateMembers([]byte(val)); err != nil {
 		return a, err
@@ -301,20 +311,23 @@ func member(t *testing.T, val, name string, raw any) string {
 	if _, ok := m[name]; !ok && raw == nil {
 		t.Fatalf("no member %s to delete", name)
 	}
+	// Encoded without HTML escaping: json.Marshal writes < and > (the CSP's slot) as
+	// < / >, a backslash the parser refuses before the planted defect.
+	encode := func(v any) []byte {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(v); err != nil {
+			t.Fatal(err)
+		}
+		return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
+	}
 	if raw == nil {
 		delete(m, name)
 	} else {
-		b, err := json.Marshal(raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		m[name] = b
+		m[name] = encode(raw)
 	}
-	b, err := json.Marshal(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	return string(encode(m))
 }
 
 // textual replaces old (which must occur once) in the annotation's text.
@@ -362,6 +375,15 @@ func TestADR0061_T3b_PlantedAnnotationsAreRefused(t *testing.T) {
 		{"Items instead of items", only(textual(t, val, `"items": {`, `"Items": {`)), "not exactly"},
 		{"Contract instead of contract", only(textual(t, val, `"contract": 1,`, `"Contract": 1,`)), "not exactly"},
 		{"dex.ImageDigest instead of dex.imageDigest", only(textual(t, val, `"imageDigest":`, `"ImageDigest":`)), "not exactly"},
+		{"dex.imagedigest instead of dex.imageDigest", only(textual(t, val, `"imageDigest":`, `"imagedigest":`)), "not exactly"},
+		// Addendum 2 (11) 2: the value's bytes. Each would decode as JSON to the same
+		// or a harmless value; the parser refuses the byte itself.
+		{"a path written with the escape of a dot (backslash u002e)", only(textual(t, val, `"robots.txt": "robots.txt",`, "\"robots.txt\": \"robots\x5cu002etxt\",")), "byte 0x5C"},
+		{"a backslash escape of a quote", only(textual(t, val, `"robots.txt": "robots.txt",`, `"robots.txt": "robots.txt\"",`)), "byte 0x5C"},
+		{"a tab as whitespace", only(textual(t, val, `"contract": 1,`, "\"contract\":\t1,")), "byte 0x09"},
+		{"a carriage return", only(textual(t, val, `"contract": 1,`, "\"contract\": 1,\r")), "byte 0x0D"},
+		{"a byte outside ASCII", only(textual(t, val, `"robots.txt": "robots.txt",`, "\"robots.txt\": \"robots.txt\xc3\xa9\",")), "byte 0xC3"},
+		{"a DEL byte", only(textual(t, val, `"contract": 1,`, "\"contract\": 1,\x7f")), "byte 0x7F"},
 		{"contract and Contract both", only(textual(t, val, `"contract": 1,`, `"contract": 1, "Contract": 2,`)), "not exactly"},
 		{"dex.imageTag and dex.ImageTag both", only(textual(t, val, `"imageTag": "`+good.tag+`",`, `"imageTag": "`+good.tag+`", "ImageTag": "v0.0.0",`)), "not exactly"},
 		{"sha256 null", only(textual(t, val, `"sha256": "`+good.sha256+`"`, `"sha256": null`)), "missing"},
