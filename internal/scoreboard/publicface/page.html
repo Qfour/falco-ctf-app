@@ -8,17 +8,55 @@
 {{end}}<link rel="icon" href="{{.Icon}}">
 </head>
 <body>
-<main class="pf-frame">
-<header class="pf-head">
+<div class="pf-site">
+<header class="pf-bar">
 <h1>Falco CTF</h1>
-</header>
-<section class="pf-body">
-<p>Falco CTF は、オープンソースのランタイムセキュリティツール Falco を使って、コンテナへの攻撃とその検知を手を動かして学ぶイベントです。</p>
-{{if .Schedule.Shown}}<p class="pf-when">開催日時: {{.Schedule.Start}} 〜 {{.Schedule.End}}</p>
-{{end}}</section>
-<footer class="pf-act">
+<nav class="pf-nav">
 <a href="/login">ログイン</a>
-</footer>
+</nav>
+</header>
+<main class="pf-main">
+<p class="pf-lead">Falco CTF は、オープンソースのランタイムセキュリティツール Falco を使って、コンテナへの攻撃とその検知を手を動かして学ぶイベントです。</p>
+{{if .Schedule.Shown}}<p class="pf-when">開催日時: {{.Schedule.Start}} 〜 {{.Schedule.End}}</p>
+{{end}}<section class="pf-sec">
+<h2>何をするか</h2>
+<p>参加者ひとりに 1 つずつ、コンテナの演習環境が用意されます。ブラウザの中の端末で攻撃者の操作を自分でたどり、それを Falco がどう捉えるかを見ます。</p>
+<p>課題には、わざと検知されるもの、検知を避けて目的を果たすもの、残った記録から起きたことを調べるもの、などがあり、どれを扱うかは回によって異なります。</p>
+</section>
+<section class="pf-sec">
+<h2>身に付くこと</h2>
+<ul>
+<li>コマンドの実行が、Falco が出すアラートにどう現れるかを読み取る</li>
+<li>検知ルールの条件を読み、何が検知され、何が検知されないかを考える</li>
+<li>攻撃の流れを、MITRE ATT&amp;CK の分類 (Tactic) に沿って整理する</li>
+</ul>
+</section>
+<section class="pf-sec">
+<h2>対象となる方</h2>
+<p>Linux のターミナルで、ファイルの表示や検索、パイプなどの基本的なコマンドを使える方。Falco やセキュリティの専門知識は前提にしません。</p>
+</section>
+<section class="pf-sec">
+<h2>当日の流れ</h2>
+<ol>
+<li>ログインすると、参加者の画面に移ります。</li>
+<li>Tutorial で、Falco の基本を読みます。</li>
+<li>Story の Chapter に沿って、Scenario を進めます。</li>
+</ol>
+</section>
+<section class="pf-sec">
+<h2>参加に必要なもの</h2>
+<ul>
+<li>Web ブラウザ (手元にツールを入れる必要はありません)</li>
+<li>参加者として登録されたアカウント</li>
+<li>会社などのネットワークから参加する場合、proxy の設定によっては端末の画面が表示されないことがあります。</li>
+</ul>
+</section>
+<section class="pf-sec">
+<h2>Falco について</h2>
+<p>Falco は、コンテナやホストの上で起きる syscall (システムコール) を監視し、ルールに合う振る舞いを見つけるとアラートを出すツールです。</p>
+</section>
+<p class="pf-end">参加者の方は、ページ上部の「ログイン」から入ってください。</p>
 </main>
+</div>
 </body>
 </html>

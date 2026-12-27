@@ -27,6 +27,128 @@ const (
 	pageWantLabel   = "開催日時: "
 )
 
+// pageWantSections are the overview's sections in the wording the CEO approved
+// on 2026-12-27 (draft A), as the reader sees it: each heading (an h2, in this
+// order) and the sentences and list items under it. pageWantClosing is the last
+// paragraph; it names the login link at the top of the page and is not a link.
+var pageWantSections = []struct {
+	heading string
+	text    []string
+}{
+	{"何をするか", []string{
+		"参加者ひとりに 1 つずつ、コンテナの演習環境が用意されます。ブラウザの中の端末で攻撃者の操作を自分でたどり、それを Falco がどう捉えるかを見ます。",
+		"課題には、わざと検知されるもの、検知を避けて目的を果たすもの、残った記録から起きたことを調べるもの、などがあり、どれを扱うかは回によって異なります。",
+	}},
+	{"身に付くこと", []string{
+		"コマンドの実行が、Falco が出すアラートにどう現れるかを読み取る",
+		"検知ルールの条件を読み、何が検知され、何が検知されないかを考える",
+		"攻撃の流れを、MITRE ATT&CK の分類 (Tactic) に沿って整理する",
+	}},
+	{"対象となる方", []string{
+		"Linux のターミナルで、ファイルの表示や検索、パイプなどの基本的なコマンドを使える方。Falco やセキュリティの専門知識は前提にしません。",
+	}},
+	{"当日の流れ", []string{
+		"ログインすると、参加者の画面に移ります。",
+		"Tutorial で、Falco の基本を読みます。",
+		"Story の Chapter に沿って、Scenario を進めます。",
+	}},
+	{"参加に必要なもの", []string{
+		"Web ブラウザ (手元にツールを入れる必要はありません)",
+		"参加者として登録されたアカウント",
+		"会社などのネットワークから参加する場合、proxy の設定によっては端末の画面が表示されないことがあります。",
+	}},
+	{"Falco について", []string{
+		"Falco は、コンテナやホストの上で起きる syscall (システムコール) を監視し、ルールに合う振る舞いを見つけるとアラートを出すツールです。",
+	}},
+}
+
+const pageWantClosing = "参加者の方は、ページ上部の「ログイン」から入ってください。"
+
+// pageShape is the page's outline as the tokenizer reads it: the text of each
+// heading element in document order ("h1 Falco CTF", "h2 何をするか", ...), and
+// for each <a> whether it lies inside <header>.
+func pageShape(body []byte) (headings []string, linkInHeader []bool) {
+	z := html.NewTokenizer(bytes.NewReader(body))
+	inHeader, heading := 0, -1
+	for tt := z.Next(); tt != html.ErrorToken; tt = z.Next() {
+		tok := z.Token()
+		switch tt {
+		case html.StartTagToken:
+			switch tok.Data {
+			case "header":
+				inHeader++
+			case "a":
+				linkInHeader = append(linkInHeader, inHeader > 0)
+			case "h1", "h2", "h3", "h4", "h5", "h6":
+				headings = append(headings, tok.Data+" ")
+				heading = len(headings) - 1
+			}
+		case html.EndTagToken:
+			switch tok.Data {
+			case "header":
+				inHeader--
+			case "h1", "h2", "h3", "h4", "h5", "h6":
+				heading = -1
+			}
+		case html.TextToken:
+			if heading >= 0 {
+				headings[heading] += tok.Data
+			}
+		}
+	}
+	return headings, linkInHeader
+}
+
+// The overview's outline (the CEO's instruction of 2026-12-27): one h1, the
+// sections' h2 in order and nothing deeper; one link, in the header; every
+// approved sentence and the closing line once.
+func TestPage_TheOverviewHoldsTheApprovedSections(t *testing.T) {
+	wantHeadings := []string{"h1 Falco CTF"}
+	for _, s := range pageWantSections {
+		wantHeadings = append(wantHeadings, "h2 "+s.heading)
+	}
+	for _, tc := range pageSchedules {
+		t.Run(tc.name, func(t *testing.T) {
+			pg, _ := pageFor(t, tc.start, tc.end)
+			headings, links := pageShape(pg.body)
+			if strings.Join(headings, "\n") != strings.Join(wantHeadings, "\n") {
+				t.Errorf("headings %q, want %q", headings, wantHeadings)
+			}
+			if len(links) != 1 || !links[0] {
+				t.Errorf("links inside <header>: %v; want exactly one link, in the header", links)
+			}
+			text, _ := pageTokens(pg.body)
+			for _, s := range pageWantSections {
+				for _, want := range s.text {
+					if strings.Count(text, want) != 1 {
+						t.Errorf("section %s: the page's text does not hold %q exactly once", s.heading, want)
+					}
+				}
+			}
+			if strings.Count(text, pageWantClosing) != 1 || !strings.HasSuffix(strings.TrimSpace(text), pageWantClosing) {
+				t.Errorf("the page's text does not end with %q (once):\n%s", pageWantClosing, text)
+			}
+		})
+	}
+	// Planted: a second link (in the body) and a link outside the header are red,
+	// and so is a heading one level deeper.
+	pg, _ := pageFor(t, "", "")
+	for _, p := range []struct{ name, from, to string }{
+		{"a second link", "<p class=\"pf-end\">", "<p class=\"pf-end\"><a href=\"/login\">ログイン</a>"},
+		{"the link out of the header", "<nav class=\"pf-nav\">\n<a href=\"/login\">ログイン</a>\n</nav>\n</header>", "</header>\n<nav class=\"pf-nav\">\n<a href=\"/login\">ログイン</a>\n</nav>"},
+		{"an h3", "<h2>Falco について</h2>", "<h3>Falco について</h3>"},
+	} {
+		body := bytes.Replace(pg.body, []byte(p.from), []byte(p.to), 1)
+		if bytes.Equal(body, pg.body) {
+			t.Fatalf("planted %s: the change did not apply", p.name)
+		}
+		headings, links := pageShape(body)
+		if strings.Join(headings, "\n") == strings.Join(wantHeadings, "\n") && len(links) == 1 && links[0] {
+			t.Errorf("planted %s: the outline check stays green", p.name)
+		}
+	}
+}
+
 // pageSchedules are (xiv)'s four: none, the same day, across midnight, and two
 // offsets on the same local date.
 var pageSchedules = []struct{ name, start, end string }{

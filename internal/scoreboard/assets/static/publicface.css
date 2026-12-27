@@ -13,39 +13,65 @@ body {
   color: var(--ui-text);
   background-color: var(--ui-bg);
 }
-.pf-frame {
+/* The overview (GET /): a top bar with the name on the left and the one link
+   on the right, then the text in one column of a readable width. The bar wraps
+   the link under the name only where both do not fit on one row. */
+.pf-site { width: 100%; }
+.pf-bar {
   display: flex;
-  flex-direction: column;
-  gap: var(--ui-space-5);
-  width: 100%;
-  max-width: 36rem;
-  margin: auto;
-  padding: var(--ui-space-6);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-md);
-  color: var(--ui-text);
-  background-color: var(--ui-surface-1);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3) var(--ui-space-4);
+  padding: 0 0 var(--ui-space-4);
+  border-bottom: 1px solid var(--ui-border);
 }
-.pf-head h1 {
+.pf-bar h1 {
   margin: 0;
   font-family: var(--ui-font-display);
-  font-size: clamp(var(--ui-fs-2xl), 5vw, 2.5rem);
+  font-size: var(--ui-fs-2xl);
   line-height: var(--ui-lh-tight);
 }
-.pf-body {
+.pf-main {
+  max-width: 40rem;
+  margin: var(--ui-space-8) auto 0;
+  padding: 0 0 var(--ui-space-8);
+}
+.pf-lead {
+  margin: 0;
+  font-size: var(--ui-fs-lg);
+}
+.pf-sec {
   display: flex;
   flex-direction: column;
   gap: var(--ui-space-3);
+  margin: var(--ui-space-8) 0 0;
 }
-.pf-body p { margin: 0; }
+.pf-sec h2 {
+  margin: 0;
+  font-family: var(--ui-font-display);
+  font-size: var(--ui-fs-xl);
+  line-height: var(--ui-lh-tight);
+}
+.pf-sec p { margin: 0; }
+.pf-sec ul, .pf-sec ol {
+  margin: 0;
+  padding: 0 0 0 var(--ui-space-6);
+}
+.pf-end {
+  margin: var(--ui-space-8) 0 0;
+  padding: var(--ui-space-6) 0 0;
+  border-top: 1px solid var(--ui-border);
+}
 .pf-when {
+  margin: var(--ui-space-4) 0 0;
   padding: var(--ui-space-2) var(--ui-space-3);
   border-radius: var(--ui-radius-sm);
   font-size: var(--ui-fs-sm);
   color: var(--ui-text-2);
   background-color: var(--ui-surface-2);
 }
-.pf-act a {
+.pf-nav a {
   display: inline-flex;
   align-items: center;
   min-height: var(--ui-tap-min);
@@ -56,5 +82,5 @@ body {
   color: var(--ui-on-accent);
   background-color: var(--ui-accent);
 }
-.pf-act a:hover { text-decoration-line: underline; }
-.pf-act a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.pf-nav a:hover { text-decoration-line: underline; }
+.pf-nav a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }

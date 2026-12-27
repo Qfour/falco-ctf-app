@@ -26,7 +26,7 @@ import (
 var pfSheets = map[string]string{
 	"fonts.0000000000000000.css":      `@font-face { font-family: "Fixture Display"; src: url(/pf/display.woff2) format("woff2"); } h1 { font-family: "Fixture Display", sans-serif; }`,
 	"tokens.1111111111111111.css":     `:root { --ui-tap-min: 2.75rem; } body { margin: 0; color: #eee; background: #222; }`,
-	"publicface.2222222222222222.css": `main footer a { display: inline-block; min-height: 2.75rem; text-decoration-line: none; }`,
+	"publicface.2222222222222222.css": `header { display: flex; align-items: center; justify-content: space-between; } h1 { margin: 0; } header nav a { display: inline-block; min-height: 2.75rem; text-decoration-line: none; }`,
 }
 
 // pfSheetLink is a stylesheet link to /pf/<name>, with its sha384 or without.
@@ -39,12 +39,22 @@ func pfSheetLink(name string, withIntegrity bool) string {
 	return `<link rel="stylesheet" href="/pf/` + name + `"` + attr + `>`
 }
 
-// pfPage has the public page's shape (page.html): header > h1, section > p
-// [+ p], footer > a.
+// pfPage has the public page's shape (page.html): header > h1 + nav > a, then
+// main > p [+ p], a section with an h2, and p.
 func pfPage(links, style, h1, when string) string {
 	return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>self-test: public page</title>` +
-		links + style + `</head><body><main><header><h1>` + h1 + `</h1></header><section><p>A synthetic summary.</p>` + when +
-		`</section><footer><a href="/login">log in</a></footer></main></body></html>`
+		links + style + `</head><body><div><header><h1>` + h1 + `</h1><nav><a href="/login">log in</a></nav></header><main><p>A synthetic summary.</p>` + when +
+		`<section><h2>A section</h2><p>Its text.</p></section><p>A closing line.</p></main></div></body></html>`
+}
+
+// pfPlant is page with one planted change; it fails the test when from is not
+// in page, so a case never runs on the right page by mistake.
+func pfPlant(t *testing.T, page, from, to string) string {
+	t.Helper()
+	if !strings.Contains(page, from) {
+		t.Fatalf("planted %q: not in the page", from)
+	}
+	return strings.Replace(page, from, to, 1)
 }
 
 func TestSelfTest_PublicPage_PredicatesTurnRedOnPlantedDefects(t *testing.T) {
@@ -52,6 +62,7 @@ func TestSelfTest_PublicPage_PredicatesTurnRedOnPlantedDefects(t *testing.T) {
 	const start, end = "START-ONE", "END-TWO"
 	inOrder := pfSheetLink(fonts, true) + pfSheetLink(tokens, true) + pfSheetLink(own, true)
 	when := `<p>when: ` + start + ` to ` + end + `</p>`
+	right := pfPage(inOrder, "", "Falco CTF", when)
 	cases := []struct {
 		name, page, wantStart, wantEnd string
 		// once, link: a part of what publicPageOnce / publicLinkProblems must
@@ -65,9 +76,15 @@ func TestSelfTest_PublicPage_PredicatesTurnRedOnPlantedDefects(t *testing.T) {
 		{"an element inside the heading", pfPage(inOrder, "", "Falco <span>CTF</span>", when), start, end, "plain text", ""},
 		{"no schedule line where one is expected", pfPage(inOrder, "", "Falco CTF", ""), start, end, "the schedule line", ""},
 		{"the two ends in the wrong order", pfPage(inOrder, "", "Falco CTF", `<p>when: `+end+` to `+start+`</p>`), start, end, "the schedule line", ""},
-		{"a schedule line where none is expected", pfPage(inOrder, "", "Falco CTF", when), "", "", "summary alone", ""},
-		{"an underlined link", pfPage(inOrder, `<style>main footer a { text-decoration-line: underline; }</style>`, "Falco CTF", when), start, end, "", "text-decoration-line underline"},
-		{"a link shorter than --ui-tap-min", pfPage(inOrder, `<style>main footer a { min-height: 0; }</style>`, "Falco CTF", when), start, end, "", "want at least --ui-tap-min"},
+		{"a schedule line where none is expected", pfPage(inOrder, "", "Falco CTF", when), "", "", "the summary and the closing line", ""},
+		{"an underlined link", pfPage(inOrder, `<style>header nav a { text-decoration-line: underline; }</style>`, "Falco CTF", when), start, end, "", "text-decoration-line underline"},
+		{"a link shorter than --ui-tap-min", pfPage(inOrder, `<style>header nav a { min-height: 0; }</style>`, "Falco CTF", when), start, end, "", "want at least --ui-tap-min"},
+		{"a second link, in the text", pfPlant(t, right, `<p>A closing line.</p>`, `<p>A closing line. <a href="/login">log in</a></p>`), start, end, "2 links", ""},
+		{"the one link out of the header", pfPlant(t, right, `<nav><a href="/login">log in</a></nav></header>`, `</header><nav><a href="/login">log in</a></nav>`), start, end, "want one link, at", "no element matches"},
+		{"an h3 under the h1", pfPlant(t, right, `<h2>A section</h2>`, `<h3>A section</h3>`), start, end, "want one h1 and then h2 only", ""},
+		{"a second h1", pfPlant(t, right, `<h2>A section</h2>`, `<h1>A section</h1>`), start, end, "want one h1 and then h2 only", ""},
+		{"the link under the heading", pfPage(inOrder, `<style>header { display: block; }</style>`, "Falco CTF", when), start, end, "", "not on the heading's row"},
+		{"the link next to the heading, on the left", pfPage(inOrder, `<style>header { justify-content: flex-start; }</style>`, "Falco CTF", when), start, end, "", "not in the right half"},
 	}
 	font, err := os.ReadFile(filepath.Join("..", "scoreboard", "assets", "vendor", "fonts", "chakrapetch-700.woff2"))
 	if err != nil {

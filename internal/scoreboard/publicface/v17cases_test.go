@@ -418,7 +418,7 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 		return out
 	}
 	renamed := []byte(strings.ReplaceAll(string(css), ".pf-when", ".pf-whenx"))
-	extra := v17Tables{append(slices.Clone(v17Impl.props), "justify-content"), v17Impl.keywords, v17Impl.units}
+	extra := v17Tables{append(slices.Clone(v17Impl.props), "letter-spacing"), v17Impl.keywords, v17Impl.units}
 	for _, tc := range []struct {
 		name      string
 		got, want []string
@@ -426,7 +426,7 @@ func TestV17_TheRealStylesheet(t *testing.T) {
 		{"the page without a schedule only", rules(v17Check(css, pages[:1], c, v17Impl, declared)), []string{v17CSSOnly + " pf-when"}},
 		{"pf-when renamed in the CSS", rules(v17Check(renamed, pages, c, v17Impl, declared)),
 			[]string{v17CSSOnly + " pf-whenx", v17PageOnly + " pf-when"}},
-		{"a property row the bytes do not use", v17Unused(css, extra, declared), []string{"property: justify-content"}},
+		{"a property row the bytes do not use", v17Unused(css, extra, declared), []string{"property: letter-spacing"}},
 	} {
 		if !slices.Equal(tc.got, tc.want) {
 			t.Errorf("planted on the real file, %s: got %q, want %q", tc.name, tc.got, tc.want)

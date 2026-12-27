@@ -94,9 +94,10 @@ var (
 	// v17Banned may never join it (TestV17_TheTables). This and the keyword and
 	// unit tables are the implementation's (v17Impl): only the real file is
 	// judged with them, the planted cases with fixtures.
-	v17Properties = []string{"color-scheme", "color", "background-color", "border", "border-radius", "box-sizing",
-		"margin", "padding", "width", "max-width", "min-height", "display", "flex-direction", "align-items", "gap",
-		"font-family", "font-size", "font-weight", "line-height", "text-decoration-line", "outline", "outline-offset"}
+	v17Properties = []string{"color-scheme", "color", "background-color", "border-top", "border-bottom",
+		"border-radius", "box-sizing", "margin", "padding", "width", "max-width", "min-height", "display",
+		"flex-direction", "flex-wrap", "align-items", "justify-content", "gap", "font-family", "font-size",
+		"font-weight", "line-height", "text-decoration-line", "outline", "outline-offset"}
 	v17Banned = []string{"content", "quotes", "position", "overflow", "overflow-x", "overflow-y", "backdrop-filter",
 		"filter", "visibility", "opacity", "clip", "clip-path", "transform", "z-index", "background-image",
 		"list-style-image", "pointer-events", "text-indent", "mix-blend-mode", "-webkit-text-fill-color"}
@@ -104,8 +105,8 @@ var (
 	// them. transparent is not here: (m-6) allows it by property. A colour's
 	// name is not here either.
 	v17Keywords = []string{"auto", "none", "solid", "border-box", "center", "column",
-		"underline"}
-	v17Units = []string{"px", "rem", "vw", "vh", "%"}
+		"underline", "wrap", "space-between"}
+	v17Units = []string{"px", "rem", "vh", "%"}
 	v17Impl  = v17Tables{props: v17Properties, keywords: v17Keywords, units: v17Units}
 )
 
