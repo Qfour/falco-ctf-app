@@ -852,7 +852,7 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
 - app の parser の規則 (`internal/dextheme/chart_test.go:77-140`)。どれも違反なら赤:
   - 未知の member、member の欠け、`null`、同じ object の中で同じ名前の member が 2 つ (どの深さでも。`:145` の `noDuplicateMembers`)、object の後ろの余分 (`:96-98`)。
   - `contract` が素の整数でない。`extraKeys` が厳密な昇順でない。
-  - 加えて、member の名前は大文字と小文字まで完全一致にする (反映中。(11) の条件 1)。Go の `encoding/json` は大文字と小文字を区別せずに名前を対応させるので、`"Contract"` が app では通り、platform の `index` では見つからない、というずれが起きうるため。
+  - 加えて、member の名前は大文字と小文字まで完全一致にする (T3b の PR で反映済み。(11) の条件 1)。Go の `encoding/json` は大文字と小文字を区別せずに名前を対応させるので、`"Contract"` が app では通り、platform の `index` では見つからない、というずれが起きうるため。
 - ConfigMap の key の作り方 (path の `/` を `__` にする。`templates/configmap.yaml:18-19`) は、app の chart の描画の規則にとどまり、platform との契約ではない。
   - platform は `items` の表をそのまま使い、key から path を作り直さない。
   - 2 つの path が同じ key になる場合は、片方の file が表に載らないので `i-paths` (`check_test.go` の `checkAnnotations`) が赤にする。
@@ -959,7 +959,7 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
 
 **(11) T3b の merge の条件 (architect の判定: yes, if)**
 - 次の 1〜4 を満たし、本文 D16 の T3b の行の前提を満たせば、(1)〜(4) の符号化に合意する。前提は、P1 の branch を使った colima の V7 (a)(b)(c)(e) (V7 (a) は (6)、V7 (b) は (5) の読み)、CEO の screenshot の承認、R1 の APPROVE。
-  - 1. member の名前を大文字と小文字まで完全一致にする (反映中)。植えた case: `"Contract"`、`dex` の中の `"imagedigest"`、`"contract"` と `"Contract"` の両方を持つ値。どれも赤。
+  - 1. member の名前を大文字と小文字まで完全一致にする (T3b の PR で反映済み)。植えた case: `"Contract"`、`dex` の中の `"imagedigest"`、`"contract"` と `"Contract"` の両方を持つ値。どれも赤。
   - 2. annotation の値の文字を、印字できる ASCII (0x20〜0x7E) と改行に限り、`\` を含めない。植えた case: `\u002e` で書いた path、tab、ASCII の外の文字。どれも赤。
     - 理由: JSON (app の `encoding/json`) と YAML (helmfile の `fromYaml`) で escape の解釈が違いうる箇所を、1 つも残さないため。今の値はこの集合の中にある。
   - 3. (3) の印の byte の形の検査。植えた case: 属性の順を逆にする、引用符を `'` にする、印を 2 つにする。どれも赤。
@@ -972,7 +972,7 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
   - 理由: helmfile v0.169.0 では、`readFile` は preRender の描画と `skipInsecureTemplateFunctions` のときに空の文字列を返し、`disableInsecureFeatures` のときに error を返す。`isFile` はどちらの場合も置き換えられない (`pkg/tmpl/context_funcs.go` の `createFuncMap`)。state の file で `readFile` を使うと、最初の描画で空を読む。
 - 手順:
   1. path を作る。path は `<appChartBase>/dex-theme/Chart.yaml`。`appChartBase` はどの環境でも `../../falco-ctf-app/charts` (`helmfile/environments/default.yaml.gotmpl:72`、`prod.yaml.gotmpl:128`、`vm-prod.yaml.gotmpl:98`)。相対の path は helmfile の basePath に join される (v0.169.0 の `ReadFile`・`IsFile` の `filepath.Join(c.basePath, filename)`)。
-  2. 側を決める。緊急の値が on (追補 1 (1)) なら無い側。そうでなく `isFile` が偽なら無い側。それ以外は在る側。無い側では 3 以降を行わず、本文 D6 の最小の組だけを描く。
+  2. 側を決める。緊急の値が on (追補 1 (1)) なら無い側。そうでなく `isFile` が偽なら無い側。それ以外は在る側。無い側では 3 以降を行わず、本文 D6 の最小の組だけを描く。緊急の値の期限の判定 (field の欠け・形・期限切れ) は追補 1 (1) の selftest が行い、selftest は apply の前の必須の gate とする。
   3. `readFile` で読む。結果が空なら `fail` する。空の読みを無い側と読まない。
   4. 1 回目の `fromYaml` で Chart.yaml を map にし、`annotations` を取る。annotation の名前は `.` と `/` を含むので、`get` (path を `.` で分ける) ではなく `index` で取る。`annotations` の key が `falco-ctf.dev/dex-theme` の 1 つだけでなければ `fail`。
   5. 2 回目の `fromYaml` で値を map にする。最上位の key の集合が {`contract`, `csp`, `dex`, `extraKeys`, `items`, `sha256`} と、`dex` の key の集合が {`chart`, `imageDigest`, `imageTag`} と、大文字と小文字まで完全一致しなければ `fail`。
