@@ -277,6 +277,12 @@ func TestV2_PlantedCasesCoverEveryRule(t *testing.T) {
 		{"(r-3) /api/", "<p>/api/state</p>", nil, []string{v2Literal}},
 		{"(r-3) /docs-admin", "<p>/docs-admin</p>", nil, []string{v2Literal}},
 		{"(r-3) /portal", "<p>/portal</p>", nil, []string{v2Literal}},
+		// ADR-0060 V2′: the entrance of the / page is /login alone.
+		{"(r-3) /enter", "<p>/enter</p>", nil, []string{v2Literal}},
+		{"(r-3) /home", "<p>/home</p>", nil, []string{v2Literal}},
+		{"(V2′) a link to /enter", `<a href="/enter">x</a>`, nil, []string{v2Literal, v2LinkOutside}},
+		{"(V2′) <input>", `<input name="password">`, nil, []string{v2ElemOutside, v2Markup}},
+		{"(V2′) <button>", "<button>x</button>", nil, []string{v2ElemOutside, v2Markup}},
 		{"(xi) <SCRIPT>", "<SCRIPT>1</SCRIPT>", nil, []string{v2ElemDenied, v2ElemOutside, v2Markup}},
 		{"an element outside the allowlist", "<svg></svg>", nil, []string{v2ElemOutside}},
 		{"a style attribute", `<p style="color:red">x</p>`, nil, []string{v2AttrStyle, v2Markup}},

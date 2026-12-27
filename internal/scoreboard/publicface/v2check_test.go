@@ -27,7 +27,7 @@ import (
 // the planted cases must produce each at least once (v2corpus_test.go).
 // r1-whole is (r-1): a card title, a challenge id or a Story's top-level title,
 // whole. r2-window is (r-2): a GramRunes window of a corpus value. r3-literal is
-// (r-3): falco{ or one of the four paths, in any case. bytes-markup is V2's byte
+// (r-3): falco{ or one of the six paths (v2Literals), in any case. bytes-markup is V2's byte
 // literals (<script <style style= <form <iframe, any case). element-denied,
 // attr-style, attr-on and attr-src are the addendum's named bans; the two
 // -outside-allowlist rules are S6b-1's decision (b). link-outside-set is a value
@@ -72,9 +72,11 @@ var v2RuleNames = []string{v2Whole, v2Window, v2Literal, v2Markup, v2ElemDenied,
 // v2LinkRels is addendum 4's closed set of a <link>'s rel.
 var v2LinkRels = []string{"stylesheet", "icon"}
 
-var v2Literals = []string{"falco{", "/admin", "/api/", "/docs-admin", "/portal"}
+// ADR-0060 V2′ adds /enter and /home: the entrance of the / page is /login alone.
+var v2Literals = []string{"falco{", "/admin", "/api/", "/docs-admin", "/portal", "/enter", "/home"}
 
-var v2MarkupLiterals = []string{"<script", "<style", "style=", "<form", "<iframe"}
+// ADR-0060 V2′ adds <input and <button (the page takes no credential).
+var v2MarkupLiterals = []string{"<script", "<style", "style=", "<form", "<iframe", "<input", "<button"}
 
 var v2DeniedElements = []string{"script", "style", "form", "iframe", "object", "embed", "base", "frame"}
 
