@@ -50,3 +50,6 @@ github.com/Qfour/falco-ctf-app/internal/apispec/ingressparity
 # The public Ingress's path table and split (ADR-0059 addendum 2 (4)): read by
 # the e2e harness and ingressparity's tests; publicface does not import it.
 github.com/Qfour/falco-ctf-app/internal/scoreboard/publicface/ingresspaths
+# ADR-0061 V1: the static checks of the dex login screen's parts (test files
+# only today; the entry keeps a later non-test file out of cmd/* as well).
+github.com/Qfour/falco-ctf-app/internal/dextheme
