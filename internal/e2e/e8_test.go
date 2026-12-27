@@ -34,7 +34,7 @@ func TestE2E_E8_TheDetailScreenLightsTheTabItWasOpenedFrom(t *testing.T) {
 	storyOn := `document.getElementById('pane-story').classList.contains('active')`
 
 	// --- 1. from the table ---
-	b.Open("/portal#matrix")
+	b.Open("/home#matrix")
 	card := `#pane-matrix a.card-tile[href="#s/` + target + `"]`
 	b.Wait("the card of "+target+" in the table", `!!document.querySelector(`+jsString(card)+`)`+` && `+lit("matrix"))
 	b.Click(card)
@@ -59,7 +59,7 @@ func TestE2E_E8_TheDetailScreenLightsTheTabItWasOpenedFrom(t *testing.T) {
 	}
 
 	// --- 3. a reload: the landing tab ---
-	b.Open("/portal#matrix")
+	b.Open("/home#matrix")
 	b.Wait("the table", lit("matrix"))
 	b.Click(card)
 	b.Wait("the detail from the table again", missionIs(target)+` && `+detailScreen+` && `+lit("matrix"))

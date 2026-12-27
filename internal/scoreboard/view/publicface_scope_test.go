@@ -13,7 +13,7 @@ import (
 // ADR-0059 追補 5 V17 (c), the view side: publicface.css is the public page's
 // alone. No file under templates/ names it (logical or served name, any case)
 // or holds a pf- token (a class attribute, a classList call, a selector), and
-// what GET /admin and GET /portal draw names it nowhere while linking at least
+// what GET /admin and GET /home draw names it nowhere while linking at least
 // one stylesheet. The portal's and the dashboard's own set is not pinned: a
 // change of it passes this check unchanged.
 //
@@ -91,7 +91,7 @@ func TestV17_PublicfaceStaysOffTheView(t *testing.T) {
 	}
 	mux := staticTestMux(t)
 	served := publicfaceServed(t)
-	for _, path := range []string{"/admin", "/portal"} {
+	for _, path := range []string{"/admin", "/home"} {
 		w := doGET(mux, path, nil)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d", path, w.Code)
@@ -119,7 +119,7 @@ func TestV17_PublicfacePlantedCasesGoRed(t *testing.T) {
 			t.Errorf("%s: red %v, want %v", name, got, tc.red)
 		}
 	}
-	portal := doGET(staticTestMux(t), "/portal", nil).Body.String()
+	portal := doGET(staticTestMux(t), "/home", nil).Body.String()
 	for name, doc := range map[string]string{
 		"a drawn page links publicface.css": portal + `<link rel="stylesheet" href="/static/publicface.0123456789abcdef.css" integrity="sha384-x">`,
 		"a drawn page, a shorter hash (i)":  portal + `<link rel="stylesheet" href="/static/publicface.0123abcd.css" integrity="sha384-x">`,

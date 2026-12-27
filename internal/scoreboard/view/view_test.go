@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestHandlerPortal_RenderFailureIsJSON proves GET /portal's error path
+// TestHandlerPortal_RenderFailureIsJSON proves GET /home's error path
 // (Handler.portal, when renderPortal fails) answers a JSON {"error": ...}
 // body via httpx.WriteJSON, not http.Error's text/plain (Issue #159 /
 // ADR-0005 Decision 5 point 4 — this was one of the two documented non-2xx
@@ -21,7 +21,7 @@ import (
 func TestHandlerPortal_RenderFailureIsJSON(t *testing.T) {
 	h := New(nil, nil, "ctf-event.dev\r\nX-Injected: 1", slog.New(slog.DiscardHandler))
 
-	r := httptest.NewRequest("GET", "/portal", nil)
+	r := httptest.NewRequest("GET", "/home", nil)
 	w := httptest.NewRecorder()
 	h.portal(w, r)
 

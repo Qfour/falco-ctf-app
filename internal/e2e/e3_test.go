@@ -47,7 +47,7 @@ func TestE2E_E3_DirtyMissionBrowseWritesNothingAndResetAsksFirst(t *testing.T) {
 	openedBefore, _ := hintsBefore["opened"].([]any)
 
 	// --- 1. browse ---
-	b.Open("/portal#story")
+	b.Open("/home#story")
 	b.Wait("the dirty mission 05 with its reset button", missionIs(current)+` && `+resetButton)
 	browseMark := p.Mark()
 

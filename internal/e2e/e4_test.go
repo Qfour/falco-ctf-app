@@ -32,7 +32,7 @@ func TestE2E_E4_TerminalIframeIsTheCallersOwnTtydAndTheCSPLetsItLoad(t *testing.
 
 	// S8b: the terminal is the dock in the shell, not a tab. The old #terminal
 	// address opens the current mission's detail screen with the dock open.
-	b.Open("/portal#terminal")
+	b.Open("/home#terminal")
 	b.Wait("the detail screen with the terminal dock open", `document.getElementById('pane-story').classList.contains('active')`+
 		` && document.getElementById('portal-shell').dataset.view === 'work'`+
 		` && document.getElementById('portal-shell').dataset.dock === 'open'`)

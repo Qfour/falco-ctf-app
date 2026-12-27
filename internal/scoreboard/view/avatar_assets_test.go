@@ -132,11 +132,11 @@ func TestAvatarAssets_CoverGlyphsAndColors(t *testing.T) {
 		t.Errorf("tokens.css --avatar-<color> = %v, want %v", gotColors, wantAvatarColors)
 	}
 
-	css := doGET(staticTestMux(t), "/portal", nil).Body.String()
+	css := doGET(staticTestMux(t), "/home", nil).Body.String()
 	for _, c := range wantAvatarColors {
 		rule := regexp.MustCompile(`\.avatar-` + c + `\s*\{\s*background-color:\s*var\(--avatar-` + c + `\);`)
 		if !rule.MatchString(css) {
-			t.Errorf("rendered /portal has no .avatar-%s rule bound to --avatar-%s", c, c)
+			t.Errorf("rendered /home has no .avatar-%s rule bound to --avatar-%s", c, c)
 		}
 	}
 }

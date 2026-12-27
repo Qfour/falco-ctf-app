@@ -19,7 +19,7 @@ import (
 func TestE2E_SRI_PortalStylesheetsPassIntegrityAndApply(t *testing.T) {
 	e := NewEnv(t, harness.SeedFresh)
 	b := e.B
-	b.Open("/portal#story")
+	b.Open("/home#story")
 	problems := Eval[[]string](b, `(function () {
   var out = [];
   var links = document.querySelectorAll('link[rel~="stylesheet"]');

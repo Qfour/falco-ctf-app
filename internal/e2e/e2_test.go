@@ -44,7 +44,7 @@ func TestE2E_E2_CleanVerdictOnlyOnTheCurrentEvadeAndDirtyWithinTwoPolls(t *testi
 	}
 
 	// --- the current evade: the clean verdict ---
-	b.Open("/portal#story")
+	b.Open("/home#story")
 	b.Wait("the current evade 05 with the clean verdict", missionIs(current)+
 		` && (`+detailText+`).includes(`+jsString(cleanVerdict[0])+`) && (`+detailText+`).includes(`+jsString(cleanVerdict[1])+`) && !`+resetButton)
 

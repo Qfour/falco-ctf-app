@@ -299,7 +299,7 @@ func TestPortalAvatar_ChecksRejectMutations(t *testing.T) {
 // script that comes before every pane (so avatarImg can read it).
 func TestPortalAvatar_ServedURLMap(t *testing.T) {
 	w := httptest.NewRecorder()
-	if err := renderPortal(w, httptest.NewRequest("GET", "/portal", nil), nil, nil, ""); err != nil {
+	if err := renderPortal(w, httptest.NewRequest("GET", "/home", nil), nil, nil, ""); err != nil {
 		t.Fatalf("renderPortal: %v", err)
 	}
 	body := w.Body.String()
