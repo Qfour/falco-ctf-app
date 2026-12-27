@@ -76,7 +76,7 @@ spec:
         #                      handler 302s to /admin or /home by role.
         #   /home            — ADR-0060 D1: the participant screen's path,
         #                      the same handler as /portal. Exact.
-        #   /portal         — unified portal shell (P23-1), hash-tab router
+        #   /portal          — unified portal shell (P23-1), hash-tab router
         #                      over Home/Journey/Me/Terminal (+ Scoreboard for
         #                      admins) panes; Exact/GET. Admin-only data stays
         #                      gated server-side (isAdmin), so opening this to

@@ -246,7 +246,7 @@ const wantMainRoutes = 35
 func mainV6Violations(h http.Handler) []string {
 	var v []string
 	for _, email := range []string{fixtureAdminEmail, participantEmail, ""} {
-		for _, path := range []string{"/", "/admin/", "/adminx", "/login/"} {
+		for _, path := range []string{"/", "/admin/", "/adminx", "/login/", "/enter/", "/home/", "/homex"} {
 			if w := get(h, path, email, nil); w.Code != http.StatusNotFound {
 				v = append(v, fmt.Sprintf("GET %s as %q: %d, want 404", path, email, w.Code))
 			}
