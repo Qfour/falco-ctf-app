@@ -13,7 +13,7 @@
   - security-engineer: R1。対象は公開の面・ingress の認証・CSP・edge の rate limit。
 - 関連:
   - CEO 決定 2026-12-27 (C1)。
-  - ADR-0059 を部分 supersede する。対象は D2・D4・D6〜D10・D12、V2・V4・V6・V7・V12〜V14、追補 8 (2)(4)、追補 9 (1)(4)(5)。項ごとの一覧は D10。
+  - ADR-0059 の一部の項を supersede し、一部を拡張・補う。項ごとの扱い (supersede・一部 supersede・拡張・補い・変えない) の正は D10 の表で、ここと README の索引の行は D10 の要約。全部を supersede するのは D4 だけ。ADR-0059 D2 (公開の page に出さないものの一覧) は今も効き、本 ADR はそれを公開の 2 つの page の両方に当てる (拡張)。
   - ADR-0005 (I14)、ADR-0021 / ADR-0022 (I15)、ADR-0028 (`/static/`)、ADR-0031 (e2e の harness)、ADR-0034 (I8)、ADR-0037 (rate limit の宣言)、ADR-0038 (identity の拒否の観測)、ADR-WS-0004 (prod は tag だけを deploy する)、ADR-WS-0017 (tag の文法)。
   - architect の 2026-12-27 の提案 (記録は private)。
   - フェーズ: 未割当。実装の前に、CoS が REFACTORING.md に本 ADR の項を足し、D15 の段の表を完了条件として参照する。
@@ -34,7 +34,7 @@
 - **C3. 公開の mode (`scoreboard serve-public`)**:
   - route は `GET /` と `GET /static/{asset}` の 2 本 (`internal/scoreboard/publicface/publicface.go:72-99`)。
   - page は起動時に 1 回 html/template で描く。描けなければ起動しない (`publicface.go:47-55`)。
-  - handler が要求から読むのは `If-None-Match` だけ。header は CSP の定数・XFO・nosniff・noindex・`no-cache`・ETag (`publicface/page.go:24,92-108`)。
+  - handler が要求から読むのは `If-None-Match` だけ。header は CSP の定数・XFO・nosniff・noindex・`no-cache`・ETag (`publicface/page.go:26,92-108`)。
   - limiter は client IP ごとの bucket (`page.go:37-39`)。
   - 読む env は `LISTEN_ADDR` と日程の 2 つだけ (ADR-0059 V3 (b))。identity・DB・secret を持たない (D7)。
 - **C4. 公開の path の集合**:
@@ -199,32 +199,65 @@ O1 の中で検討して採らなかったもの:
     - `/enter` を足す: participant で、302。
     - `/home` を足す: participant で、200 の `text/html`。
     - `/portal`: 302 にする。
-  - 件数 (最終): 本体の mux 34、公開の mux 3 (`GET /`・`GET /login`・`GET /static/{asset}`)、spec 37、origin-guard 15、collector forward 2、auth-policy 5。途中の段の件数は D15。
+  - 件数 (最終): 本体の mux 34、公開の mux 3 (`GET /`・`GET /login`・`GET /static/{asset}`)、spec 37、origin-guard 16、collector forward 2、auth-policy 5。途中の段の件数は D15。
+    - 今 (app origin/main `628296f`) の件数は、本体 33・公開 2・spec 35・origin-guard 16・collector forward 2・auth-policy 5。
+    - 本 ADR が足す route (`GET /home`・`GET /enter`・公開の `GET /login`) と変える route (`GET /portal`) は、どれも origin-guard と collector forward の外にある。そのため、この 2 つの件数は変わらない。
+    - **件数の正は test の定数で、本 ADR の数はその写し。** 食い違えば test が正で、本 ADR の数を直す。本 ADR の数に合わせて定数を書き換えない。
+    - 定数の置き場:
+      - 本体: `internal/scoreboard/apispec_parity_test.go` の `wantMainRoutes`。
+      - 公開: 同じ file の `wantPublicSpecOperations` と、`internal/scoreboard/publicface/apispec_parity_test.go` の `wantPublicRoutes`。
+      - origin-guard: `internal/scoreboard/origin_guard_test.go` の `wantOriginGuardedRouteCount`。
+      - collector forward: `internal/scoreboard/apispec_parity_test.go` の forward の件数の検査。
+      - auth-policy: `internal/authpolicy/apispec_parity_test.go` の route の件数の検査。
 - **D9. 不変条件と契約表。**
   - I14: 主張は変えない。括弧の件数と公開の route の列挙を、D8 の件数に直す (S4c)。
   - I15・I8 の前提・I1: 文は変えない。I15 の文は path を列挙していない。`/enter` と `/home` は門の後ろにあり、公開の Ingress の backend は公開の Pod だけのまま。
   - ADR-0059 D10 の Hard Invariant の提案: 文は変えない (env の集合・閉包・selector に変化なし)。
-  - 契約表 (`.claude/rules/falco-ctf-app-conventions.md`) を次のように直す (S4c)。
-    - Participant path の行: `/login` を外し、`/enter` (Location は {`/home`, `/admin`}) と `/home` を足す。`/portal` は 302 と書く。
-    - Public path の行: `/login` を足す。platform の rego は完全一致と書く。
+  - 契約表 (`.claude/rules/falco-ctf-app-conventions.md`) の次の 3 行を直す。直す段と、その間の扱いは D15。
+    - Participant path の行 (S4c): `/login` を外し、`/enter` (Location は {`/home`, `/admin`}) と `/home` を足す。`/portal` は 302 と書く。
+    - Public path の行 (S4c): `/login` を足す。platform の rego と preflight は完全一致で見る、と書く。
+    - identity 拒否の観測の行 (ADR-0038。S3 で、振る舞いを変える code と同じ PR):
+      - 識別できない呼び手に返す portal の shell を `GET /home` (200 のまま) と書く。
+      - `GET /portal` は 302 を返すだけで、記録しないと書く。
+      - gate の値 `portal` は変えない。
+      - platform の変更は要らない。platform の verify が読むのは `reason="no_identity"` の増分で、path も gate の値も読まないため。metric 名・label 名・`reason` の値・事前生成も変わらない。
   - 新しい Hard Invariant は提案しない。
   - Key Guards (platform) は path を列挙しないので変わらない。
-- **D10. ADR-0059 との関係 (項ごと)。**
-  - D2: 変えない。禁止の一覧は、公開の mode が描く 2 つの page の両方に当てる。link の規則は page ごとに決める (`/` は {`/login`}、`/login` は {`/enter`, `/`})。
-  - **D4: 全部を supersede する。** `/login` は D3、役割の振り分けは D4、Location の `/portal` は `/home` (D1) になる。
-  - D5: 変えない。本体の mux に `/login` は無くなる。
-  - **D6: 表の path の欄を supersede する** (本 ADR の D6)。
-  - D7: 補う (本 ADR の D7)。「受け口は GET 2 本」は「3 本」と読む。
-  - D8: 件数だけを supersede する (本 ADR の D8)。
-  - D9: `/login` にも当てる。limiter は `/` と共有する (本 ADR の D3)。
-  - D10: I14 の件数の文だけ (本 ADR の D9)。
-  - D11: 変えない (表が振り分けを決める)。
-  - D12: 残りの段は、本 ADR の D15 が置き換える。
-  - V2: login の page を足す (V2′)。V4: supersede (V4′)。V6: `/login/` の読み (V1 と V6′)。V7: 変異と写し (V7′)。V12 (a)(b): 完全一致 (V8′)。V13: 項の書き直し (V9′)。V14 (c): やり直す (V11′)。
-  - 追補 8 (2) の表 1: 参加者と公開の「後」の形 (本 ADR の D12)。
-  - 追補 8 (4) と追補 9 (1): rd の項の path を `/enter` と読む (V9′)。
-  - 追補 9 (4): rule の式の path の集合と N (本 ADR の D13)。
-  - 追補 9 (5) の (b′): `/portal` を `/home` と読む (D13)。
+- **D10. ADR-0059 との関係 (項ごと)。この表が正。** 関連の節と README の索引の行は、この表の要約。食い違えばこの表が正。
+  - 扱いの語:
+    - **supersede**: その項の文は効かず、本 ADR の項が代わる。
+    - **一部 supersede**: 挙げた部分だけが代わり、残りは効く。
+    - **拡張**: 項の文はそのまま効き、当てる範囲が広がる。
+    - **補い**: 項の文はそのまま効き、本 ADR が足す。
+    - **変えない**: そのまま効く。
+
+  | ADR-0059 の項 | 扱い | 内容 (本 ADR の項) |
+  |---|---|---|
+  | D1 (package の境界・閉包) | 変えない | login の page も同じ package と閉包の中に置く (D3) |
+  | **D2 (公開の page に出さないもの)** | **拡張** | 禁止の一覧は今も効き、公開の mode が描く 2 つの page の両方に当てる。link の規則だけ page ごと: `/` の page は今のまま {`/login`}、login の page は {`/enter`, `/`} (D3) |
+  | D3 (日程) | 変えない | 日程は `/` の page だけに出す |
+  | **D4 (`/login`)** | **supersede (全部)** | `/login` は D3、役割の振り分けは D4、Location の `/portal` は `/home` (D1) |
+  | D5 (`/admin`、本体の `GET /`) | 変えない | 本体の mux から `GET /login` が無くなる (D3) |
+  | D6 (Ingress の表) | 一部 supersede | 代わるのは path の欄だけ (D6)。描く条件・host・auth-url・backend の欄と、互いに素・catch-all なしの規則は効く |
+  | D7 (公開の Deployment と隔離) | 補い | 残余に `/login` を足し、受け入れの理由に (5)(6) を足す。「受け口は GET 2 本」は「3 本」と読む (D7) |
+  | D8 (API の契約) | 一部 supersede | 代わるのは件数だけ (D8)。audience `public` の規則と mode の分割は効く |
+  | D9 (公開の mode の応答) | 拡張 | `/login` にも当てる。limiter は `/` と共有する (D3) |
+  | D10 (不変条件) | 一部 supersede | 代わるのは I14 の文の件数だけ (D9)。I1・I8・I15 の文と Hard Invariant の提案は効く |
+  | D11 (開発と e2e の経路) | 変えない | 振り分けは `ingresspaths.Paths` が決める |
+  | D12 (段) | 一部 supersede | 残りの段を D15 が置き換える。済んだ段の実績と、中間の main を deploy しない規則は効く |
+  | V2 | 拡張 | login の page にも当てる (V2′) |
+  | V4 | supersede | V4′ |
+  | V6 | 一部 supersede | 本体の `/login/` の項を、公開の mode の `/login/` の 404 (V1′) と読む。ほかの項は効く |
+  | V7 | 一部 supersede | 変異と写しの項 (V7′) |
+  | V12 (a)(b) | 一部 supersede | 公開の path の集合の判定を完全一致にする (V8′)。ほかの規則は効く |
+  | V13 | 一部 supersede | `/login`・`/portal` の項を書き直す (V9′)。ほかの項は効く |
+  | V14 (c) | supersede | やり直す (V11′) |
+  | 追補 8 (2) の表 1 | 一部 supersede | 参加者と公開の「後」、参加者の「移行済み」の形 (D12)。表 2・操作・不変条件は効く |
+  | 追補 8 (4)・追補 9 (1) | 一部 supersede | rd の項の path を `/enter` と読む (V9′)。sign-in の host の閉じた集合は効く |
+  | 追補 9 (4) | 補い | rule の対象の path の集合と N (D13) |
+  | 追補 9 (5) の (b′) | 一部 supersede | `/portal` を `/home` と読む (D13) |
+
+  - 表に無い ADR-0059 の項 (本文と追補 1〜9) は変えない。
   - 本 ADR の supersede は、D15 の段の merge から効く。それまでは ADR-0059 の元の文が有効。
 - **D11. `v2026.12.27` を prod に出さないことを、機械で止める。**
   - 止める点は 3 つで、どれも新しい規則を足さず、本 ADR の正しい形を期待した結果として赤になる。
@@ -254,14 +287,16 @@ O1 の中で検討して採らなかったもの:
   - 記録 (a) は pin の前に取り直す。記録 (b) は、参加者の入場の前に、確認の URL に `/login` を含めて行う。
   - (b′) と G2 の認証つきの URL は `/home` にする。
   - 式・閾値・host 名・使った値は、platform の Step 6 と private の記録だけに書く。
-- **D14. ADR-0059 の今有効な読み (追補 9 の Signpost が発火した) は、ADR-0059 の追補 10 として置く。**
+- **D14. ADR-0059 の今有効な読みの索引 (追補 9 の Signpost が発火した) は、ADR-0059 の追補 10 として置く。追補 10 は索引と読みの案内で、決定も正典も持たない。**
   - 本 ADR に持たない理由: 今有効な読みは、本 ADR と関係の無い決定 (V17 の CSS、S8 の metric、edge の記録) を含む。本 ADR に持つと、決定の記録と読みの案内が混ざる。また、本 ADR の後の追補が来るたびに、ADR-0059 の読みも本 ADR の中で直すことになる。
   - 別の種類の文書にしない理由: 追補の追記は ADR の規律 (追記だけ、書き換えない) の中にある。読者は ADR-0059 の file だけを開けば済む。
-  - 追補 10 の効力: 決定は新しく持たない。追補 10 が今の正典の読みで、本文と追補 1〜9 は経緯とする。
-    - 各行に出所 (本文 Dn・追補 k (m)・ADR-0060 Dn) を付ける。review が出所と照らす。
+  - 追補 10 の位置づけ: 索引と読みの案内で、決定は新しく持たない。
+    - 正典は、出所の項 (ADR-0059 の本文 Dn・追補 k (m)、ADR-0060 Dn) のまま。追補 10 の要約がそれと食い違えば、出所が正。
+    - 食い違いを見つけたら追補 10 を直し、出所の項は変えない。
+    - 各行に出所を付ける。要約が出所と合うかは、S0b の review が行ごとに照らす (review の checklist の項にする)。
     - 本 ADR が supersede した項は、項の名前と本 ADR の決定の番号だけを書き、中身を写さない (写しを持たない)。
   - 骨子 (1 か所にまとめるもの):
-    1. 読み方と優先の規則。
+    1. 読み方 (出所が正であること、要約は案内であること)。
     2. 決定 D1〜D12 の今の文の要約と出所。状態は「効いている」「ADR-0060 に移った」「未実装」のどれか。
     3. Hypotheses H1〜H8 の結果 (成立・外れ・未検証)。
     4. V1〜V17 の今の期待値・検査の置き場 (test・script・記録)・状態。
@@ -271,19 +306,19 @@ O1 の中で検討して採らなかったもの:
     8. 生きている Signpost (発火済みには印を付ける)。
     9. 読み替えの索引 (古い文 → 今の読み)。
     10. 未決の事項。例: v2026.12.11 へ rollback した後の stand-up の step 8 で、V13 が赤になる扱い。
-  - 承認は CTO、R1 は必須 (security の期待値を畳むため)。Verification は無い (文書) ので、Hard Invariant に昇格させない。
+  - 承認は CTO、R1 は必須。理由: security の検査の期待値の索引を含み、索引の誤りが、効いていない期待値を読者に信じさせうるため。Verification は無い (文書) ので、Hard Invariant に昇格させない。
 - **D15. 実装の段。** 各段の merge の時点で、表の V が緑であること。`make test` と `make e2e` を含む。
 
   | 段 | 範囲 | 規模の見込み | Class / R1 | 前提 | merge の時点で緑の V (と件数) |
   |---|---|---|---|---|---|
-  | S0a | 本 ADR と README の索引 (0060 の行、0059 の行の supersede の欄) | ~600 / 2 (docs。400 行を超える理由を PR の本文に 1 行) | Class-2 / 必須 | — | `check-adr-numbers` |
+  | S0a | 本 ADR と README の索引 (0060 の行、0059 の行の supersede の欄) | 433 / 2 (実績。docs。400 行を超える理由 = D の項どうしの整合を 1 つの PR で review するため、を PR の本文に 1 行) | Class-2 / 必須 | — | `check-adr-numbers` |
   | S0b | ADR-0059 追補 10 (D14) と README の 0059 の行 | ~300 / 2 | Class-2 / 必須 | S0a | 文書の確認 |
   | S1 | `/home` と `/enter` の route、参加者の Ingress に Exact 2 つ、spec の operation 2 つ、V4′ と V5′ の `/home` の側 | ~350 / 9 | Class-2 / 必須 | S0a | V4′、V5′ (`/home`)、V6′ (本体 35・公開 2・spec 37)、V7′ (参加者の行) |
   | S2a・S2b・S2c | test の要求先を `/portal` から `/home` へ (test だけ。view・本体と api・e2e の 3 つに分ける。`/portal` を要求してよいのは 302 を確かめる test と、path を名指す表だけ) | ~150 / ≤15 ×3 | Class-1 / 推奨 (path の文字列の置換だけであることを確かめる) | S1 | 既存の test、`make e2e` |
-  | S3 | `/portal` を `/home` への 302 にする、identity の観測を `/home` に、`index.html` の link を `/home#story` に、prometheusrule の注記、spec | ~200 / 8 | Class-2 / 必須 | S2a〜S2c | V5′、V12′ (c) |
+  | S3 | `/portal` を `/home` への 302 にする、identity の観測を `/home` に、conventions の identity 拒否の観測の行 (D9)、`index.html` の link を `/home#story` に、prometheusrule の注記、e2e-serve が出す案内の URL (`internal/e2e/serve/main.go:144`) を `/home` に、spec | ~220 / 10 | Class-2 / 必須 | S2a〜S2c | V5′、V12′ (c)(f) |
   | S4a | 公開の mode に login の page を描く (template・描画・handler。route はまだ無い)、V2′ の login の側、V17 (m-8) を全部の page の和に | ~350 / 8 | Class-2 / 必須 (T3) | S0a (S1〜S3 と並行してよい。file は重ならない) | V2′、V17 |
   | S4b | 到達: 公開の mode に `GET /login`、本体から `GET /login` を外す、公開の Ingress に `/login` Exact、参加者から `/login` を外す、`ingresspaths.Paths`、spec の `/login` を `public` に、件数、V7′ の変異、e2e | ~400 / 15 | Class-2 / 必須 | S3・S4a・CEO の screenshot の承認 | V1′・V2′・V3′・V6′ (本体 34・公開 3・spec 37)・V7′・ADR-0059 V8 (変えずに緑)・V12′ |
-  | S4c | conventions の Participant path と Public path の行、I14 の件数の文、CHANGELOG の新しい tag の節 | ~60 / 3 | Class-2 / 推奨 | S4b | — |
+  | S4c | conventions の Participant path と Public path の行、I14 の件数の文、auth-policy の spec の散文にある参加者の path の列挙 (`docs/openapi-auth-policy.yaml:284`。description だけで、生成物が変わらないことを gen-diff-check で確かめる)、設計の文書の `/portal` の記載 (`docs/portal-ui-design.md`・`docs/detect-challenge-design.md`。docs-site の生成の元なら、同じ PR で生成し直す)、CHANGELOG の新しい tag の節 | ~120 / 6 | Class-2 / 推奨 | S4b | gen-diff-check |
   | S5 | app の `CLAUDE.md` の `/portal` の記載 (merge は CEO) | ~10 / 1 | Class-1 / 不要 | S4b | — |
   | tag | release の tag (CEO)。`v2026.12.27` とは別の名前 | — | — | S4c (S0b を含めるのが望ましい) | — |
   | PA (platform) | rego と preflight の公開の path の集合を 3 つの完全一致に (`policy/key-guards.rego`・`policy/key-guards_test.rego`・`scripts/preflight-identity.sh`・`scripts/test-preflight-identity.sh`) | ~150 / 4 | Class-2 / 必須 (T3) | S4b (同時に起票し、merge は S4b の後)。ADR-0059 の P1b-3 と同じ file なので直列 | V8′ |
@@ -296,6 +331,10 @@ O1 の中で検討して採らなかったもの:
     - `scripts/standup.sh`: path を持たない (`:1214` は env だけを渡す)。
     - `scripts/lib/signin-host.sh` と `scripts/test-flags-gates.sh`: D5 で authSignin を変えない。
     - `scripts/lib/public-schedule.sh`: 日程は `/` だけ。
+  - 直さない app の記載と理由: ADR の本文 (ADR-0059 ほか) にある `/portal`・`/login` は経緯なので、書き換えない (ADR の規律)。
+  - 契約表の行が古い期間:
+    - Participant path と Public path の行は、path が変わる S1・S4b から S4c まで古い。中間の app の main は deploy しないので、古さは文書の上だけに留まる。S4c を tag の前提にするので、tag の時点では行と実物が一致する。
+    - identity 拒否の観測の行は、振る舞いを変える S3 と同じ PR で直す。古い期間は無い。
   - 両リポ同時 PR: S1 の起票と同時に PB と PD を draft で開き、S1〜S4c と相互にリンクする。S4b と PA は同時に起票する。
   - merge の順: S0a → S1 → S2a〜S2c → S3 → (S4a は並行) → S4b → S4c → tag → PA・PB (S4b の後ならいつでも) → PC → PD → prod の pin。S0b・S5・PE は pin を止めない (S0b は pin の前に入れる)。
   - **prod の pin の前提**:
@@ -308,7 +347,16 @@ O1 の中で検討して採らなかったもの:
   - **参加者の入場の前の条件**: 記録 (b) (`/login` を含む)、ADR-0059 追補 9 (5) の確認 (`/home` で)、本番の cluster での V13 (V9′。KUBE_CTX ありで、前後の比較を含む)。
   - 逆順の場合:
     - 新しい tag を pin してから PA を入れる: 古い preflight (⊆) が公開の `/login` を集合の外と見て FAIL する。fail-closed で止まり、害は無い。
-    - PA を入れてから S4b を入れる: local の colima が app の main を描くと FAIL する (local だけ)。この理由で、merge は S4b → PA の順にする。
+    - S4b と PA の間には、どちらの順でも、local だけが赤になる窓がある。
+      - S4b → PA の順 (採る): S4b の merge から PA の merge までの間、古い preflight (⊆) は、app の main にある公開の `/login` を集合の外と見る。local の colima で FAIL する。
+      - PA → S4b の順: PA の merge から S4b の merge までの間、新しい preflight (完全一致) は、app の main の公開の Ingress ({`/`, `/static/`}) に欠けがあると見る。local で FAIL する。
+      - 窓を許す理由:
+        - 赤になるのは local の preflight だけ。prod (v2026.12.11 で、公開の Ingress が無い) は、新旧どちらの preflight でも合格のまま。
+        - 中間の app の main は deploy しない。
+        - S4b と PA は同時に起票し、S4b の merge の直後に PA を merge するので、窓は短い。
+      - S4b → PA を採る理由: platform の検査は、それが期待する app の形が main に入ってから入れる (app → platform。ADR-0059 D12 と同じ順)。
+      - 採らない案: 古い集合と新しい集合のどちらとの完全一致も通す PA を先に入れる。窓は消えるが、v2026.12.27 の形 ({`/`, `/static/`}) を通すことになり、D11 (i) とぶつかる。
+      - 窓の間に local で stand-up を通す必要があれば、PA の branch の preflight を使う。
     - platform を更新しても、prod の pin が v2026.12.11 のままなら、preflight は合格のまま (公開の Ingress が無い)。V13 は今と同じ赤 (公開の `/` が無い) で、回帰は無い。
   - 中間の app の main は deploy しない (ADR-0059 D12 と同じ)。
 
@@ -324,6 +372,11 @@ O1 の中で検討して採らなかったもの:
   - 本体の route 1 (34)、公開の route 1 (3)、spec の operation 2 (37)。
   - 公開の Pod の残余の影響 (D7)。
   - 2 枚目の公開の page と、その V2′・V17 の対象。
+  - path の `/home` と、portal の中の tab の `home` (`#home`) が同じ語になる。
+    - hash の無い `/home` で出るのは `home` の tab ではなく、Story の `landing` が決める tab (`story` か `matrix`)。今の `/portal` と同じ。
+    - 名前は CEO の決定 (C1) なので変えない。
+    - 案内の文書には「`/home` を開くと、最初は Story の画面が出る」と書く (PD)。
+    - 既定の tab は V12′ (f) が固定する。
 - 守ること:
   - D3 の page の内容と header。
   - D4 の Location の集合。
@@ -364,7 +417,7 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
   - identity の無い `/home` は、gate `portal` の拒否を 1 回記録する。`/portal` は記録しない。
   - `/portal` と `/portal?demo=1` は、どの identity でも `302`、`Location: /home` と完全一致、`no-store`、body は空。
   - 植えた case (どれも赤): 301、query を写す、`Location: /home?…`。
-- **V6′. 件数 (I14)**: 本体 34、公開 3、spec 37、origin-guard 15、forward 2、auth-policy 5。途中の段は D15 の表のとおり。
+- **V6′. 件数 (I14)**: 本体 34、公開 3、spec 37、origin-guard 16、forward 2、auth-policy 5。途中の段は D15 の表のとおり。件数の正は D8 に挙げた test の定数で、ここはその写し。
 - **V7′. Ingress (I15)**:
   - 3 つの Ingress と 3 つの audience が双方向に一致する。`ingresspaths.Paths` が描画と完全一致する。
   - harness の振り分けは `/login` を公開へ、`/enter`・`/home`・`/portal` を本体へ送る。
@@ -385,6 +438,11 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
     - `/home` → sign-in (rd の path は `/home`)。`/portal` → sign-in。
   - 参加者の session: `/enter` → `302 <app>/home` (rd を付けても同じ)、`/portal` → `302 <app>/home`、`/home` → 200、`/admin` → 403。
   - admin の session (資格情報があるとき): `/enter` → `/admin` (rd を付けても同じ)、`/admin` → 200。
+  - ロスターにいない identity (local の Dex にいる、ロスターの外の静的ユーザ):
+    - 送る条件は verify-auth の [V14-a] (ADR-0034 S2) と同じ。その identity が無い環境では、未検証と表示する。
+    - `/enter`・`/home`・`/portal` が 403 になる。
+    - 403 の body が app の画面でない。app の画面に固有の固定の文字列 (portal の shell の印、login の page の title。どの文字列にするかは PB が選ぶ) を含まないことで確かめる。
+    - 植えた case (どれも赤): その identity の `/home` が 200、`/enter` が 302。
   - 内部の経路の表に行を足す: `GET /login/`・`GET /enter/`・`GET /home/` は、どの identity でも 404。
   - login の起点を `/home` にする (`verify-auth.sh:417,502`)。V14-c の 403 の確認に `/home` を足す。
   - 植えた case (どれも赤):
@@ -407,9 +465,10 @@ app の項は `make test` (required の `test`) と `make e2e` で確かめる�
 - **V12′. e2e (`make e2e`)**:
   - (a) `/login` に page が出て、「ログイン」から `/enter` を経て、参加者の identity では `location.pathname === '/home'`、admin では `/admin` になる。
   - (b) `/` の link が `/login`。
-  - (c) `/portal#journey` → `/home` で、hash が `#journey` (H5)。
+  - (c) `/portal#journey` → `/home` で、hash は `#journey` のまま、Story の pane が出る (H5。`#journey` は Story の pane の別名。`core-router.tmpl:52`)。
   - (d) 公開の page の view の確認 (ADR-0059 S7-4 の型) に `/login` を足す。
   - (e) console の error と CSP の違反が無い。
+  - (f) hash の無い `/home` で出る tab は、S1 の前の hash の無い `/portal` で出る tab と同じ。それは Story の `landing` が決める tab (`story` か `matrix`) で、`home` の tab ではない (`core-router.tmpl:29,52-54,188-193`)。
 - **V13′. edge と記録** (記録による確認。Hard Invariant に昇格させない): D13 の rule の対象、N の数え直し、記録 (a) の取り直し (pin の前)、記録 (b) (入場の前)。PD の文書の確認と、CEO の画面の確認で受ける。
 - D14 (追補 10) は文書の確認で、機械の検査は無い。
 
