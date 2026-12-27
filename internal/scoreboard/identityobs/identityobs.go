@@ -10,7 +10,9 @@
 //   - self_or_admin: api.selfOrAdmin;
 //   - self:          api.selfOnly (Authz: self, the investigate answer route);
 //   - authenticated: api.requireAuthenticated / api.boardIdentity;
-//   - portal:        GET /portal, which answers 200 with an empty shell.
+//   - portal:        GET /home, which answers 200 with an empty shell (the gate
+//     keeps its name; GET /portal is a 302 to /home and records nothing,
+//     ADR-0060 D1/D2).
 //
 // One more line lives in this package but is NOT one of the five gates: the Warn
 // the Grader's second seat gate logs (LogGraderRefused, graderrefused.go, app#486).
@@ -70,9 +72,11 @@ const (
 	// GateAuthenticated is api.requireAuthenticated / boardIdentity: any proven
 	// identity, no {user} to match (the board routes).
 	GateAuthenticated Gate = "authenticated"
-	// GatePortal is GET /portal. It does not refuse (the shell is public by
-	// design); it counts a shell served to a caller with no usable identity,
-	// which on a fresh page load is the only signal there is (ADR-0038 C2).
+	// GatePortal is GET /home, the portal shell (ADR-0060 D1: the value stays
+	// "portal"; GET /portal is a 302 and records nothing). It does not refuse
+	// (the shell is public by design); it counts a shell served to a caller
+	// with no usable identity, which on a fresh page load is the only signal
+	// there is (ADR-0038 C2).
 	GatePortal Gate = "portal"
 )
 

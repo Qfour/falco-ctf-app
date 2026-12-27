@@ -99,8 +99,8 @@ func identityGateRoutes(t *testing.T, routes []apispec.Route) []apispec.Route {
 // V1: every route behind an identity gate, header absent and blank, on a fresh
 // handler each time (the board buckets are shared by two routes), is 403 and
 // moves exactly one reason=no_identity series by exactly 1: the gate that
-// refused. GET /portal is added by name (Authz none, the only route that shows
-// the identity).
+// refused. GET /home is added by name (Authz none, the only route that shows
+// the identity), and GET /portal (its 302) is checked to record nothing.
 func TestIdentityDenials_EveryGateRouteCountsOnceAtItsOwnGate(t *testing.T) {
 	routes := identityGateRoutes(t, newOriginFixture(t, []string{allowedOrigin}).Routes())
 	if len(routes) < 10 {
@@ -136,18 +136,31 @@ func TestIdentityDenials_EveryGateRouteCountsOnceAtItsOwnGate(t *testing.T) {
 		}
 	}
 
-	t.Run("GET /portal", func(t *testing.T) {
+	t.Run("GET /home", func(t *testing.T) {
 		for _, hdr := range []string{"", "   "} {
 			srv := newLimiterFixture(t, newTestClock())
 			before := denialCounts()
-			w := ogReq(t, srv, "GET", "/portal", "", "", hdr, nil)
+			w := ogReq(t, srv, "GET", "/home", "", "", hdr, nil)
 			if w.Code != http.StatusOK {
-				t.Fatalf("portal status = %d, want 200 (the shell is still served)", w.Code)
+				t.Fatalf("home status = %d, want 200 (the shell is still served)", w.Code)
 			}
 			got := moved(before, denialCounts())
 			want := identityobs.Pair{Gate: identityobs.GatePortal, Reason: identityobs.ReasonNoIdentity}
 			if len(got) != 1 || got[want] != 1 {
 				t.Fatalf("header %q: series moved = %v, want exactly %v by 1", hdr, got, want)
+			}
+		}
+	})
+
+	// ADR-0060 D2/D9: GET /portal is a 302 to /home and records nothing, so
+	// portal/no_identity does not move there.
+	t.Run("GET /portal (302) records nothing", func(t *testing.T) {
+		for _, hdr := range []string{"", "   ", "alice@evil.example"} {
+			srv := newLimiterFixture(t, newTestClock())
+			before := denialCounts()
+			w := ogReq(t, srv, "GET", "/portal", "", "", hdr, nil)
+			if got := moved(before, denialCounts()); w.Code != http.StatusFound || len(got) != 0 {
+				t.Fatalf("header %q: status %d, series moved = %v, want 302 and nothing moved", hdr, w.Code, got)
 			}
 		}
 	})
@@ -220,7 +233,7 @@ func TestIdentityDenials_PortalReasonsAndUnchangedShell(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := denialCounts()
-			w := ogReq(t, srv, "GET", "/portal", "", "", tc.email, nil)
+			w := ogReq(t, srv, "GET", "/home", "", "", tc.email, nil)
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200", w.Code)
 			}
@@ -254,7 +267,7 @@ func TestIdentityDenials_EmptyExpectedEmailDomainIsNonCanonical(t *testing.T) {
 	}{
 		{"GET", concretePath(selfRoute.Pattern), identityobs.Pair{Gate: identityobs.GateSelfOrAdmin, Reason: identityobs.ReasonNonCanonical}},
 		{"GET", concretePath(boardRoute.Pattern), identityobs.Pair{Gate: identityobs.GateAuthenticated, Reason: identityobs.ReasonNonCanonical}},
-		{"GET", "/portal", identityobs.Pair{Gate: identityobs.GatePortal, Reason: identityobs.ReasonNonCanonical}},
+		{"GET", "/home", identityobs.Pair{Gate: identityobs.GatePortal, Reason: identityobs.ReasonNonCanonical}},
 	} {
 		t.Run(string(tc.want.Gate), func(t *testing.T) {
 			before := denialCounts()
@@ -302,12 +315,12 @@ func TestIdentityDenials_LogCarriesNeitherIdentityNorPath(t *testing.T) {
 	var buf bytes.Buffer
 	srv := loggedFixture(t, &buf)
 	for _, req := range []struct{ method, path, email string }{
-		{"GET", "/api/users/" + seatSentinel + "/me", emailSentinel},         // self_or_admin, mismatch
-		{"GET", "/api/users/" + seatSentinel + "/me", ""},                    // self_or_admin, no_identity
-		{"GET", "/api/board/threads", "sentinel.person@evil.example"},        // authenticated, non_canonical
-		{"GET", "/api/board/threads", ""},                                    // authenticated, no_identity
-		{"POST", "/api/users/" + seatSentinel + "/profile", ""},              // strict (needs an Origin)
-		{"GET", "/portal?q=" + seatSentinel, "sentinel.person@evil.example"}, // portal, non_canonical
+		{"GET", "/api/users/" + seatSentinel + "/me", emailSentinel},       // self_or_admin, mismatch
+		{"GET", "/api/users/" + seatSentinel + "/me", ""},                  // self_or_admin, no_identity
+		{"GET", "/api/board/threads", "sentinel.person@evil.example"},      // authenticated, non_canonical
+		{"GET", "/api/board/threads", ""},                                  // authenticated, no_identity
+		{"POST", "/api/users/" + seatSentinel + "/profile", ""},            // strict (needs an Origin)
+		{"GET", "/home?q=" + seatSentinel, "sentinel.person@evil.example"}, // portal, non_canonical
 	} {
 		origin := ""
 		if req.method == "POST" {

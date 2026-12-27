@@ -216,8 +216,8 @@ func New(isAdmin func(*http.Request) bool, deriveUser func(*http.Request) string
 
 // Routes returns the view package's declarative route table (ADR-0005 V2).
 // GET /admin (admin dashboard), GET /login (ADR-0059 D4), GET /enter (ADR-0060
-// D4), GET /home (ADR-0060 D1, the portal handler), GET /portal (P23-1 unified
-// shell) and POST /csp-report (Issue #95) make up the route table left after
+// D4), GET /home (ADR-0060 D1, the P23-1 unified shell), GET /portal (ADR-0060
+// D2, a 302 to /home) and POST /csp-report (Issue #95) make up the route table left after
 // the P19-2b cutover removed GET /me and GET /journey (see the package doc
 // above). The static-asset route GET /static/{asset} (ADR-0028) and GET /
 // (the public page) are the public mode's since ADR-0059 S5 and S6b
@@ -260,10 +260,10 @@ func (h *Handler) Routes() []apispec.Route {
 			Handler:          http.HandlerFunc(h.enter),
 		},
 		{
-			// ADR-0060 D1: the participant screen, the portal handler (S3
-			// makes GET /portal a 302 to here). Participant Ingress, Exact.
+			// ADR-0060 D1: the participant screen, the portal shell (and the
+			// only route that records gate portal). Participant Ingress, Exact.
 			Method:           "GET",
-			Pattern:          "/home",
+			Pattern:          homePath,
 			Audience:         apispec.AudienceParticipant,
 			Authz:            apispec.AuthzNone,
 			OriginGuarded:    false,
@@ -272,6 +272,8 @@ func (h *Handler) Routes() []apispec.Route {
 			Handler:          http.HandlerFunc(h.portal),
 		},
 		{
+			// ADR-0060 D2: the old address, a 302 to /home. Participant
+			// Ingress, Exact (kept until Signpost 1).
 			Method:           "GET",
 			Pattern:          "/portal",
 			Audience:         apispec.AudienceParticipant,
@@ -279,7 +281,7 @@ func (h *Handler) Routes() []apispec.Route {
 			OriginGuarded:    false,
 			CollectorForward: false,
 			RateLimit:        "none",
-			Handler:          http.HandlerFunc(h.portal),
+			Handler:          http.HandlerFunc(portalRedirect),
 		},
 		{
 			// POST /csp-report (Issue #95 / P23-6 follow-up) — the sink
@@ -341,10 +343,26 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusFound)
 }
 
+// homePath is the participant screen (ADR-0060 D1): GET /home, the Location of
+// /enter and of /portal.
+const homePath = "/home"
+
+// portalRedirect is ADR-0060 D2: GET /portal answers 302 Location: /home, a
+// relative constant, for every caller. It reads nothing from the request (no
+// identity, query, Host or forwarded header), so it cannot be an open redirect
+// and records no identity denial: the shell it leads to does that. 302, not
+// 301 or 308, so no browser keeps it and a rollback can bring /portal back.
+// No body.
+func portalRedirect(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", homePath)
+	w.WriteHeader(http.StatusFound)
+}
+
 // enter is ADR-0060 D4: login's dispatch with /home in place of /portal (S4b
 // removes login). The Location is /admin or /home, both constants.
 func (h *Handler) enter(w http.ResponseWriter, r *http.Request) {
-	to := "/home"
+	to := homePath
 	if h.isAdmin != nil && h.isAdmin(r) {
 		to = "/admin"
 	}
@@ -400,8 +418,9 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// portal serves the unified admin/participant shell (P23-1). See portal.go
-// for renderPortal / the security rationale of the role+user injection.
+// portal serves the unified admin/participant shell (P23-1) at GET /home
+// (ADR-0060 D1). See portal.go for renderPortal / the security rationale of the
+// role+user injection.
 func (h *Handler) portal(w http.ResponseWriter, r *http.Request) {
 	// Still a 200 either way (the shell is public by design; see renderPortal's
 	// point 3). A caller who is neither an admin nor a canonical seat gets an

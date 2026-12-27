@@ -97,7 +97,7 @@ func publicPageInEveryView(t *testing.T, startsAt, endsAt, tag string) {
 	// page's CSP (no connect-src) refuses. They hold everything since the start,
 	// so every view of the public page is in them (as in P1).
 	b.Open("/login")
-	b.Wait("the portal, by way of /login", `location.pathname === '/portal'`)
+	b.Wait("the portal, by way of /login and /portal", `location.pathname === '/home'`)
 	b.AssertClean(0, nil)
 }
 

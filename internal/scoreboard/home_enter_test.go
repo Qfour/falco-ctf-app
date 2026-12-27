@@ -1,9 +1,9 @@
 package scoreboard_test
 
-// ADR-0060 V4′ (GET /enter) and the GET /home half of V5′, stage S1. Each
-// check runs against the real handler and against planted ones it must flag.
-// GET /portal is still the portal shell at this stage (S3 makes it a 302), so
-// /home is compared with it.
+// ADR-0060 V4′ (GET /enter, stage S1) and V5′ (GET /home and GET /portal,
+// stage S3). Each check runs against the real handler and against planted ones
+// it must flag. GET /home is compared with fixed values: the header set GET
+// /portal answered before S1, which is now a 302 to /home.
 
 import (
 	"fmt"
@@ -114,10 +114,7 @@ func TestADR0060_V4_PlantedEntersAreCaught(t *testing.T) {
 	}
 }
 
-var (
-	cspNonce  = regexp.MustCompile(`'nonce-[^']*'`)
-	bodyNonce = regexp.MustCompile(`nonce="[^"]*"`)
-)
+var cspNonce = regexp.MustCompile(`'nonce-[^']*'`)
 
 // headerSet is a response's header set, one "Name: value" line per value,
 // sorted, with the per-response CSP nonce replaced by a fixed one.
@@ -132,33 +129,55 @@ func headerSet(h http.Header) string {
 	return strings.Join(lines, "\n")
 }
 
-// homeViolations is V5′'s /home side at S1: for each identity, GET /home and
-// GET /portal answer the same status (200) with the same header set (the
-// nonce normalized) and the same body (the nonce attributes normalized).
-func homeViolations(h http.Handler) []string {
+// wantHomeHeaders is the header set (headerSet's form) GET /portal answered
+// before S1, so the one GET /home must answer: written out, not read off
+// another route, so that no route can drift with it. frameSrc is the CSP's
+// frame-src directive (PORTAL_TTYD_SUFFIX decides it).
+func wantHomeHeaders(frameSrc string) string {
+	return strings.Join([]string{
+		"Cache-Control: no-store",
+		"Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-N'; style-src 'self' 'unsafe-inline'; " +
+			"font-src 'self'; img-src 'self' data:; connect-src 'self'; " + frameSrc + "; object-src 'none'; " +
+			"base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri /csp-report; report-to csp-endpoint",
+		"Content-Type: text/html; charset=utf-8",
+		"Referrer-Policy: strict-origin-when-cross-origin",
+		`Reporting-Endpoints: csp-endpoint="/csp-report"`,
+		"X-Content-Type-Options: nosniff",
+		"X-Frame-Options: DENY",
+	}, "\n")
+}
+
+// homeViolations is V5′'s /home side: for each identity, GET /home is a 200
+// whose header set (the nonce normalized) is exactly wantHomeHeaders(frameSrc)
+// and whose body is the portal shell.
+func homeViolations(h http.Handler, frameSrc string) []string {
 	var v []string
+	want := wantHomeHeaders(frameSrc)
 	for _, email := range []string{participantEmail, fixtureAdminEmail, "", "user1@evil.example"} {
-		home, portal := get(h, "/home", email, nil), get(h, "/portal", email, nil)
-		if home.Code != http.StatusOK || portal.Code != http.StatusOK {
-			v = append(v, fmt.Sprintf("as %q: GET /home %d, GET /portal %d, want both 200", email, home.Code, portal.Code))
+		home := get(h, "/home", email, nil)
+		if home.Code != http.StatusOK {
+			v = append(v, fmt.Sprintf("as %q: GET /home %d, want 200", email, home.Code))
 		}
-		if a, b := headerSet(home.Header()), headerSet(portal.Header()); a != b {
-			v = append(v, fmt.Sprintf("as %q: the header sets differ\n/home:\n%s\n/portal:\n%s", email, a, b))
+		if got := headerSet(home.Header()); got != want {
+			v = append(v, fmt.Sprintf("as %q: GET /home's header set\n%s\nwant\n%s", email, got, want))
 		}
-		if bodyNonce.ReplaceAllString(home.Body.String(), `nonce="N"`) != bodyNonce.ReplaceAllString(portal.Body.String(), `nonce="N"`) {
-			v = append(v, fmt.Sprintf("as %q: the bodies of /home and /portal differ", email))
+		if !strings.Contains(home.Body.String(), `id="portal-shell"`) {
+			v = append(v, fmt.Sprintf("as %q: GET /home's body is not the portal shell", email))
 		}
 	}
 	return v
 }
 
 func TestADR0060_V5_HomeIsThePortalShell(t *testing.T) {
-	for name, srv := range map[string]http.Handler{
-		"no ttyd suffix": newFixture(t, nil).srv,
-		"ttyd suffix":    newOriginFixture(t, []string{allowedOrigin}, scoreboard.WithTtydSuffix("ctf-event.dev")),
+	for name, tc := range map[string]struct {
+		srv      http.Handler
+		frameSrc string
+	}{
+		"no ttyd suffix": {newFixture(t, nil).srv, "frame-src 'none'"},
+		"ttyd suffix":    {newOriginFixture(t, []string{allowedOrigin}, scoreboard.WithTtydSuffix("ctf-event.dev")), "frame-src https://*.ctf-event.dev"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, v := range homeViolations(srv) {
+			for _, v := range homeViolations(tc.srv, tc.frameSrc) {
 				t.Error(v)
 			}
 		})
@@ -167,6 +186,9 @@ func TestADR0060_V5_HomeIsThePortalShell(t *testing.T) {
 
 func TestADR0060_V5_PlantedHomesAreCaught(t *testing.T) {
 	srv := newFixture(t, nil).srv
+	if v := homeViolations(srv, "frame-src 'none'"); len(v) != 0 {
+		t.Fatalf("the unplanted control is not clean: %v", v)
+	}
 	// plant serves the real handler, with edit changing /home's headers, status
 	// (its return value) and body.
 	plant := func(edit func(h http.Header, body *[]byte) int) http.Handler {
@@ -192,6 +214,14 @@ func TestADR0060_V5_PlantedHomesAreCaught(t *testing.T) {
 		"no X-Frame-Options": del("X-Frame-Options"),
 		"no Cache-Control":   del("Cache-Control"),
 		"no CSP":             del("Content-Security-Policy"),
+		"a cacheable shell": plant(func(h http.Header, _ *[]byte) int {
+			h.Set("Cache-Control", "no-cache")
+			return http.StatusOK
+		}),
+		"frameable by anyone": plant(func(h http.Header, _ *[]byte) int {
+			h.Set("Content-Security-Policy", strings.Replace(h.Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors *", 1))
+			return http.StatusOK
+		}),
 		"a 302 to /portal": plant(func(h http.Header, _ *[]byte) int {
 			h.Set("Location", "/portal")
 			return http.StatusFound
@@ -201,26 +231,119 @@ func TestADR0060_V5_PlantedHomesAreCaught(t *testing.T) {
 			return http.StatusOK
 		}),
 	} {
-		if len(homeViolations(h)) == 0 {
+		if len(homeViolations(h, "frame-src 'none'")) == 0 {
 			t.Errorf("planted /home %q went undetected", name)
 		}
 	}
 }
 
-// At S1 /home records an unidentified caller once at gate portal, as /portal
-// does (the same handler); S3 keeps the record on /home only (D9).
-func TestADR0060_V5_HomeRecordsLikePortal(t *testing.T) {
+// portalViolations is V5′'s /portal side: /portal and /portal?demo=1 answer
+// every identity (and whatever Host or forwarded header comes with it) 302,
+// Location exactly /home, no-store and no body.
+func portalViolations(h http.Handler) []string {
+	var v []string
+	edits := map[string]func(*http.Request){
+		"none":             nil,
+		"Host":             func(r *http.Request) { r.Host = "evil.example" },
+		"X-Forwarded-Host": func(r *http.Request) { r.Header.Set("X-Forwarded-Host", "evil.example") },
+	}
+	for _, email := range []string{participantEmail, fixtureAdminEmail, "", "user1@evil.example"} {
+		for _, target := range []string{"/portal", "/portal?demo=1"} {
+			for name, edit := range edits {
+				w := get(h, target, email, edit)
+				loc, cc := w.Header().Get("Location"), w.Header().Get("Cache-Control")
+				if w.Code != http.StatusFound || loc != "/home" || cc != "no-store" || w.Body.Len() != 0 {
+					v = append(v, fmt.Sprintf("GET %s as %q (%s): %d Location %q Cache-Control %q body %q, want 302 /home no-store and no body",
+						target, email, name, w.Code, loc, cc, w.Body))
+				}
+			}
+		}
+	}
+	return v
+}
+
+func TestADR0060_V5_PortalIsA302ToHome(t *testing.T) {
+	for _, v := range portalViolations(newFixture(t, nil).srv) {
+		t.Error(v)
+	}
+}
+
+func TestADR0060_V5_PlantedPortalsAreCaught(t *testing.T) {
+	redirect := func(code int, to func(*http.Request) string, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Location", to(r))
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(body))
+		}
+	}
+	home := func(*http.Request) string { return "/home" }
+	if v := portalViolations(redirect(http.StatusFound, home, "")); len(v) != 0 {
+		t.Fatalf("the planted control is not clean: %v", v)
+	}
+	shell := newFixture(t, nil).srv
+	for name, h := range map[string]http.Handler{
+		"answers 301": redirect(http.StatusMovedPermanently, home, ""),
+		"answers 307": redirect(http.StatusTemporaryRedirect, home, ""),
+		"answers 308": redirect(http.StatusPermanentRedirect, home, ""),
+		"copies the query": redirect(http.StatusFound, func(r *http.Request) string {
+			if r.URL.RawQuery != "" {
+				return "/home?" + r.URL.RawQuery
+			}
+			return "/home"
+		}, ""),
+		"a query of its own":  redirect(http.StatusFound, func(*http.Request) string { return "/home?from=portal" }, ""),
+		"builds it from Host": redirect(http.StatusFound, func(r *http.Request) string { return "//" + r.Host + "/home" }, ""),
+		"has a body":          redirect(http.StatusFound, home, `<a href="/home">Found</a>.`),
+		"sends the admin to /admin": redirect(http.StatusFound, func(r *http.Request) string {
+			if r.Header.Get("X-Auth-Request-Email") == fixtureAdminEmail {
+				return "/admin"
+			}
+			return "/home"
+		}, ""),
+		"is cacheable": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "/home")
+			w.WriteHeader(http.StatusFound)
+		}),
+		"still serves the shell": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path = "/home"
+			shell.ServeHTTP(w, r2)
+		}),
+	} {
+		if len(portalViolations(h)) == 0 {
+			t.Errorf("planted /portal %q went undetected", name)
+		}
+	}
+}
+
+// The operator dashboard's Story link opens /home, not the old address (S3).
+func TestADR0060_DashboardStoryLinkIsHome(t *testing.T) {
+	w := get(newFixture(t, nil).srv, "/admin", fixtureAdminEmail, nil)
+	if body := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(body, `href="/home#story"`) || strings.Contains(body, `"/portal`) {
+		t.Errorf("GET /admin as admin = %d; want 200 with the Story link href=\"/home#story\" and no link to /portal", w.Code)
+	}
+}
+
+// identity's observation is recorded on GET /home only: an unidentified caller
+// moves gate portal's no_identity by 1 there, and GET /portal (the 302) moves
+// no series for any identity (D9).
+func TestADR0060_V5_HomeRecordsAndPortalDoesNot(t *testing.T) {
 	srv := newOriginFixture(t, []string{allowedOrigin})
 	noID := identityobs.Pair{Gate: identityobs.GatePortal, Reason: identityobs.ReasonNoIdentity}
 	for _, email := range []string{"", "   ", "alice@evil.example", "alice@ctf.local", "admin@ctf.local"} {
-		var got [2]map[identityobs.Pair]float64
-		for i, path := range []string{"/home", "/portal"} {
-			before := denialCounts()
-			ogReq(t, srv, "GET", path, "", "", email, nil)
-			got[i] = moved(before, denialCounts())
+		before := denialCounts()
+		ogReq(t, srv, "GET", "/home", "", "", email, nil)
+		home := moved(before, denialCounts())
+		if (strings.TrimSpace(email) == "") != (len(home) == 1 && home[noID] == 1) {
+			t.Errorf("as %q: /home moved %v, want %v by 1 exactly when there is no identity", email, home, noID)
 		}
-		if fmt.Sprint(got[0]) != fmt.Sprint(got[1]) || (strings.TrimSpace(email) == "") != (len(got[0]) == 1 && got[0][noID] == 1) {
-			t.Errorf("as %q: /home moved %v, /portal moved %v; want the same, and %v by 1 exactly when there is no identity", email, got[0], got[1], noID)
+		for _, target := range []string{"/portal", "/portal?demo=1"} {
+			before := denialCounts()
+			w := ogReq(t, srv, "GET", target, "", "", email, nil)
+			if got := moved(before, denialCounts()); w.Code != http.StatusFound || len(got) != 0 {
+				t.Errorf("as %q: GET %s = %d and moved %v, want 302 and nothing moved", email, target, w.Code, got)
+			}
 		}
 	}
 }
