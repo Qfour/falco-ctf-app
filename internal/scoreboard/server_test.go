@@ -1773,7 +1773,7 @@ func TestIndexHTML_ServedAtAdmin(t *testing.T) {
 
 // ---------------- P23-1: unified portal shell ----------------
 //
-// GET /portal is served to ANY caller the participant gate admits (a roster
+// GET /home is served to ANY caller the participant gate admits (a roster
 // identity or an ADMIN_EMAILS member; unlike GET /, which
 // stays admin-only) — it carries no admin/participant DATA, only two
 // display-only hints (role label, derived username). Authorization for the
@@ -1783,7 +1783,7 @@ func TestIndexHTML_ServedAtAdmin(t *testing.T) {
 
 func TestPortalHTML_ServedToParticipant(t *testing.T) {
 	f := newFixture(t, nil)
-	w := f.doUser("GET", "/portal", "alice", nil)
+	w := f.doUser("GET", "/home", "alice", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status: %d body=%s", w.Code, w.Body)
 	}
@@ -1806,7 +1806,7 @@ func TestPortalHTML_ServedToParticipant(t *testing.T) {
 
 func TestPortalHTML_ServedToAdmin(t *testing.T) {
 	f := newFixture(t, nil)
-	w := f.doAdmin("GET", "/portal", nil)
+	w := f.doAdmin("GET", "/home", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status: %d body=%s", w.Code, w.Body)
 	}
@@ -1830,7 +1830,7 @@ func TestPortalHTML_ServedToUnauthenticated(t *testing.T) {
 	// it degrades to the participant role with no username hint, exactly as
 	// GET /journey and GET /me already do today for an unknown identity.
 	f := newFixture(t, nil)
-	w := f.do("GET", "/portal", nil)
+	w := f.do("GET", "/home", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status: %d body=%s", w.Code, w.Body)
 	}
@@ -1855,18 +1855,18 @@ func TestPortalHTML_NoAdminDataEmbedded(t *testing.T) {
 	// invariant were violated.
 	f.do("POST", "/falco/events", falcoEventBody("Read sensitive file untrusted", "alice"))
 
-	adminBody := f.doAdmin("GET", "/portal", nil).Body.String()
-	participantBody := f.doUser("GET", "/portal", "alice", nil).Body.String()
+	adminBody := f.doAdmin("GET", "/home", nil).Body.String()
+	participantBody := f.doUser("GET", "/home", "alice", nil).Body.String()
 
 	// buildState()'s JSON keys are a reliable fingerprint of the admin-only
 	// payload (see api.go's buildState / state handler) — none of them
 	// should appear as literal data in the static shell HTML.
 	for _, marker := range []string{`"leaderboard"`, `"recent_solves"`, `"solver_details"`} {
 		if strings.Contains(adminBody, marker) {
-			t.Errorf("admin-rendered /portal HTML must not embed state data, found %q", marker)
+			t.Errorf("admin-rendered /home HTML must not embed state data, found %q", marker)
 		}
 		if strings.Contains(participantBody, marker) {
-			t.Errorf("participant-rendered /portal HTML must not embed state data, found %q", marker)
+			t.Errorf("participant-rendered /home HTML must not embed state data, found %q", marker)
 		}
 	}
 }
@@ -1874,14 +1874,14 @@ func TestPortalHTML_NoAdminDataEmbedded(t *testing.T) {
 // TestPortalAPIGate_StillEnforcedRegardlessOfPortalRole proves the actual
 // authorization boundary (api.Handler.state / isAdmin) is untouched by
 // P23-1: a participant fetching /api/state directly (as the Scoreboard
-// pane's own JS would) still 403s, even though they were served a /portal
+// pane's own JS would) still 403s, even though they were served a /home
 // page moments ago. The portal's role hint is display-only and cannot
 // widen this.
 func TestPortalAPIGate_StillEnforcedRegardlessOfPortalRole(t *testing.T) {
 	f := newFixture(t, nil)
-	_ = f.doUser("GET", "/portal", "alice", nil) // participant opens the shell
+	_ = f.doUser("GET", "/home", "alice", nil) // participant opens the shell
 	if w := f.doUser("GET", "/api/state", "alice", nil); w.Code != http.StatusForbidden {
-		t.Fatalf("participant /api/state must stay 403 after opening /portal, got %d body=%s", w.Code, w.Body)
+		t.Fatalf("participant /api/state must stay 403 after opening /home, got %d body=%s", w.Code, w.Body)
 	}
 	if w := f.doAdmin("GET", "/api/state", nil); w.Code != http.StatusOK {
 		t.Fatalf("admin /api/state must still 200, got %d body=%s", w.Code, w.Body)

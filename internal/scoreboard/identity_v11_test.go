@@ -187,9 +187,9 @@ func TestV11_DerivedUsernameIsCanonicalOnly(t *testing.T) {
 		{"alice@", `window.__PORTAL_USER__ = ""`},
 	} {
 		pf := newFixture(t, nil)
-		w := pf.doAs("GET", "/portal", c.email, nil)
+		w := pf.doAs("GET", "/home", c.email, nil)
 		if !strings.Contains(w.Body.String(), c.wantUser) {
-			t.Errorf("/portal as %q: want %q in the page", c.email, c.wantUser)
+			t.Errorf("/home as %q: want %q in the page", c.email, c.wantUser)
 		}
 	}
 }
